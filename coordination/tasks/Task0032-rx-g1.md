@@ -566,3 +566,28 @@ Alle 468 bisherigen Hostvergleiche ergeben unter A und B unveränderte Kennzahle
 Bei 16 X, 3.500 µs und jedem 32. Befehl nach 16 ms steigen fünf Rückpulse auf zehn bzw. elf. Keine zusätzlichen Stopps oder Leerlaufereignisse. Endpunkte und Nettoschritte bleiben gleich. Die 8-ms-Regel bleibt bestehen. Für weitere Versuche dieses Gegenbeispiel und die 128er-Fahrt beibehalten.
 
 **Reproduktion.** `g1_rx_supply.py` mit gebundenem Messwerk, ZIP, entpackter Evidenz, .z und deren SHA-256. Für die ältere 96er-v2-Referenz ist der ursprüngliche Produzent `g1_rx_credit.py` aus [725bc573](https://github.com/Nibbels/Repetier-Firmware/commit/725bc57370406795ca724e57d12c4c60a1a3595c) mit SHA-256 d8f1dac1adfe3ba304f5374866ced5d78addc935061adb7143409b538fc29111 neben dem Beobachter erforderlich. Der neue Produzent wurde bei dieser Altspur vom Identitätsvergleich abgewiesen. Die fünf übrigen Fahrten verwenden 0c2a7a314a4fe7f75dd23fd8856748cd866f525d529837221abe1039f4366aac. Für die Hostfälle den bestehenden Ablauf `refill_compare/run.py` auf der eingefrorenen #288-Quelle und dann `late_window.py` im Ergebnisverzeichnis ausführen. Die Datei MotionPlanner.cpp stimmt mit #290 überein. Die Hostprüfung verwendet den dort eingefrorenen Schrittausführer. SHA-256 der 192 Eingaben 37d5d802f6d2e11c269b76fd6b510b119f250809bb34e0d7cd1429bc8f1e6866. Beide Einzelversuche und die zusammengeführte Wiederholung liefern bytegleiche Ergebniszeilen.
+
+### Gleiche Eingabe bei sechs Startzeiten
+
+Alle Werte zunächst aus den gelinkten AVR-Aufnahmen oben. Unveränderter Funktionsumfang. 127 Bytes Hostkredit, höchstens 127 pro Besuch, 255 nutzbare Ringplätze, Heizung, Advance 20 ms, Ziel netto 384 E auf 3.072 X.
+
+**17 Paare ohne zusätzlichen Startversatz.** Alle 14 Längen- und Tempokombinationen auf dem RF2000 sowie 96 bei 60 auf den drei übrigen Boards. Gleiche Eingaben und 18 verworfene Gegenproben pro Aufnahme. Bei 12, 24, 32, 48 und 64 Befehlen sinkt die Timer1-Eigenzeit je Fahrt um 207.623 bis 248.647 Takte. Das Tempo über die ganze Strecke ändert sich um −0,049 bis +0,063 mm/s, in der Mitte um −0,061 bis +0,088. Beim 12er mit 60 sinkt die Eigenzeit um 230.102, die Zeit bis zur Zählerprobe in der Mitte aber nur um 1.805 Takte. Die Abkürzung liegt nach dieser Probe. Beim RF1000 steigt die 96er-Gesamtgeschwindigkeit bei 60 von 31,33 auf 32,75, beim X44 von 30,85 auf 33,08. Beim RF2000 mit 96 und 75 von 30,67 auf 31,21 und mit 128 und 60 von 25,94 auf 27,01.
+
+**18 Paare einschließlich dreier aus der ersten Reihe.** Versätze 0, 320, 2.048, 8.000, 12.000 und 16.000 CPU-Takte gegenüber 65.536 beim Start. Gleiche aufgeteilte X/E-Gerade pro Paar, kein innerer Stopp oder Leerlauf, kein Restvorhalt oder offener E-Saldo. Alle 36 Aufnahmen einschließlich der 648 Gegenproben geprüft. Die Angaben sind Differenzen in mm/s, arithmetisch über dieselben sechs Versätze gemittelt. Keine Häufigkeitsverteilung realer Drucke.
+
+| Board, Soll, G1 | Gesamt schneller | Ø Änderung gesamt | Kleinste bis größte Änderung gesamt | Mitte schneller | Ø Änderung Mitte | Zusätzlicher Rückpuls |
+|---|---:|---:|---:|---:|---:|---:|
+| RF2000 60 / 96 | 6/6 | +1,512 | +0,500 bis +1,945 | 5/6 | +1,682 | 0/6 |
+| RF2000v2 60 / 96 | 6/6 | +1,578 | +0,095 bis +2,454 | 4/6 | −0,122 | 0/6 |
+| RF2000 75 / 128 | 5/6 | +0,716 | −0,373 bis +1,272 | 1/6 | −1,098 | 3/6 |
+
+Bei den Versätzen 0, 320 und 2.048 ist der zusätzliche Rückpuls jeweils der 184. physische E-Puls. Er liegt im ersten Schritt von G1 58, bei X-Schritt 1.369 und 4.000 Schritten/s. Bei 320 liegt die Mitte bei 27,37 statt 30,42 mm/s, bei 2.048 bei 27,37 statt 30,46. Mit 8.000 steigt sie auf 28,66 statt 26,99. Die 96er nehmen 0,478 bzw. 9,212 zusätzliche G1/s bis zur letzten Bestätigung an, das 128er-Mittel steigt um 11,551. Das reicht weiterhin nicht für die nominellen Vorgaben.
+
+**Empfang.** Alle 40 [früheren Startphasen](#empfangsprüfung-auf-289) mit B64, Advance und 20.000 Kommentarbytes/s im Lastfenster geprüft. Alle 10.108 Bytes je Fahrt, positive innere Übergänge, kein Leerlauf, 3.072 X, netto 384 E. Eine TX-Reihenfolge je Aufnahme. 800 gezielt fehlerhafte Übergänge verworfen. Die Zeile nennt jeweils zuerst die Referenz und dann den Entwurf.
+
+| RF2000 | Kleinster Abstand zum dritten Zeichen in Takten | Versatz des Minimums im Entwurf | Maximale Belegung | Versatz des Maximums im Entwurf |
+|---|---:|---:|---:|---:|
+| 60 mit ADC-Rampe | 156 → 179 | 800 | 104 → 95 | 15.920 |
+| 75 mit festem ADC | 199 → 235 | 12.000 | 149 → 160 | 16.640 |
+
+**Wiederholung.** Für den Kreditvergleich `g1_rx_credit_check.py` mit den oben festgelegten Bindungen, `--offset` je Versatz, `--finish 940 --guard 160 --advance on`. Für die 40 Empfangsprüfungen [a9954720](https://github.com/Nibbels/Repetier-Firmware/commit/a9954720c0ff58d9f2983e298e7e0f17f07ff28f) mit `g1_rx_ring.py bind plateau fixed 64 --extended-offsets` und `g1_rx_ring.py bind plateau ramp 64`. Jeweils `run plateau PROFIL 64 on TEMPO VERSATZ` und `g1_rx_continuity.py` auf den geprüften Aufnahmen. Alle 20 Startversätze aus dem erweiterten Messwerk. Keine Aussage über beliebige Phasen oder Dauerlast.
