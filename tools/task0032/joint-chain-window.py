@@ -44,7 +44,7 @@ def review_ack_only_source(root):
     # 64493 worst second sum. Comment bytes never extend the frame.
     # Replay remains foreground-owned, sticky loss checked per byte.
     # No TX writer intervenes between reads except requestResend, which
-    # rechecks both failures. Comment-only headers and body bytes skip append. They
+    # rechecks both failures. Only comment body bytes skip append. They
     # still advance the tail, prefix and visit budget, including on wrap.
     # Preview remembers only impossible ASCII/binary M starts. A split
     # marker stays live, a possible one still requires the whole prefix.
@@ -86,7 +86,7 @@ def review_ack_only_source(root):
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","static __attribute__((noinline)) void serviceActiveTransportTx()",
-         "b94213ca357c4da0b2e9cca8a2efd78a9ec61d6d3551d029433292733cefcfc7"),
+         "c90144aa99723fc26346b613c80066a1fe817103ccd3e5cef978ab62933da313"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
