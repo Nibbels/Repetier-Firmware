@@ -2,7 +2,7 @@
 """RF2000-X44. Require the pinned guard cut AND a separate expiry cut.
 
 Run with the meter from g1_rx_joint.py, the original ZIP and a fresh work
-directory. Reassemble runs 8 or 11 with --original pointing at its stall trace.
+directory. Reassemble runs 8, 11 or 14 with --original pointing at its stall trace.
 The historical sticky-flag check is unchanged. The second input starts
 exactly one character later and must pass it, with all seven controls.
 """
@@ -33,6 +33,11 @@ class Witness:
 
 
 CASES = {
+    '8bcda73196f3eb0cb155a06a962a6f66f074bda0468a05bc5d0924e5d166686a': Witness(
+        '62115e89f74edacb18c2c168c252a8ee9bed7c9c',
+        '813826c0d66b136d7ff518e56584484cb7cfef606f9a4e5fd2a560ebcfc76185',
+        'eb743cf97be073be6f03b8e3ec646a3e3b977986bb3cadb448978ef439b110b9',
+        150, 0xc0d2, 4829355, 3, 4829390),
     '518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c': Witness(
         'b9137506e93b537b9f9953c8eebf504b9a688bee',
         '683d19d1b17faefb3184c2e609307cd07a053c37470368d279770cc1c2c759cf',
