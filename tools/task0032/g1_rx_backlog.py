@@ -39,6 +39,14 @@ def analyze(path):
                    comment=peak-107, at=arrival[peak],
                    busyCycles=None if last is None else arrival[peak]-arrival[last],
                    bins25ms=[max(levels[i:i+500]) for i in range(108, len(wire), 500)])
+    if last is not None:
+        upper = bisect_left(freed, arrival[peak])
+        stamps = [arrival[last], *freed[last:upper], arrival[peak]]
+        summary.update(arrivals=peak-last+1, commits=upper-last,
+                       longestGap=max(b-a for a, b in zip(stamps, stamps[1:])))
+        assert summary['arrivals']-summary['commits'] == summary['peak']
+    if doc.get('modelOnly'):
+        summary.update(modelOnly=True, simulatedVisit=doc['simulatedVisit'])
     if not success:
         assert levels[-1] == len(wire)-len(tail)
         return summary
