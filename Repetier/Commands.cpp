@@ -230,15 +230,17 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     }
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
-    if (serviceTemperatureTick()) {
-        if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}
-        // Only the empty, unpaused outer loop reaches NotBusy here. Give
-        // bytes accumulated during regulation one ordinary bounded visit
-        // before keys, DMS and LCD. Never dispatch or re-enter a waiting command.
-        if (state == NotBusy && HAL::serialByteAvailable()) {
-            GCodeInput::readFromSerial();
-            GCodeInput::serviceEmergencyInput();
-        }
+    const bool regulated = serviceTemperatureTick();
+    if (regulated && serviceTransportFailure()) {uid.refreshEmergencyPage();return;}
+    // Only the empty, unpaused outer loop reaches NotBusy. After the
+    // temperature check, share one bounded receive visit between the
+    // thermal and scan ticks. Never dispatch here or consume a second tick.
+    if (state == NotBusy && (regulated || (scanTickDue && !HAL::temperatureTickPending()))
+        && HAL::serialByteAvailable()) {
+        GCodeInput::readFromSerial();
+        GCodeInput::serviceEmergencyInput();
+    }
+    if (regulated) {
         if (state == WaitHeater)
             Commands::printTemperatures(); // Selfcontrolling timediff
         if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}

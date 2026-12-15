@@ -366,6 +366,24 @@ static void emptyAfterByte() {
     }
 }
 static void commentBoundaries() {
+    // A previous binary command leaves stale header fields after its
+    // length is reset. A standalone ';' must restore an ASCII header.
+    resetProbe();
+    const auto binary=v2(2,false);
+    for(auto byte:binary) put(byte);
+    put(';');
+    GCodeInput::readFrame();
+    assert(offered==1 && frame.binary && !frame.length && frame.expectedLength==binary.size());
+    assert(UsbSerial::snapshotReceive().size==1);
+    ReceiveFrame header=frame;
+    assert(!header.append(';',false));
+    GCodeInput::readFrame();
+    assert(frame.comment && !frame.binary && !frame.length && !frame.expectedLength);
+    assert(header.comment==frame.comment && header.binary==frame.binary && header.expectedLength==frame.expectedLength);
+    for(uint8_t c: {'M','1','1','2','\r','\n','G','0','\n'}) put(c);
+    GCodeInput::readFrame();
+    assert(!UsbSerial::available() && !overflows && offered==2 && offerLen==3);
+    assert(!frame.comment && !frame.binary && !frame.length && !frame.expectedLength);
     // All byte values after ';', both with and without a command. Force
     // wrap and compare the ordinary reader to the framer used by preview.
     for (bool partial : {false,true}) for (unsigned b=0;b<256;++b) {
