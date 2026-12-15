@@ -216,12 +216,16 @@ struct ProbeJob {
 } printJob;
 }
 static uint32_t clockMs=0;
+static unsigned faultAfter=0;
 static unsigned timeReads=0, offered=0, offerLen=0, overflows=0, classifications=0;
 namespace HAL {
 static bool serialByteAvailable() { return UsbSerial::available(); }
 static uint8_t serialReadByte() {
     int b=UsbSerial::read();
     assert(b>=0);
+    if(faultAfter && !--faultAfter) {
+        UCSR0A=_BV(FE0); UDR0=0; USART0_RX_vect();
+    }
     return uint8_t(b);
 }
 static millis_t timeInMilliseconds() { ++timeReads; return clockMs; }
@@ -257,6 +261,8 @@ static ProbePreview previewSession() { return {}; }
 static void resetProbe() {
     UsbSerial::begin();
     frame=ReceiveFrame{};
+    markerFreePrefix=0;
+    faultAfter=0;
     serialReceive=ReceiveSession{};
     previewedHead=0xff;
     pendingAck=PendingAck{};
@@ -317,6 +323,42 @@ static void callerBoundaries() {
     }
     assert(reads==582 && previews==574);
 }
+static void commentBoundaries() {
+    // All byte values after ';', both with and without a command. Force
+    // wrap and compare the ordinary reader to the framer used by preview.
+    for (bool partial : {false,true}) for (unsigned b=0;b<256;++b) {
+        resetProbe();
+        for(unsigned n=0;n<126;++n) { put('x'); assert(UsbSerial::read()=='x'); }
+        if(partial) put('G');
+        put(';');
+        GCodeInput::readFrame();
+        assert(frame.comment && !frame.binary && frame.length==unsigned(partial));
+        ReceiveFrame expected=frame;
+        const bool complete=expected.append(uint8_t(b),false);
+        const bool end=!b || b=='\r' || b=='\n';
+        assert(complete==(end && partial) && expected.comment==!end);
+        put(uint8_t(b));
+        GCodeInput::readFrame();
+        assert(!UsbSerial::available() && !overflows && offered==unsigned(complete));
+        assert(frame.comment==expected.comment && frame.binary==expected.binary);
+        if(complete) assert(offerLen==2 && !frame.length);
+        else assert(frame.length==expected.length);
+        assert(std::memcmp(frame.bytes,expected.bytes,expected.length)==0);
+    }
+    // Inject sticky FE from the actual RX ISR at every position in a
+    // full ring. No second read may follow, even in discarded text.
+    for(unsigned n=1;n<=127;++n) {
+        resetProbe();
+        put(';');
+        for(unsigned i=1;i<127;++i) put('x');
+        markerFreePrefix=127;
+        faultAfter=n;
+        GCodeInput::readFrame();
+        assert(UsbSerial::lossFlags()==_BV(FE0) && !faultAfter);
+        assert(UsbSerial::snapshotReceive().size==127-n && markerFreePrefix==127-n);
+        assert(!offered && !overflows && frame.comment && !frame.length);
+    }
+}
 static void terminalAndDeadline() {
     for(unsigned used=0;used<64;++used) {
         resetProbe();
@@ -372,8 +414,8 @@ static void terminalAndDeadline() {
 }
 
 int main() {
-    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); terminalAndDeadline();
-    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 64 terminal/deadline occupancies PASS");
+    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); commentBoundaries(); terminalAndDeadline();
+    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 512 comment bytes and 127 FE cuts, 64 terminal/deadline occupancies PASS");
 }
 """
 
@@ -424,6 +466,10 @@ def mutate(source, relative, old, new):
 # then fail an independent numeric/behavioral assertion. Never count a
 # compile failure as behavioral mutation detection.
 runtime_controls = (
+    ("swallow-comment-end", "GCodeInput.cpp", "frame.comment && !ReceiveFrame::asciiEnd(byte)",
+     "frame.comment"),
+    ("ignore-mid-visit-loss", "GCodeInput.cpp", "UsbSerial::lossFlags() || (waiting &&",
+     "false || (waiting &&"),
     ("resend-limit", "ResendEnvelope.h", "length>GCodeFields::maxReceiveFrameBytes",
      "length>=GCodeFields::maxReceiveFrameBytes"),
     ("receive-limit", "GCodeInput.cpp", "frame.length == GCodeFields::maxReceiveFrameBytes",

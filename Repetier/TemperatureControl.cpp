@@ -500,8 +500,13 @@ void Extruder::manageTemperatures() {
         // Elapsed time and derivative on measurement with a 0.5 s low-pass filter.
         // Do not integrate unobserved error after a missed service or invalid sample.
         const millis_t elapsed = time - act->lastTemperatureUpdate;
-        const float dt = act->pidHistoryValid && elapsed > 0 && elapsed <= 1000 ? elapsed * 0.001f : 0;
-        if (dt > 0) {
+        const bool validPeriod = act->pidHistoryValid && elapsed > 0 && elapsed <= 1000;
+        // An unchanged reading is a fixed point only with zero filtered
+        // slope. A pending derivative must still decay, even while passive.
+        const bool updateSlope = validPeriod && (act->currentTemperatureC != act->previousTemperature
+                                                 || act->filteredSlope != 0);
+        const float dt = validPeriod && (heatingRequested || updateSlope) ? elapsed * 0.001f : 0;
+        if (updateSlope) {
             const float slope = (act->currentTemperatureC - act->previousTemperature) / dt;
             act->filteredSlope += dt / (0.5f + dt) * (slope - act->filteredSlope);
         } else {
@@ -512,11 +517,11 @@ void Extruder::manageTemperatures() {
         act->pidHistoryValid = true;
 
         uint8_t output = 0;
-        const float error = act->targetTemperatureC - act->currentTemperatureC;
         if (!heatingRequested) {
             act->stopDecouple();
             act->tempIState = 0;
         } else {
+            const float error = act->targetTemperatureC - act->currentTemperatureC;
             const float pd = act->pidPGain * error - act->pidDGain * act->filteredSlope;
             const float candidate = RMath::clamp(act->tempIState + act->pidIGain * error * dt,
                                               act->tempIStateLimitMin, act->tempIStateLimitMax);

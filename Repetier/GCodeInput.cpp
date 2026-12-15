@@ -63,6 +63,10 @@ struct ReceiveFrame {
     bool comment;
     bool borrowedText;
     uint8_t bytes[GCodeFields::maxReceiveFrameBytes];
+    static bool asciiEnd(uint8_t byte) {
+        return !byte || byte == '\r' || byte == '\n';
+    }
+
     // One wire framer serves canonical parsing and read-only emergency preview.
     bool append(uint8_t byte, bool asciiOnly) {
         if (!length && !comment) {
@@ -75,7 +79,7 @@ struct ReceiveFrame {
                 expectedLength = BinaryFrame::size(bytes);
             return length == expectedLength;
         }
-        if (!byte || byte == '\r' || byte == '\n') {
+        if (asciiEnd(byte)) {
             comment = false;
             if (length) {
                 bytes[length++] = 0;
@@ -739,11 +743,17 @@ void GCodeInput::readFrame() {
         // Keep both asynchronous fences: sticky loss, and a terminal
         // transition during replay. Healthy reads still have the final
         // admission fence before publishing a command or accepting M112.
-        if (UsbSerial::transportFailed() || (waiting && Printer::printJob.emergencyLocked()))
+        // Only a foreground writer can fail TX. Entry and requestResend
+        // already check it, and no other writer runs between these reads.
+        if (UsbSerial::lossFlags() || (waiting && Printer::printJob.emergencyLocked()))
             return;
         const uint8_t byte = HAL::serialReadByte();
         if (markerFreePrefix)
             --markerFreePrefix;
+        // Until an ASCII terminator, append would leave every field intact.
+        // Consume one byte and one unit of budget, including across ring wrap.
+        if (frame.comment && !ReceiveFrame::asciiEnd(byte))
+            continue;
         if (!frame.length && !frame.comment) {
             if(waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
                 if(byte)binarySyncZeros=0;else ++binarySyncZeros;
