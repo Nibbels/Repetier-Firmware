@@ -250,6 +250,16 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
         ("queuePeriod","queuedEnergyPeriod(")):
         pcs=entries(prefix)
         assert len(pcs)==1,(key,pcs)
+        if key == "queueRecompute":
+            # A simple rise and an attained braking limit now bypass the
+            # general boundary calculation. Both still compute a period.
+            # Count only the queued caller of the shared quotient helper.
+            # A failed general boundary remains charged even before division.
+            for callee in ("queuedEnergyPeriod(", "StepExecutor::queuedRestPeriod("):
+                calls = [pc for pc in reached if name(pc).startswith("StepExecutor::armQueuedEnergy(")
+                         and ins[pc][1] in ("call", "rcall") and "<"+callee in ins[pc][2]]
+                assert len(calls) == 1, (key, callee, calls)
+                pcs.extend(calls)
         add(key,pcs)
     # Exact linked call sites distinguish slow scale recomputation and
     # the nontrivial root from a reused/unchanged energy boundary.

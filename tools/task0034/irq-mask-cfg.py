@@ -658,7 +658,9 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                 cumulative = cumulative_vector(ins, g, blocked, cost, root=root)
                 assert cumulative["maxOwnClocksByOpenInstructionCount"][0] == admission_bound
                 results[v]["cumulativeAdmission"] = cumulative
-                path = results[v]["conditionalOwnCpuBudget"]["pathBudget"]
+                budget = results[v]["conditionalOwnCpuBudget"]
+                assert budget["closedConditionalGraph"], (p, budget.get("error"))
+                path = budget["pathBudget"]
                 assert path["closedConditionalPaths"]
                 results[v]["settledQueueCumulativeAdmission"] = settled_queue_cumulative(
                     ins,g,blocked,cost,root=root,landmarks=path["landmarks"],unrestricted=cumulative)

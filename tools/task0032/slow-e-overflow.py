@@ -114,7 +114,11 @@ PINS = {
     # Bind both new callees, not only their executor call sites.
     # Exact cruise reuse changes no boundary or E debt. Keep the
     # full linked bound for slots which require a fresh computation.
-    "StepExecutor.cpp": "4d67a0f18c532be5c49c405fb156f3a3e3c73fbd",
+    # The attained braking limit falls by drop on every later slot.
+    # This cannot be an interior settled plateau. Its latch is reset on
+    # every activation and re-arm. The warm reuse test still runs first
+    # and does not change any E, compare or pulse publication.
+    "StepExecutor.cpp": "3dd7a6d91edb14f2af266e3215673aa653d31865",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",

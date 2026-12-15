@@ -461,12 +461,16 @@ def review_prepared_queue_source(root):
         # Falling caps and the deferred stepsRemaining read occur only
         # after the ordinary-pair return. No live slot is revised here.
         # Grid/repeat execution and all linked costs require fresh proof.
+        # Each ordinary saturated falling boundary forces the next
+        # energy to before - drop. Its cap decreases by exactly drop.
+        # Neither flattened horizon uses this carry. Re-arm, repeat
+        # and transfer all reset it before reserving another exit.
         # Square the target once. The rising shortcut is admissible only
         # for before <= target <= exit, a lower bound on every cap.
         # A cached peak at or below the reserved exit is also exact inside
         # the stopping horizon. A one-unit smaller exit excludes reuse.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","e2b1583d2ca9f838412cc26d33dea1bee8f6e06993478cc4c0f879c82a82d6eb"),
+         "\n// Isolate completion from step scheduling.","bc2617e0d558022cc795b138e4d63b3bcd768ecc8f3828a3433a3d4e16f0d59d"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
