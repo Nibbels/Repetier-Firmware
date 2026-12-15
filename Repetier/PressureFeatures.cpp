@@ -110,18 +110,19 @@ SenseOffsetService beginSenseOffsetService(uint32_t now) {
 void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, uint8_t events) {
     auto& controller = Printer::senseOffsetControl;
     auto& offset = Printer::zOffset;
-    bool thermal = senseThermalReady(HAL::timeInMilliseconds());
-    int32_t endBalance;
-    {
-        InterruptProtectedBlock lock;
-        endBalance = Printer::extrusionOutput.nominalBalanceLocked();
-        if (!before.eligible || !thermal || !senseContextLocked() || (events & StrainGauge::Failed))
-            controller.revokeObservationLocked();
-    }
-
+    // An ineligible start already revokes this observation. Only a
+    // previously eligible conversion needs another readiness check here.
+    bool thermal = before.eligible && senseThermalReady(HAL::timeInMilliseconds());
     // A service may publish the old conversion and submit the next trigger.
     // Retire the old decision before processing that new submission.
     if (events & StrainGauge::Published) {
+        int32_t endBalance;
+        {
+            InterruptProtectedBlock lock;
+            endBalance = Printer::extrusionOutput.nominalBalanceLocked();
+            if (!thermal || !senseContextLocked() || (events & StrainGauge::Failed))
+                controller.revokeObservationLocked();
+        }
         StrainGauge::Sample sample;
         bool valid = Printer::strainGauge.latest(HAL::timeInMilliseconds(), sample) == StrainGauge::Availability::Ready;
         if (valid) {
@@ -194,13 +195,15 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
     // A revoked call, including an actual S change, cannot admit the driver
     // call's successor. Retire its dirty history at the next begin; only a
     // new clean Started/Confirmed pair may open another observation.
-    if (!controller.serviceCleanLocked()) {
+    // Without a publication there was no numeric work or debt endpoint.
+    // Check context once here, under the same lock as submission/confirmation.
+    if (!controller.serviceCleanLocked() || !thermal
+        || (events & StrainGauge::Failed) || !senseContextLocked()) {
         // begin may have observed settlement after taking NumericDirty while
         // the interrupt's CallInterrupted bit remained. Close that Fresh gate.
         controller.revokeObservationLocked();
         return;
     }
-    if (!senseContextLocked() || !thermal) controller.revokeObservationLocked();
     if (events & StrainGauge::Started) {
         submittedAt = now;
         controller.submittedLocked();

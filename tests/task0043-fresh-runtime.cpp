@@ -87,7 +87,8 @@ struct TemperatureController {
     float currentTemperatureC=210,targetTemperatureC=210;
     bool calibrated=true;
     bool defect=false,decoupled=false;
-    bool pidCalibrationValid()const{return calibrated;}
+    mutable unsigned readinessChecks=0;
+    bool pidCalibrationValid()const{++readinessChecks;return calibrated;}
     bool heatingRequested()const{return targetTemperatureC>=40;}
     bool isSensorDefect(){return defect;}bool isSensorDecoupled(){return decoupled;}
     uint16_t maximumTargetC(){return 275;}uint16_t effectiveCutoffC(){return 280;}
@@ -186,13 +187,14 @@ void disableCMPnow(bool){InterruptProtectedBlock lock;loseSenseOffsetReferenceLo
 }
 void TemperatureController::invalidatePidCalibration(){calibrated=false;InterruptProtectedBlock lock;Printer::senseOffsetControl.revokeObservationLocked();}
 static bool moving=true;
+static unsigned queuedMotionChecks=0;
 struct ErrorState {void start(int32_t){}}stepErrors[2];
 struct StepExecutor {
     enum class DirectionOwner{Direct,Queued};
     static DirectionOwner directionOwner;
     static int32_t queuedPrimarySteps;
     static float nominalFeedrate_;
-    static bool queuedMotionMoving(){return moving;}
+    static bool queuedMotionMoving(){assert(!interruptsEnabled);++queuedMotionChecks;return moving;}
     static void initializeQueuedPath(PrintLine&);
     static void adjustDirections(PrintLine&){}
 };
@@ -410,7 +412,27 @@ static void lowerAndOffsetSettlement(){
      c.targetPublishedLocked(99);c.observeSettlementLocked(500,false);assert(c.offsetReadyLocked());}
     std::puts("fresh runtime: pending Lower survives lifecycle/reset races; actual rounded-same CMP publication and one-shot fresh Z PASS");
 }
+static void thermalEndCheck(){
+    // A cold start cannot admit a trigger, even if the driver returns
+    // with an eligible hotend. A warm start must recheck after the driver.
+    for(bool warm:{false,true}){
+        reset();
+        auto& t=hotend.tempControl;
+        auto& control=Printer::senseOffsetControl;
+        t.currentTemperatureC=warm?210:110;
+        const auto before=beginSenseOffsetService(clockMs);
+        assert(before.eligible==warm);
+        t.currentTemperatureC=warm?110:210;
+        t.readinessChecks=0;
+        finishSenseOffsetService(before,clockMs,StrainGauge::Started);
+        assert(!control.serviceCleanLocked()&&"ineligible boundary admitted a trigger");
+        assert(t.readinessChecks==unsigned(warm)&&"wrong number of thermal rechecks");
+        assert(!acceptedConversions&&!Printer::zOffset.senseMicrometers());
+    }
+    std::puts("fresh runtime: rejected cold starts and rechecked eligible starts PASS");
+}
 static void thermalBeforeOverwrite(){
+    thermalEndCheck();
     reset();while(acceptedConversions<9)tick();
     duringConversion=+[]{clockMs+=TemperatureReading::displayMaxAgeMs+1;};
     ThermalEmergency::SensorObservation next;next.publishedAt=clockMs+TemperatureReading::displayMaxAgeMs+1;
@@ -518,6 +540,42 @@ static void dirtyFooterRecovery(){
     std::puts("fresh runtime: supplied-event dirty/Fresh seam, new settlement and clean Started/Confirmed recovery PASS");
 }
 
+static void finishWithoutPublication(){
+    auto visit=[](uint8_t event){
+        const auto before=beginSenseOffsetService(++clockMs);
+        finishSenseOffsetService(before,clockMs,event);
+    };
+    for(uint8_t event:{uint8_t(StrainGauge::None),uint8_t(StrainGauge::Started),uint8_t(StrainGauge::Confirmed)})
+    for(unsigned cut=0;cut<6;++cut){
+        reset();submittedAt=UINT32_MAX;
+        auto& control=Printer::senseOffsetControl;
+        visit(StrainGauge::None); // observe settlement before a later trigger
+        if(event!=StrainGauge::Started)visit(StrainGauge::Started);
+        if(event==StrainGauge::None)visit(StrainGauge::Confirmed);
+        const auto before=beginSenseOffsetService(++clockMs);
+        assert(before.eligible&&control.serviceCleanLocked());
+        const auto previous=submittedAt;
+        if(cut==1)beforeLock=+[]{moving=false;};
+        if(cut==2)beforeLock=+[]{InterruptProtectedBlock lock;Printer::senseOffsetControl.revokeObservationLocked();};
+        if(cut==3)beforeLock=+[]{leaseFault=true;};
+        if(cut==4)hotend.tempControl.currentTemperatureC=110;
+        // Supply Failed both alone and alongside a successor event. Failure must win.
+        queuedMotionChecks=0;
+        finishSenseOffsetService(before,clockMs,event|(cut==5?StrainGauge::Failed:0));
+        assert(!beforeLock&&interruptsEnabled&&!acceptedConversions&&!Printer::zOffset.senseMicrometers());
+        if(cut){
+            assert(!control.serviceCleanLocked()&&!control.confirmedLocked()&&!control.collectingLocked()
+                &&submittedAt==previous&&"failed or interrupted service admitted a successor");
+        }else{
+            const bool started=event==StrainGauge::Started;
+            assert(queuedMotionChecks==1&&"expected one locked motion check without publication");
+            assert(control.serviceCleanLocked()&&control.confirmedLocked()==!started&&control.collectingLocked()==!started);
+            assert(submittedAt==(started?clockMs:previous));
+        }
+    }
+    std::puts("fresh runtime: single locked motion check without publication and rejection before submission/confirmation PASS");
+}
+
 static unsigned profileStores=0;
 static bool storageFails=false;
 static BedMeshProfile::Offset savedOffset{};
@@ -613,5 +671,5 @@ static void driverCutMatrix(){
 }
 int main(int argc,char** argv){
     if(argc==2){assert(!std::strcmp(argv[1],"adc-cuts"));driverCutMatrix();return 0;}
-    assert(argc==1);basicGainAndFreshness();demandRetirement();serviceGapAndRates();continuousShortMoves();lowerAndOffsetSettlement();thermalBeforeOverwrite();finalCommitRaces();dirtyFooterRecovery();actualOwnerBoundaries();assert(interruptsEnabled&&!zPulse);
+    assert(argc==1);basicGainAndFreshness();demandRetirement();serviceGapAndRates();continuousShortMoves();lowerAndOffsetSettlement();thermalBeforeOverwrite();finalCommitRaces();dirtyFooterRecovery();actualOwnerBoundaries();finishWithoutPublication();assert(interruptsEnabled&&!zPulse);
 }
