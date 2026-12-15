@@ -25,6 +25,11 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'lean': 'ead27a8f9e987f7db23bef6cb49dcd14177988f2',
+    'stepper': '3441f3209575388e3f21aca42db54a01f72cdfbf',
+    'scantext': '9257b54571154440be77a70c913782666214dd64',
+    'horizon': 'd4ff82ae41d7d90628a58efbbec5c3f56dc69912',
+    'combo': '4369f68de52f0e45069baa2a13e1083f57e62968',
     'r2': 'a603b1e75f31053c8e5343f567681f4a65fefd54',
     'r3': 'f06f9a0d53985a2fb5f190d6257910c2c705da48',
     'r4': 'e24d44f954129db38a762d5fdc1afe115ff2c6ec',
@@ -56,7 +61,7 @@ def bind(bench,out,variant):
     if variant == 'wide':
         tree = sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD^{tree}'], text=True).strip()
         assert tree == '87908b31a4b7300eeef69757b87ac80b3cd14416'
-    for name in ('UsbSerial.h','GCodeInput.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
+    for name in ('UsbSerial.h','GCodeInput.cpp','Commands.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
         assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1]==(Path(variant)/'Repetier'/name).read_bytes()
     d=dest/'tools/task0032'
     edit(d/'g1_ratio_matrix.py',[('2a9faa7748b776846e344bdc8363e7fd20c6e409',meta['sha']),
@@ -97,7 +102,27 @@ def prepare(src,dest,b):
             assert s.count(old)==1
             s=s.replace(old,new)
         f.write_text(s)
-def run(kind,b,mode,feed,d,archive,evidence):
+def expose_checked_orders(d):
+    # The old PR281 checker verifies every row, then asserts a single
+    # result. Keep its default contract. Let this meter retrieve both.
+    edit(d/'g1_combined_check.py', [
+        ('def verify(path,job,elf):', 'def verify(path,job,elf,*,all_orders=False):'),
+        ('    single,=results', '    if all_orders:return results\n    single,=results')])
+
+
+def orders(rows):
+    assert len(rows) in (1,2)
+    if len(rows)==1:
+        assert not rows[0].get('actualTx',{}).get('emptyCompletionStore')
+        return [None]
+    ties=[r['actualTx']['emptyCompletionStore'] for r in rows]
+    assert [t['order'] for t in ties]==['complete-before-store','store-before-complete']
+    left,right=({k:v for k,v in t.items() if k!='order'} for t in ties)
+    assert left==right and left['cycle']>0 and left['completedFrameId']>=0
+    return ties
+
+
+def run(kind,b,mode,feed,d,archive,evidence,verify_only=False):
     root, out = Path('.'), Path('pairs')
     meter=root/f'{kind}-{b}'
     s=(meter/'tools/task0032').resolve()
@@ -111,26 +136,35 @@ def run(kind,b,mode,feed,d,archive,evidence):
     dest=out/f'{kind}-{b}'
     dest.mkdir(exist_ok=True,parents=True)
     file=dest/g.name(job)
-    assert not file.exists()
-    sp.run([sys.executable,'-B',s/'g1_combined_sweep.py','--archive',archive,'--evidence',evidence,'--advance',mode,'--feed',str(feed),'--offset',str(d),'--out',file],check=True)
-    raw,=json.loads(zlib.decompress(file.read_bytes()))['rows']
-    r=g.verify(file,job,meta['targets'][job[0]]['elf_sha256'])
-    m=margin(raw,job,r)
-    stats=dict(releaseProof=False, elf=meta['targets'][job[0]]['elf_sha256'],adc=kind,B=b,mode=mode,feed=feed,offset=d,sha=g.SHA,**m)
-    if r['status']=='completed':
-        p=raw['actualPeripherals']
-        pwm=p['actualPwmServices']
-        assert p['initialState']['timer0Ocr']==[0,b]
-        assert [x['due'] for x in pwm]==list(range(64*(b+1),raw['elapsedCycles']+1,4096))
-        assert not raw['actualRx']['dorEvents']
-        assert r['motion']['x']==3072 and r['motion']['e']['net']==384 and not r['motion']['stops']
-        assert all(c['value']==512-(0 if kind.endswith('fixed') else (c['cycle']+800000)//1600000) for c in p['adc']['completions'])
-        stats.update(peak=r['transport']['udrToCommitBacklog'],rearm=p['maximumObservedPwmRearmCycles'],stamp=r['transport']['inputSha256'])
-    else:
-        assert r['status']=='rx-loss'
-        stats.update(loss=r['loss']['offered'],peak=r['loss']['offered']-r['loss']['consumed'])
-    print(json.dumps(stats),flush=True)
-    file.with_suffix('.stats').write_text(json.dumps(stats))
+    if not verify_only:
+        assert not file.exists()
+        sp.run([sys.executable,'-B',s/'g1_combined_sweep.py','--archive',archive,'--evidence',evidence,'--advance',mode,'--feed',str(feed),'--offset',str(d),'--out',file],check=True)
+    rows=json.loads(zlib.decompress(file.read_bytes()))['rows']
+    ties=orders(rows)
+    results=g.verify(file,job,meta['targets'][job[0]]['elf_sha256'],all_orders=True)
+    assert len(results)==len(rows)
+    values=[]
+    for raw,r,tie in zip(rows,results,ties):
+        m=margin(raw,job,r)
+        stats=dict(releaseProof=False, elf=meta['targets'][job[0]]['elf_sha256'],adc=kind,B=b,mode=mode,feed=feed,offset=d,sha=g.SHA,**m)
+        if r['status']=='completed':
+            p=raw['actualPeripherals']
+            pwm=p['actualPwmServices']
+            assert p['initialState']['timer0Ocr']==[0,b]
+            assert [x['due'] for x in pwm]==list(range(64*(b+1),raw['elapsedCycles']+1,4096))
+            assert not raw['actualRx']['dorEvents']
+            assert r['motion']['x']==3072 and r['motion']['e']['net']==384 and not r['motion']['stops']
+            assert all(c['value']==512-(0 if kind.endswith('fixed') else (c['cycle']+800000)//1600000) for c in p['adc']['completions'])
+            stats.update(peak=r['transport']['udrToCommitBacklog'],rearm=p['maximumObservedPwmRearmCycles'],stamp=r['transport']['inputSha256'])
+        else:
+            assert r['status']=='rx-loss'
+            stats.update(loss=r['loss']['offered'],peak=r['loss']['offered']-r['loss']['consumed'])
+        if tie:stats['txTie']=tie
+        values.append(stats)
+    report=values[0] if len(values)==1 else dict(orders=values,releaseProof=False)
+    print(json.dumps(report),flush=True)
+    if not verify_only:
+        file.with_suffix('.stats').write_text(json.dumps(report))
 
 
 def main():
@@ -144,6 +178,8 @@ def main():
         parser.add_argument('variant', choices=tuple(BUILDS) + tuple(TRIALS))
         parser.add_argument('profile', choices=('fixed', 'ramp'))
         parser.add_argument('b', type=int, choices=(64, 96, 128, 148, 159, 160))
+    binder.add_argument('--extended-offsets', action='store_true')
+    probe.add_argument('--verify-only', action='store_true')
     probe.add_argument('mode', choices=('on', 'off'))
     probe.add_argument('feed', type=int)
     probe.add_argument('offset', type=int)
@@ -151,13 +187,20 @@ def main():
     kind = a.variant + '-' + a.profile
     if a.operation == 'bind':
         base = Path(kind + '-64')
+        if a.extended_offsets and (a.b!=64 or a.profile!='fixed'):
+            arg.error('Extend only the base fixed 64 meter')
         if a.b == 64:
             bind('fixsim' if a.profile == 'fixed' else 'fixramp', base, a.variant)
+            d = base/'tools/task0032'
+            expose_checked_orders(d)
+            if a.extended_offsets:
+                edit(d/'g1_combined_sweep.py', [('choices=(0,640,4096,16000)',
+                    'choices=(0,1,80,160,320,480,640,800,1280,2048,4096,4800,8000,12000,15360,15920,16000,16080,16640,32000)')])
         else:
             prepare(base, Path(f'{kind}-{a.b}'), a.b)
     else:
         folder = Path('build-' + a.variant)
-        run(kind, a.b, a.mode, a.feed, a.offset, folder.with_suffix('.zip'), folder)
+        run(kind, a.b, a.mode, a.feed, a.offset, folder.with_suffix('.zip'), folder, a.verify_only)
 
 
 if __name__ == '__main__':
