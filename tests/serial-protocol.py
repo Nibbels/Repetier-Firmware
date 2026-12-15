@@ -17,12 +17,15 @@ def prefix_mutations(receiver):
 
     missed = "completed emergency must be detected at this service visit"
     untrusted = "untrusted preceding frame must prevent emergency admission"
+    scan_missed = ("scan-emergency", "scan preview must detect M112 behind a pending ACK")
     return (
         ("skip-split", once("            if (i + 1 == rx.size)\n                break;",
                             "            if (i + 1 == rx.size)\n                continue;"),
          (("prefix-split-tab", missed), ("prefix-split-nv2", missed))),
         ("no-decrement", once("        if (markerFreePrefix)\n            --markerFreePrefix;\n", ""),
-         (("prefix-consume-refill", missed), ("prefix-aba", missed))),
+         (("prefix-consume-refill", missed), ("prefix-aba", missed), scan_missed)),
+        ("stale-size", once("    serialReceive.timeOfLastDataPacket = now;\n    previewedSize = 0;",
+                            "    serialReceive.timeOfLastDataPacket = now;"), (scan_missed,)),
         ("no-discard-reset", once("    markerFreePrefix = 0;\n", ""),
          (("prefix-resync", missed),)),
         ("semantic-false", once("    if (prefixReplayEmergency)\n        resetFromSerial();",
@@ -62,6 +65,7 @@ def main():
     wait_owner = command_loop[command_loop.index("void MachineInactivity::WaitOwner::admit()"):
                               command_loop.index("bool Commands::waitForMotion(")]
     periodic = command_loop.split("void Commands::checkForPeriodicalActions(enum FirmwareState state) {", 1)[1]
+    scan_periodic = periodic[:periodic.index("    serviceStrainGauge();")]
     periodic = periodic.split("    const bool scanTickDue", 1)[0]
     motion = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     dwell = motion[motion.index("void dwellMilliseconds("):motion.index("void homeAxes(")]
@@ -94,6 +98,7 @@ def main():
     with TemporaryDirectory(prefix="rfx-serial-replay-") as directory:
         build = Path(directory)
         (build / "serial-periodic-prefix.inc").write_text(periodic, encoding="utf-8")
+        (build / "serial-periodic-scan.inc").write_text(scan_periodic, encoding="utf-8")
         (build / "serial-wait-owner.inc").write_text(wait_owner, encoding="utf-8")
         (build / "serial-blocking-waits.inc").write_text(wait_result + dwell + wait_heaters, encoding="utf-8")
         (build / "serial-heater-policy.inc").write_text(heater_policy, encoding="utf-8")
@@ -120,6 +125,8 @@ def main():
         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
         subprocess.run([str(replay), "m3904-retired-wire"], check=True, timeout=10)
         subprocess.run([str(replay), "z-offset-host-barrier"], check=True, timeout=10)
+        for case in ("scan-ack", "scan-emergency"):
+            subprocess.run([replay, case], check=True, timeout=10)
         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for scenario in ("prime-serial-processing", "prime-serial-paused", "completion-serial-processing", "completion-serial-paused"):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
@@ -171,8 +178,8 @@ def main():
                 result = subprocess.run([str(mutant), case], capture_output=True, text=True, timeout=10)
                 assert result.returncode and assertion in result.stderr, (name, case, result.stdout, result.stderr)
                 rejected += 1
-        assert rejected == 8
-        print("Emergency prefix: 17 behavior cases and 8 compiled behavioral mutant rejections PASS")
+        assert rejected == 10
+        print("Emergency prefix: 17 behavior cases, 2 scan cases and 10 compiled behavioral mutant rejections PASS")
 
 
 if __name__ == "__main__":
