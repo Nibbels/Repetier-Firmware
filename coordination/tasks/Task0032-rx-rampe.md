@@ -41,3 +41,29 @@ Trotz 235 bis 255 weiterer Aufrufe sinkt die gesamte DMS-Eigenzeit je vollständ
 **Neuer Abnahmefehler im lokalen Modell, kein Hardwareversuch.** Das RF2000-Modell startet mit 200 °C am ersten Hotend und 200 °C Soll, ADC 90 an Kanal 13 und I-Anteil 64. Sonstige Eingänge bleiben auf dem festen Profil. Bei 60 mit Advance und 320 Takten Versatz beendet der breite Vergleich ohne Rampenoptimierung die Fahrt, Rückstand höchstens 136 und UART-Reserve nur neun Takte. Innerhalb des 500-ms-Kommentarfensters sind alle 257 begonnenen DMS-Besuche zulässig. Die zweite Temperaturprüfung zu überspringen, wenn der erste Kontext bereits gesperrt war, würde in diesem Teilfenster nichts sparen.
 
 Mit derselben Last im Rampenversuch 9e0b570b geht Byte-ID 8.810 bereits beim Empfang verloren. UDR-Leseabschluss für 8.808 bei Takt 8.913.971, drittes Zeichen fertig bei 8.913.896, Folgestart bei 8.913.920. Abstand −75 zum dritten Abschluss und −51 zum nächsten Start, DOR-Flag 8. Nur 14 Ringplätze belegt. Kurz zuvor lief die zweite gesperrte Kontextprüfung für SenseOffset. Die Kollision hängt von der konkreten zeitlichen Lage ab. Den Pfad als echten Gegenfall erhalten und die längsten Sperren bei gültigem heißen Kontext untersuchen.
+
+## Der Rampenversuch R2 im Vergleich
+
+[Prüfer f15701c0](https://github.com/Nibbels/Repetier-Firmware/commit/f15701c08ff0c05aaa035ee5f848fbfd5d6033eb) auf dem gestapelten Versuchszweig. Die Quellbäume für R2, R3 und R4 sind in `g1_rx_ring.py` gebunden. Vor der ersten neuen B-Phase jeweils das 64er Messwerk einrichten. Für diese drei Varianten fordert der Abschluss auch die Abarbeitung der vier ausstehenden Dienstbits durch das Programm innerhalb des unveränderten Nachlaufs. Das Gerät arbeitet weiter mit maximal 127 Bytes Kredit und 127 pro Lesebesuch.
+
+`g1_rx_arm.py` prüft am isolierten RF2000-Link die Energiewerte, ganzzahligen Wurzeln und Zeitintervalle für drei Profile zu 512 Schritten mit 11.428 Schritten/s und 228.570 Schritten/s². Gegenüber dem 255er-Vergleich sinkt die mittlere Eigenzeit von armQueuedEnergy in den 286 steigenden Schritten von 725,2 auf 616,2 und in den 286 fallenden von 907,4 auf 598,5 Takte. Bei 512 konstanten Schritten 248,2 auf 247,0. Einzelne andere Pfade werden länger, darunter der Höchstwert im konstanten Teil vor dem Bremsen von 571 auf 583. R3 liefert für diese drei Profile dieselben Zahlen wie R2. Die Eingangsarchive (wide, R2, R3) tragen die SHA-256-Anfänge bb04126265513c51, 36dfd33684288b51 und 63353ccb135b8bb1.
+
+| RF2000 R2, 10.108 Bytes, X 3.072, E netto 384 | Belegt von 255 | Kleinster Abstand zum dritten Zeichen in Takten |
+|---|---:|---:|
+| 40 mit Advance, fest, B64, Versatz 0 | 72 | +308 |
+| 60 mit Advance, ADC-Rampe, B64, Versatz 320 | 116 | +280 |
+| 75 ohne Advance, fest, B64, Versatz 0 | 118 | +114 |
+| 75 mit Advance, fest, B64, Versatz 0 | 215 | +233 |
+| 75 mit Advance, fest, B160, Versatz 0 | 213 | +304 |
+
+Jede Zeile schließt ohne Bewegungsstopp, DOR oder Ringverlust ab. Der feste ADC-Wert 512 bildet kein heißes Hotend ab. Die gesonderte V2-M112-Einspeisung nach 7.640 Kommentarbytes bei 75 mit Advance, B64 und Versatz 0 erreicht den Funktionsbeginn nach 164.426 Takten per Vorschau (wide) bzw. 98.846 Takten per regulärem Parser (R2), gerechnet vom ersten Drahtbit. Beide Male genau sechs normale Befehle und sechs Bestätigungen. Das ist keine Aussage über den Abschaltzeitpunkt oder eine garantierte Frist.
+
+Die lokale A73-Diagnose ohne zusätzliche Pfadausschlüsse ergibt bei RF1000/RF2000/v2/X44 noch 790/643/623/777 Byte. Engster Ansatz 2.449 − 1.682 Vordergrund − 103 Timer1 − 41 PWM = 623 Byte. Maximaler beobachteter gültiger SP-Verbrauch der fünf RF2000-Spuren 409 Byte. Aktuelle Pfadprüfung, IRQ-Schachtelung und echte Hochwasserstände bleiben offen.
+
+## Heißer Gegenfall und kürzere Sperren
+
+Zwei vollständige Wiederholungen reproduzieren das erste verlorene Byte mit identischem komprimiertem SHA-256 7638c7605e2b161f5990422e8c18bf3d622bd3ef7cd6f7f25016e39f74fe529a. `g1_rx_heat.py` erzeugt das Messwerk. `g1_hot_dor.py` enthält den eingefrorenen Gegenfall, den Gleichstand und die Kontrolle mit einem Takt Reserve. Der unabhängige FIFO-Beobachter im Test task0032-uart-fifo2 prüft denselben Verlust. Die gesamte Sperre dauert 393 Takte. Nach dem Ende von Zeichen 8.808 verbleiben 308 davon, dazu 311 Timer1, 564 Timer0 B, 57 Timer1, 80 Überlauf und 35 bis UDR. Zusammen 1.355 bei einem Abstand von 1.280. Die 57 ununterbrochenen Takte vom vorherigen IRQ-Rücksprung bis zum zweiten thermischen Test schließen eine neue Veröffentlichung in diesem Besuch aus.
+
+[R3 8f7c88e1](https://github.com/Nibbels/Repetier-Firmware/commit/8f7c88e120a2bb81b9a80711b5eea434f0c36da4) übernimmt den thermischen Vorentscheid aus #284 auf aktueller Basis. Ohne neue Messwertveröffentlichung prüft die Software den Bewegungszustand einmal unter der abschließenden Sperre. Der bisherige Verlustfall besteht auf dem lokalen Bild 93764e0, Rückstand 88, Abstand +71, neun Heizfreigaben, 52 Ausgangsflanken. Die verbleibende engste Stelle liegt wiederum in einer gültigen Schlusssperre. Die zulässigen Sperren reichen noch bis 504 Takte. R3 kostet gegenüber R2 auf allen Boards 28 Byte Flash, kein zusätzliches SRAM.
+
+[R4 3accd642](https://github.com/Nibbels/Repetier-Firmware/commit/3accd642463b37f2457a8fd9eec64c781593f4c6) prüft reine Vordergrundbedingungen vor der Sperre. Bewegungszustand, Unterbrechungen der Beobachtung, Fehler und Heiz-Lease werden weiter gesperrt geprüft. Vier lokale Hostprüfungen einschließlich 576 ADC-Unterbrechungen, 36 Abschlussfällen und 16 Negativkontrollen bestanden. Der lokale Build 55be6d85 kostet gegenüber R3 weitere 26 Byte Flash auf jedem Board. Der knappste Flashrest beträgt 372 Byte, die statische SRAM-Belegung bleibt gleich. Die beiden DMS-Varianten sind bis zum Vergleich und zur Prüfung des konkreten Kandidaten getrennte Versuche.
