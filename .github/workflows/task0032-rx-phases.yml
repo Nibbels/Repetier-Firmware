@@ -13,25 +13,6 @@ jobs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include:
-          - { series: paired, part: 0 }
-          - { series: paired, part: 1 }
-          - { series: paired, part: 2 }
-          - { series: paired, part: 3 }
-          - { series: paired, part: 4 }
-          - { series: paired, part: 5 }
-          - { series: paired, part: 6 }
-          - { series: paired, part: 7 }
-          - { series: paired, part: 8 }
-          - { series: paired, part: 9 }
-          - { series: ratio, part: 0 }
-          - { series: ratio, part: 1 }
-          - { series: ratio, part: 2 }
-          - { series: ratio, part: 3 }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -43,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: a1752ae240d538d8dbf478bbec37c4bc1c077670
+          ref: ccd1d6e42417df7e595cccac1225a3d14d770da3
           path: diagnosis
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -57,19 +38,21 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16912227920/zip" > "$RUNNER_TEMP/firmware.zip"
           echo "518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-      - name: Bind the fixed meter and require complete delivery
+      - name: Require the frozen early guard and the shifted sticky match
         run: |
           mkdir "$RUNNER_TEMP/binding"
           cd "$RUNNER_TEMP/binding"
           python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_joint.py" \
             "$RUNNER_TEMP/firmware.zip" 518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested"
-          python3 -B "$GITHUB_WORKSPACE/tools/task0032/g1_rx_capture.py" meter \
-            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }}
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_guard_cut.py" meter \
+            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          path: ${{ runner.temp }}/captures/
-          name: rx-${{ matrix.series }}-${{ github.sha }}-${{ matrix.part }}
-          compression-level: ${{ matrix.series == 'ratio' && 4 || 0 }}
+          path: |
+            ${{ runner.temp }}/captures/*.z
+            ${{ runner.temp }}/captures/*.json
+          name: rx-guard-${{ github.sha }}
+          compression-level: 4
           retention-days: 2
           if-no-files-found: error
