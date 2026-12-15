@@ -9,9 +9,9 @@ permissions:
   contents: read
   actions: read
 env:
-  DIAGNOSIS: d13cdf7a6df0fbdc19d27302f64af105cf30e918
-  TESTED: 62115e89f74edacb18c2c168c252a8ee9bed7c9c
-  TRIAL: grant
+  DIAGNOSIS: aa52d336629a18f6d178a9850c192c96b2a42f5c
+  TESTED: 73893bfdf0d890838d36dcae11f41e2af8a7e45b
+  TRIAL: fold
 jobs:
   inputs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
