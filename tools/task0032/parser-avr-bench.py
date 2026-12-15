@@ -35,7 +35,7 @@ class HAL {
 public:
     static millis_t timeInMilliseconds() { return 0; }
     static bool serialByteAvailable() { return UsbSerial::available(); }
-    static int serialReadByte() { return UsbSerial::read(); }
+    static uint8_t serialReadByte() { return UsbSerial::read(); }
     static void serialWriteByte(char b) { UsbSerial::write(b); }
     static void serialFlush() { UsbSerial::flush(); }
     static char readFlashByte(PGM_P p) { return pgm_read_byte(p); }

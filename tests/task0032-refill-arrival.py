@@ -249,7 +249,12 @@ PINS = {
     # Fractional pressure release changes only the lead and its signed
     # debt together. Bresenham, nominal E and the immutable ceilings are
     # unchanged. Its variation and linked service need their own bounds.
-    'Repetier/StepExecutor.cpp': 'a74b79d03c29d9a8be5babb36ab344d3f2a8b070a1bed11f91def053c5e45ade',
+    # 68fde8cc: for unchanged scale, equal positive roots and no brake,
+    # before == target <= exit makes queuedNextBoundary return target
+    # even on the last slot. The previous ceil period is exact and still
+    # >= ceil(CLOCK/vMax). Activation/re-arm invalidate the scale. This
+    # preserves the nominal E bound only, not the cost or arrival phase.
+    'Repetier/StepExecutor.cpp': '9143ace0051f837b990edad5573b8de2a52b075fd2ebf81da973fe4887806e6c',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',
