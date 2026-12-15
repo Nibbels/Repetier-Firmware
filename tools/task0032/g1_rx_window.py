@@ -92,7 +92,10 @@ def busy_start(wire,drain,depth):
     assert 0<depth<=128 and len(ins)==len(outs)+depth and ins[-1]>outs[-1]
     assert set(ins).isdisjoint(outs)
     before=[i-bisect_right(outs,d) for i,d in enumerate(ins)]
-    assert min(before)==0 and max(before[:-1])<depth-1 and before[-1]==depth-1
+    # The target is the first peak in the comment train, after the
+    # command preamble. Loss still requires an intact prefix everywhere.
+    assert min(before)==0 and max(before[:108])<127
+    assert max(before[108:-1])<depth-1 and before[-1]==depth-1
     empty=max(i for i,v in enumerate(before) if v==0)
     assert empty>=108 and outs[empty-1]<ins[empty]
     assert all(v>0 for v in before[empty+1:])
@@ -191,8 +194,11 @@ def successful(row,expected):
     outs=[r['cycle'] for r in drain]
     assert len(wire)==len(drain)==10108
     peaks=[i+1-bisect_right(outs,d['readComplete']) for i,d in enumerate(wire)]
+    # A faster comment path may put the global high-water mark back
+    # in the six-command preamble. Keep checking the whole run separately.
+    assert max(peaks)==expected['transport']['udrToCommitBacklog']
+    assert max(peaks[:108])==72
     depth=max(peaks[108:])
-    assert depth==expected['transport']['udrToCommitBacklog']
     count=peaks.index(depth,108)+1
     end=wire[count-1]['readComplete']
     return report(s,wire[:count],drain[:count-depth],end,depth)
@@ -275,17 +281,17 @@ def analyze(archive,evidence,work,job,reference,elf):
 
 def summarize(rows):
     by_key={(r['advance'],r['feed']):r for r in rows}
-    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==12
+    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==9
     losses={k for k,r in by_key.items() if r['depth']==128}
-    assert losses=={(mode,f) for mode in ('on','off') for f in (60,75)}
+    assert losses=={('on',60),('on',75),('off',75)}
     # Pin depths and fresh arms in the actual busy window, including
     # periods which cross the 3000-tick correction threshold.
     for mode,feeds,depth,arms,calls in (
         ('off',(39,40,41,42,44,50,60,75),
-         (92,94,99,104,107,85,128,128),(21,22,24,26,25,23,39,107),(21,22,24,26,24,4,5,14)),
+         (75,80,82,85,91,69,123,128),(17,19,18,19,22,19,75,122),(17,19,18,19,22,6,2,8)),
         ('on',(37,38,39,40,41,42,44,50,60,75),
-         (92,93,97,104,107,115,122,93,128,128),
-         (19,20,21,24,23,28,60,25,73,74),(19,20,21,24,23,28,56,9,10,10))):
+         (77,78,83,83,92,92,98,78,128,128),
+         (16,17,19,19,22,21,23,22,78,115),(16,17,19,19,22,21,22,6,2,10))):
         for feed,target,total,paid in zip(feeds,depth,arms,calls,strict=True):
             r=by_key[mode,feed]
             armed=r['armed']
@@ -294,22 +300,25 @@ def summarize(rows):
     for k,r in by_key.items():
         assert r['rejected']==3*(k in losses)
         if k not in losses:
-            assert 22120<=r['window']['owner']['thermal']<=22165
+            assert r['window']['owner']['thermal'] in (18234,18307,18319,18323)
             assert not any(r['gap']['owner'].get(owner) for owner in ('panel','display','gauge'))
         if k in losses:
             # Compare two *measurements* in this finite prefix. The
             # observed minimum interval is not a general lower bound.
             interval=min(t for phase in r['reads']['cyclesByPhase'] for t in phase)
-            assert interval==137
+            assert interval==62
             available=r['window']['foreground']/r['arrivals']
-            assert (available>=interval)==(k==('off',60))
+            assert available>interval
+            assert r['consumed']==(127 if k[1]==60 else 254)
             r['observedCyclesPerArrival']=available
             r['shortestObservedCommentInterval']=interval
-        if k==('off',60):
-            assert (r['arrivals'],r['consumed'],r['window']['owner']['thermal'])==(128,0,22123)
-            assert r['gap']['initial']==1 and r['gap']['final']==127
+        if k[1]==60:
+            expected=(250,127,18323,3,116) if k[0]=='off' else (255,127,15849,5,128)
+            assert (r['arrivals'],r['consumed'],r['window']['owner']['thermal'],
+                    r['gap']['initial'],r['gap']['final'])==expected
         elif k in losses:
             assert not r['window']['owner'].get('thermal')
+            assert r['gap']['owner'].get('gauge',0)==(2110 if k[0]=='on' else 0)
     return dict(testedMerge=SHA,archiveSha256=DIGEST,rows=rows,releaseProof=False)
 
 
