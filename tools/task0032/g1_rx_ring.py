@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'scantext': '9257b54571154440be77a70c913782666214dd64',
     'horizon': 'd4ff82ae41d7d90628a58efbbec5c3f56dc69912',
     'combo': '4369f68de52f0e45069baa2a13e1083f57e62968',
     'r2': 'a603b1e75f31053c8e5343f567681f4a65fefd54',

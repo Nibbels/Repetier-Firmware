@@ -23,7 +23,7 @@ assert home.count("showError(")==1 and home.count("Printer::homeAxesAndEnableCom
 # Compile the exact production function/dispatch body. Keep independent
 # golden texts for old cases to detect unintended presentation drift.
 source=r"""
-#include "CalibrationScan.h"
+#include "ScanFaultText.h"
 #include "MotionSafety.h"
 #include <cassert>
 #include <cstring>
