@@ -48,6 +48,12 @@ def review_ack_only_source(root):
     # still advance the tail, prefix and visit budget, including on wrap.
     # Preview remembers only impossible ASCII/binary M starts. A split
     # marker stays live, a possible one still requires the whole prefix.
+    # RX255: a stationary tail cannot be lapped. A cached nonzero size
+    # remains valid until read/discard, which both clear it. A separate
+    # bool brackets admission. Neither preview nor discard creates ACKs.
+    # A visit and host credit remain 127. The unconditional carry-in must
+    # cover the entire 255-byte usable ring in the pinned declaration.
+    assert demand.RX_CAPACITY == 255
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
          "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
@@ -80,7 +86,7 @@ def review_ack_only_source(root):
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "4e79c7bb76ab1019fe1abcd7354886f81a71505dfc6e4fbc8ab6575f2521046b"),
+         "c90144aa99723fc26346b613c80066a1fe817103ccd3e5cef978ab62933da313"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -92,16 +98,16 @@ def review_ack_only_source(root):
         # Include the preview state: the cached prefix starts empty and
         # covers only unread bytes already proved free of emergency markers.
         ("GCodeInput.cpp","struct ReceiveFrame {","// Embedded flash commands use",
-         "20959975f1641911aa031ba3444c30fefb381a3174ab67a4822305f8512e7c68"),
+         "60cf118f2d76214ea824611c93620d4e937a5d2f229a22ea0c6475b1b2ed3c2d"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         # A bulk RX discard must invalidate the proof before resend publication.
         ("GCodeInput.cpp","static void discardUnadmittedFrame()","} // namespace",
-         "1c7bb345b0df89961eb0e6143e411fff1cf434d7c09489d258984559a862d29b"),
+         "da92135fdddc839d40de7b7beb6be361f3dae2eb292d58421e6f17957ae621a7"),
         # Known binary payload is copied within the same snapshot/frame limit;
         # header framing, complete-frame classification and all owners are unchanged.
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
-         "d6b65fafb36f914859dfebcad1970df7afdacc44348ec2f668f5709a0cc86402"),
+         "72bc8f2def89a6e462a23e4207e254eb9691d2a1f282a229d0bbbe386c71b479"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
          "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         # Bind the unchanged owners behind the prefix invariant: replay drops
@@ -118,8 +124,8 @@ def review_ack_only_source(root):
          "13a6c5083fbbc76944001252fe922475931e88a1d01ae462263680b6103eb169"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "01e65f77a6b064f523178e71c1e676eee5ac39991402e65a3971123a320be5ae"),
-        ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
-         "ccfc9ffdede9045fb3b12e88c30a1cf7508c0992cd661d699d51cc10b4bc78d1"),
+        ("UsbSerial.h","static constexpr uint16_t receiveBufferSize","static void begin()",
+         "812852564d45ba5c414f5e57b67aef593fdc9bebc8965ac0a1634148f659afda"),
     )
     for filename,start,end,expected in spans:
         source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
@@ -147,7 +153,7 @@ def ack_only_uart_windows(q):
             counts={k:ack[k] for k in ("rx","tx","empty")}
             cost=demand.ledger(q,n,**counts,lease_expiries=1)["knownConditionalSumCycles"]
             rows.append(dict(windowCycles=n,minimumFrameBytes=minimum,
-                maximumAckBytes=15,conditionalCounts=ack,
+                maximumAckBytes=15,rxCarryInBytes=demand.RX_CAPACITY,conditionalCounts=ack,
                 fullWireOtherOwnUpperCycles=full,ackOnlyOtherOwnUpperCycles=cost,
                 conditionalReductionCycles=full-cost,releaseProof=False))
     return rows
