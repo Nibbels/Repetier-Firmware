@@ -852,7 +852,7 @@ void Printer::finishPrintStop() {
     Com::print(':');
 void Printer::showConfiguration() {
     Com::config(PSTR("Baudrate:"), 250000UL);
-    Com::config(PSTR("InputBuffer:"), UsbSerial::receiveCapacity);
+    Com::config(PSTR("InputBuffer:"), UsbSerial::hostReceiveCredit);
     Com::config(PSTR("NumExtruder:"), NUM_EXTRUDER);
     Com::config(PSTR("MixingExtruder:"), 0);
     Com::config(PSTR("HeatedBed:"), 1);

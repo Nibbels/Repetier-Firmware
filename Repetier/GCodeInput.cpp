@@ -93,8 +93,10 @@ struct ReceiveFrame {
         return false;
     }
 } frame;
-// Invalidate on every canonical read. The RX head cannot lap a stationary tail.
-uint8_t previewedHead = 0xff;
+// Between foreground reads the unread count only grows. Zero means no
+// preview. All nonzero byte values (including 254/255) are valid lengths.
+uint8_t previewedSize = 0;
+bool admittingFrame = false;
 // Unread prefix already proved free of possible emergency command starts.
 // Foreground reads shrink the prefix; discard clears it before any tail reset.
 // The RX ISR only appends, so it preserves this fact about unread bytes.
@@ -456,6 +458,7 @@ static bool receiveReady() {
 }
 static void discardUnadmittedFrame() {
     markerFreePrefix = 0;
+    previewedSize = 0;
     frame.length=frame.expectedLength=0;
     frame.comment=frame.borrowedText=false;
 }
@@ -727,18 +730,18 @@ void GCodeInput::readFrame() {
     }
 
     if(GCodeInput::transportFailed())return;
-    // Consume at most one RX ring's usable capacity per foreground visit.
+    // Keep each foreground visit bounded independently of physical RX storage.
     // Comments, blank lines and binary resynchronization can otherwise keep
     // frame.length small indefinitely while the UART continues receiving.
     if (frame.length >= GCodeFields::maxReceiveFrameBytes || !HAL::serialByteAvailable())
         return;
     serialReceive.timeOfLastDataPacket = now;
-    previewedHead = 0xff;
+    previewedSize = 0;
     // Recovery is foreground-owned. Only requestResend below can change
     // it in this loop, and it checks the full failure predicate on return.
     const bool waiting = recovery.phase() == ReplayPhase::Waiting;
     const bool asciiOnly = waiting && checkedStream == ReplayMode::Ascii;
-    uint8_t budget = UsbSerial::receiveCapacity;
+    uint8_t budget = UsbSerial::receiveVisitLimit;
     do {
         // Keep both asynchronous fences: sticky loss, and a terminal
         // transition during replay. Healthy reads still have the final
@@ -779,10 +782,10 @@ void GCodeInput::readFrame() {
             }
         }
         if (frame.append(byte, asciiOnly)) {
-            previewedHead = 0xfe; // not a partial frame while its owner is admitting it
+            admittingFrame = true; // not a partial frame while its owner is admitting it
             processFrame(commandQueue.writeSlot());
             frame.length = 0;
-            previewedHead = 0xff;
+            admittingFrame = false;
             return;
         }
         if (frame.length == GCodeFields::maxReceiveFrameBytes) {
@@ -915,12 +918,11 @@ __attribute__((noinline)) static bool pendingEmergency(UsbSerial::ReceiveSnapsho
 
 void GCodeInput::serviceEmergencyInput() {
     const auto rx = UsbSerial::snapshotReceive();
-    const uint8_t end = (rx.tail + rx.size) & UsbSerial::receiveCapacity;
-    if (!rx.size || end == previewedHead || previewedHead == 0xfe
+    if (!rx.size || rx.size == previewedSize || admittingFrame
         || recovery.phase() != ReplayPhase::Healthy
         || Printer::printJob.emergencyLocked() || transportFailed())
         return;
-    previewedHead = end;
+    previewedSize = rx.size;
     // With no retained frame, every bare binary M112 starts with
     // M and optional N, then only the version bit. ASCII M/m must
     // be followed by whitespace, a sign or a digit (eepromInteger).
