@@ -34,12 +34,20 @@ uint16_t lastSequence;
 bool sequenceKnown;
 uint32_t lastDigitSampleAt;
 
-bool senseContextLocked(bool requireExecuted = false, uint8_t executedBase = 0) {
+// Ordinary job phase, heater settings/inhibits, references, CMP enable and
+// priming change in foreground. Neither service half calls out after this
+// check. An IRQ can still latch a terminal or lease fault, so always test
+// those under the same lock as the motion evidence and its admission.
+bool senseForegroundReady() {
     return Printer::printJob.isPrinting() && !Printer::printJob.commandsBlocked()
-        && !Printer::printJob.machineFaulted() && !Printer::heatingInhibited() && !HAL::heaterLeaseFault() && Printer::areAxisHomed()
-        && Printer::zMotion.compensationEnabled() && !Printer::startLine.active()
+        && !Printer::heatingInhibited() && Printer::areAxisHomed() && !Printer::toolHomingRequired()
+        && Printer::zMotion.compensationEnabled() && !Printer::startLine.active();
+}
+
+bool senseContextLocked(bool requireExecuted = false, uint8_t executedBase = 0) {
+    return !Printer::printJob.machineFaulted() && !HAL::heaterLeaseFault()
         && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
-        && !Printer::extrusionOutput.blocked() && !Printer::toolHomingRequired()
+        && !Printer::extrusionOutput.blocked()
         && !Printer::xyMotion.hasQueuedOvertravel() && !Printer::zMotion.hasQueuedOvertravel()
         && StepExecutor::queuedMotionMoving()
         // A chain of one-step seamless slots can always be observed at the
@@ -98,8 +106,9 @@ SenseOffsetService beginSenseOffsetService(uint32_t now) {
         controller.expectOffsetLocked(Printer::zOffset.effectiveSteps());
     }
     const bool thermal = senseThermalReady(HAL::timeInMilliseconds());
+    const bool ready = thermal && senseForegroundReady();
     InterruptProtectedBlock lock;
-    const bool eligible = thermal && senseContextLocked();
+    const bool eligible = ready && senseContextLocked();
     if (eligible)
         controller.observeSettlementLocked(now, Printer::zMotion.correctionSettledLocked());
     else
@@ -112,7 +121,7 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
     auto& offset = Printer::zOffset;
     // An ineligible start already revokes this observation. Only a
     // previously eligible conversion needs another readiness check here.
-    bool thermal = before.eligible && senseThermalReady(HAL::timeInMilliseconds());
+    bool ready = before.eligible && senseThermalReady(HAL::timeInMilliseconds()) && senseForegroundReady();
     // A service may publish the old conversion and submit the next trigger.
     // Retire the old decision before processing that new submission.
     if (events & StrainGauge::Published) {
@@ -120,7 +129,7 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
         {
             InterruptProtectedBlock lock;
             endBalance = Printer::extrusionOutput.nominalBalanceLocked();
-            if (!thermal || !senseContextLocked() || (events & StrainGauge::Failed))
+            if (!ready || !senseContextLocked() || (events & StrainGauge::Failed))
                 controller.revokeObservationLocked();
         }
         StrainGauge::Sample sample;
@@ -157,7 +166,7 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
                 // notification during either leaves this transaction revoked.
                 asm volatile("" : : "m"(increment));
                 const uint32_t checkedAt = HAL::timeInMilliseconds();
-                thermal = senseThermalReady(checkedAt);
+                ready = senseThermalReady(checkedAt) && senseForegroundReady();
                 const uint16_t adcFreshFor = Printer::strainGauge.currentFreshFor(checkedAt, sample);
                 const uint16_t thermalFreshFor = Extruder::current->tempControl.displayReadingValidFor(checkedAt);
                 const uint16_t freshFor = adcFreshFor < thermalFreshFor ? adcFreshFor : thermalFreshFor;
@@ -178,7 +187,7 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
                 // E suffix is still pending, without retiring the observation.
                 // Here Prepared binds clean evidence, the open offset gate and
                 // selected limits: every invalidating writer revokes it first.
-                if (authorized && demand && decision.increment && fresh && thermal
+                if (authorized && demand && decision.increment && fresh && ready
                     && !Printer::printJob.commandsBlocked()
                     && !Printer::printJob.machineFaulted() && !Printer::heatingInhibited() && !HAL::heaterLeaseFault()
                     && StepExecutor::queuedMotionMoving()) {
@@ -197,7 +206,7 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
     // new clean Started/Confirmed pair may open another observation.
     // Without a publication there was no numeric work or debt endpoint.
     // Check context once here, under the same lock as submission/confirmation.
-    if (!controller.serviceCleanLocked() || !thermal
+    if (!controller.serviceCleanLocked() || !ready
         || (events & StrainGauge::Failed) || !senseContextLocked()) {
         // begin may have observed settlement after taking NumericDirty while
         // the interrupt's CallInterrupted bit remained. Close that Fresh gate.

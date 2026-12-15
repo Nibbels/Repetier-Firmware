@@ -76,7 +76,7 @@ static void consume(uint32_t startedAt,uint32_t readAt,uint16_t sequence){
 namespace HAL {
 using HeaterSample=uint8_t;
 uint32_t timeInMilliseconds(){return clockMs;}
-bool heaterLeaseFault(){return leaseFault;}
+bool heaterLeaseFault(){assert(!interruptsEnabled);return leaseFault;}
 }
 namespace ThermalEmergency {
 struct SensorObservation {bool rawKnown=true;uint32_t publishedAt=0;};
@@ -173,7 +173,7 @@ ExtrusionCompensation extrusionCompensation;
 PrintLayers layers{100};
 StrainGauge strainGauge;
 bool injectedFault=false,homed=true,toolHome=false;
-bool areAxisHomed(){return homed;}
+bool areAxisHomed(){assert(interruptsEnabled);return homed;}
 bool heatingInhibited(){return false;}
 bool toolHomingRequired(){return toolHome;}
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);if(duringScale){auto fn=duringScale;duringScale=nullptr;fn();}return 100.0f;}
@@ -546,7 +546,7 @@ static void finishWithoutPublication(){
         finishSenseOffsetService(before,clockMs,event);
     };
     for(uint8_t event:{uint8_t(StrainGauge::None),uint8_t(StrainGauge::Started),uint8_t(StrainGauge::Confirmed)})
-    for(unsigned cut=0;cut<6;++cut){
+    for(unsigned cut=0;cut<12;++cut){
         reset();submittedAt=UINT32_MAX;
         auto& control=Printer::senseOffsetControl;
         visit(StrainGauge::None); // observe settlement before a later trigger
@@ -559,6 +559,14 @@ static void finishWithoutPublication(){
         if(cut==2)beforeLock=+[]{InterruptProtectedBlock lock;Printer::senseOffsetControl.revokeObservationLocked();};
         if(cut==3)beforeLock=+[]{leaseFault=true;};
         if(cut==4)hotend.tempControl.currentTemperatureC=110;
+        // The driver separates the two foreground checks. Timer1 may
+        // still change motion or latch a terminal after the second check.
+        if(cut==6)Printer::homed=false;
+        if(cut==7)Printer::startLine.running=true;
+        if(cut==8)beforeLock=+[]{Printer::injectedFault=true;};
+        if(cut==9)beforeLock=+[]{Printer::pause.ready=false;};
+        if(cut==10)beforeLock=+[]{directActive=true;};
+        if(cut==11)beforeLock=+[]{Printer::xyMotion.overtravel=true;};
         // Supply Failed both alone and alongside a successor event. Failure must win.
         queuedMotionChecks=0;
         finishSenseOffsetService(before,clockMs,event|(cut==5?StrainGauge::Failed:0));

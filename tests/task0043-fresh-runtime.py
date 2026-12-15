@@ -106,8 +106,8 @@ def main(adc_cuts=False):
     mutations = [
         ("selected", pressure, control, files["fresh-thermal.inc"], None),
         ("omit-eligible-thermal-recheck", replace(pressure,
-             "    bool thermal = before.eligible && senseThermalReady(HAL::timeInMilliseconds());",
-             "    bool thermal = before.eligible;"),
+             "before.eligible && senseThermalReady(HAL::timeInMilliseconds())",
+             "before.eligible"),
          control, files["fresh-thermal.inc"], "ineligible boundary admitted a trigger"),
         ("reuse-zero-demand", pressure,
          replace(replace(control, "        observation_ = Observation::Collecting;\n        positiveSteps_ = 0;",
@@ -152,6 +152,12 @@ def main(adc_cuts=False):
         ("omit-failed-footer", replace(pressure,
              "        || (events & StrainGauge::Failed) || !senseContextLocked()) {",
              "        || !senseContextLocked()) {"),
+         control, files["fresh-thermal.inc"], "failed or interrupted service admitted a successor"),
+        ("terminal-before-lock", replace(replace(pressure,
+             "    return !Printer::printJob.machineFaulted() && !HAL::heaterLeaseFault()",
+             "    return !HAL::heaterLeaseFault()"),
+             "    return Printer::printJob.isPrinting()",
+             "    return !Printer::printJob.machineFaulted() && Printer::printJob.isPrinting()"),
          control, files["fresh-thermal.inc"], "failed or interrupted service admitted a successor"),
     ]
     with TemporaryDirectory(prefix="rfx-task0043-fresh-runtime-") as temporary:
@@ -221,7 +227,7 @@ def main(adc_cuts=False):
             result = subprocess.run([str(executable)], cwd=build, capture_output=True, text=True, timeout=30)
             assert result.returncode == -6 and expected in result.stderr, (name, result.returncode, result.stdout, result.stderr)
             (build / filename).write_text(files[filename])
-    print("fresh runtime: fifteen compiled demand/confirmation/debt/gap/Lower/Z/thermal/age/queued-rate/dirty-footer/failed-footer/direct/manual/pressure negative controls rejected PASS")
+    print("fresh runtime: sixteen compiled demand/confirmation/debt/gap/Lower/Z/thermal/age/queued-rate/dirty-footer/failed-footer/terminal/direct/manual/pressure negative controls rejected PASS")
 
 
 if __name__ == "__main__":
