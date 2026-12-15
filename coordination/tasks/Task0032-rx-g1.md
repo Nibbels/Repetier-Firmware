@@ -1,6 +1,6 @@
 # Task0032 · RX unter Last und G1-Durchsatz
 
-**Entwicklungsstand vom 15.12.2026.** [Aktueller gemeinsamer Kandidat #289](#empfangsprüfung-auf-289). [PR #286](https://github.com/Nibbels/Repetier-Firmware/pull/286) enthält die Änderungen aus #285, die kürzeren SenseOffset-Sperren und den günstigeren TX-Leerlauf. Die Varianten sind aufeinander aufgebaut. Nur ein gemeinsamer Kandidat kommt für die Integration infrage. Hostkredit 127, pro Besuch höchstens 127 gelesene Bytes, nutzbarer RX-Ring 255. Unveränderte Funktionen und Frequenzen. [Rampenrechnung, Quellen und heißer Gegenfall](Task0032-rx-rampe.md).
+**15.12.2026.** [#289 ist auf Main integriert, die Prüfungen des Pushs laufen](#integration-von-289). Hostkredit 127, pro Parserbesuch höchstens 127 gelesene Bytes, nutzbarer RX-Ring 255. Unveränderte Funktionen und Frequenzen. Die unten untersuchten Varianten sind Vorstufen. [Rampenrechnung, Quellen und heißer Gegenfall](Task0032-rx-rampe.md). [Kosten und mögliche Vereinfachungen](#aufwand-innerhalb-eines-schritts-und-an-der-segmentgrenze).
 
 ## Zuordnung der Messungen
 
@@ -425,3 +425,34 @@ Die Z-Korrektur setzt bei ausgeglichenem Ziel in stepCorrection auch die Rampe z
 | RF2000 | −1.150 | 1.494 | +129 | 639 |
 | RF2000v2 | −1.150 | 1.534 | +129 | 619 |
 | RF2000-X44 | −1.156 | 6.576 | +131 | 773 |
+
+## Integration von #289
+
+**PR bestanden.** Kopf [58d4fa58](https://github.com/Nibbels/Repetier-Firmware/commit/58d4fa58657f3157d82e08c4ada539e4ed4bfba0), getesteter Merge e0930a49908dab5405fd978d659e6bea62fd2c31. [Canonical #2911](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269182), [Native #1347](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269153) und [Simulation #1867](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269228) grün. Beide ZIPs heruntergeladen und geprüft.
+
+| Lauf | Artefakt | Bytes | SHA-256 |
+|---|---:|---:|---|
+| #2911 | 16920992561 | 85.695.218 | a1849d75676df8bf29e9988e5419501e9bc45badc86487c6aca4b44dbd10bbcc |
+| #1347 | 16922045804 | 31.282.141 | 34305a933bb8df578448ffbf0ee78963b3e2778ef6a6ab951d1123d2228076c6 |
+
+Alle vier ELF und alle 16 Programmdateien aus #2911 sind bytegleich zu #2909. Der vollständige Advance-Bericht mit 680.295.131 Bytes ist lesbar, SHA-256 89e4625e79537bca6c595efa57b135d85d27469012726bfdf0ac994f279c9b0e. Die 16 Planner/E- und acht RX-Fälle enthalten die erwartete Überlappung einschließlich des zusätzlichen X44-Nachweises mit je sechs Abschlüssen in beiden OCR-Reihenfolgen. Die ursprüngliche Lücke von 9.056 Takten bleibt nachgewiesen. Der absichtliche Überkredit endet auf allen vier Boards im Terminalzustand 3 ohne Hardware-DOR. 484 geänderte Text-/Zeigerfälle pro Board verworfen. Der native Bericht ist an den Canonical-Hash und denselben Testmerge gebunden. Die 630 / 622 / 596 / 558 abweichenden Anwendungsbytes sind vollständig zugeordnet, sechs Gegenproben bestanden. Der native Vergleich ist getrennt vom Vergleich der Canonical-Programme zwischen Läufen.
+
+**Main.** [PR #289](https://github.com/Nibbels/Repetier-Firmware/pull/289) auf [68265bd8](https://github.com/Nibbels/Repetier-Firmware/commit/68265bd8a3c4cec178757469e59e6638e82453e5) integriert. Gegen e0930a49 ändern sich ausschließlich die beiden Akten Task0032 und Task0032-rx-g1. [Canonical #2912](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980254), [Native #1348](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980248) und [Simulation #1868](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980217) gestartet. Kein Release und keine Hardwarefreigabe.
+
+## Aufwand innerhalb eines Schritts und an der Segmentgrenze
+
+[PC-Auswertung und 192 Z-Prüfungen](https://github.com/Nibbels/Repetier-Firmware/commit/3c36b446ecc196fa3278c7b3480862a104f4c443) auf dem Messzweig. Für `g1_rx_inner_work.py` jeweils die Originalspur des Kreditlaufs und die Ausgabe von `g1_rx_t1_pc.py` verwenden. Der Prüfer bindet beide Eingaben an ihre SHA-256. Die Zahlen gelten für den RF2000 im mittleren Wegfenster mit 1.536 X-Abständen, davon 1.512 bzw. 1.488 innere Schritte. Die Kosten der Aufrufe sind einschließlich der jeweils zugehörigen Unterprogramme gezählt. IRQ-Verschachtelung und Segmentgrenzen sind aus der Tabelle herausgerechnet.
+
+| Gemessene Arbeit in CPU-Takten | 48 G1 | 96 G1 |
+|---|---:|---:|
+| Neun Registerpaare PUSH/POP im Z-Dienst bei ausgeglichenem Ziel | 54.432 | 53.568 |
+| Zweite Abfrage von Stopp und Pause im aktiven Pfad, einschließlich Sprung | 45.360 | 44.640 |
+| Aufruf und Rückkehr von setLeadSteps bei nach der Rundung gleichem Vorhalt | 28.728 | 28.025 |
+| Wiederholte Prüfungen bei gleichbleibender Energie innerhalb der Ausstiegsreserve | 153.264 | 116.287 |
+| Summe dieser vier Teile | 281.784 | 242.520 |
+
+Damit sind 7,40 bzw. 5,68 % der gemessenen Gesamtzeit erfasst. Das ist kein vorhergesagter Gewinn. Im 96er fehlen für die Sollzeit in diesem Fenster 1.580.222 Takte. Auch ein vollständiges Entfallen dieser vier Teile bei sonst gleicher Spur würde dafür nicht reichen. Die 48er-Messung umfasst 24 und die 96er 48 Segmentgrenzen. Die 32-Bit-Division für den Bremshorizont kostet dort zusammen 14.040 bzw. 27.963 Takte. Identische Höchstrate, identische Beschleunigung und ein unveränderter Rohquotient liegen an 24 bzw. 38 Grenzen vor. In drei weiteren Übergängen des 96ers stimmen beide Eingaben, aber die vorherige Abflachung hat den Quotienten durch 0 oder UINT32_MAX ersetzt. Der Rohwert ist dann neu zu berechnen. Die Ausstiegsreserve ist immer neu zu bestimmen.
+
+**Priorität der nächsten Versuche.** Zuerst die erneute Periodenprüfung nach bereits bestätigter Wiederverwendung innerhalb der Ausstiegsreserve untersuchen. In der Mitte sind 1.488 bzw. 1.129 Wiederholungen mit je 103 Takten betroffen. Nur die Quadratprüfung allein beträfe 1.512 bzw. 1.167 Schritte mit 44 Takten. Die Alternativen überlappen. Bei neuer Armierung, Aktivierung, Wiederholung oder Wiederaufnahme die alte Zusage verwerfen. Aktuelle Skala und Bremsanforderung immer prüfen. Im 48er wechselt am Schrittereignis 2.712 in G1 43 die Rate von 9.142 auf 9.116 trotz vorher konstanter Periode, Höchstrate und exakt passender Ausstiegsenergie. Die Advance-Projektion bleibt pro Schritt erforderlich. Einen Vergleich vor der Veröffentlichung erst nach der Rundung vornehmen. Bei Stopp/Pause nur den Teil zwischen zwei Abfragen ohne Öffnung für Interrupts und ohne Zustandswechsel untersuchen. Nach einem Korrekturaufruf muss neu geprüft werden.
+
+**Z-Rampe.** `python3 -B tools/task0032/g1_rx_z_idle.py /pfad/ci2909.zip` am archivierten #2909 prüft alle vier Boards, beide Vorzeichen, sechs Zustände und die vier Alterswerte 48.015, 48.016, 51.016 und 51.017. Nach genau einem Puls setzt ein zugelassener Dienst bei ausgeglichenem Ziel die Rampe auf 15. Erst bei 51.017 ist ein weiterer Puls in derselben Richtung möglich. Ohne den Dienst oder bei Maschinenfehler, Scan oder schlafendem Z-Treiber mit oder ohne Referenz bleibt der vorherige Zustand bestehen. Dann genügt 48.016. Alle 192 isolierten Zustandsproben bestanden. Kein neuer Zeitnachweis des vollständigen Interrupts. Ein Auslagern des aktiven Zweigs muss diesen Unterschied bewahren und auch bei laufender Korrektur gemessen werden.
