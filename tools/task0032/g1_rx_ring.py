@@ -25,6 +25,8 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'axis': '3b8187123c5851084856e3159c45cb94dc803743',
+    'entry': 'e8a93250ff67f7846d7e51fa9f10180fc3c945c8',
     'three': '81d1a8180aecd5f4e1f35553b9c6ab837fe9348c',
     'grant': 'a7a5e0d36936950c5225d1b1bc46a794f60db101',
     'projecteq': '44ec982d1c1118740583c9126498abdbb5194d09',

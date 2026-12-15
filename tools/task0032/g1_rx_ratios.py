@@ -65,7 +65,7 @@ def reader(meter, target, trial=None):
             sys.path.pop(0)
         assert matrix.HERE == src
         check_binding(meter, trial, matrix)
-    if variant == 'three':
+    if variant in ('three','axis','entry'):
         owner_sha = '66d8b41ffdd7c39cb9fa694ea65dabc27aadbb599cd86c79ecb4b8697acfd82a'
     elif variant == 'plateau':
         owner_sha = '1a8771069bf1f0fda5f5382c14c2cce24647ac6bca32a3e1dad50d8169b1f091'
@@ -84,11 +84,14 @@ def reader(meter, target, trial=None):
     assert sha256(path.read_bytes()).hexdigest() == SCOPE
     source = path.read_text()
     pins = dict(PINS)
-    if variant == 'three':
+    if variant in ('three','axis'):
         pins.update(JUNCTION)
+    if variant == 'axis':
+        pins['MotionPlanner.cpp'] = (JUNCTION['MotionPlanner.cpp'][0],
+                                     '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38')
     for name, (old, new) in pins.items():
-        if name == 'HAL.cpp' and variant in HEATER_HAL:
-            new = HEATER_HAL[variant]
+        if name == 'HAL.cpp' and variant in ('three','entry','axis','grant'):
+            new = HEATER_HAL['grant' if variant == 'grant' else 'three']
         if variant == 'plateau' and name == 'StepExecutor.cpp':
             new = '23ce3dccde52cafca76aa3bb8c3c54d5d12ad2643e1db20eb0d8ec4de039392d'
         assert sha256((meter/'Repetier'/name).read_bytes()).hexdigest() == old

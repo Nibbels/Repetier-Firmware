@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Compare the 21 checked, credit-paced G1 captures against #289, without emulation.
+
+Supply OUTPUTS, --archive BUILD.zip, --experiments with the #289 arrivals
+and double directories, and --rxdata with density, density75 and ab2909.
+See reference() for the historical file names. Redirect stdout to JSON.
+The compact table goes to stderr. OUTPUTS can contain several unpacked parts.
+Missing or empty receipts are reported as pending only with --partial. Bad data
+always fails. Timing and pulse changes are measurements, not release decisions.
+"""
+import argparse
+from bisect import bisect_left
+from hashlib import sha256
+from itertools import groupby, product
+import json
+from math import isclose
+from multiprocessing import Pool
+from pathlib import Path
+from statistics import mean
+import sys
+from zipfile import ZipFile
+import zlib
+
+CLOCK = 16_000_000
+SCALE = 152.3800048828125  # binary32 152.38
+STARTS = (0, 320, 2048, 8000, 12000, 16000)
+SERIES = [('RF2000', 128, 75), ('RF2000', 96, 60), ('RF2000v2', 96, 60)]
+JOBS = [(b, n, f, t) for b, n, f in SERIES for t in STARTS] + [
+    ('RF2000', 12, 60, 0), ('RF2000', 48, 60, 0), ('RF2000', 256, 75, 320)]
+REFERENCE = dict(
+    testedMerge='b9137506e93b537b9f9953c8eebf504b9a688bee',
+    archive='518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c',
+    elf={'RF2000': 'e2a9a1f6ec846b122144ef817644043a3abae66e0488afbe82d68d6af3ff1dd2',
+         'RF2000v2': '4d12c457f6185d1cf57e65114e62cca488de47b441271f7929e42db1c26f9a86'})
+METERS = {
+    'short': ('0c2a7a314a4fe7f75dd23fd8856748cd866f525d529837221abe1039f4366aac',
+              '497a2ee90694bc4191a9e8f7fba00438a26309f1b1fbe9c732aca69d50d21831'),
+    'long': ('6972368e78c63639d5402e79fbf763ed75094a094e46b2da16971c9a98d7d926',
+             '7cd64af321b6e621aafcd59d2617218d6999d85ddd2859689a5b96eaf49e33d1'),
+    'legacy': ('d8f1dac1adfe3ba304f5374866ced5d78addc935061adb7143409b538fc29111',
+               'fec43cfdd32b41d22f3b48da509fcac2e4eca47d5714cd25914d1ea306d1a07f')}
+
+
+def candidate_pin(archive):
+    digest = sha256()
+    with archive.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    with ZipFile(archive) as z:
+        assert len(z.namelist()) == len(set(z.namelist()))
+        meta = json.loads(z.read('summary.json'))
+        assert not meta['failures']
+        elf = {b: sha256(z.read(b + '/build/Repetier.ino.elf')).hexdigest() for b in REFERENCE['elf']}
+        assert all(meta['targets'][b]['elf_sha256'] == h for b, h in elf.items())
+    return dict(testedMerge=meta['sha'], archive=digest.hexdigest(), elf=elf)
+
+
+def reference(args, key):
+    b, n, f, t = key
+    if n == 256:
+        return args.experiments / 'double/reference-320.json'
+    if t:
+        prefix = 'v2-' if b.endswith('v2') else ''
+        return args.experiments / 'arrivals' / f'{prefix}reference-{n}-{f}-{t}.json'
+    group = 'ab2909' if b.endswith('v2') else 'density75' if f == 75 else 'density'
+    return args.rxdata / group / f'{b}-{n}-on.json'
+
+
+def rx_metrics(raw, net, n, start):
+    rx = raw['actualRx']
+    wire = rx['byteReads']
+    consumed = raw['actualForeground']['rxCommittedReads']
+    assert rx['offeredFrames'] == rx['udrReads'] == len(wire) == len(consumed) == net['binary'] == 18*n
+    assert not net['comments'] and not rx['lostByteIds'] and rx['dorEvents'] == rx['firmwareLossFlags'] == 0
+    assert rx['softwareRingRemainingBytes'] == rx['softwareRingInitialBytes'] == 0
+    assert rx['fifo2Certificate']['sufficient'] and rx['maximumFifoOccupancy'] <= 2
+    assert wire[0]['start'] == start and all(b['start']-a['start'] >= 640 for a,b in zip(wire,wire[1:]))
+    for i, (b,u) in enumerate(zip(wire, consumed)):
+        assert b['id'] == i and b['status'] == 0 and b['complete'] == b['start'] + 616
+        assert b['complete'] <= b['readAccess'] < b['readComplete'] <= u['cycle']
+        assert u['value'] == b['value'] and u['index'] == i % 256
+    digest = sha256(bytes(b['value'] for b in wire)).hexdigest()
+    assert digest == raw['inputFrameSha256'] == net['inputSha256']
+    h = raw['hostCredit']
+    assert h['limit'] == 127 and h['peakReservedBytes'] == 126
+    assert len(h['commands']) == len(h['acknowledgements']) == n
+    span = h['acknowledgements'][-1]['receivedAt'] - start
+    assert span == net['ackCycles'] and net['accepted'] == len(wire)*CLOCK/span
+    # Match the checked UDR-to-parser metric, including the short ISR handoff.
+    times = [u['cycle'] for u in consumed]
+    assert all(a < b for a,b in zip(times,times[1:]))
+    peak = max(i+1-bisect_left(times,b['readComplete']) for i,b in enumerate(wire))
+    assert 0 < peak == net['udrToCommitBacklog'] <= 126
+    # Use the actual third byte. Pauses between commands can exceed two frame times.
+    gaps = [b['complete']-a['readComplete'] for a,b in zip(wire,wire[2:])]
+    gap = min(gaps)
+    assert gap > 0
+    return dict(wire=digest, ackG1s=n*CLOCK/span, rxMin=gap, rxPeak=peak,
+                rxIndices=[i for i,v in enumerate(gaps) if v == gap])
+
+
+def extrusion(raw, summary, rises, interval):
+    e = raw['extrusion']
+    pulses = e['pulses']
+    signs = [p['sign'] for p in pulses]
+    assert set(signs) <= {-1,1}
+    assert signs.count(1) == summary['positive'] and signs.count(-1) == summary['negative']
+    assert sum(signs) == e['signedPhysicalSteps'] == e['nominalSteps'] == len(rises)//8
+    assert summary['base'] == summary['net'] == sum(signs)
+    assert summary['finalPending'] == e['finalPending'] == summary['finalLead'] == e['finalLead'] == 0
+    assert 0 < summary['maxPending'] == e['maximumObservedPending']
+    lead = base = maximum = 0
+    for event in e['publications']:
+        if event['kind'] == 'base':
+            assert event['delta'] == 1
+            base += 1
+        else:
+            assert event['kind'] == 'lead'
+            lead += event['delta']
+            assert lead >= 0
+            maximum = max(maximum, lead)
+    assert lead == 0 and base == sum(signs) and maximum == summary['maxLead'] > 0
+    assert min(p['fall']-p['cycle'] for p in pulses) == summary['minimumHigh'] >= 31
+    assert min(b['cycle']-a['cycle'] for a,b in zip(pulses,pulses[1:])) == summary['minimumRiseGap'] >= interval*64
+    reverse = [p['cycle'] for p in pulses if p['sign'] < 0]
+    positions = [bisect_left(rises,c) for c in reverse]
+    dirs = [v['direction'] for v in e['alignments']]
+    assert dirs == [v['alignment'] for v in e['timer0'] if v['alignment']]
+    return dict(advance=summary, reverseAtX=positions, directions=dirs,
+                pulseRuns=[[sign,len(list(group))] for sign,group in groupby(signs)],
+                reverseCycles=reverse,
+                reverseFromPriorX=[c-rises[i-1] if i else None for c,i in zip(reverse,positions)],
+                reverseFromNextX=[c-rises[i] if i<len(rises) else None for c,i in zip(reverse,positions)])
+
+
+def observation(raw, obs, work, job, digest):
+    b, kind, advance, feed, finish, offset = job
+    n = work['count']
+    size = 6144 if n == 256 else 3072
+    base = obs['base']
+    assert [base[k] for k in ('board','kind','advance','feed','offset')] == [b,kind,advance,feed,offset]
+    assert raw['board'] == b and raw['case'] == kind and raw['inputs'] == work
+    assert base['status'] == raw['status'] == 'completed' and base['captureSha256'] == digest
+    assert (base['rejected'],obs['rejectedArmControls'],obs['rejectedTraceControls']) == (7,6,5)
+    assert obs['armGuard'] == 160 and obs['adc'] == 'fixed'
+    assert obs['continuity'] == dict(noInternalStop=True,zeroRateAfterLine=[],emptyCyclesAfterLine={})
+    assert base['heater']['passes'] == work['thermalPasses'] and base['heater']['watchdogGuardCycles'] > 0
+    peripherals = raw['actualPeripherals']
+    adc = peripherals['adc']['completions']
+    assert adc and all(v['value'] == 512 for v in adc) and peripherals['initialState']['timer0Ocr'] == [0,64]
+    initial = raw['initialPlanner']
+    assert initial['prefixEndpointXYZ'] == [1144,1000,1000]
+    assert initial['stepsPerMm'] == [SCALE,SCALE,1280,256 if b.endswith('v2') else 280]
+    interval = initial['extrusionIntervalTicks']
+    assert interval == (40 if b.endswith('v2') else 36)
+    planner = raw['actualPlanner']
+    lines = planner['activations'][3:]
+    assert len(lines) == n
+    for i, line in enumerate(lines,1):
+        assert line['generation'] == i and line['deltaSigned'] == [size//n,0,0,size//8//n]
+        assert line['leadGain'] == 163 and line['primaryAxis'] == 0
+    m = base['motion']
+    assert not m['stops'] and m['y'] == 0
+    edges = [e for e in planner['physicalXYZEdges'] if e['generation'] > 0]
+    assert len(edges) == 2*size
+    for i,e in enumerate(edges):
+        assert e['axis'] == 'X' and e['sign'] == 1 and e['value'] == 1-i%2
+        assert e['generation'] == 1+i//(2*size//n)
+    x = [e['cycle'] for e in edges[::2]]
+    assert size == len(x) == m['x'] and all(a < b for a,b in zip(x,x[1:]))
+    first, last = lines[0]['cycle'], max(planner['retirements'][-1]['cycle'],raw['extrusion']['pulses'][-1]['fall'])
+    assert m['first'] == first <= x[0] < x[-1] <= last == m['last']
+    i, j = size//4, 3*size//4
+    mid = obs['windows']['middle']
+    assert (mid['firstCycle'],mid['lastCycle'],mid['observedTicks']) == (x[i],x[j],x[j]-x[i])
+    whole = size*CLOCK/SCALE/(last-first)
+    middle = (j-i)*CLOCK/SCALE/(x[j]-x[i])
+    assert isclose(whole, obs['wholeMmPerS'],rel_tol=1e-12)
+    assert isclose(middle, mid['observedMmPerS'],rel_tol=1e-12)
+    v = [24*CLOCK/SCALE/(x[k+24]-x[k]) for k in range(i,j,24)]
+    result = rx_metrics(raw, base['transport'], n, work['start'])
+    assert isclose(result['ackG1s'], obs['throughLastAckG1perS'],rel_tol=1e-12)
+    result.update(extrusion(raw, m['e'], x, interval))
+    return dict(result, txOrder=raw['actualTx'].get('emptyCompletionStore'), x=size,
+                whole=whole, middle=middle, wholeCycles=last-first, middleCycles=x[j]-x[i],
+                windows24=len(v), low24=min(v), high24=max(v),
+                variation24=sum(abs(a-b) for a,b in zip(v,v[1:])), watchdogGuard=base['heater']['watchdogGuardCycles'])
+
+
+def read(path, key, pin):
+    b, n, f, t = key
+    receipt = json.loads(path.read_bytes())
+    finish = 1740 if n == 256 else 940
+    job = [b,f'credit-{n}','on',f,finish,t]
+    assert receipt['job'] == job, (path, receipt['job'], job)
+    meter = 'long' if n == 256 else 'short'
+    if pin == REFERENCE and key == ('RF2000v2',96,60,0):
+        meter = 'legacy'
+    assert (receipt['producer'],receipt['checker']) == METERS[meter]
+    data = path.with_suffix('.z').read_bytes()
+    digest = sha256(data).hexdigest()
+    assert digest == receipt['captureSha256'], path
+    doc = json.loads(zlib.decompress(data))
+    assert doc['releaseProof'] is receipt['releaseProof'] is False
+    assert doc['sources']['g1_rx_credit.py'] == receipt['producer']
+    assert doc['archiveSha256'] == receipt['archive'] == pin['archive'], path
+    assert doc['testedMerge'] == receipt['testedMerge'] == pin['testedMerge']
+    assert doc['elf'] == receipt['elf'] == pin['elf'][b]
+    assert [doc['board'],doc['kind'],doc['advance'],doc['credit']] == [b,job[1],'on',127]
+    size = 6144 if n == 256 else 3072
+    work = doc['work']
+    assert work == dict(count=n,advanceMs=20,prefixSlots=48,prefixMaximumRate=2000,prefixJoinRate=2000,
+                        start=65536+t,finishMs=finish,scopeMs=finish+48,thermalPasses=finish//100,
+                        eQuantum=1,feed=f,powered=True,moves=[[size//n,0,size//8//n]]*n), path
+    assert len(doc['rows']) == len(receipt['observations']) in (1,2)
+    rows = [observation(r,o,work,job,digest) for r,o in zip(doc['rows'],receipt['observations'])]
+    ties = [r['txOrder'] for r in rows]
+    if len(rows) == 1:
+        assert ties == [None]
+    else:
+        assert [x['order'] for x in ties] == ['complete-before-store','store-before-complete']
+        assert ties[0] == dict(ties[1],order=ties[0]['order'])
+    return dict(capture=digest, rows=rows)
+
+
+METRICS = ('ackG1s','whole','middle','low24','high24','variation24','rxMin','rxPeak')
+
+
+def compare(key, old, new):
+    pairs = []
+    for (i,a),(j,b) in product(enumerate(old['rows']),enumerate(new['rows'])):
+        assert a['wire'] == b['wire'], key
+        delta = {m:b[m]-a[m] for m in METRICS}
+        same_e = (a['directions'],a['pulseRuns']) == (b['directions'],b['pulseRuns'])
+        same_x = a['reverseAtX'] == b['reverseAtX']
+        pairs.append(dict(reference=i,candidate=j,delta=delta,sameDirectionsAndPulses=same_e,
+                          sameReversePositions=same_x))
+        fields = [f"{a[k]:.2f}/{b[k]:.2f}" for k in METRICS[:-2]]
+        fields += [f"{a[k]}/{b[k]}" for k in METRICS[-2:]]
+        print(f'{key[0]:10} {key[1]:3} {key[2]} {key[3]:5} {i}/{j}', *fields,
+              'same' if same_e and same_x else 'SHIFT' if same_e else 'E-CHANGE', file=sys.stderr)
+        if not (same_e and same_x):
+            for r in (a,b):
+                print('  E',r['pulseRuns'],'DIR',r['directions'],'reverse X',r['reverseAtX'],file=sys.stderr)
+    return dict(key=key,reference=old,candidate=new,pairs=pairs)
+
+
+def summarize(key, jobs):
+    # Every start counts exactly once, even if a TX tie gives several outcomes.
+    summary = {}
+    for m in METRICS:
+        def bounds(samples):
+            return [mean(fn(values) for values in samples) for fn in (min,max)]
+        a,b = ([[row[m] for row in case[side]['rows']] for case in jobs] for side in ('reference','candidate'))
+        d = [[pair['delta'][m] for pair in case['pairs']] for case in jobs]
+        summary[m] = dict(reference=bounds(a),candidate=bounds(b),delta=bounds(d),
+                          positive=sum(min(v)>0 for v in d),negative=sum(max(v)<0 for v in d))
+        if m in ('rxMin','rxPeak'):
+            extreme = min if m == 'rxMin' else max
+            summary[m]['extreme'] = [extreme(map(extreme,values)) for values in (a,b)]
+    def fmt(m):
+        def span(vals):
+            return '..'.join(dict.fromkeys(f'{x:.3f}' for x in vals))
+        return span(summary[m]['reference']) + '/' + span(summary[m]['candidate'])
+    print(f'{key[0]:10} {key[1]:3} {key[2]} n={len(jobs)} means',
+          *(fmt(m) for m in METRICS[:-2]),'extremes',summary['rxMin']['extreme'],summary['rxPeak']['extreme'],
+          file=sys.stderr)
+    return dict(key=key,starts=len(jobs),metrics=summary)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('outputs',type=Path)
+    parser.add_argument('--archive',type=Path,required=True)
+    parser.add_argument('--experiments',type=Path,required=True)
+    parser.add_argument('--rxdata',type=Path,required=True)
+    parser.add_argument('--long',type=Path,help='separate 256-line JSON receipt, e.g. double/projecteq-320.json')
+    parser.add_argument('--partial',action='store_true')
+    args = parser.parse_args()
+    candidate = candidate_pin(args.archive)
+    names = {f'{b}-{n}-{f}-{t}.json':(b,n,f,t) for b,n,f,t in JOBS}
+    ready = {}
+    for path in args.outputs.rglob('RF2000*.json'):
+        if path.name in names:
+            key = names[path.name]
+            assert key not in ready, ('duplicate',key)
+            ready[key] = path
+    if args.long:
+        assert JOBS[-1] not in ready
+        ready[JOBS[-1]] = args.long
+    pending = [k for k in JOBS if k not in ready or not ready[k].stat().st_size]
+    if pending and not args.partial:
+        parser.error(f'missing or empty receipts: {pending}')
+    if len(pending) == len(JOBS):
+        parser.error('no finished captures')
+    print(f'{len(JOBS)-len(pending)}/21 starts, #289/candidate {candidate["testedMerge"]}',file=sys.stderr)
+    print('board       G1 feed start TX   ACK G1/s    whole     middle     low24      high24    variation24  RXmin peak E',file=sys.stderr)
+    cases = []
+    with Pool(processes=1,maxtasksperchild=1) as pool:
+        for key in JOBS:
+            if key in pending:
+                continue
+            old = pool.apply(read,(reference(args,key),key,REFERENCE))
+            new = pool.apply(read,(ready[key],key,candidate))
+            cases.append(compare(key,old,new))
+    groups = [summarize(key,list(seq)) for key,seq in groupby(cases,lambda c:c['key'][:3])]
+    report = dict(reference=REFERENCE,candidate=candidate,releaseProof=False,complete=not pending,
+                  pending=pending,starts=len(cases),comparisons=sum(len(c['pairs']) for c in cases),
+                  groups=groups,cases=cases)
+    print(json.dumps(report,allow_nan=False,indent=2))
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise RuntimeError('Assertions required')
+    main()
