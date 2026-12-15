@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'plateau': '22fdf1cb5c082b9042cf2db0d98429421b867354',
     'paired': '1de495b61a629bef56d3779cf75572a3a48600de',
     'gate': '38d27a69897b629afbb3697b6fe17e1cc77aeacf',
     'lean': 'ead27a8f9e987f7db23bef6cb49dcd14177988f2',
@@ -46,7 +47,7 @@ def edit(path,changes):
         s=s.replace(before,after)
     compile(s,str(path),'exec')
     path.write_text(s)
-def bind(bench,out,variant):
+def bind(bench,out,variant,*,trial=None):
     dest=Path(out)
     assert not dest.exists()
     shutil.copytree(bench,dest,ignore=shutil.ignore_patterns('.git','__pycache__'))
@@ -56,7 +57,8 @@ def bind(bench,out,variant):
     assert sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD'], text=True).strip() == meta['sha']
     if variant in TRIALS:
         tree = sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD:Repetier'], text=True).strip()
-        assert tree == TRIALS[variant]
+        # Joint captures keep the paired/ layout across reviewed experiments.
+        assert tree == TRIALS[trial or variant]
         sp.run(['git', '-C', variant, 'diff', '--quiet', 'HEAD', '--', 'Repetier'], check=True)
     else:
         assert meta['sha'] in BUILDS[variant]

@@ -4,6 +4,7 @@
 Run in a fresh directory with ../paired (the tested merge), ../fixsim (4e6ec3cb)
 and a SHA256-checked Canonical archive. Only the seven sketch witnesses and
 summary are extracted here. The capture runner reads the actual ZIP separately.
+Use --trial plateau only for the reviewed constant-period executor.
 """
 from argparse import ArgumentParser
 from hashlib import sha256
@@ -15,7 +16,7 @@ from zipfile import ZipFile
 from g1_rx_ring import bind, edit
 
 
-def bind_joint(archive, digest, fixed, source):
+def bind_joint(archive, digest, fixed, source, trial='paired'):
     assert sha256(archive.read_bytes()).hexdigest() == digest
     def git(*args):
         return subprocess.check_output(['git', '-C', fixed, *args], text=True).strip()
@@ -33,7 +34,7 @@ def bind_joint(archive, digest, fixed, source):
         for name in ('HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp',
                      'Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
             z.extract('RF2000/build/sketch/' + name, root)
-    bind(fixed, 'meter', 'paired')
+    bind(fixed, 'meter', 'paired', trial=trial)
     d = Path('meter/tools/task0032')
     edit(d/'g1_ratio_matrix.py', [('the local paired build', 'the paired archive')])
     # Old PR283 required precisely two RX losses. Here no loss is acceptable.
@@ -74,5 +75,6 @@ if __name__ == '__main__':
     arg.add_argument('digest')
     arg.add_argument('fixed', type=Path)
     arg.add_argument('source', type=Path)
+    arg.add_argument('--trial', choices=('paired','plateau'), default='paired')
     args = arg.parse_args()
-    bind_joint(args.archive, args.digest, args.fixed, args.source)
+    bind_joint(args.archive, args.digest, args.fixed, args.source, args.trial)
