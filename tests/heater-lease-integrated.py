@@ -537,7 +537,42 @@ static void checkSampleHandoff(){
     assert(!irq);irq=true;
     std::printf("ADC reservation handoff: %u age, wrap and publication cases PASS\n",count);
 }
+// Observe the ticket before release() can hide an incomplete consume.
+// A second channel witnesses a single Timer3 wrap without renewing channel 0.
+static void checkConsumedState(){
+    unsigned count=0;
+    for(bool wrap:{false,true})
+    for(bool witness:{false,true})
+    for(bool newer:{false,true})
+    for(unsigned age:{6250u,6251u})
+    for(bool enabled:{false,true}){
+        resetFixture(wrap?65530:0);
+        if(witness) grant(1,255);
+        publish(0);
+        HAL::HeaterSample sample;
+        uint16_t raw;
+        assert(sample.read(0,raw)&&raw==1234);
+        advance(age);
+        if(newer) publish(0,2345);
+        irq=enabled;
+        HAL::setHeaterDuty(0,255,&sample);
+        const bool continuous=!wrap||witness;
+        const bool granted=continuous&&age==6250;
+        const uint8_t expected=SampleBusy|(newer?(SampleValid|SampleFresh):
+            continuous?(SampleValid|(wrap?SamplePrevious:0)):0);
+        assert(irq==enabled && !(TIFR3.bits&_BV(TOV3)));
+        assert(heaterSampleState[0]==expected && !heaterLeaseFailed);
+        assert(requestedDuty[0]==(granted?255:0));
+        HAL::setHeaterDuty(0,128,&sample);
+        assert(requestedDuty[0]==(granted?255:0) && heaterSampleState[0]==expected);
+        sample.release();
+        assert(irq==enabled && heaterSampleState[0]==(expected&~SampleBusy));
+        ++count;
+    }
+    std::printf("ADC consume before release: %u freshness, wrap, age and saved-I cases PASS\n",count);
+}
 int main(){
+    checkConsumedState();
     checkSampleHandoff();
     checkFullAdcRailDomain();
     checkFeedMaskEquivalence();

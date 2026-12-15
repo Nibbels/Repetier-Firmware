@@ -122,7 +122,13 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         for a,v in saved.items():setattr(c,a,v)
     primary_axis=max(range(4),key=lambda i:delta[i])
     primary_pin=("X","Y","Z","E0")[primary_axis]
-    armed_scale=initial_scale
+    armed_scale=cached_scale=initial_scale
+    held_changes=0
+    def check_cache():
+        assert c.symget("StepExecutor::queuedCadenceScale",2)==cached_scale
+        expected_rate=rate*1024//cached_scale if cached_scale else rate
+        assert c.symget("StepExecutor::queuedCadencePeriod",2)==expected_rate
+    check_cache()
     watched={pc:"queueDelay",img.find("StepExecutor::correctionDeadline()"):"correctionTop"}
     observedCalls=[];returned={}
     previous_boundary=c.boundary
@@ -174,11 +180,19 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         else:
             assert c.symget("StepExecutor::queuedRate",2)==(math.isqrt(armed) if after["remaining"] else 0)
             if after["remaining"]:
-                armed,period=boundary(armed,after["remaining"],rate,acceleration,applied)
+                # In this single-leg fixture the reserved exit is zero.
+                # The previous cap forces the next step when the smallest
+                # reachable energy equals the next cap. Derive this from
+                # the wide oracle only, independently of the linked latch.
+                left=after["remaining"]
+                if left<horizon and armed==drop*left:
+                    held_changes+=cached_scale!=applied
+                else:
+                    cached_scale=applied
+                armed,period=boundary(armed,left,rate,acceleration,applied)
                 assert c.get(clock,4)==armed and c.get(clock+8,2)==math.isqrt(armed)
                 assert c.get(clock+4,4)==horizon and c.get(clock+10)==0
                 assert after["base_interval"]==period
-                assert c.symget("StepExecutor::queuedCadenceScale",2)==applied
                 scale_changes+=applied!=armed_scale
                 armed_scale=applied
             else:
@@ -187,7 +201,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
                 c.symget("StepExecutor::queuedRate",2),c.symget("Printer::extrusionOutput",2,2,signed=True)])
         if not completed:
             assert c.symget("StepExecutor::queuedRate",2)==rate_before
-            assert c.symget("StepExecutor::queuedCadenceScale",2)==armed_scale
+        check_cache()
         wanted=expected(delta,done)
         for axis,n in enumerate(wanted):
             initial=max(delta)//2 if axis<3 else 0
@@ -312,7 +326,8 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     gaps=[b-a for a,b in zip(primary_edges,primary_edges[1:])]
     assert all(g>=p for g,p in zip(gaps,armed_periods[1:])),(img.board,name,"short armed primary gap")
     return dict(name=name,delta=delta,rate=rate,negative=negative,profile=profile,
-        dynamicScale=dynamic_scale,staticScale=static_scale,scaleChanges=scale_changes,ratio=ratio,correction=correction,
+        dynamicScale=dynamic_scale,staticScale=static_scale,scaleChanges=scale_changes,
+        brakingSlotsWithDifferentScale=held_changes,ratio=ratio,correction=correction,
         advance=advance,calls=calls,zero_slot_deferrals=deferred,service_only=service_only,
         serialNominalEServices=e_services,serialNominalECycles=e_cycles,
         elapsed_ticks=epoch,max_cycles=max_cycles,max_raw_I_clear=max_mask,stack=0x21ff-c.minsp,
@@ -380,6 +395,7 @@ def main():
                 assert slow["service_only"]>=(19000 if scale else 1000)
                 rows.append(slow)
             assert sum(r["scaleChanges"] for r in rows)>0
+            assert all(r["brakingSlotsWithDifferentScale"]>0 for r in rows if r["dynamicScale"])
             assert sum(r["service_only"] for r in rows)>0
             result["boards"][board]=rows
             print(board,len(rows),"chained profiles",sum(r["calls"] for r in rows),"vectors",

@@ -42,7 +42,8 @@ static void rampDifferential() {
         Printer::digitCompensation.scale=maximum==1 ? 20480 : 0;
         uint32_t period=Timer::startQueuedEnergy(first);
         uint64_t before=0;
-        unsigned index=0;
+        uint64_t cachedScale=0, cachedRate=0;
+        unsigned index=0, held=0, matching=0;
         bool resumed=false;
         for (auto leg : legs) {
             auto* m=q.active();
@@ -71,6 +72,22 @@ static void rampDifferential() {
                 assert(Timer::queuedRate==root(before) && !clock.epochs);
                 assert(q.active()==m && m->stepsRemaining==int32_t(left));
 
+                // A prior arm on an ordinary descending cap forces the
+                // next boundary even when the newly requested rate differs.
+                // Derive that case without inspecting the executor latch.
+                const bool forced=!leg.flat && left<leg.length &&
+                    left<(ceiling+drop-1)/drop && before==exit+drop*left;
+                if (forced) {
+                    assert(low==high && before>end && sum);
+                    held+=cachedScale!=scale;
+                    matching+=target==end && end!=0;
+                } else {
+                    cachedScale=scale;
+                    cachedRate=rate;
+                }
+                assert(Timer::queuedCadenceScale==cachedScale);
+                assert(Timer::queuedCadencePeriod==cachedRate);
+
                 // Commands arrive AFTER this arm. Never recalculate it.
                 // Let the final leg reach the braking envelope, then change
                 // scale and brake while the boundary remains constrained.
@@ -80,6 +97,8 @@ static void rampDifferential() {
                     Printer::digitCompensation.scale=vary ? scales[(left/3)%6] : 0;
                     if (!exit && left<=110) assert(end==cap);
                 }
+                if (maximum==10 && index==1 && left<=19)
+                    Printer::digitCompensation.scale=left==1 ? 20480 : 1280;
                 const bool request=mode>=2 && (xe ?
                     (!index && left<=452 && left>300 && !resumed) ||
                     (!exit && left==104) : (index==3 && left==4));
@@ -102,6 +121,7 @@ static void rampDifferential() {
             }
             ++index;
         }
+        if (maximum==10) assert(held==18 && matching==1);
         assert(!before && !q.count() && !q.active() && !Timer::queuedRate);
         Printer::digitCompensation.scale=0;
         HAL::allowInterrupts();
@@ -125,6 +145,10 @@ static void rampDifferential() {
     path(2000,1000000,{{4,0,false}},0);
     path(1,1,{{3,0,false}},0);
     path(31250,1023999999,{{7,0,false}},0);
-    assert(paths==19 && resumes==6);
+    // The descending middle leg ends exactly at the changed target 8².
+    // Activate the last leg with a different scale and a sub-unit rate.
+    // Its zero-to-zero suffix must use the new rest-period floor.
+    path(10,1,{{50,100,false},{24,64,false},{60,0,false}},0);
+    assert(paths==20 && resumes==6);
     std::printf("PASS %u ramp paths, %u slots, %u joins, %u re-arms\n",paths,slots,joins,resumes);
 }

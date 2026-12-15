@@ -230,6 +230,11 @@ UNIT = 1 << 23
 # Settled CMP still has no retry. A later short TOP cannot advance a
 # nominal slot. No change to ownership, E stores or terminal credit.
 # Linked timing, actual starts and service margins require a fresh run.
+# Equal projections at a prepared junction share a bounded endpoint
+# rate. The two masks, slot lengths, physical E counts, directions,
+# stepProfile.vMax and nominal slot floor are unchanged. The bound
+# uses vMax, not the time taken to plan the junction or the chosen
+# entry rate. This transfer does not certify service or actual timing.
 PINS = {
     'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
@@ -241,8 +246,8 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # Deep-queue pacing only limits new primary rates. No change to
     # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
-    'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
+    'Repetier/MotionPlanner.cpp': '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38',
+    'Repetier/MotionNumericDomain.h': '8e12dd3e39261f19f66854ebe63bb96366fa0861291b6d11bc50f7c7eb749f4d',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit
@@ -262,7 +267,10 @@ PINS = {
     # Reuse of the same armed period now precedes the call into the
     # energy calculation. Nominal base counts and E admission are unchanged.
     # A positive horizon <= remaining AFTER the slot leaves the cap unbounded.
-    'Repetier/StepExecutor.cpp': '88c196a853b4dac337231c91ee71fae91aeaeb330751ed627477b83dbc989e0d',
+    # On the ordinary braking cap even a new target would return exactly
+    # before - drop. Skipping its evaluation preserves the bound above.
+    # No linked cycle, E service or physical arrival timing transfers.
+    'Repetier/StepExecutor.cpp': '854f1487e98b850c8b8c5a972ad38b2ca5929e2be5c6aa765e5bc2868e2cf371',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',

@@ -310,17 +310,35 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
             'const uint32_t end=PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,',
             'uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {\n'
             '    queuedOnRamp=false;',
+            'queuedCadenceScale=UINT16_MAX;',
             'if (end==cap && clock.steps && clock.steps!=UINT32_MAX && cap!=UINT32_MAX)\n'
             '        queuedOnRamp=true;',
-            'if (queuedOnRamp) {\n        end=clock.ticks-(move.lookahead.accelerationPrim<<1);',
-            'else if (clock.ticks<=targetEnergy &&\n'
-            '               (targetEnergy<=queuedExitEnergy ||\n'
-            '                (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {\n'
-            '        // With a positive horizon, remaining > horizon means the next\n'
-            '        // boundary is still uncapped. Zero and UINT32_MAX are the two\n'
-            '        // flattened profiles. Neither can enter by this distance check.\n'
-            '        const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);\n'
-            '        end=next<targetEnergy ? next : targetEnergy;',
+            'uint16_t nextRoot=0;',
+            'if (queuedOnRamp) {\n'
+            '        end=clock.ticks-(move.lookahead.accelerationPrim<<1);\n'
+            '    } else {\n'
+            '        const uint16_t scale=move.primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0;',
+            '        const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;\n'
+            '        const uint32_t targetEnergy=uint32_t(targetRate)*targetRate;\n'
+            '        if (clock.ticks<=targetEnergy &&\n'
+            '            (targetEnergy<=queuedExitEnergy ||\n'
+            '             (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {\n'
+            '            // With a positive horizon, remaining > horizon means the next\n'
+            '            // boundary is still uncapped. Zero and UINT32_MAX are the two\n'
+            '            // flattened profiles. Neither can enter by this distance check.\n'
+            '            const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);\n'
+            '            end=next<targetEnergy ? next : targetEnergy;\n'
+            '        } else {\n'
+            '            end=queuedNextBoundary(move,targetEnergy);\n'
+            '        }\n'
+            '        if (end==clock.ticks) nextRoot=clock.peak;\n'
+            '        else if (end==targetEnergy) nextRoot=targetRate;\n'
+            '    }\n'
+            '    if (end==PreparedQueuedProfile::invalidEnergy) return 0;',
+            '    if (!nextRoot) nextRoot=queuedFloorRoot(end);\n'
+            '    const uint16_t denom=uint16_t(clock.peak+nextRoot);\n'
+            '    const uint32_t delay=denom?queuedEnergyPeriod(denom):\n'
+            '        queuedRestPeriod(move,queuedCadenceScale);',
             'move.flags |= FLAG_REPEAT_DONE;\n        move.stepsRemaining=move.delta[move.primaryAxis];',
             'return initializeQueuedEnergy(move,queuedRate)+anchor;',
             'queuedExitEnergy=reserveQueuedExit(move);'),

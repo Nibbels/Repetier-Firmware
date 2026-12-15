@@ -55,17 +55,56 @@ def check_pair_guards(img):
     start = img.find("MotionPlanner::updateLookahead(")
     name, = [n for n,pc in img.symbols.items()
              if pc == start and n.startswith("MotionPlanner::updateLookahead(")]
-    end = start + img.sizes[name]
-    sites = sorted(pc for pc,(size,op,args,_) in img.code.items()
-                   if start <= pc < end and size == 4 and op == "lds"
-                   and int(args[1],0) == img.addr(QUEUE)+Q["count_"])
-    assert len(sites) == 2, sites
-    for pc in sites:
-        assert img.code[pc-2][1] == "cli"
-        assert img.code[pc+4][1] == "cpi"
-        reg, limit = img.code[pc+4][2]
-        assert reg == img.code[pc][2][0] and int(limit,0) == 3
-    assert [img.code[pc+6][1] for pc in sites] == ["brcc","brcs"]
+    from g1_queue_witness import lookahead_guard_layout
+    gates = lookahead_guard_layout(img, name)
+    sites = [gates[phase]["readPc"] for phase in ("selection", "commit")]
+    # Check the two destinations by their effects on the linked queue.
+    # A count change between reads models retirement, not ISR execution.
+    base = img.addr(QUEUE)
+    tail, newest = base + 2*SLOT, base + 3*SLOT
+    for counts in ((2,), (3, 2), (3, 3)):
+        reads, writes = [], []
+
+        class Pair(CPU):
+            def read(self, a):
+                if a == base + Q["count_"]:
+                    assert not self.flag(7) and self.pc == sites[len(reads)] + 4
+                    reads.append(counts[len(reads)])
+                    return reads[-1]
+                return super().read(a)
+
+            def write(self, a, v):
+                if base <= a < newest:
+                    assert not self.flag(7) and reads == [3, 3]
+                    writes.append(a)
+                super().write(a, v)
+
+        c = Pair(img)
+        c.mem[base:base+TOTAL] = bytes(TOTAL)
+        c.put(base + Q["writeIndex_"], 3)
+        c.put(base + Q["readIndex_"], 3-counts[0])
+        c.put(base + Q["count_"], counts[0])
+        struct.pack_into("<f", c.mem, img.addr("Printer::maxXYJerk_"), 10)
+        struct.pack_into("<4f", c.mem, img.addr("Printer::axisMMPerSteps_"), 1/160, 1/160, 1/1280, 1/256)
+        for slot in (tail, newest):
+            c.put(slot + F["dir"], 0x11)
+            c.put(slot + F["delta"], 16, 4)
+            c.put(slot + layout.REMAINING, 16, 4)
+            c.put(slot + layout.ACCELERATION, ACCEL, 4)
+            c.put(slot + layout.V_MAX, 1600, 2)
+            struct.pack_into("<ff", c.mem, slot + F["fullSpeed"], 10, 10)
+            struct.pack_into("<f", c.mem, slot + EXIT, 0.1)
+        c.put(tail + F["joinFlags"], READY)
+        c.put(newest + layout.V_START, 123, 2)
+        c.setpair(24, base)
+        c.sreg = 128
+        c.run(start)
+        assert tuple(reads) == counts and c.flag(7) and not c.edges
+        rate = 1600 if counts == (3, 3) else 0
+        assert c.get(newest + layout.V_START, 2) == c.get(tail + layout.V_END, 2) == rate
+        assert c.get(tail + F["joinFlags"]) == (READY | (2 if rate else 0))
+        expected = [tail + F["joinFlags"], tail + layout.V_END, tail + layout.V_END+1]
+        assert sorted(writes) == (expected if rate else [])
     print("Pair snapshot and commit CLI/count>=3 sites", *map(hex,sites))
 
 

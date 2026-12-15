@@ -463,6 +463,9 @@ def review_prepared_queue_source(root):
         # Grid/repeat execution and all linked costs require fresh proof.
         # Each ordinary saturated falling boundary forces the next
         # energy to before - drop. Its cap decreases by exactly drop.
+        # Only here may the scale cache lag. For n slots still left,
+        # 0 < n < horizon and energy > exit exclude both reuse gates
+        # and the rest triangle. Equal-target roots stay exact.
         # Neither flattened horizon uses this carry. Re-arm, repeat
         # and transfer all reset it before reserving another exit.
         # For before <= target <= exit every cap is high enough. Also
@@ -475,7 +478,7 @@ def review_prepared_queue_source(root):
         # energy, scale, brake and horizon still gate it. Tag both recompute
         # and period loads as queueEnergyPlan on the new linked images.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","50f71778c83d2b14de6766eae96e6061f1166a3b42ed1d1941c574cb4bcde597"),
+         "\n// Isolate completion from step scheduling.","34a25303fec69a648d4e8bb3ece59b70686f5bd552bbb1b8f7532e5aba161fa2"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
@@ -504,13 +507,16 @@ def review_prepared_queue_source(root):
         # Short unsplit intervals now reserve 32 more clocks after the
         # 128-clock guard. Keep the independent <128 compare-tail proof
         # and the original continuation calculation.
-        # Normal Timer1 offers one vector after the temporary TOP.
+        # Normal Timer1 offers four admissions after the temporary TOP.
         # A visible enabled E still outranks lower vectors at this point.
         # E may now become pending inside a lower vector admitted here.
         # The immediate second opening is E-exclusive. Include the
         # first CLI and the recheck path for a visible pending E.
+        # Earlier RETI resumes one single-cycle register operation.
+        # The wait is local. Folding its bytes does not read a live flag
+        # or make any motion decision inside the open window.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("c70368d3cabfa8eb7904e3b7a69df2e30e7db5586172ab93e78bde3ee1f75232")),
+         "\n// Heater and secondary fan PWM",("d50d35d3bcb657d538d263cd871f53e4b00585b6919baffc4e5153a9dca2e390")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",

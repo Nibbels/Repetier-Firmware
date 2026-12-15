@@ -89,17 +89,20 @@ class PairedAdmissionTest(unittest.TestCase):
         # Both disabled/not-pending exits converge on a long closed tail
         # or on the two ordinary CMP openings. A terminal bypass stays closed.
         ops = [
-            ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"), ("first_cli", "cli"),
+            ("start", "breq done"), ("entry", "sei"), ("low", "mov r24, r12"),
+            ("next", "or r24, r13"), ("third", "or r24, r14"),
+            ("fourth", "or r24, r15"), ("first_cli", "cli"),
             ("enable", "lds r0, 0x006e"), ("mask", "sbrs r0, 1"), ("disabled", "rjmp dispatch"),
             ("flag", "sbis 0x15, 1"), ("absent", "rjmp dispatch"),
-            ("e", "sei"), ("e_nop", "nop"), ("e_cli", "cli"), ("dispatch", "breq pre"),
-            *[(f"tail{i}", "nop") for i in range(12)], ("done", "reti"),
+            ("e", "sei"), ("e_nop", "nop"), ("e_cli", "cli"),
+            ("dispatch", "and r24, r24"), ("branch", "brne pre"), ("jump", "rjmp normal"),
             ("pre", "sei"), *[(f"pre{i}", "nop") for i in range(4)], ("pre_cli", "cli"),
             ("post", "sei"), *[(f"post{i}", "nop") for i in range(3)], ("post_cli", "cli"),
-            ("resume", "nop"), ("end", "reti"),
+            ("resume", "nop"), ("end", "reti"), ("normal", "nop"),
+            *[(f"tail{i}", "nop") for i in range(12)], ("done", "reti"),
         ]
         if gap:
-            ops.insert(4, ("gap", "nop"))
+            ops.insert(7, ("gap", "nop"))
         if omit:
             ops = [(name, text) for name, text in ops if name != omit]
         graph, states, ins = nx.DiGraph(), {}, {}
@@ -119,7 +122,7 @@ class PairedAdmissionTest(unittest.TestCase):
                 graph.add_edge(st, states[ops[i+1][0]])
             if op in ("sbrs", "sbis"):
                 graph.add_edge(st, states[ops[i+2][0]])
-            if op in ("rjmp", "breq"):
+            if op in ("rjmp", "breq", "brne"):
                 graph.add_edge(st, states[arg])
                 ins[st[0]] = (size, op, hex(states[arg][0]))
         if extra:
@@ -128,7 +131,8 @@ class PairedAdmissionTest(unittest.TestCase):
 
     def test_lower_vector_must_recheck_pending_advance(self):
         report = self.check()
-        self.assertEqual(report["pendingGateThroughNopUpperCycles"], 2)
+        self.assertEqual(len(report["gateInstructions"]), 6)
+        self.assertEqual(report["pendingGateThroughMovUpperCycles"], 2)
         paths = report["resumePaths"]
         # CLI, LDS, two conservative 3-cycle skips, SEI, NOP.
         self.assertEqual(paths["afterLower"]["firstCliToPendingAdmission"], 11)
@@ -137,15 +141,29 @@ class PairedAdmissionTest(unittest.TestCase):
         self.assertEqual(paths["afterLower"]["toReti"], 7)
         # With later visibility the unrestricted closed tail remains possible.
         for context in ("afterGate", "afterE"):
-            self.assertEqual(paths[context]["toReti"], 30)
-            self.assertEqual(paths[context]["toOpen"], 15)
+            self.assertEqual(paths[context]["toReti"], 34)
+            self.assertEqual(paths[context]["toOpen"], 16)
 
     def test_invalid_pair_rejected(self):
+        def fold_into(dest):
+            return {"low": f"mov {dest}, r12", "next": f"or {dest}, r13",
+                    "third": f"or {dest}, r14", "fourth": f"or {dest}, r15",
+                    "dispatch": f"and {dest}, {dest}"}
+
         for mutation in (
             dict(change={"mask": "sbrs r0, 2"}), dict(change={"flag": "sbis 0x15, 2"}),
             dict(change={"enable": "lds r0, 0x006f"}), dict(change={"flag": "sbis 0x16, 1"}),
             dict(change={"disabled": "rjmp pre"}), dict(change={"absent": "rjmp pre"}),
-            dict(omit="first_nop"), dict(omit="e_nop"), dict(gap=True),
+            dict(omit="low"), dict(omit="next"), dict(omit="third"), dict(omit="fourth"),
+            dict(change={"low":"mov r24, r13"}), dict(change={"next":"or r24, r12"}),
+            dict(change={"third":"or r14, r14"}), dict(change={"fourth":"or r24, r14"}),
+            dict(change={"dispatch":"nop"}), dict(change={"dispatch":"and r24, r12"}),
+            dict(change={"branch":"breq pre"}), dict(change={"jump":"rjmp pre"}),
+            dict(change={"jump":"rjmp post"}), dict(extra=("pre_cli","dispatch")),
+            dict(extra=("start","fourth")), dict(extra=("start","branch")),
+            *(dict(change=fold_into(r)) for r in ("r0","r1","r13","r15")),
+            dict(omit="e_nop"), dict(gap=True),
+            dict(extra=("post_cli", "next")), dict(extra=("post_cli", "third")),
             dict(omit="first_cli"), dict(omit="e_cli"),
             dict(extra=("post_cli", "enable")), dict(extra=("post_cli", "e")),
             dict(extra=("post_cli", "first_cli")), dict(extra=("post_cli", "e_cli")),
