@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the actual linked sensor helpers to PR #280, at every 12-bit code.
+"""Compare the actual linked sensor helpers to PR #281, at every 12-bit code.
 
 No analog/peripheral assumptions. Enter lookupCurve via the AVR ABI and
 then pass its result to calibratedSensorTemperature on calibrated boards.

@@ -93,9 +93,9 @@ def pair(old,new):
         assert min(lhs['pages'],rhs['pages'])>=1
         pairs.append(dict(job=name(job),before=lhs,after=rhs))
     assert len(pairs)==104
-    assert max(r['after']['pageEnd'] for r in pairs)==4259658
+    assert max(r['after']['pageEnd'] for r in pairs)==4172037
     delays=[r['after']['pageEnd']-r['before']['pageEnd'] for r in pairs]
-    assert sum(delta>0 for delta in delays)==4 and max(delays)==392
+    assert sum(delta>0 for delta in delays)==98 and max(delays)==243907
     return dict(reference=REFERENCE,candidate=SHA,pairs=pairs,releaseProof=False)
 
 

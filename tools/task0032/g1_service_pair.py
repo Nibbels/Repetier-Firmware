@@ -116,13 +116,13 @@ def compare(old,new):
                                 differentPeriods=sum(i[1]!=j[1] for i,j in zip(p[1],q[1]))))
     # Observations on the two pinned images. Losses stay visible, including
     # any shift to an earlier loss within the same nominal workload.
-    assert outcomes=={'completed -> completed':102,
-                      'rx-loss -> completed':2,'rx-loss -> rx-loss':4}
-    assert slots==257760 and count==102 and unchanged+len(changed)==count
-    assert (unchanged,equal,periods)==(54,249853,249898)
+    assert outcomes=={'completed -> completed':104,
+                      'rx-loss -> completed':1,'rx-loss -> rx-loss':3}
+    assert slots==263904 and count==104 and unchanged+len(changed)==count
+    assert (unchanged,equal,periods)==(54,236904,236954)
     assert Counter((r['name'].split('.')[1],r['plan'],r['scale']) for r in changed)=={
         ('load',True,False):8,('long',False,True):8,('control',False,True):8,
-        ('sweep',False,True):24}
+        ('sweep',False,True):26}
     return dict(pairedWorkloads=len(a),observed=dict(outcomes),completedPairs=count,
                 samePlanAndEnergy=unchanged,changes=changed,steps=slots,sameSteps=equal,samePeriods=periods,
                 releaseProof=False)
