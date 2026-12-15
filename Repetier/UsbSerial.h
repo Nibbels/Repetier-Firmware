@@ -21,11 +21,17 @@
 
 // The USB bridge on the RFx000 boards is wired to USART0.
 class UsbSerial {
-    static constexpr uint8_t receiveBufferSize = 128;
+    static constexpr uint16_t receiveBufferSize = 256;
     static constexpr uint8_t transmitBufferSize = 64;
 
 public:
     static constexpr uint8_t receiveCapacity = receiveBufferSize - 1;
+    // Extra storage absorbs temporary stalls. It does not grant wire credit
+    // or extend the foreground's per-visit processing budget.
+    static constexpr uint8_t hostReceiveCredit = 127;
+    static constexpr uint8_t receiveVisitLimit = 127;
+    static_assert(hostReceiveCredit <= receiveCapacity && receiveVisitLimit <= receiveCapacity,
+                  "RX limits must fit in the usable ring");
     static constexpr uint8_t transmitCapacity = transmitBufferSize - 1;
 
     static void begin();
@@ -68,9 +74,10 @@ public:
     static void transmitInterrupt();
 
 private:
-    template <uint8_t Size>
+    template <uint16_t Size>
     struct Ring {
         static_assert(Size >= 2 && (Size & (Size - 1)) == 0, "UART ring size must be a power of two >= 2");
+        static_assert(Size <= 256, "UART ring indices must fit in one byte");
         uint8_t bytes[Size];
         volatile uint8_t head;
         volatile uint8_t tail;

@@ -233,7 +233,8 @@ UNIT = 1 << 23
 PINS = {
     'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '875224a9f151494ddb9d2d6e5ef95e28e86121b829eb6e1a09187c94a8880f10',
+    # M360 reports the unchanged 127-byte host credit independently of RX capacity.
+    'Repetier/Printer.cpp': 'fb0d485aeb8155b406af0b8b8a3940b0f0b5ca3780f8a8789806d4a8bb17ce0b',
     'Repetier/ZMotion.cpp': 'dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4',
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
@@ -249,7 +250,19 @@ PINS = {
     # Fractional pressure release changes only the lead and its signed
     # debt together. Bresenham, nominal E and the immutable ceilings are
     # unchanged. Its variation and linked service need their own bounds.
-    'Repetier/StepExecutor.cpp': 'a74b79d03c29d9a8be5babb36ab344d3f2a8b070a1bed11f91def053c5e45ade',
+    # 68fde8cc: for unchanged scale, equal positive roots and no brake,
+    # before == target <= exit makes queuedNextBoundary return target
+    # even on the last slot. The previous ceil period is exact and still
+    # >= ceil(CLOCK/vMax). Activation/re-arm invalidate the scale. This
+    # preserves the nominal E bound only, not the cost or arrival phase.
+    # The nondecreasing shortcut moved unchanged. On the ordinary braking
+    # cap the next reachable energy is uniquely before - drop, including
+    # on a new brake request. Neither flattened horizon takes the shortcut.
+    # See task0032-ramp.inc. Rate, root, period and nominal E rules remain.
+    # Reuse of the same armed period now precedes the call into the
+    # energy calculation. Nominal base counts and E admission are unchanged.
+    # A positive horizon <= remaining AFTER the slot leaves the cap unbounded.
+    'Repetier/StepExecutor.cpp': '88c196a853b4dac337231c91ee71fae91aeaeb330751ed627477b83dbc989e0d',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',

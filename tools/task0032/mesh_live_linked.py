@@ -19,7 +19,7 @@ from mesh_profile_seed import ProfileSeed, off_seed, measured_seed
 from nested_e_linked import MotionPathCharge, receiver_bounds, transmitter_bounds, trial
 from printline_layout import QUEUE_METADATA, SLOT_SIZE, REMAINING
 from twi_peripheral import PageEeprom, SCL_CYCLES
-from usart_rx import UsartRx
+from usart_rx import UsartRx, rx_ring_size
 from usart_tx import replay_store_orders
 
 HEADER_ADDRESS = 0x4000
@@ -190,7 +190,7 @@ class MeshLiveWitness:
             irqEnabled=bool(c.flag(7)),timer0Mask=c.mem[0x6e],timer1Mask=c.mem[0x6f],
             printJobTerminal=c.symget('Printer::printJob',1,5),state=sram,
             extrusionState=bytes(c.mem[clock.debt:clock.debt+17]).hex(),
-            ringHead=c.mem[fg.rx_base+128],ringTail=c.mem[fg.rx_base+129],
+            ringHead=c.mem[fg.rx_base+fg.rx_size],ringTail=c.mem[fg.rx_base+fg.rx_size+1],
             rxWireFrames=len(rx.frames),rxUdrReads=len(rx.reads),rxDropped=rx.dropped,
             rxLastReads=rx.reads[-12:],ordinaryRxRetired=len(fg.rx_reads),
             ackWireBytes=bytes(r['value'] for r in tx.completed).hex(),
@@ -394,7 +394,7 @@ def transport_terminal_owner(c, pc, *, caller='serviceTransportFailure()'):
 
 
 class OvercreditWitness(MeshLiveWitness):
-    """Frozen #2567 rejected schedule; stop at real transport admission."""
+    """Frozen #2567 prefix, extended for RX255. Stop at real transport admission."""
     def attach(self,fg):
         super().attach(fg)
         self.loss=None
@@ -450,14 +450,18 @@ class OvercreditWitness(MeshLiveWitness):
             assert not c.flag(7) and rx.pending_read is None and not rx.dropped
             byte=rx.reads[-1]
             assert byte['status']==0
-            assert (c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127==127
-            assert len(rx.reads)==len(fg.rx_reads)+128
+            head,tail=c.mem[fg.rx_base+fg.rx_size:fg.rx_base+fg.rx_size+2]
+            assert (head-tail)%fg.rx_size==fg.rx_size-1
+            assert len(rx.reads)==len(fg.rx_reads)+fg.rx_size
             self.loss=dict(cycle=clock.now(),pc=hex(clock.instruction_pc),byte=byte,
-                           ringCount=127,ordinaryRetired=len(fg.rx_reads),commandState=self.command_state())
+                           ringCount=fg.rx_size-1,ordinaryRetired=len(fg.rx_reads),commandState=self.command_state())
         if addr!=self.terminal_addr or not value:return
         assert value==3 and self.loss is not None and clock.vector is None and not c.flag(7)
         assert c.mem[addr]==3 and c.mem[self.loss_addr]==1 and not rx.dropped
         terminal_owner=transport_terminal_owner(c,clock.instruction_pc)
+        verified_read_cycles(rx.reads,self.wire[:len(rx.reads)])
+        if fg.rx_size == 256:
+            assert self.loss['byte']['id'] >= 240  # Entire frozen prefix fit.
         # Independently charge entire host frames at their offered start;
         # do not confuse ACK publication with actual wire completion.
         expected=b''.join(f'ok {n}\r\n'.encode() for n in range(1,len(self.frames)+1))
@@ -483,10 +487,10 @@ class OvercreditWitness(MeshLiveWitness):
         assert self.eeprom.memory==bytearray(initial_image()[:HEADER_ADDRESS]+header(5)+initial_image()[HEADER_ADDRESS+18:])
         assert len(self.eeprom.programs)==1 and self.eeprom.pending is None
         assert struct.unpack('<iihi',bytes(c.mem[self.offset:self.offset+14]))==(0,5,0,math.floor(5*self.scale/1000+0.5))
-        row=dict(scope='Frozen negative host overcredit witness, actual linked RX loss and terminal admission; stop before output-cut suffix',
+        row=dict(scope='Negative host overcredit witness, actual linked RX loss and terminal admission; stop before output-cut suffix',
                  releaseProof=False,mode='software-ring-overcredit',board=c.img.board,
                  endpointPc=hex(clock.instruction_pc),endpointCycle=clock.now(),firstCreditViolation=violation,
-                 creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
+                 scheduledBytes=len(self.wire),creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
                  terminalValue=value,terminalOwner=terminal_owner,rejectedFrames=self.rejected,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
                  hardwareDOR=0,queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
                  twiTransactions=fg.dms.twi.transactions,controlReadTies=fg.dms.twi.control_read_ties)
@@ -524,16 +528,73 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
+    if img.board in ('RF1000','RF2000-X44') and credit==127:
+        # A faster receiver can finish all 20 commands before the first
+        # DMS START. Retain the full original and extend the same input by
+        # four commands. Both use the same start, real ACKs and 1 ms pace.
+        assert tail_release is None and not coverage_control
+        def replay(length):
+            return _mesh_phase(mod,img,irq,transport,credit,control_order,profile,None,
+                               False,85*16000,False,dms_length=length)
+        prefix=replay(20)
+        extended=replay(24)
+        for original in prefix:
+            for row in extended:
+                check_dms_extension(original,row,profile)
+        return prefix+extended
+    # At exactly 85 ms on X44 the UDR reads can all fall between TX
+    # bytes. Retain the full original run and require positive overlap on
+    # a second fixed input half a command period later. The 100 ms tail,
+    # storage ingress, wire ACKs, credit and movement gates stay identical.
+    paired=(img.board=='RF2000-X44' and credit==63 and tail_release==(6,100*16000))
+    if paired:
+        assert profile is None and not coverage_control
+    phases=(0,8000) if paired else (0,)
+    return [row for phase in phases for row in _mesh_phase(
+        mod,img,irq,transport,credit,control_order,profile,tail_release,coverage_control,
+        85*16000+phase,paired and not phase)]
+
+
+def check_dms_extension(prefix,extended,profile=None):
+    before_slot,after_slot=(r['actualMeshLiveService'].get('profile') for r in (prefix,extended))
+    assert before_slot==after_slot
+    if profile is None:
+        assert before_slot is None
+    else:
+        assert before_slot and before_slot['slot']==profile.slot
+        assert before_slot['deltaMicrometers']==profile.delta
+        assert before_slot['initialEepromSha256']==hashlib.sha256(profile.image()).hexdigest()
+    def wire(row):
+        return [(b['start'],b['complete'],b['value']) for b in row['actualRx']['byteReads']]
+    before,after=wire(prefix),wire(extended)
+    assert len(before)==200 and len(after)==240 and before==after[:200]
+    first=extended['actualDms']['transactionMotionAndRxOverlap'][0]
+    commits=extended['actualForeground']['rxCommittedReads']
+    assert len(commits)==len(after)
+    assert all(r['index']==i and r['value']==after[i][2] and r['cycle']>after[i][1]
+               for i,r in enumerate(commits))
+    during=[r for r in commits if first['start']<=r['cycle']<=first['hardwareEnd']]
+    assert first['foregroundRxReads']==during
+    assert any(r['index']>=200 for r in during), 'no appended RX byte during first DMS transfer'
+
+
+def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
+                coverage_control,host_start,wire_phase_control,dms_length=None):
     profile=off_seed() if profile is None else profile
-    host_start=85*16000
     assert not profile.slot or credit is not None
     assert not coverage_control or (credit==63 and tail_release is None and not profile.slot)
-    lines=tuple(range(1,21 if credit is not None else 25))
+    # Preserve the frozen 240-byte overcredit schedule as a prefix. A
+    # 255-byte receiver cannot overflow on those 240 bytes alone. Continue
+    # the second burst with numbered frames, at the same wire rate.
+    count = 24 if rx_ring_size(img) == 128 else 48
+    if credit is not None:
+        count=dms_length or 20
+    lines=tuple(range(1,count+1))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
     wire=[]
-    # Two predeclared 120-byte credit windows. The real wire ACK chronology
-    # must demonstrate that the second window is actually funded.
+    # This open-loop input deliberately violates the 127-byte host limit.
+    # Require the violation before the first loss using actual wire ACKs.
     if credit is None:
         for at, burst in ((96*16000,frames[:12]),(1936000,frames[12:])):
             payload=b''.join(burst)
@@ -546,6 +607,8 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
             from mesh_host_credit import CreditHost
             host=CreditHost(rx,frames,credit=credit,start=host_start,frame_period=16000,tail_release=tail_release)
         witness=MeshLiveWitness(ee,frames,wire,host,profile) if credit is not None else OvercreditWitness(ee,frames,wire)
+        witness.wire_phase_control=wire_phase_control
+        witness.dms_prefix_control=dms_length==20
         slots=144 if credit is None else SEGMENT_SLOTS
         try:
             result=trial(mod,img,MotionPathCharge(irq),((slots,slots,1,1310),)*3,MAXIMUM_RATE,0,True,
@@ -557,8 +620,11 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
-            assert credit is not None,'expected frozen overcredit terminal not reached'
+            assert credit is not None,'expected overcredit terminal not reached'
             result['actualMeshLiveService']['hostStartCycle']=host_start
+            result['actualMeshLiveService']['wirePhaseControl']=wire_phase_control
+            if dms_length:
+                result['actualMeshLiveService']['dmsRxRole']='prefix' if dms_length==20 else 'required extension'
             result['actualMeshLiveService']['coverageRole']='frozen 85-ms control with real ingress' if coverage_control else 'required positive ingress'
             return result
         except OvercreditTerminal as terminal:

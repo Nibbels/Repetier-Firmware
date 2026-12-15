@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 fw=Path(__file__).resolve().parents[1]/"Repetier"
 s=(fw/"HAL.cpp").read_text()
-a=s.index("bool HAL::temperatureAdcSample(")
+a=s.index("static bool readAdcBatchLocked(")
 b=s.index("HAL::HeaterSample::~HeaterSample",a)
 pre=r'''
 #include "ThermalRelayProfile.h"

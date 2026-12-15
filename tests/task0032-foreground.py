@@ -27,16 +27,16 @@ def load(name, path):
 
 
 class TestImage:
-    def __init__(self, code):
+    def __init__(self, code, rx_size=128):
         self.initial = bytearray(0x2200)
         self.code = code
         self.labels = {}
         self.step_pins = {}
         self.foreground_initial = {'scope': 'synthetic control fixture'}
         self.symbols = {'Printer::extrusionOutput': 0x800200, 'UsbSerial::rx_': 0x800300,
-                        'UsbSerial::lossFlags_': 0x800390, 'UsbSerial::tx_': 0x800400,
+                        'UsbSerial::lossFlags_': 0x800410, 'UsbSerial::tx_': 0x800420,
                         'commandQueue': 0x800500}
-        self.sizes = {'Printer::extrusionOutput': 17, 'UsbSerial::rx_': 130,
+        self.sizes = {'Printer::extrusionOutput': 17, 'UsbSerial::rx_': rx_size + 2,
                       'UsbSerial::lossFlags_': 1, 'UsbSerial::tx_': 66, 'commandQueue': 5}
 
     def addr(self, name):
@@ -112,8 +112,8 @@ def main():
         return (c.pc, c.sp, c.return_stack[:], bytes(c.r), c.sreg,
                 bytes(c.mem[0x5b:0x5d]), bytes(c.mem[c.sp+1:0x2200]))
 
-    def foreground(code, *, started=True, pending=23, defer=False):
-        c = mod.CPU(TestImage(code))
+    def foreground(code, *, started=True, pending=23, defer=False, rx_size=128):
+        c = mod.CPU(TestImage(code, rx_size))
         c.pc = 0x100
         c.sreg = 0xd5
         c.mem[0xc1] = 0x98
@@ -143,29 +143,35 @@ def main():
         clock.foreground = fg
         return c, clock, fg
 
-    def rx_payload_retirement():
+    def rx_payload_retirement(size):
         # Same AVR consumer sequence as the linked images. The peek may touch
         # precisely the byte/value that will be consumed; it never publishes.
         code = {0x100:(2,'ld',('r20','Z'),''),
                 0x110:(2,'ld',('r22','Z'),''),
-                0x112:(2,'subi',('r24','0xFF'),''),
-                0x114:(2,'andi',('r24','0x7F'),''),
-                0x116:(4,'sts',('0x0381','r24'),'')}
+                0x112:(2,'subi',('r24','0xFF'),'')}
+        if size == 128:
+            code[0x114]=(2,'andi',('r24','0x7F'),'')
+            store=0x116
+        else:
+            assert size == 256
+            store=0x114
+        code[store]=(4,'sts',(hex(0x300+size+1),'r24'),'')
+        count=size+2  # Include the last slot and wrap through indices 0 and 1.
         def run(fault):
-            c,clock,fg = foreground(code)
+            c,clock,fg = foreground(code,rx_size=size)
             fg.commands = fg.planner = None
             rx = clock.rx
             rx.reads = []
             rx.report = lambda:{'lostByteIds':[]}
-            for i in range(130):  # Includes slot 127 and wrap to zero.
-                index = i & 127
-                after = (index+1) & 127
+            for i in range(count):
+                index = i % size
+                after = (index+1) % size
                 byte = 35 + i%3
                 start = 10*i
                 rx.reads.append(dict(value=byte,readComplete=start))
                 clock.rx_invocations += 1
                 c.mem[fg.rx_base+index] = byte
-                c.mem[fg.rx_base+128] = after
+                c.mem[fg.rx_base+size] = after
                 fg.observe_rx_read(0x100,start+1,index,byte)
                 if i==1 and fault=='dropped':
                     continue
@@ -175,17 +181,18 @@ def main():
                     fg.observe_rx_read(0x110,start+3,index^int(i==1 and fault=='wrong-index'),byte)
                 if i==1 and fault=='double-load':
                     fg.observe_rx_read(0x110,start+4,index,byte)
-                if i==129 and fault=='unpublished':
+                if i==count-1 and fault=='unpublished':
                     break
-                fg.observe_rx_tail(0x116,start+6,index if i==1 and fault=='wrong-tail' else after)
-                c.mem[fg.rx_base+129] = after
+                fg.observe_rx_tail(store,start+6,index if i==1 and fault=='wrong-tail' else after)
+                c.mem[fg.rx_base+size+1] = after
                 if i==1 and fault=='duplicate':
-                    fg.observe_rx_tail(0x116,start+7,after)
+                    fg.observe_rx_tail(store,start+7,after)
                 if i==1 and fault=='wrong-data':
                     rx.reads[-1]['value'] ^= 1
-            assert receiver_result(c,clock)['softwareRingConsumedBytes']==130
-            assert len(fg.rx_data_reads)==260 and len(fg.rx_reads)==130
-            assert fg.rx_reads[-1]==dict(cycle=1296,index=1,value=35,loadCycle=1293)
+            assert receiver_result(c,clock)['softwareRingConsumedBytes']==count
+            assert len(fg.rx_data_reads)==2*count and len(fg.rx_reads)==count
+            end=10*(count-1)
+            assert fg.rx_reads[-1]==dict(cycle=end+6,index=1,value=35+(count-1)%3,loadCycle=end+3)
         run(None)
         faults=('peek-only','dropped','double-load','duplicate','wrong-index','wrong-tail',
                 'wrong-data','early-load','unpublished')
@@ -195,8 +202,9 @@ def main():
             except AssertionError:
                 continue
             raise AssertionError(('receiver observer accepted fault',fault))
-        return dict(frames=130, payloadReads=260, retirements=130, rejected=list(faults))
-    record('rx_tail_publication_separates_payload_peeks_and_retirements',rx_payload_retirement)
+        return dict(frames=count, payloadReads=2*count, retirements=count, rejected=list(faults))
+    record('rx_tail_publication_separates_payload_peeks_and_retirements',lambda:rx_payload_retirement(128))
+    record('rx_byte_wrap_separates_payload_peeks_and_retirements',lambda:rx_payload_retirement(256))
 
     def warm_main_contract():
         # Synthetic control flow, with independently specified instruction

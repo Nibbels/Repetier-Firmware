@@ -496,25 +496,20 @@ uint16_t HAL::temperatureAdcSample(uint8_t index) {
     return temperatureAdcValues[index];
 }
 
-bool HAL::temperatureAdcSample(uint8_t index, uint16_t& sample
-                              , uint32_t* publication
-) {
-    if (index >= TemperatureAdcCount) {
-        sample = 0;
+// Caller holds the ADC publication lock. The ticket path must reserve
+// this exact batch before the PWM ISR can replace it.
+static bool readAdcBatchLocked(uint8_t index, uint16_t& raw, uint32_t& publishedAt) {
+    raw = temperatureAdcValues[index];
+    if (!temperatureAdcReady[index])
         return false;
-    }
-    uint32_t publishedAt;
-    {
-        // Value, readiness and timestamp describe the same complete batch.
-        InterruptProtectedBlock lock;
-        sample = temperatureAdcValues[index];
-        if (!temperatureAdcReady[index])
-            return false;
-        publishedAt = temperatureAdcPublishedAt[index];
-    }
+    publishedAt = temperatureAdcPublishedAt[index];
+    return true;
+}
+
+static bool checkAdcAge(uint8_t index, uint32_t publishedAt, uint32_t* publication) {
     // Read the clock after the snapshot so a just-published timestamp is not
     // in the future. Unsigned subtraction works across ordinary millis wrap.
-    if (TemperatureReading::controlFresh(timeInMilliseconds(), publishedAt)) {
+    if (TemperatureReading::controlFresh(HAL::timeInMilliseconds(), publishedAt)) {
         if(publication)*publication=publishedAt;
         return true;
     }
@@ -528,6 +523,20 @@ bool HAL::temperatureAdcSample(uint8_t index, uint16_t& sample
     return false;
 }
 
+bool HAL::temperatureAdcSample(uint8_t index, uint16_t& sample, uint32_t* publication) {
+    if (index >= TemperatureAdcCount) {
+        sample = 0;
+        return false;
+    }
+    uint32_t publishedAt;
+    {
+        InterruptProtectedBlock lock;
+        if (!readAdcBatchLocked(index, sample, publishedAt))
+            return false;
+    }
+    return checkAdcAge(index, publishedAt, publication);
+}
+
 HAL::HeaterSample::~HeaterSample() { release(); }
 void HAL::HeaterSample::release() {
     InterruptProtectedBlock lock;
@@ -536,26 +545,34 @@ void HAL::HeaterSample::release() {
         index_=255;
     }
 }
-bool HAL::HeaterSample::read(uint8_t index,uint16_t& raw
-                            , uint32_t* publication
-) {
-    InterruptProtectedBlock lock;
-    raw=0;
-    if(index_!=255 || index>=TemperatureAdcCount || !heaterLeaseReady) return false;
-    // Preserve diagnostic validity independently from grant eligibility.
-    // In particular a conservative wrap invalidation must not impersonate
-    // a broken sensor during a healthy autotune. No valid ticket, no renewal.
-    if(!HAL::temperatureAdcSample(index,raw
-                                  ,publication
-    )) return false;
-    if(TemperatureAdcDomain::isInterior(raw) && heaterSampleLive(index) &&
-       (heaterSampleState[index] & (SampleFresh|SampleBusy))==SampleFresh) {
-        heaterSampleState[index] |= SampleBusy|SampleReserved|SampleMatch;
-        if(heaterSampleState[index]&SamplePrevious) heaterSampleState[index] |= ReservationPrevious;
-        stamp_=heaterSampleStamp[index];
-        index_=index;
+bool HAL::HeaterSample::read(uint8_t index, uint16_t& raw, uint32_t* publication) {
+    raw = 0;
+    if (index_ != 255 || index >= TemperatureAdcCount)
+        return false;
+    uint32_t publishedAt;
+    {
+        InterruptProtectedBlock lock;
+        if (!heaterLeaseReady || !readAdcBatchLocked(index, raw, publishedAt))
+            return false;
+        // A conservatively invalidated timer stamp can still yield a
+        // diagnostic reading. Only an interior, live batch can be reserved.
+        if (TemperatureAdcDomain::isInterior(raw) && heaterSampleLive(index) &&
+            (heaterSampleState[index] & (SampleFresh | SampleBusy)) == SampleFresh) {
+            heaterSampleState[index] |= SampleBusy | SampleReserved | SampleMatch;
+            if (heaterSampleState[index] & SamplePrevious)
+                heaterSampleState[index] |= ReservationPrevious;
+            stamp_ = heaterSampleStamp[index];
+            index_ = index;
+        }
     }
-    return true;
+    // A newer publication preserves this reservation or revokes it on a
+    // rail. No grant is possible here. On expiry release the old ticket
+    // without clearing a newer sample's freshness.
+    if (checkAdcAge(index, publishedAt, publication))
+        return true;
+    if (index_ != 255)
+        release();
+    return false;
 }
 bool HAL::HeaterSample::consume(uint8_t channel) {
     // Caller holds the IRQ lock through grant publication.
@@ -753,12 +770,15 @@ ISR(TIMER1_COMPA_vect) {
     OCR1A = 61000;
     ZMotion::observeTopWrite();
 
-    // Admit a pending Advance compare even on paths that emit no XYZ slot.
-    // Timer1 is self-masked and the temporary TOP is committed; no new
-    // STEP transaction has begun. With the reviewed IRQ priorities,
-    // a visible, enabled Compare A is now the highest pending vector.
-    // SEI's following NOP permits one admission; CLI is the first
-    // resumed instruction. With no enabled pending Advance, stay masked.
+    // Timer1 is self-masked and the temporary TOP is committed.
+    // Before any new motion transaction, offer one pending vector a
+    // slot, even if the previous PWM and overflow services delayed RX.
+    // Advance still wins priority. CLI is the first resumed instruction.
+    asm volatile("sei\n\tnop\n\tcli" ::: "memory");
+
+    // E may become pending during that one lower-priority handler.
+    // Recheck the enabled compare before entering any motion work.
+    // Only the still-pending E vector can win this second opening.
     asm volatile(
         "lds r0, %0\n\t"
         "sbrs r0, %1\n\t"

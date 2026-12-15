@@ -75,7 +75,14 @@ def main():
         assert slots[2][0]['period']==9547 and slots[3][0]['period']==9188
         assert slots[3][-1]['clock']['ticks']==0
         assert [len(slots[g]) for g in (1,2,3)]==[64,128,256]
-        assert sum(s['periodStoreExpected'] for group in slots.values() for s in group)==70
+        # At 1676 steps/s the second segment can join at full speed.
+        # Exactly its last seven arms reuse the preceding cruise period
+        # inside the former stopping horizon. The legacy 1675 exit cannot.
+        extra=[(g,s['ordinal']) for g,group in slots.items() for s in group
+               if not s['periodStoreExpected'] and s['remainingBefore']<=s['clock']['steps']]
+        assert extra==[(2,k) for k in range(122,129)]
+        assert all(s['clock']['ticks']==s['exitEnergy']==1676**2 for s in slots[2][-7:])
+        assert sum(s['periodStoreExpected'] for group in slots.values() for s in group)==70-7
         legacy=oracle['contracts'][(True,True)]
         _checked_slot_contract(legacy)
         assert legacy['slots'][2][0]['entryRate']==1675

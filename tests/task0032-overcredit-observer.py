@@ -20,13 +20,13 @@ class CPU:
     def put(self,a,v,n=1):self.mem[a:a+n]=v.to_bytes(n,'little')
     def flag(self,n):return False
 
-def fixture():
+def fixture(size):
     c=CPU()
     clock=SimpleNamespace(now=lambda:200,vector=None,instruction_pc=0x100,
         rx_active={},rx=SimpleNamespace(pending_read=None,dropped=[],
-        reads=[dict(status=0)]*158),tx=None)
+        reads=[dict(status=0)]*(30+size)),tx=None)
     cmd=CommandForeground.__new__(CommandForeground)
-    fg=SimpleNamespace(c=c,clock=clock,commands=cmd,rx_reads=[None]*30,rx_base=0x300)
+    fg=SimpleNamespace(c=c,clock=clock,commands=cmd,rx_reads=[None]*30,rx_base=0x300,rx_size=size)
     cmd.fg=fg;cmd.c=c;cmd.clock=clock
     cmd.queue=0x500;cmd.session=0x600;cmd.ack=0x620;cmd.recovery=0x640;cmd.checked=0x660;cmd.frame=0x700
     cmd.lines=(1,2,3,4);cmd.mode='binary-v2';cmd.motion_x=cmd.motion_e=None
@@ -42,13 +42,14 @@ def fixture():
     c.mem[ptr:ptr+10]=struct.pack('<HHHHH',0x1085,0,3,0,21)
     w=OvercreditWitness.__new__(OvercreditWitness)
     w.fg=fg;w.frames=cmd.input_frames;w.loss=None;w.rejected=[]
-    w.loss_addr=0x390;w.terminal_addr=0x391;w.offset=0x800
+    w.loss_addr=0x410;w.terminal_addr=0x411;w.offset=0x800
     cmd.frame_rejection=w.reject_frame_after_loss
     d=cmd.capture_frame(ptr)
     return c,clock,cmd,w,d
 
-def lose(c,clock,w):
-    c.put(w.fg.rx_base+128,29);c.put(w.fg.rx_base+129,30)
+def lose(c,clock,w,head=29):
+    cursor=w.fg.rx_base+w.fg.rx_size
+    c.put(cursor,head);c.put(cursor+1,30)
     c.put(w.loss_addr,1);clock.vector=25;clock.now=lambda:190
     w.store(w.loss_addr,1)
     clock.vector=None;clock.now=lambda:200
@@ -88,17 +89,17 @@ def owner_controls():
     print('Transport terminal owner: inlined/direct/relative call PASS; 9 invalid owners rejected')
 
 
-def main():
-    owner_controls()
-    c,clock,cmd,w,d=fixture()
+def check(size):
+    c,clock,cmd,w,d=fixture(size)
     # Ordinary admission retains the original strict oracle.
     cmd.admitted.append(cmd.command(d['address']))
     c.put(cmd.ack,3,4);c.put(cmd.ack+4,1)
     cmd.check_frame_publication(d)
     assert not w.rejected
 
-    c,clock,cmd,w,d=fixture()
+    c,clock,cmd,w,d=fixture(size)
     lose(c,clock,w)
+    assert w.loss['ringCount']==size-1
     cmd.check_frame_publication(d)
     assert d['rejectedAfterLoss'] and len(w.rejected)==1
     assert len(cmd.admitted)==2 and c.get(cmd.session,4)==2
@@ -109,7 +110,7 @@ def main():
     for mutation in ('no-hook','no-loss','cleared-loss','already-terminal',
                      'no-full-ring','committed-line','staged-ack','published-ack',
                      'execution','queue-index','wrong-frame'):
-        c,clock,cmd,w,d=fixture()
+        c,clock,cmd,w,d=fixture(size)
         if mutation=='no-full-ring':
             # Real first-loss hook must still prove full software ring.
             c.put(w.loss_addr,1);clock.vector=25
@@ -126,10 +127,17 @@ def main():
         elif mutation=='queue-index':c.put(cmd.queue+91,1)
         elif mutation=='wrong-frame':d['rawFrameHex']='00'
         reject(lambda:cmd.check_frame_publication(d))
-    c,clock,cmd,w,d=fixture();lose(c,clock,w)
+    c,clock,cmd,w,d=fixture(size);lose(c,clock,w)
     cmd.check_frame_publication(d)
     cmd.executed.append(dict(line=3))
     reject(lambda:w.verify_rejected_frames(acknowledgements((1,2))))
-    print('Overcredit frame rejection observer: ordinary admission and witnessed rejection PASS; 14 negative states rejected')
+    if size==256:
+        # A full 127-byte host window still leaves 128 usable RX slots.
+        c,clock,cmd,w,d=fixture(size)
+        reject(lambda:lose(c,clock,w,head=30+127))
+    print(f'RX{size} overcredit observer: admission and witnessed rejection PASS; {14+int(size==256)} negative states rejected')
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    owner_controls()
+    for size in (128,256):
+        check(size)

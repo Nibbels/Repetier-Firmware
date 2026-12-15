@@ -839,7 +839,10 @@ static void reference(Path path) {
                 unsigned(path),step,losses,1000*idealSeconds,ticks/16000.);
 }
 
+#include "task0032-ramp.inc"
+
 int main() {
+    rampDifferential();
     for (unsigned path=Straight;path<=Diagonal;++path) reference(Path(path));
     supplyWindows();
     straight(false,false);

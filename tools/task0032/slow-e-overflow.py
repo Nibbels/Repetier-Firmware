@@ -69,7 +69,13 @@ PINS = {
     # declarations; no clock, IRQ, timer or service grant changes.
     # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
     # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
-    "HAL.cpp": "b173d0a0e0278d08cab197767401e050d10af5ab",
+    # PR 283 keeps Timer0 initialization, both vectors, OCR0B ownership
+    # and PWM phase intact. The diagnostic age check moves past the
+    # foreground reservation lock. Remeasure masks and response on the ELF.
+    # Timer1 rechecks E after one shared IRQ opportunity. OCR0B
+    # owner, phase, increment and overflow code are unchanged. Recompute
+    # IRQ work, masks and nested return bounds on this exact image.
+    "HAL.cpp": "a1c112b9bb06b87aa340453a8f0cb61b754d3e5b",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
@@ -86,7 +92,7 @@ PINS = {
     # unused deferred constructor mode is gone. Restore/relock and interrupt
     # owners are unchanged. Force the former in-place SREG save/CLI after
     # the parameter removal. Recompute linked costs for the actual image.
-    "HAL.h": "e1d4d58e69104bea108f55603678a86c06dbf107",
+    "HAL.h": "3e5d486ee9f6418d07576287a867d9bcb5ce296b",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
@@ -109,7 +115,19 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "d5581ae38986e26c8ff21866bb17f362f64be906",
+    # Exact cruise reuse changes no boundary or E debt. Keep the
+    # full linked bound for slots which require a fresh computation.
+    # The attained braking limit falls by drop on every later slot.
+    # This cannot be an interior settled plateau. Its latch is reset on
+    # every activation and re-arm. The warm reuse test still runs first
+    # and does not change any E, compare or pulse publication.
+    # Interior reuse moved to the caller after Advance publication.
+    # Pure E still uses zero scale and the full two-root/exit test.
+    # The cache load must count as queueEnergyPlan in the linked costs.
+    # For unbounded caps, the same nondecreasing target is reachable
+    # without computing the boundary. All E stores and plateau gates
+    # remain unchanged. No linked cycle costs carry over.
+    "StepExecutor.cpp": "3ac15ed06ac9407a6cf30bfe0e8ae7365ba08036",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",

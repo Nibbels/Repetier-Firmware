@@ -67,7 +67,7 @@ def admission_blocked_states(graph, instructions):
 
 
 
-def pending_e_resume_paths(graph, instructions, gates, gate_cli):
+def pending_e_resume_paths(graph, instructions, gates, gate_cli, recheck=None):
     """Own-cycle bounds from each interrupted context to admission or RETI."""
     blocked = admission_blocked_states(graph, instructions)
     def charge(state):
@@ -110,12 +110,22 @@ def pending_e_resume_paths(graph, instructions, gates, gate_cli):
     # Including delayed I=1 states intentionally overapproximates resume PCs.
     resumable = {s for s in graph if s[-1]}
     assert resumable <= after_gate
-    # The checked, exclusive pending-E gate permits only Compare A at
-    # its CLI resume PC. A lower vector cannot reach this boundary.
-    non_e = {s for s in resumable if s[0] != gate_cli}
-    assert resumable - non_e
+    assert any(s[0] == gate_cli for s in resumable)
+    if recheck is None:
+        lower=limits(resumable)
+    else:
+        # Only the second CLI is E-exclusive. At the first CLI, a visible
+        # enabled E that arrived during a lower vector forces both skips
+        # below. If E becomes visible later there is no remaining lower
+        # carry. The unrestricted afterGate/afterE cases cover that tail.
+        exclusive_cli, through_recheck = recheck
+        assert exclusive_cli != gate_cli and through_recheck > 0
+        assert any(s[0] == exclusive_cli for s in resumable)
+        lower=limits({s for s in resumable if s[0] not in (gate_cli,exclusive_cli)})
+        lower['toOpen']=max(lower['toOpen'],through_recheck)
+        lower['firstCliToPendingAdmission']=through_recheck
     return dict(maskedStates=len(blocked), afterGate=limits(after_gate),
-                afterE=limits(resumable), afterLower=limits(non_e))
+                afterE=limits(resumable), afterLower=lower)
 
 
 def pending_advance_gate(z, prefix, graph, root, ins):
@@ -128,7 +138,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     hal = z.read(prefix + "build/sketch/HAL.cpp").decode()
     timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
         "} // ISR(TIMER1_COMPA_vect)", 1)[0]
-    assert timer.count("asm volatile(") == 3
+    assert timer.count("asm volatile(") == 4
     cmp_pre_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     assert timer.count(cmp_pre_gate_source)==timer.count(cmp_gate_source)==1
@@ -140,6 +150,46 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     assert timer.index("cbi(TIMSK1, OCIE1A); // prevent retrigger") < timer.index(
         "OCR1A = 61000;") < timer.index("asm volatile(") < timer.index(
         "uint32_t delay = 3000U;") < timer.index("if (remaining)")
+    first = r'asm volatile("sei\n\tnop\n\tcli" ::: "memory");'
+    assert timer.count(first) == 1 and timer.index(first)==timer.index("asm volatile(")
+    reached = {s[0] for s in graph}
+    def check_gate(nops):
+        cmp_ops = ("sei",) + ("nop",)*nops + ("cli",)
+        cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
+                   and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
+        if nops == 1:
+            # Other motion paths may use SEI/NOP/CLI inside called
+            # functions. Require the first opening of the ISR itself.
+            closed=graph.subgraph({s for s in graph if not s[-1]})
+            before={root} | nx.descendants(closed,root)
+            entry={s[0] for s in before if any(n[-1] for n in graph.successors(s))}
+            assert len(entry)==1
+            cmp_sites=[pc for pc in cmp_sites if pc in entry]
+        cmp_site,=cmp_sites
+        assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
+        cmp_states={s for s in graph if s[0]==cmp_site}
+        assert cmp_states and all(not s[-1] and not s[1] for s in cmp_states)
+        # No alternate entrance to an open gate instruction, and the
+        # final CLI closes I before the next motion transaction.
+        for i in range(1,len(cmp_ops)):
+            parents={p[0] for s in graph if s[0]==cmp_site+2*i for p in graph.predecessors(s)}
+            assert parents=={cmp_site+2*(i-1)}
+        for state in cmp_states:
+            for i in range(1,len(cmp_ops)+1):
+                succ=[x for x in graph.successors(state) if x[0]==cmp_site+2*i]
+                assert len(succ)==1
+                state=succ[0]
+                assert bool(state[-1])==(i<len(cmp_ops))
+        return cmp_site
+
+    cmp_pre_site=check_gate(4)
+    cmp_site=check_gate(3)
+    # Same single-entry and closed-return proof as both CMP windows.
+    site=check_gate(1)
+    seq=[site,site+2,site+4]
+    after=site+6
+    gates = {s for s in graph if s[0] == site}
+
     assert '"n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE)' in timer
     assert '"I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)' in timer
 
@@ -154,59 +204,46 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         args = operands(pc)
         if args[0] != "r0" or int(args[1], 0) != 0x6e:
             continue
-        seq = [pc]
+        e_seq = [pc]
         for _ in range(7):
-            seq.append(seq[-1] + ins[seq[-1]][0])
-        if [ins[q][1] for q in seq] != [
+            e_seq.append(e_seq[-1] + ins[e_seq[-1]][0])
+        if [ins[q][1] for q in e_seq] != [
                 "lds", "sbrs", "rjmp", "sbis", "rjmp", "sei", "nop", "cli"]:
             continue
-        after = seq[-1] + ins[seq[-1]][0]
-        assert operands(seq[1]) == ("r0", "1")
-        assert int(operands(seq[3])[0], 0) == 0x15 and operands(seq[3])[1] == "1"
-        assert all(ins[seq[k]][0] == 2 for k in (2, 4))
-        assert target(ins[seq[2]][2]) == target(ins[seq[4]][2]) == after
-        matches.append((seq, after))
+        after = e_seq[-1] + ins[e_seq[-1]][0]
+        assert operands(e_seq[1]) == ("r0", "1")
+        assert int(operands(e_seq[3])[0], 0) == 0x15 and operands(e_seq[3])[1] == "1"
+        assert all(ins[e_seq[k]][0] == 2 for k in (2, 4))
+        assert target(ins[e_seq[2]][2]) == target(ins[e_seq[4]][2]) == after
+        matches.append((e_seq, after))
     assert len(matches) == 1, matches
-    seq, after = matches[0]
-    def check_cmp_gate(nops):
-        cmp_ops = ("sei",) + ("nop",)*nops + ("cli",)
-        cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
-                   and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
-        cmp_site,=cmp_sites
-        assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
-        cmp_states={s for s in graph if s[0]==cmp_site}
-        assert cmp_states and all(not s[-1] and not s[1] for s in cmp_states)
-        # No alternate entrance to an open CMP-gate instruction, and the
-        # final CLI closes I before the next motion transaction.
-        for i in range(1,len(cmp_ops)):
-            parents={p[0] for s in graph if s[0]==cmp_site+2*i for p in graph.predecessors(s)}
-            assert parents=={cmp_site+2*(i-1)}
-        for state in cmp_states:
-            for i in range(1,len(cmp_ops)+1):
-                succ=[x for x in graph.successors(state) if x[0]==cmp_site+2*i]
-                assert len(succ)==1
-                state=succ[0]
-                assert bool(state[-1])==(i<len(cmp_ops))
-        return cmp_site
-
-    cmp_pre_site=check_cmp_gate(4)
-    cmp_site=check_cmp_gate(3)
+    e_seq, after = matches[0]
     # Rule out alternate entrances to the E-only operand/gate tail.
     for previous, current in ((0, 1), (1, 3), (3, 5), (5, 6), (6, 7)):
-        parents = {p[0] for s in graph if s[0] == seq[current] for p in graph.predecessors(s)}
-        assert parents == {seq[previous]}, (hex(seq[current]), parents)
-    gates = {s for s in graph if s[0] == seq[0]}
-    assert gates and all(not s[-1] and not s[1] for s in gates)
+        parents = {p[0] for s in graph if s[0] == e_seq[current] for p in graph.predecessors(s)}
+        assert parents == {e_seq[previous]}, (hex(e_seq[current]), parents)
+    e_gates = {s for s in graph if s[0] == e_seq[0]}
+    assert e_gates and all(not s[-1] and not s[1] for s in e_gates)
 
     # With OCIE0A and visible OCF0A set, both skip instructions select
     # the witnessed path. SEI cannot admit before NOP; the CLI follows
     # the admitted handler's RETI as the first resumed instruction.
-    for state in gates:
-        for i, pc in enumerate((seq[1], seq[3], seq[5], seq[6], seq[7], after)):
+    for state in e_gates:
+        for i, pc in enumerate((e_seq[1], e_seq[3], e_seq[5], e_seq[6], e_seq[7], after)):
             nexts = [s for s in graph.successors(state) if s[0] == pc]
             assert len(nexts) == 1, (hex(pc), nexts)
             state = nexts[0]
             assert bool(state[-1]) == (i in (3, 4)), (hex(pc), state[-1])
+
+    # No intervening work, alternate entry or alternate return between
+    # the shared CLI and the recheck of OCIE0A and OCF0A.
+    assert e_seq[0] == seq[2]+2
+    for st in e_gates:
+        assert {p[0] for p in graph.predecessors(st)} == {seq[2]}
+    for st in graph:
+        if st[0]==seq[2]:
+            assert set(graph.successors(st)) <= e_gates and graph.out_degree(st)==1
+    recheck_cycles = cost("cli")+sum(cost(ins[e_seq[i]][1]) for i in (0,1,3,5,6))
 
     # The normal dispatch successor must not be reachable by bypassing
     # the gate. Retain the source premise for early abnormal returns;
@@ -230,15 +267,16 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         distance[state] = max((distance[s] + cost(ins[s[0]][1])
                                for s in g.predecessors(state)), default=0)
     prefix_cycles = max(distance[s] for s in gates)
-    pending_gate_cycles = sum(cost(ins[seq[i]][1]) for i in (0, 1, 3, 5, 6))
+    pending_gate_cycles = sum(cost(ins[seq[i]][1]) for i in (0, 1))
     return {"gateEntry":hex(seq[0]), "gateInstructions":[hex(q) for q in seq],
             "cmpPreServiceAdmissionGate":hex(cmp_pre_site),
             "cmpServiceAdmissionGate":hex(cmp_site),
             "normalDispatchSuccessor":hex(after),
+            "exclusiveRecheckInstructions":[hex(q) for q in e_seq],
             "entryBeforeGateUpperCycles":prefix_cycles,
             "pendingGateThroughNopUpperCycles":pending_gate_cycles,
             "bodyToPendingAdmissionUpperCycles":prefix_cycles+pending_gate_cycles,
-            "resumePaths":pending_e_resume_paths(graph, ins, gates, seq[-1]),
+            "resumePaths":pending_e_resume_paths(graph, ins, gates, seq[-1], (e_seq[-1],recheck_cycles)),
             "prefixStates":len(pre), "gateStates":len(gates),
             "abnormalBypassStates":len(bypass),
             "premises":["normal nonterminal nonmechanical-block Timer1 path",
@@ -658,7 +696,9 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
                 cumulative = cumulative_vector(ins, g, blocked, cost, root=root)
                 assert cumulative["maxOwnClocksByOpenInstructionCount"][0] == admission_bound
                 results[v]["cumulativeAdmission"] = cumulative
-                path = results[v]["conditionalOwnCpuBudget"]["pathBudget"]
+                budget = results[v]["conditionalOwnCpuBudget"]
+                assert budget["closedConditionalGraph"], (p, budget.get("error"))
+                path = budget["pathBudget"]
                 assert path["closedConditionalPaths"]
                 results[v]["settledQueueCumulativeAdmission"] = settled_queue_cumulative(
                     ins,g,blocked,cost,root=root,landmarks=path["landmarks"],unrestricted=cumulative)

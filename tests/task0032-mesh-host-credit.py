@@ -162,5 +162,87 @@ def rejects():
     else:raise AssertionError('ACK before complete command was admitted')
     print('wrong ACK and premature ACK negative controls PASS')
 
+def dms_extension_controls():
+    from mesh_live_linked import check_dms_extension
+    wire=[dict(start=640*i,complete=640*i+616,value=i) for i in range(240)]
+    commits=[dict(index=i,value=i,cycle=640*i+720) for i in range(240)]
+    first=dict(start=commits[200]['cycle'],hardwareEnd=commits[201]['cycle'],
+               foregroundRxReads=deepcopy(commits[200:202]))
+    prefix=dict(actualRx=dict(byteReads=deepcopy(wire[:200])))
+    extra=dict(actualRx=dict(byteReads=wire),actualForeground=dict(rxCommittedReads=commits),
+               actualDms=dict(transactionMotionAndRxOverlap=[first]))
+    prefix['actualMeshLiveService']={}
+    extra['actualMeshLiveService']={}
+    def check():
+        check_dms_extension(prefix,extra)
+    check()
+    from mesh_live_linked import measured_profile_case
+    from hashlib import sha256
+    for direction in ('down','up'):
+        profile=measured_profile_case(direction)
+        def measured():
+            check_dms_extension(prefix,extra,profile)
+        rejected(measured)  # losing both measured seeds must not turn this into an off case
+        seed=dict(slot=profile.slot,deltaMicrometers=profile.delta,
+                  initialEepromSha256=sha256(profile.image()).hexdigest(),finalOffsetHex='00')
+        prefix['actualMeshLiveService']['profile']=deepcopy(seed)
+        rejected(measured)
+        extra['actualMeshLiveService']['profile']=deepcopy(seed)
+        measured()
+        rejected(check)
+        extra['actualMeshLiveService']['profile']['finalOffsetHex']='01'
+        rejected(measured)
+        for key in ('slot','deltaMicrometers','initialEepromSha256'):
+            for row in (prefix,extra):
+                row['actualMeshLiveService']['profile']=dict(seed,**{key:None})
+            rejected(measured)
+        for row in (prefix,extra):
+            row['actualMeshLiveService'].clear()
+    for row,key in ((wire[199],'start'),(wire[199],'value'),(commits[200],'index'),
+                    (commits[200],'value'),(first['foregroundRxReads'][0],'cycle')):
+        row[key]^=1
+        rejected(check)
+        row[key]^=1
+    first.update(start=commits[199]['cycle'],hardwareEnd=commits[200]['cycle']-1,
+                 foregroundRxReads=commits[199:200])
+    rejected(check)
+    print('DMS extension requires the same prefix and real appended commits PASS')
+
+
+def fault_program_controls():
+    from mesh_fault_linked import verify_header_program
+    from mesh_live_linked import ReadyAtAddressStart, initial_image, header, HEADER_ADDRESS
+    device=ReadyAtAddressStart(initial_image())
+    data=HEADER_ADDRESS.to_bytes(2,'big')+header(5)
+    device.stop(dict(addressAccepted=True,addressByte=0xa0,
+        transmitted=[dict(value=b) for b in data]),100)
+    nack=dict(startWrite=200,stopComplete=1000,addressAccepted=False,transmitted=[])
+    ack=dict(startWrite=80200,stopComplete=81500,addressAccepted=True,transmitted=[])
+    def verify(ee, probes, at, required=False):
+        return verify_header_program(ee,100,probes,at,required)
+    assert verify(device,[nack],80099,True)['programPending']
+    assert device.pending is not None and device.memory==initial_image()
+    rejected(lambda:verify(device,[],80099))
+    rejected(lambda:verify(device,[nack],80100))
+    device.advance(80100)
+    assert verify(device,[nack],80100)['committedImageVerified']
+    assert verify(device,[nack,ack],82000)['finalPollAck']
+    rejected(lambda:verify(device,[nack],82000,True))
+    rejected(lambda:verify(device,[ack],82000))
+    rejected(lambda:verify(device,[nack,dict(ack,startWrite=80099)],82000))
+    rejected(lambda:verify(device,[nack,ack,nack],82000))
+    rejected(lambda:verify(device,[dict(nack,transmitted=[1])],82000))
+    bad=deepcopy(device)
+    bad.programs[0]['committedCycle']-=1
+    rejected(lambda:verify(bad,[nack],82000))
+    for address in (0,HEADER_ADDRESS):
+        bad=deepcopy(device)
+        bad.memory[address]^=1
+        rejected(lambda:verify(bad,[nack,ack],82000))
+    print('pending header and both committed pre-readback states PASS')
+
+
 if __name__=='__main__':
+    dms_extension_controls()
+    fault_program_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

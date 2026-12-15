@@ -341,7 +341,7 @@ public:
 
     } // serialByteAvailable
 
-    static inline uint8_t serialReadByte() {
+    static inline int serialReadByte() {
         return UsbSerial::read();
 
     } // serialReadByte

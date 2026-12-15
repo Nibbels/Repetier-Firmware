@@ -93,8 +93,10 @@ struct ReceiveFrame {
         return false;
     }
 } frame;
-// Invalidate on every canonical read. The RX head cannot lap a stationary tail.
-uint8_t previewedHead = 0xff;
+// Between foreground reads the unread count only grows. Zero means no
+// preview. All nonzero byte values (including 254/255) are valid lengths.
+uint8_t previewedSize = 0;
+bool admittingFrame = false;
 // Unread prefix already proved free of possible emergency command starts.
 // Foreground reads shrink the prefix; discard clears it before any tail reset.
 // The RX ISR only appends, so it preserves this fact about unread bytes.
@@ -456,6 +458,7 @@ static bool receiveReady() {
 }
 static void discardUnadmittedFrame() {
     markerFreePrefix = 0;
+    previewedSize = 0;
     frame.length=frame.expectedLength=0;
     frame.comment=frame.borrowedText=false;
 }
@@ -727,18 +730,18 @@ void GCodeInput::readFrame() {
     }
 
     if(GCodeInput::transportFailed())return;
-    // Consume at most one RX ring's usable capacity per foreground visit.
+    // Keep each foreground visit bounded independently of physical RX storage.
     // Comments, blank lines and binary resynchronization can otherwise keep
     // frame.length small indefinitely while the UART continues receiving.
     if (frame.length >= GCodeFields::maxReceiveFrameBytes || !HAL::serialByteAvailable())
         return;
     serialReceive.timeOfLastDataPacket = now;
-    previewedHead = 0xff;
+    previewedSize = 0;
     // Recovery is foreground-owned. Only requestResend below can change
     // it in this loop, and it checks the full failure predicate on return.
     const bool waiting = recovery.phase() == ReplayPhase::Waiting;
     const bool asciiOnly = waiting && checkedStream == ReplayMode::Ascii;
-    uint8_t budget = UsbSerial::receiveCapacity;
+    uint8_t budget = UsbSerial::receiveVisitLimit;
     do {
         // Keep both asynchronous fences: sticky loss, and a terminal
         // transition during replay. Healthy reads still have the final
@@ -747,13 +750,24 @@ void GCodeInput::readFrame() {
         // already check it, and no other writer runs between these reads.
         if (UsbSerial::lossFlags() || (waiting && Printer::printJob.emergencyLocked()))
             return;
-        const uint8_t byte = HAL::serialReadByte();
+        // Preserve the empty result across the HAL. The ring reader checks
+        // availability itself, so no second head/tail snapshot is needed.
+        const int received = HAL::serialReadByte();
+        if (received < 0)
+            return;
+        const uint8_t byte = uint8_t(received);
         if (markerFreePrefix)
             --markerFreePrefix;
         // Until an ASCII terminator, append would leave every field intact.
         // Consume one byte and one unit of budget, including across ring wrap.
-        if (frame.comment && !ReceiveFrame::asciiEnd(byte))
-            continue;
+        if (frame.comment) {
+            if (!ReceiveFrame::asciiEnd(byte))
+                continue;
+            if (!frame.length) {
+                frame.comment = false;
+                continue;
+            }
+        }
         if (!frame.length && !frame.comment) {
             if(waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
                 if(byte)binarySyncZeros=0;else ++binarySyncZeros;
@@ -766,19 +780,32 @@ void GCodeInput::readFrame() {
                     serialReceive.waitingForResend = 30;
                 continue;
             }
+            // At a true frame boundary ';' always starts an empty ASCII
+            // comment, including after a binary frame. Preserve append's
+            // header reset and account for this byte in the same visit.
+            if (byte == ';') {
+                frame.binary = false;
+                frame.expectedLength = 0;
+                frame.comment = true;
+                continue;
+            }
         }
         if (frame.append(byte, asciiOnly)) {
-            previewedHead = 0xfe; // not a partial frame while its owner is admitting it
+            admittingFrame = true; // not a partial frame while its owner is admitting it
             processFrame(commandQueue.writeSlot());
             frame.length = 0;
-            previewedHead = 0xff;
+            admittingFrame = false;
             return;
         }
         if (frame.length == GCodeFields::maxReceiveFrameBytes) {
             requestResend();
-            if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
+            // Only append can fill the frame. All other loop edges keep
+            // the entry bound, including comment and resynchronization bytes.
+            if (Printer::printJob.emergencyLocked() || GCodeInput::transportFailed()
+                || frame.length >= GCodeFields::maxReceiveFrameBytes)
+                return;
         }
-    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes && HAL::serialByteAvailable());
+    } while (--budget);
 } // readFromSerial
 
 void GCodeInput::processFrame(GCode& command) {
@@ -844,6 +871,15 @@ bool GCodeInput::dispatchDeferred() {
     return pendingAck.pending || (phase!=ReplayPhase::Healthy && phase!=ReplayPhase::Fatal);
 }
 
+static __attribute__((noinline)) void serviceActiveTransportTx() {
+    // Keep ACK formatting and its stack frame off the empty TX path.
+    const uint32_t now=HAL::timeInMilliseconds();
+    pendingAck.service();
+    if(ackDeadline.expired(pendingAck.pending,now) ||
+       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now))
+        recovery.failTx();
+}
+
 void GCodeInput::serviceTransportTx() {
     if(transportFailed() || Printer::printJob.emergencyLocked())return;
     // The periodic scheduler calls this at several admission boundaries.
@@ -852,11 +888,7 @@ void GCodeInput::serviceTransportTx() {
         txDeadline.poll(0,false,0);
         return;
     }
-    const uint32_t now=HAL::timeInMilliseconds();
-    pendingAck.service();
-    if(ackDeadline.expired(pendingAck.pending,now) ||
-       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now))
-        recovery.failTx();
+    serviceActiveTransportTx();
 }
 
 // Copy only the partial unretired frame. The live bytes may include borrowed
@@ -900,12 +932,11 @@ __attribute__((noinline)) static bool pendingEmergency(UsbSerial::ReceiveSnapsho
 
 void GCodeInput::serviceEmergencyInput() {
     const auto rx = UsbSerial::snapshotReceive();
-    const uint8_t end = (rx.tail + rx.size) & UsbSerial::receiveCapacity;
-    if (!rx.size || end == previewedHead || previewedHead == 0xfe
+    if (!rx.size || rx.size == previewedSize || admittingFrame
         || recovery.phase() != ReplayPhase::Healthy
         || Printer::printJob.emergencyLocked() || transportFailed())
         return;
-    previewedHead = end;
+    previewedSize = rx.size;
     // With no retained frame, every bare binary M112 starts with
     // M and optional N, then only the version bit. ASCII M/m must
     // be followed by whitespace, a sign or a digit (eepromInteger).

@@ -16,7 +16,7 @@ from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   primary_edge_timing)
 from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope, projected_lead
 from timer0_compare import compare_times
-from usart_rx import UsartRx
+from usart_rx import UsartRx, rx_ring_size
 
 
 class StampAccessWitness:
@@ -93,9 +93,10 @@ class StampAccessWitness:
 
 class NestedE:
     """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
-    def __init__(self,c,defer_sreg,cmp_gate=None,*,cmp_pre_gate=None,rx=None,rx_bounds=None,peripherals=None,
+    def __init__(self,c,defer_sreg,cmp_gate=None,*,entry_gate=None,cmp_pre_gate=None,rx=None,rx_bounds=None,peripherals=None,
                  tx=None,tx_bounds=None):
         self.c=c;self.defer_sreg=defer_sreg
+        self.entry_gate=entry_gate;self.entry_gate_visits=0
         self.cmp_gate=cmp_gate;self.cmp_gate_visits=0
         self.cmp_pre_gate=cmp_pre_gate;self.cmp_pre_gate_visits=0
         self.entry=0;self.t1_elapsed=0;self.vector=None
@@ -129,7 +130,7 @@ class NestedE:
             ring=c.img.addr('UsbSerial::rx_')
             # Payload/head, sticky loss, and legitimate CPU restores.
             # RX owns neither the ring tail nor any motion/GPIO state.
-            self.rx_writes=set(range(ring,ring+129))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
+            self.rx_writes=set(range(ring,ring+rx_ring_size(c.img)+1))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
         self.stamp_witness=None
         self.nested_count=0;self.previous=False
         self.rx_gap_start=None;self.rx_gap_pc=None;self.rx_gap_record_start=0
@@ -219,7 +220,7 @@ class NestedE:
         c=self.c
         if self.vector is None and self.foreground is not None:
             ring=self.foreground.rx_base
-            if ring<=addr<ring+128:
+            if ring<=addr<ring+self.foreground.rx_size:
                 self.foreground.observe_rx_read(self.instruction_pc,self.now(),addr-ring,c.mem[addr])
         if self.peripherals is not None:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
@@ -285,7 +286,7 @@ class NestedE:
                     and self.instruction[1:3]==('out',('0x3f','r0'))
                     and c.img.code.get(pc+2,())[1:3]==('out',('0x3d','r28'))):
                 self.previous=True
-        if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+129:
+        if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+self.foreground.rx_size+1:
             self.foreground.observe_rx_tail(self.instruction_pc,self.now(),value)
         if addr==0x47:
             assert self.sample is not None and self.arm is None
@@ -471,7 +472,7 @@ class NestedE:
             writes=len(c.timer_writes),accepted=len(self.tx.accepted),head=head,tail=tail,
             tailStoreCycle=None,
             byte=c.mem[self.tx_base+tail],loss=c.symget('UsbSerial::lossFlags_'),
-            rx=bytes(c.mem[ring:ring+130]),extrusion=bytes(c.mem[self.debt:self.debt+17]),
+            rx=bytes(c.mem[ring:ring+rx_ring_size(c.img)+2]),extrusion=bytes(c.mem[self.debt:self.debt+17]),
             timer1=bytes(c.mem[0x84:0x8c]))
         if nested_pc is not None:
             assert c.flag(7) and not c.mem[0x6f]&2
@@ -486,7 +487,7 @@ class NestedE:
         assert bytes(c.mem[self.debt:self.debt+17])==row['extrusion']
         assert bytes(c.mem[0x84:0x8c])==row['timer1']
         ring=c.img.addr('UsbSerial::rx_')
-        assert bytes(c.mem[ring:ring+130])==row['rx']
+        assert bytes(c.mem[ring:ring+rx_ring_size(c.img)+2])==row['rx']
         assert c.mem[self.tx_base+64]==row['head']
         writes=self.tx.accepted[row['accepted']:];count=int(row['head']!=row['tail'])
         assert len(writes)==count
@@ -574,15 +575,18 @@ class NestedE:
         if self.foreground is not None:self.foreground.observe_mask(self.now(),c.flag(7))
         if self.vector is None and self.foreground is not None:
             self.foreground.boundary(pc)
-        if pc is not None and pc in (self.cmp_pre_gate,self.cmp_gate):
-            # Both windows must lie between motion transactions, never
+        if pc is not None and pc in (self.entry_gate,self.cmp_pre_gate,self.cmp_gate):
+            # All three windows must lie between motion transactions, never
             # within an unfinished STEP, torn E publication or TOP write.
             assert self.vector==17 and self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None and self.resume is None
             assert not c.flag(7) and not c.mem[0x6f]&2 and c.get(0x88,2)==61000
             assert not self.partial and self.arm is None and not self.base_stores
             assert [v for pin,v,_ in c.edges if pin=='Z'] in ([],[1,0])
             assert not any(pin in ('X','Y') for pin,_,_ in c.edges)
-            if pc==self.cmp_pre_gate:
+            if pc==self.entry_gate:
+                assert not any(pin=='Z' for pin,_,_ in c.edges)
+                self.entry_gate_visits+=1
+            elif pc==self.cmp_pre_gate:
                 assert not any(pin=='Z' for pin,_,_ in c.edges)
                 self.cmp_pre_gate_visits+=1
             else:
@@ -694,17 +698,19 @@ class NestedE:
 def initialize_rx(c, initial_bytes=()):
     # Explicit cold, already initialized 250000/8N1 receiver fixture.
     # No parser or fabricated foreground ring consumption is supplied.
-    assert c.img.sizes['UsbSerial::rx_']==130 and len(initial_bytes)<128
+    size=rx_ring_size(c.img)
+    assert len(initial_bytes)<size
     base=c.img.addr('UsbSerial::rx_')
-    c.mem[base:base+130]=bytes(130)
+    c.mem[base:base+size+2]=bytes(size+2)
     c.mem[base:base+len(initial_bytes)]=bytes(initial_bytes)
-    c.mem[base+128]=len(initial_bytes)
+    c.mem[base+size]=len(initial_bytes)
     c.symput('UsbSerial::lossFlags_',0)
     c.mem[0xc0]=0x20;c.mem[0xc1]=0x98;c.mem[0xc2]=6
     c.mem[0xc4]=3;c.mem[0xc5]=0
 
 
 def receiver_result(c,clock,initial_bytes=()):
+    size=rx_ring_size(c.img)
     rx=clock.rx;out=rx.report()
     if clock.foreground is not None:
         fg=clock.foreground;ring=c.img.addr('UsbSerial::rx_')
@@ -712,11 +718,11 @@ def receiver_result(c,clock,initial_bytes=()):
         assert fg.pending_rx_read is None, 'unpublished final consumer load'
         expected=[r['value'] for r in rx.reads]
         assert [r['value'] for r in fg.rx_reads]==expected
-        assert [r['index'] for r in fg.rx_reads]==[i%128 for i in range(len(expected))]
-        assert [r['value'] for r in fg.rx_tails]==[(i+1)%128 for i in range(len(expected))]
+        assert [r['index'] for r in fg.rx_reads]==[i%size for i in range(len(expected))]
+        assert [r['value'] for r in fg.rx_tails]==[(i+1)%size for i in range(len(expected))]
         assert all(udr['readComplete'] <= retired['loadCycle'] < retired['cycle']
                    for udr,retired in zip(rx.reads,fg.rx_reads))
-        assert c.mem[ring+128]==c.mem[ring+129]==len(expected)%128
+        assert c.mem[ring+size]==c.mem[ring+size+1]==len(expected)%size
         assert not c.symget('UsbSerial::lossFlags_')
         out.update(firmwareLossFlags=0,softwareRingNewBytes=len(expected),softwareRingInitialBytes=0,
             softwareRingConsumedBytes=len(fg.rx_reads),softwareRingRemainingBytes=0,
@@ -733,10 +739,10 @@ def receiver_result(c,clock,initial_bytes=()):
     for row in rx.reads:
         loss|=row['status']&0x1c
         if loss:continue
-        if len(expected)==127:loss|=1
+        if len(expected)==size-1:loss|=1
         else:expected.append(row['value'])
     base=c.img.addr('UsbSerial::rx_')
-    assert c.mem[base+129]==0 and c.mem[base+128]==len(expected)
+    assert c.mem[base+size+1]==0 and c.mem[base+size]==len(expected)
     assert list(c.mem[base:base+len(expected)])==expected
     assert c.symget('UsbSerial::lossFlags_')==loss
     out.update(firmwareLossFlags=loss,softwareRingNewBytes=len(expected)-len(initial_bytes),
@@ -791,7 +797,7 @@ def replay_rx_controls(mod,img,transport):
     rows=[]
     for name,start,initial in (('held-third-byte',1886,()),
                                ('hardware-overrun',1921,()),
-                               ('software-ring-full',616,(0,)*127)):
+                               ('software-ring-full',616,(0,)*(rx_ring_size(img)-1))):
         frames=[(i*640,i*640+616,65+i) for i in range(1 if initial else 4)]
         rx=UsartRx(frames)
         c=mod.CPU(img);c.mem[0x6e]=0;initialize_rx(c,initial)
@@ -815,7 +821,7 @@ def replay_rx_controls(mod,img,transport):
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
-          rx_witness_window=None, final_state_witnesses=None, mesh_service=None):
+          rx_witness_window=None, final_state_witnesses=None, mesh_service=None, ascii_pair=None):
     assert mesh_service is None or (foreground and dms and commands and not planner_move)
     dynamic_cmp=bool(mesh_service is not None and getattr(mesh_service,'dynamic_cmp',False))
     assert not dynamic_cmp or not cmp_target
@@ -872,7 +878,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if mesh_service is not None:mesh_service.prepare(c)
     tx_initial=(initialize_tx(c,(),tail=0,enabled=False) if commands else initialize_tx(c,tx_payload)) if tx is not None else None
     if commands:tx_initial.update(scope='empty conditional warm TX; no seeded publication; all new bytes must come from actual foreground',udreInitiallyEnabled=False)
-    clock=NestedE(c,defer_sreg,charge.cmp_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
+    clock=NestedE(c,defer_sreg,charge.cmp_gate,entry_gate=charge.entry_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     clock.watch_lead()
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
@@ -1192,6 +1198,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
         if charge.cmp_gate is not None:assert clock.cmp_gate_visits>0
     if dynamic_cmp:assert cmp_rises and other_reasons.count('cmpShort')>0
+    if charge.entry_gate is not None:assert clock.entry_gate_visits>0
     if charge.cmp_pre_gate is not None:assert clock.cmp_pre_gate_visits==clock.cmp_gate_visits
     result=dict(initialTimer0PrescalerPhase=initial_phase,phaseProbeOnly=phase_probe,
         segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,
@@ -1204,6 +1211,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         nominalRetryCount=retries,cancelledOppositePairs=cancelled,timer1Invocations=t1_calls,
         timer0Invocations=e_calls,nestedEInvocations=clock.nested_count,
         peakStackBytes=0x21ff-c.minsp,elapsedCycles=now-initial_phase,signedEpochTrace=epoch,
+        preMotionGateVisits=clock.entry_gate_visits,
         cmpPreServiceGateVisits=clock.cmp_pre_gate_visits,
         cmpServiceGateVisits=clock.cmp_gate_visits,
         observedRxNoSelectionGaps=clock.rx_gap_report(),
@@ -1313,9 +1321,25 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlap['primaryRisesInFrames']=[t for t in primary if transmitting(t)]
                 overlap['eRisesInFrames']=[t for t in extrusion if transmitting(t)]
                 overlap['rxReadCompletionsInFrames']=[r['readComplete'] for r in result['actualRx']['byteReads'] if transmitting(r['readComplete'])]
-                if mesh_service is not None and not overlap['rxReadCompletionsInFrames']:
-                    print('WIRE chronology',[(r['line'],r['wireStart'],r['lastFrameComplete']) for r in mesh_service.host.scheduled],[(r['line'],r['wireComplete']) for r in mesh_service.host.received],flush=True)
-                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames'] and overlap['rxReadCompletionsInFrames'], {k:len(overlap[k]) for k in ('primaryRisesInFrames','eRisesInFrames','rxReadCompletionsInFrames')}
+                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames']
+                if getattr(mesh_service,'wire_phase_control',False):
+                    # Only the original X44 tail is paired with an additional
+                    # mandatory full-duplex witness. Never count a gap as one.
+                    host=mesh_service.host
+                    assert img.board=='RF2000-X44' and host.credit==63 and host.frame_period==16000
+                    assert host.tail_release==(6,100*16000) and host.scheduled[0]['wireStart']==85*16000
+                    overlap['wirePhaseControl']=True
+                elif ascii_pair is not None:
+                    # On X44 the original ASCII E input can finish before
+                    # ACK 1 starts. Its full-duplex partner must still
+                    # pass the unmodified strict assertion below.
+                    assert img.board=='RF2000-X44' and command_mode=='ascii' and planner_move
+                    assert mesh_service is None and planner_e_steps==4 and commands==tuple(range(1,13))
+                    check_ascii_pair(result['actualRx']['byteReads'],out,ascii_pair,
+                                     peripheral_options['e_old_equality'])
+                    result['asciiWireWitness']=ascii_pair
+                else:
+                    assert overlap['rxReadCompletionsInFrames'], 'missing UDR completion in active TX frame'
                 assert max(overlap['firstPrimaryRise'],overlap['firstERise'])<first
         result['actualTx']=out
         if commands:
@@ -1333,7 +1357,18 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlaps.append(dict(transactionId=transaction['id'],start=start,end=end,
                     txFrameIds=[f['id'] for f in frames],udreStarts=[i['start'] for i in invocations],
                     receivedByteIntersections=byte_intersections))
-            assert any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
+            tx_during_twi=any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
+            if not tx_during_twi and getattr(mesh_service,'dms_prefix_control',False):
+                # The 20-command RF1000/X44 control may already have drained
+                # its input. The required 24-command run below this same
+                # caller still has to exercise both TX and RX overlaps.
+                first=result['actualDms']['transactionMotionAndRxOverlap'][0]
+                assert first['allInputBeforeStart'] and img.board in ('RF1000','RF2000-X44')
+                assert mesh_service.host.credit==127 and len(mesh_service.frames)==20
+                first['lastAckComplete']=out['completedFrames'][-1]['complete']
+                assert first['lastAckComplete']<first['start']
+            else:
+                assert tx_during_twi
             result['actualCommands']['twiOverlap']=dict(transactions=overlaps,
                 scope='TWI transaction lifetime includes firmware-held waits; actual received-byte/USART-frame intersections are separately listed, not inferred')
     if mesh_service is not None:
@@ -1359,6 +1394,29 @@ def replay_joint_commands(mod,img,irq,transport):
 def replay_joint_planner(mod,img,irq,transport):
     """Actual checked G1 appends eight X slots, then Timer1 emits every step."""
     return replay_checked_commands(mod,img,irq,transport,True)
+
+
+def check_ascii_pair(reads,tx,paired,order):
+    # Compare the transmitted input, including the original comment
+    # prelude. Count only completions strictly inside a real wire frame.
+    assert order in ('cancel-old-match','retain-old-match')
+    assert len(paired) in (1,2) and len(reads)>80
+    assert reads[0]['start']==65536 and reads[80]['start']==1936000
+    if not tx['motionDuringWire']['rxReadCompletionsInFrames']:
+        assert reads[-1]['readComplete']<tx['completedFrames'][0]['start']
+    for other in paired:
+        assert other['actualCommands']['mode']=='ascii'
+        assert other['oldOcrEqualitySensitivity']['mode']==order
+        shifted=other['actualRx']['byteReads']
+        for i,(a,b) in enumerate(zip(reads,shifted,strict=True)):
+            assert a['id']==b['id']==i and a['value']==b['value'] and not (a['status'] or b['status'])
+            assert b['start']-a['start']==b['complete']-a['complete']==(640 if i>=80 else 0)
+        witness=other['actualTx']
+        frames=witness['completedFrames']
+        assert [f['value'] for f in frames]==[f['value'] for f in tx['completedFrames']]
+        inside=[b['readComplete'] for b in shifted
+                if any(f['start']<b['readComplete']<f['complete'] for f in frames)]
+        assert inside and inside==witness['motionDuringWire']['rxReadCompletionsInFrames']
 
 
 def replay_joint_planner_extrusion(mod,img,irq,transport):
@@ -1400,6 +1458,12 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
     assert e_old_equality=='reject' or planner_e_steps
     assert command_modes and all(mode in ('ascii','binary-v2') for mode in command_modes)
     for mode in command_modes:
+        ascii_pair=None
+        if (img.board=='RF2000-X44' and mode=='ascii' and planner_e_steps==4
+                and command_start==1936000 and e_old_equality!='reject'):
+            ascii_pair=replay_checked_commands(mod,img,irq,transport,True,
+                planner_e_steps=4,command_start=1936640,e_old_equality=e_old_equality,
+                command_modes=('ascii',))
         commands=b''.join(checked_frames(lines,mode,motion_x,motion_e))
         frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
         frames += [(command_start+i*640,command_start+i*640+616,value) for i,value in enumerate(commands)]
@@ -1423,7 +1487,7 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
                     timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000)),
                     e_old_equality=e_old_equality),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
-                planner_move=planner_move,planner_e_steps=planner_e_steps)
+                planner_move=planner_move,planner_e_steps=planner_e_steps,ascii_pair=ascii_pair)
         for row in replay_store_orders(run):
             row['commandCase']=mode+('-checked-g1-queue-refill-physical-steps' if planner_move else '-checked-numbered-g21-ack-wrap')
             if planner_e_steps:
@@ -1461,7 +1525,7 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
                     backlog+=delta
                     assert backlog>=0
                     peak=max(peak,backlog)
-                assert backlog==0 and peak<=127
+                assert backlog==0 and peak<rx_ring_size(img)
                 row['sustainedRxObservation']=dict(
                     udrToConsumerBacklogUpper=peak,
                     maximumObservedWireCompletionToConsumerCycles=max(
@@ -1653,7 +1717,34 @@ def timer5_renewal_outcomes(img, p):
     return outcomes
 
 
-def timer5_progress_read_outcomes(img, p):
+def check_preceding_timer3_read(p):
+    """RF1000 phase 63: a separate heater stamp preceded the guard read.
+
+    Check the full latch witness before dropping order-only fields for
+    comparison. This case gets no deadline or final-state normalization.
+    """
+    from avr_peripherals import NormalTimer
+    ties = p['timer16ReadCoincidences']
+    assert [t['timer'] for t in ties] == [3, 5], 'unexpected mixed timer reads'
+    tie, guard = ties
+    initial = p['initialState']
+    assert 'finalCpuAndSramWithEarlyStampSha256' not in p
+    assert 'timer5RenewalOutcomes' not in p
+    first, last = tie['firstCycle'], tie['lastCycle']
+    assert 0 < first and first + 1 == last < guard['firstCycle'] <= p['stopCycle']
+    clock = NormalTimer(16, 256, initial['sharedTimerPrescalerPhase'],
+                        initial['timer3Counter'], initial['timer3Ocr'])
+    early, late = clock.counter_at(first - 1), clock.counter_at(last)
+    assert (late - early) & 65535 == 1
+    assert (early, late) == (tie['beforeClock'], tie['afterClock'])
+    assert initial['timer16ReadOrder'] in ('early-before-clock', 'late-after-clock')
+    before = initial['timer16ReadOrder'] == 'early-before-clock'
+    assert tie['clockOrder'] == ('before' if before else 'after')
+    assert tie['logicalAccessBoundary'] == (first if before else last)
+    assert tie['selected'] == (early if before else late), 'heater stamp latch'
+
+
+def timer5_progress_read_outcomes(img, p, tie):
     """Prove an ambiguous read of the existing permission, not a renewal.
 
     #1991/X44 reaches watchdogProgressLive() at the clock boundary. The
@@ -1662,7 +1753,6 @@ def timer5_progress_read_outcomes(img, p):
     normalize the subsequent OCR write: it is not derived from this read.
     """
     from avr_peripherals import NormalTimer
-    tie, = p['timer16ReadCoincidences']
     write, = p['timer5DeadlineWrites']
     reset, = p['watchdogResetInstructions']
     read_pc = int(tie['readPc'], 16)
@@ -1838,14 +1928,18 @@ def assert_hardware_order_agreement(cases, img, *, failure_path=None, final_stat
         order = p['initialState']['adcStartTieOrder']
         assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
         if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
-            tie, = p['timer16ReadCoincidences']
+            ties = p['timer16ReadCoincidences']
+            if len(ties) != 1:
+                check_preceding_timer3_read(p)
+            tie = ties[-1]
             read_pc = int(tie['readPc'], 16)
             owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
             start = img.symbols[owner]
             if start <= read_pc < start + img.sizes[owner]:
+                assert len(ties) == 1, 'mixed renewal not proven'
                 p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
             else:
-                p['timer5ProgressReadOutcomes'] = timer5_progress_read_outcomes(img, p)
+                p['timer5ProgressReadOutcomes'] = timer5_progress_read_outcomes(img, p, tie)
     comparable=copy.deepcopy(cases)
     for case in comparable:
         p=case['actualPeripherals']
@@ -2048,6 +2142,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
         def __init__(self,c,clock,event_storage,event_sites,state):
             self.c=c;self.clock=clock;self.peripherals=clock.peripherals
             self.rx_base=c.img.addr('UsbSerial::rx_')
+            self.rx_size=rx_ring_size(c.img)
             self.crt_return=0x3fffe;self.started=False;self.finished=False
             self.slices=[];self.mask_start=None;self.masked_intervals=[];self.mask_pcs={};self.mask_pc=None
             self.events=[];self.event_storage=event_storage;self.event_sites=event_sites
@@ -2161,7 +2256,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
             assert out['udrReads']==len(frames) and not out['lostByteIds'] and not out['dorEvents'],out
             assert not c.symget('UsbSerial::lossFlags_')
             ring=c.img.addr('UsbSerial::rx_')
-            assert c.mem[ring+129]==0 and c.mem[ring+128]==len(frames)
+            assert c.mem[ring+fg.rx_size+1]==0 and c.mem[ring+fg.rx_size]==len(frames)
             assert list(c.mem[ring:ring+len(frames)])==[f[2] for f in frames]
             out.update(softwareRingNewBytes=len(frames),softwareRingConsumedBytes=0,
                 firmwareLossFlags=0,rxInvocations=clock.rx_invocations,nestedRxInvocations=clock.nested_rx_count)

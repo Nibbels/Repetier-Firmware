@@ -79,9 +79,14 @@ namespace PrintLine{void abortDirectMoveForEmergency(){assert(!irq&&!heater);dir
 static void discardScans(){assert(irq&&!heater&&!queued&&!direct);++scans;}
 #include "owner.inc"
 static void inject(unsigned point){if(injectAt==point){injectAt=NoCut;cutOccurred=true;startsAtCut=TWCR.starts;sequenceAtCut=Printer::strainGauge.sequence_;if(heatWaitCut)Printer::stopForHeatWaitFault();else Printer::latchMotionFault();}}
-static bool rxDuringTick, failAtRead;
+static bool rxDuringTick, failAtRead, expectRegulation, releaseAfterPoll;
 static unsigned earlyReads, previews, keys;
-namespace HAL{millis_t timeInMilliseconds(){return now;}bool takeTemperatureTick(){bool b=tempTick;tempTick=false;return b;}bool serialByteAvailable(){return rxDuringTick;}
+namespace HAL{millis_t timeInMilliseconds(){return now;}bool takeTemperatureTick(){
+    const bool due=tempTick;
+    tempTick=releaseAfterPoll;
+    releaseAfterPoll=false;
+    return due;
+}bool serialByteAvailable(){return rxDuringTick;}
 bool temperatureTickPending(){return tempTick;}bool takeCompensationTick(){bool b=cmpTick;cmpTick=false;return b;}bool takeFeatureTick(){bool b=featureTick;featureTick=false;return b;}bool takeScanTick(){bool b=scanTick;scanTick=false;return b;}}
 namespace Extruder{void manageTemperatures(){++thermalTicks;inject(Temperature);}}
 struct UID{void serviceDisplay(){++disp;inject(Display);}void refreshEmergencyPage(){}bool needsFastKeyService(millis_t){return false;}void slowAction(){++keys;}} uid;
@@ -94,8 +99,8 @@ void PrintJob::servicePendingOutput(uint32_t){assert(!emergencyLocked());inject(
 struct GCode{};static GCode code;static bool queueCommand;
 enum FirmwareState{NotBusy,Calibrating,Processing,Paused,WaitHeater};
 namespace GCodeInput{void serviceTransportTx(){}bool transportFailed(){return serialFault;}void readFromSerial(){
-    if(rxDuringTick && thermalTicks){
-        assert(!keys && !gaugeVisits && !disp && !normalExec && irq);
+    if(rxDuringTick){
+        assert(thermalTicks==unsigned(expectRegulation) && !keys && !gaugeVisits && !disp && !normalExec && irq);
         ++earlyReads;
         if(failAtRead)serialFault=true;
     }
@@ -182,20 +187,31 @@ int main(int argc,char**argv){const std::string selection=argc==2?argv[1]:"all";
         Printer::stopForThermalFault();Commands::commandLoop();checkCleanup();assertSettled();
         assert(Printer::printJob.thermalEmergency()&&!Printer::printJob.heatWaitEmergency()&&!normalExec);++heatWaitLifetimeCases;
     }
-    // Only the empty outer loop may drain a receive burst after regulation.
+    // A due thermal pass has priority. Even with both ticks at once,
+    // the empty outer loop may drain only once before DMS and display.
     for(auto state:{NotBusy,Processing,Paused,Calibrating,WaitHeater})
-        for(bool due:{false,true})for(bool rx:{false,true})for(bool fail:{false,true}){
-            init();tempTick=due;rxDuringTick=rx;failAtRead=fail;
-            earlyReads=previews=keys=0;
+        for(bool due:{false,true})for(bool scan:{false,true})for(bool rx:{false,true})for(bool fail:{false,true}){
+            init();tempTick=due;scanTick=scan;rxDuringTick=rx;failAtRead=fail;
+            expectRegulation=due;earlyReads=previews=keys=0;
             Commands::checkForPeriodicalActions(state);
-            const bool early=state==NotBusy && due && rx;
+            const bool early=state==NotBusy && (due || scan) && rx;
             assert(earlyReads==unsigned(early) && previews==1u+early && !normalExec);
             assert(thermalTicks==unsigned(due));
             if(early && fail){
-                assert(!keys && !gaugeVisits && !disp && !normalFeatures);
+                // With no thermal pass the existing terminal path owns
+                // the one emergency display service and settles the bus.
+                assert(!keys && !gaugeVisits && disp==unsigned(!due) && !normalFeatures);
                 checkCleanup();assert(Printer::printJob.transportEmergency());
             }else assert(!Printer::printJob.emergencyLocked() && keys==unsigned(due) && gaugeVisits==1);
         }
+    // A tick published just after the negative poll must postpone the
+    // extra scan visit. Retain the tick for the ordinary thermal owner.
+    init();tempTick=false;releaseAfterPoll=true;rxDuringTick=true;
+    failAtRead=expectRegulation=false;earlyReads=previews=keys=0;
+    Commands::checkForPeriodicalActions(NotBusy);
+    assert(!earlyReads && previews==1 && tempTick && !thermalTicks && !keys);
+    assert(gaugeVisits==1 && disp==1 && normalFeatures==1 && !normalExec);
+    assert(Commands::serviceTemperatureTick() && !tempTick && thermalTicks==1);
     rxDuringTick=failAtRead=false;
     for(unsigned owner:{0u,1u,2u}){
         init();prepare(3);auto starts=TWCR.starts;

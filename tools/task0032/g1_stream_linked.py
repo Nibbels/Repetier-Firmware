@@ -306,7 +306,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         twi_options=dict(sensor=dict(ready_cycle=80*16000,next_conversion_cycles=100*16000)))
     per.lcd = PanelLcd(c)
     charge = MotionPathCharge(irq)
-    clock = NestedE(c, False, charge.cmp_gate, cmp_pre_gate=charge.cmp_pre_gate,
+    clock = NestedE(c, False, charge.cmp_gate, entry_gate=charge.entry_gate, cmp_pre_gate=charge.cmp_pre_gate,
         rx=rx, rx_bounds=receiver_bounds(transport), tx=tx,
         tx_bounds=transmitter_bounds(transport), peripherals=per)
     clock.watch_lead()
@@ -446,6 +446,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             print('G1 stream progress',image.board,name,'ms',round(now/16000,1),
                   'dispatched',len(fg.commands.executed),'motion',len(fg.planner.publications),flush=True)
             progress_wall=time.monotonic()
+    if charge.entry_gate is not None:assert clock.entry_gate_visits>0
     assert nominal_e==sum(row['deltaSigned'][3] for row in expected)
     assert issued==nominal_e==physical_e and not c.symget(OUTPUT,2,signed=True)
     assert not c.symget(OUTPUT,2,2,signed=True)

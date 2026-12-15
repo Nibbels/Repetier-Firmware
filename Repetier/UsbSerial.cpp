@@ -103,10 +103,12 @@ bool UsbSerial::available() {
 }
 
 int UsbSerial::read() {
-    if (!available())
+    // Only this foreground reader advances the tail. The RX interrupt
+    // publishes the head after the byte and never changes an unread slot.
+    const uint8_t tail=rx_.tail;
+    if (tail==rx_.head)
         return -1;
     asm volatile("" ::: "memory");
-    const uint8_t tail=rx_.tail;
     const uint8_t byte=rx_.bytes[tail];
     asm volatile("" ::: "memory");
     rx_.tail=rx_.next(tail);

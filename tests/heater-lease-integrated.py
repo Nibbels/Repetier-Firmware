@@ -24,7 +24,7 @@ start=hal.index('void HAL::stopWatchdog()')
 heartbeat=hal[start:hal.index('\n// ================== Interrupt handling',start)]
 start=hal.index("// Timer3 is independent")
 adc=hal[start:hal.index("inline __attribute__((always_inline)) void serviceTemperatureAdc()",start)]
-start=hal.index("HAL::HeaterSample::~HeaterSample")
+start=hal.index("static bool readAdcBatchLocked(")
 ticket=hal[start:hal.index("\nvoid HAL::analogStart(",start)]
 header=(root/"Repetier/HAL.h").read_text()
 start=header.index("    class HeaterSample {")
@@ -43,6 +43,7 @@ prelude=r"""
 #include <cassert>
 #include <cstdint>
 #include "TemperatureAdcDomain.h"
+#include "TemperatureReading.h"
 #include <cstdio>
 #include <initializer_list>
 #define F_CPU 16000000UL
@@ -81,21 +82,24 @@ static constexpr uint8_t heaterPwmMask=0xfe;
 static uint8_t pwm_pos_set[NUM_EXTRUDER+3];
 constexpr uint8_t TemperatureAdcCount=NUM_EXTRUDER+1;
 static uint16_t temperatureAdcValues[TemperatureAdcCount]={};
+static bool temperatureAdcReady[TemperatureAdcCount]={};
+static uint32_t temperatureAdcPublishedAt[TemperatureAdcCount]={};
+static void (*onDiagnosticClock)()=nullptr;
 struct HAL {
-    // Diagnostic validity is modeled independently of grant freshness.
-    static bool temperatureAdcSample(uint8_t c,uint16_t& raw
-                                     ,uint32_t* publication=nullptr
-    ) {
-        if(publication)*publication=0; // fixture models grant identity separately
-        raw=temperatureAdcValues[c];return true;
-    }
+    static bool temperatureAdcSample(uint8_t,uint16_t&,uint32_t* publication=nullptr);
     TICKET_DECL
     static void forbidInterrupts(){irq=false;}
     static void resetHardwareLocked();
     static void completeThermalWatchdogPass(bool heatDemand=false);
     static void completeAutotuneWatchdogPass();
     static void stopWatchdog();
-    static uint32_t timeInMilliseconds(){return simulatedMs;}
+    static uint32_t timeInMilliseconds(){
+        if(onDiagnosticClock){
+            assert(irq && "diagnostic clock still inside heater reservation mask");
+            auto hook=onDiagnosticClock;onDiagnosticClock=nullptr;hook();
+        }
+        return simulatedMs;
+    }
     static uint32_t simulatedMs;
 };
 uint32_t HAL::simulatedMs=0;
@@ -136,6 +140,10 @@ static void resetFixture(uint16_t start){
     watchdogPinOutput=true;watchdogFeeds=0;heaterResetCookie=0;
     beginWatchdogProgress();
     HAL::simulatedMs=0;
+    for(uint8_t i=0;i<TemperatureAdcCount;++i) {
+        temperatureAdcReady[i]=true;
+        temperatureAdcPublishedAt[i]=0;
+    }
     heaterBatchValid=false;heaterBatchPrevious=false;
     for(auto& s:heaterSampleState)s=0;
     Printer::blocked=false;irq=true;
@@ -160,6 +168,7 @@ static void publish(uint8_t c,uint16_t raw=1234){
     synchronizeHeaterSamples();
     heaterBatchStart=TCNT3;heaterBatchValid=true;heaterBatchPrevious=false;
     publishHeaterSample(c,raw);temperatureAdcValues[c]=raw;
+    temperatureAdcReady[c]=true;temperatureAdcPublishedAt[c]=HAL::simulatedMs;
 }
 static void grant(uint8_t c,uint8_t duty){
     publish(c);
@@ -484,7 +493,52 @@ static void checkFullAdcRailDomain() {
     std::puts("PASS ADC all 65536 uint16_t values: new grant and intervening publication");
 }
 
+static void checkSampleHandoff(){
+    unsigned count=0;
+    for(uint8_t c=0;c<TemperatureAdcCount;++c) {
+        for(uint32_t start:{0u,0xffffff9cu,0xffffffffu})
+        for(uint32_t age:{100u,101u}) {
+            resetFixture(0);
+            HAL::simulatedMs=start;publish(c);
+            HAL::simulatedMs+=age;
+            onDiagnosticClock=+[]{};
+            uint16_t raw=0;uint32_t pub=0xdeadbeef;
+            HAL::HeaterSample sample;
+            assert(sample.read(c,raw,&pub)==(age==100));
+            assert(!onDiagnosticClock && irq && raw==1234);
+            assert(pub==(age==100 ? start : 0xdeadbeef));
+            assert(temperatureAdcReady[c]==(age==100));
+            assert(bool(heaterSampleState[c]&SampleBusy)==(age==100));
+            HAL::setHeaterDuty(c,255,&sample);
+            assert(requestedDuty[c]==(age==100 ? 255 : 0));
+            ++count;
+        }
+    }
+    for(uint32_t age:{100u,101u}) for(bool rail:{false,true}) {
+        resetFixture(0);publish(0);HAL::simulatedMs=age;
+        onDiagnosticClock=rail ? +[]{publish(0,0);} : +[]{publish(0,2345);};
+        HAL::HeaterSample old;
+        uint16_t raw=0;uint32_t pub=0xdeadbeef;
+        assert(old.read(0,raw,&pub)==(age==100));
+        assert(!onDiagnosticClock && raw==1234 && pub==(age==100 ? 0u : 0xdeadbeef));
+        assert(temperatureAdcReady[0] && temperatureAdcPublishedAt[0]==age);
+        HAL::setHeaterDuty(0,255,&old);
+        assert(requestedDuty[0]==(age==100 && !rail ? 255 : 0));
+        old.release();
+        assert(!(heaterSampleState[0]&(SampleReserved|SampleBusy)));
+        HAL::HeaterSample next;
+        assert(next.read(0,raw,&pub) && raw==(rail?0:2345) && pub==age);
+        HAL::setHeaterDuty(0,255,&next);
+        assert(requestedDuty[0]==(rail?0:255));
+        ++count;
+    }
+    resetFixture(0);publish(0);irq=false;
+    { HAL::HeaterSample sample;uint16_t raw;assert(sample.read(0,raw)&&!irq); }
+    assert(!irq);irq=true;
+    std::printf("ADC reservation handoff: %u age, wrap and publication cases PASS\n",count);
+}
 int main(){
+    checkSampleHandoff();
     checkFullAdcRailDomain();
     checkFeedMaskEquivalence();
     checkZeroRevocation();

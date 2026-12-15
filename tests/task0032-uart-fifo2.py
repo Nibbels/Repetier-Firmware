@@ -7,6 +7,7 @@ import sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/task0032'))
 from uart_fifo2 import certify_fifo2
+from g1_hot_dor import frozen_witness
 
 
 def observer(initial, arrivals, releases):
@@ -32,6 +33,10 @@ def check(initial, arrivals, releases, expected=None):
     assert result['releaseProof'] is False
     return result
 
+
+# Replay the 200 C DMS/Timer1/COMPB/OVF overrun against both observers.
+hot_arrivals,hot_reads=frozen_witness()
+assert check([],hot_arrivals,hot_reads,False)['firstFailedConstraint']['slackCycles']==-75
 
 exhaustive=0
 for q in range(3):

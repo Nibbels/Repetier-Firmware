@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from peripheral_fixture import ram_symbol
 from command_foreground import GCODE_SLOT_BYTES
+from usart_rx import rx_ring_size
 from thermal_layout import TEMPERATURE_CONTROLLER, EXTRUDER, HEATER_SIZE, HEATER, TUNE_START, TUNE_END
 
 
@@ -580,7 +581,7 @@ class Foreground:
         if pc==self.head and self.may_finish() and self.calls[self.thermal]['completed']:
             assert c.sp==self.main_sp and c.return_stack==[self.crt_return]
             assert self.peripherals.select() is None and self.t1_due>now and not clock.rx.pending
-            assert c.mem[self.rx_base+128]==c.mem[self.rx_base+129]
+            assert c.mem[self.rx_base+self.rx_size]==c.mem[self.rx_base+self.rx_size+1]
             self.finished=True
             raise InterruptReady(None)
         if c.flag(7) and not clock.previous:
@@ -639,6 +640,9 @@ class Foreground:
 
     def init_rx_observer(self):
         self.rx_base = self.c.img.addr('UsbSerial::rx_')
+        self.rx_size = rx_ring_size(self.c.img)
+        # LD, SUBI -1, optional ANDI 0x7f, STS. A byte wraps naturally at 256.
+        self.rx_store_delta = 6 if self.rx_size == 128 else 4
         self.rx_data_reads = []
         self.rx_reads = []  # Committed at publication; used by DMS overlap witnesses.
         self.rx_tails = []
@@ -647,28 +651,29 @@ class Foreground:
     def observe_rx_read(self, pc, cycle, index, value):
         row = dict(cycle=cycle, index=index, value=value, pc=pc)
         self.rx_data_reads.append(row)
-        # The inlined UsbSerial::read loads its payload, increments and masks
+        # The inlined UsbSerial::read loads its payload, increments and wraps
         # its tail register, then publishes that register. A preview LD may read
         # the same slot/value, but has no such store. Fail closed if the linked
         # consumer changes: a later unmatched tail write is an error.
         code = self.c.img.code
-        store = code.get(pc + 6)
-        if not store or store[1] != 'sts' or int(store[2][0], 0) != self.rx_base + 129:
+        store = code.get(pc + self.rx_store_delta)
+        if not store or store[1] != 'sts' or int(store[2][0], 0) != self.rx_base + self.rx_size + 1:
             return
         reg = store[2][1]
         assert code[pc][0:2] == (2, 'ld')
         assert code[pc+2][0:3] == (2, 'subi', (reg, '0xFF'))
-        assert code[pc+4][0:3] == (2, 'andi', (reg, '0x7F'))
+        if self.rx_size == 128:
+            assert code[pc+4][0:3] == (2, 'andi', (reg, '0x7F'))
         assert self.pending_rx_read is None, 'second consumer load before tail publication'
-        assert index == self.c.mem[self.rx_base+129] != self.c.mem[self.rx_base+128]
+        assert index == self.c.mem[self.rx_base+self.rx_size+1] != self.c.mem[self.rx_base+self.rx_size]
         self.pending_rx_read = row
 
     def observe_rx_tail(self, pc, cycle, value):
         row = self.pending_rx_read
-        assert row is not None and pc == row['pc'] + 6, 'tail published without matching consumer load'
+        assert row is not None and pc == row['pc'] + self.rx_store_delta, 'tail published without matching consumer load'
         assert row['cycle'] < cycle
-        old = self.c.mem[self.rx_base+129]
-        assert row['index'] == old and value == ((old+1) & 127)
+        old = self.c.mem[self.rx_base+self.rx_size+1]
+        assert row['index'] == old and value == (old+1) % self.rx_size
         assert self.c.mem[self.rx_base+old] == row['value']
         self.rx_reads.append(dict(cycle=cycle, index=old, value=row['value'], loadCycle=row['cycle']))
         self.rx_tails.append(dict(cycle=cycle, value=value))
@@ -756,7 +761,7 @@ class Foreground:
             rxDataReads=self.rx_data_reads,rxCommittedReads=self.rx_reads,rxTailWrites=self.rx_tails,
             finalTransport=dict(txHead=c.mem[tx+64],txTail=c.mem[tx+65],
                 commandQueueCount=c.symget(q,1,c.img.sizes[q]-1),ucsr0b=c.mem[0xc1],
-                rxHead=c.mem[self.rx_base+128],rxTail=c.mem[self.rx_base+129],
+                rxHead=c.mem[self.rx_base+self.rx_size],rxTail=c.mem[self.rx_base+self.rx_size+1],
                 lossFlags=c.symget('UsbSerial::lossFlags_')),
             temperatureControllers=controllers,coolerPwm=coolers,
             releaseProof=False,scope=('Actual persistent main with conditional warm state; one checked G1 planner append followed by G21/ACK dispatch; no boot, sustained refill or global response proof'

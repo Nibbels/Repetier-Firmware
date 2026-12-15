@@ -46,7 +46,7 @@ def main():
                                         "    static INLINE bool isMinEndstopHit(")
     pieces["reference.inc"] += section(printer, "    static bool toolHomingRequired()",
                                         "    static INLINE uint8_t activeMenuModes()")
-    pieces["stepper-disable.inc"] = section(printer, "    static INLINE void disableXStepper()",
+    pieces["stepper-disable.inc"] = section(printer, "    static void disableXStepper()",
                                               "    /** \\brief Enable stepper motor for x direction.")
     pieces["stepper-disable.inc"] += section(printer, "    static INLINE bool areAllSteppersDisabled()",
                                                "    // Both causes are sticky")

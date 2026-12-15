@@ -51,7 +51,8 @@ void emergencyPrefixReplay(const std::string& scenario) {
         // Wrap directly between the two inspected bytes. False markers in
         // a comment must neither trigger a reset nor hide the real frame.
         const std::string comment = ";mQ\x82\x90\n";
-        rxFeed(std::string(127 - comment.size(), '\n'));
+        rxFeed(std::string(255 - comment.size(), '\n'));
+        canonicalRead();
         canonicalRead();
         rxFeed(comment);
         prefixReplayExpectQuiet();
@@ -71,25 +72,26 @@ void emergencyPrefixReplay(const std::string& scenario) {
         // Independent V2 M112 wire oracle: Fletcher over the six payload
         // bytes is 03/40. Canonical parsing already owns the known header.
         const std::string emergency("\x82\x10\x00\x00\x70\x00\x03\x40", 8);
-        rxFeed(std::string(122, '\n'));
+        rxFeed(std::string(250, '\n'));
         canonicalRead();
-        assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 122);
+        canonicalRead();
+        assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 250);
         rxFeed(emergency.substr(0, 4));
         canonicalRead();
         assert(frame.length == 4 && frame.binary && frame.expectedLength == 8);
         assert(std::memcmp(frame.bytes, emergency.data(), 4) == 0);
-        assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 126);
+        assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 254);
         assert(!GCodeInput::peekCurrentCommand() && replies.empty() && !dispatchedCommands);
 
-        // These three bytes cross 126 -> 127 -> 0. The final checksum byte
+        // These three bytes cross 254 -> 255 -> 0. The final checksum byte
         // arrives at index 1 only after the production snapshot was taken.
         rxFeed(emergency.substr(4, 3));
         const auto before = UsbSerial::snapshotReceive();
-        assert(before.tail == 126 && before.size == 3);
+        assert(before.tail == 254 && before.size == 3);
         prefixReplayAppend = emergency.substr(7);
         prefixReplayExpectQuiet();
         const auto after = UsbSerial::snapshotReceive();
-        assert(prefixReplayAppend.empty() && after.tail == 126 && after.size == 4);
+        assert(prefixReplayAppend.empty() && after.tail == 254 && after.size == 4);
         assert(frame.length == 4 && frame.binary && frame.expectedLength == 8);
         assert(std::memcmp(frame.bytes, emergency.data(), 4) == 0);
         assert(!GCodeInput::peekCurrentCommand() && replies.empty() && !dispatchedCommands);
@@ -100,13 +102,22 @@ void emergencyPrefixReplay(const std::string& scenario) {
         canonicalRead(); // consume the first six bytes only
         rxFeed("M112\nG1X3\n");
         prefixReplayExpectReset();
+    } else if (scenario == "prefix-full-refill") {
+        rxFeed(std::string(255, '\n'));
+        prefixReplayExpectQuiet();
+        canonicalRead();
+        assert(UsbSerial::snapshotReceive().size == 128);
+        rxFeed(std::string(122, '\n') + "M112\n");
+        assert(UsbSerial::snapshotReceive().size == 255);
+        prefixReplayExpectReset();
     } else if (scenario == "prefix-aba") {
         rxFeed(std::string(10, '\n'));
         prefixReplayExpectQuiet();
         const auto before = UsbSerial::snapshotReceive();
         canonicalRead();
-        rxFeed(std::string(118, '\n'));
-        canonicalRead(); // exactly 128 canonical byte reads in total
+        rxFeed(std::string(246, '\n'));
+        canonicalRead();
+        canonicalRead(); // exactly 256 canonical byte reads in total
         assert(!UsbSerial::available());
         rxFeed("M112\n" + std::string(5, '\n'));
         const auto after = UsbSerial::snapshotReceive();
@@ -176,4 +187,43 @@ void emergencyPrefixReplay(const std::string& scenario) {
     } else {
         assert(false && "unknown emergency-prefix replay case");
     }
+}
+
+// Choose physical end cursor and unread count independently. Block the real
+// parser with either a full FIFO or a borrowed display string. Every service
+// up to the final byte must be quiet, including embedded M112 lookalikes.
+void emergencyBacklog(unsigned count, unsigned head, unsigned mode, bool text) {
+    const std::string queued = text ? "M117 keep this\n" : "G1 X1\nG1 X2\n";
+    const auto tail = uint8_t(head - count);
+    rxFeed(std::string(uint8_t(tail - queued.size()), '\n'));
+    while (UsbSerial::available()) canonicalRead();
+    rxFeed(queued);
+    canonicalRead();
+    if (!text) canonicalRead();
+    const auto* front = GCodeInput::peekCurrentCommand();
+    assert(front && (text ? frame.borrowedText : commandQueue.full()));
+    assert(replies == (text ? "ok 0\r\n" : "ok 0\r\nok 0\r\n"));
+    replies.clear();
+
+    const auto v1 = binary({0x82, 0, 112});
+    const auto v2 = binary({0x82, 16, 0, 0, 112, 0});
+    const auto emergency = mode == 0 ? std::string("M112\n") : mode == 1 ? v1 : v2;
+    const auto lookalikes = withBinaryChecksum(std::string("\x82\x90\0\0\x05\x75\0", 7) + v1)
+        + "M117 M112\n;M112\n";
+    const auto prefix = std::string(count - lookalikes.size() - emergency.size(), '\n') + lookalikes;
+    rxFeed(prefix);
+    prefixReplayExpectQuiet();
+    for (unsigned i = 0; i + 1 < emergency.size(); ++i) {
+        rxByte(emergency[i]);
+        prefixReplayExpectQuiet();
+    }
+    rxByte(emergency.back());
+    canonicalRead();
+    const auto before = UsbSerial::snapshotReceive();
+    assert(before.tail == tail && before.size == count && uint8_t(before.tail + before.size) == head);
+    prefixReplayExpectReset();
+    const auto after = UsbSerial::snapshotReceive();
+    assert(after.tail == tail && after.size == count && !GCodeInput::transportFailed());
+    assert(GCodeInput::peekCurrentCommand() == front && !dispatchedCommands && replies.empty() && txDrain().empty());
+    if (text) assert(front->text == std::string("keep this"));
 }

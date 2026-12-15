@@ -125,6 +125,23 @@ class Plan:
 
 
 def self_test():
+    # A cached load must belong to this executor and cover the exact
+    # four-byte period, even when the period setter is never entered.
+    owner = lambda pc: "long StepExecutor::performMove<(unsigned char)1>(PrintLine*)"
+    symbol = "00800222 00000004 d StepExecutor::stepIntervalTicks"
+    loads = {i*4:(4, "lds", f"r{i}, 0x{0x222+i:X}") for i in range(4)}
+    assert set(queued_reuse_sites(set(loads), loads, owner, symbol)) == set(loads)
+    for code, name, nm in (
+            ({pc:v for pc,v in loads.items() if pc}, owner, symbol),
+            ({**loads, 16:loads[0]}, owner, symbol),
+            (loads, lambda pc: "StepExecutor::armQueuedEnergy(PrintLine&)", symbol),
+            (loads, owner, symbol.replace("00000004", "00000002")),
+            (loads, owner, symbol.replace("0222", "0223"))):
+        try:
+            queued_reuse_sites(set(code), code, name, nm)
+        except AssertionError:
+            continue
+        raise AssertionError("unverified queued period reader accepted")
     # The long entry branch cannot be repeated. The long exit branch
     # cannot continue into the cycle. A nested two-iteration loop may.
     def node(n): return (n,())
@@ -221,6 +238,28 @@ def nominal_z_reset_site(graph, ins, name, symbols):
     return pc
 
 
+def queued_reuse_sites(reached, ins, name, symbols):
+    # A cached interval skips armQueuedEnergy. Classify that path as a
+    # plan too, or queue_work_class would omit it from the plan envelope.
+    # Bind all four bytes to the actual SRAM object and queued owner.
+    rows = re.findall(r"^([0-9a-fA-F]+) 00000004 [bBdD] StepExecutor::stepIntervalTicks$", symbols, re.M)
+    assert len(rows) == 1, ("queued period symbol", rows)
+    first = int(rows[0], 16) - 0x800000
+    assert 0x200 <= first <= 0x21ff - 3
+    sites = {}
+    for pc in reached:
+        size, op, arg = ins[pc]
+        if op != "lds":
+            continue
+        address = int(arg.split(";")[0].split(",")[1], 16)
+        if first <= address < first + 4:
+            assert size == 4 and name(pc).startswith("long StepExecutor::performMove<(unsigned char)1>")
+            assert address not in sites, ("duplicate period read", pc)
+            sites[address] = pc
+    assert len(sites) == 4, ("queued period reads", sites)
+    return list(sites.values())
+
+
 def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
     reached = {x[0] for x in graph}
     tags = {}
@@ -235,10 +274,11 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
     add("queueExecutor",entries("long StepExecutor::performMove<(unsigned char)1>"))
     add("directExecutor",entries("long StepExecutor::performMove<(unsigned char)0>"))
     add("directEnergyPlan",entries("StepExecutor::armDirectStep("))
-    add("queueEnergyPlan",entries("StepExecutor::armQueuedEnergy("))
+    add("queueEnergyPlan", entries("StepExecutor::armQueuedEnergy(") +
+        queued_reuse_sites(reached, ins, name, symbols))
     add("queueEnergyStart",entries("StepExecutor::startQueuedEnergy("))
     # Separate physical executor work from actual profile recomputation.
-    # In particular the warm-cruise early return inside armQueuedEnergy
+    # In particular the interior period read in the queued executor
     # does not visit queuedNextBoundary. Cold initialization and segment
     # retirement can occur in the same vector as a completed slot, so
     # retain all observed combinations rather than assuming exclusivity.
@@ -250,6 +290,16 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
         ("queuePeriod","queuedEnergyPeriod(")):
         pcs=entries(prefix)
         assert len(pcs)==1,(key,pcs)
+        if key == "queueRecompute":
+            # A simple rise and an attained braking limit now bypass the
+            # general boundary calculation. Both still compute a period.
+            # Count only the queued caller of the shared quotient helper.
+            # A failed general boundary remains charged even before division.
+            for callee in ("queuedEnergyPeriod(", "StepExecutor::queuedRestPeriod("):
+                calls = [pc for pc in reached if name(pc).startswith("StepExecutor::armQueuedEnergy(")
+                         and ins[pc][1] in ("call", "rcall") and "<"+callee in ins[pc][2]]
+                assert len(calls) == 1, (key, callee, calls)
+                pcs.extend(calls)
         add(key,pcs)
     # Exact linked call sites distinguish slow scale recomputation and
     # the nontrivial root from a reused/unchanged energy boundary.

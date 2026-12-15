@@ -39,7 +39,21 @@ def check_prefix_mutations(root):
     """Every ownership fault must hit its own pin, not an earlier source check."""
     decrement = "        if (markerFreePrefix)\n            --markerFreePrefix;\n"
     raw_scan = "__attribute__((noinline)) static bool pendingEmergency"
+    limits = "static constexpr uint16_t receiveBufferSize"
     cases = (
+        ("implicit host window expansion", "UsbSerial.h", limits,
+         (("hostReceiveCredit = 127;", "hostReceiveCredit = receiveCapacity;"),)),
+        ("implicit visit expansion", "UsbSerial.h", limits,
+         (("receiveVisitLimit = 127;", "receiveVisitLimit = receiveCapacity;"),)),
+        ("bypass visit limit", "GCodeInput.cpp", "void GCodeInput::readFrame()",
+         (("budget = UsbSerial::receiveVisitLimit;", "budget = UsbSerial::receiveCapacity;"),)),
+        ("stale preview after read", "GCodeInput.cpp", "void GCodeInput::readFrame()",
+         (("serialReceive.timeOfLastDataPacket = now;\n    previewedSize = 0;",
+           "serialReceive.timeOfLastDataPacket = now;"),)),
+        ("stale preview after discard", "GCodeInput.cpp", "static void discardUnadmittedFrame()",
+         (("    markerFreePrefix = 0;\n    previewedSize = 0;", "    markerFreePrefix = 0;"),)),
+        ("preview during frame admission", "GCodeInput.cpp", raw_scan,
+         (("rx.size == previewedSize || admittingFrame", "rx.size == previewedSize"),)),
         ("missing read decrement", "GCodeInput.cpp", "void GCodeInput::readFrame()",
          ((decrement, ""),)),
         ("decrement after binary sync continues", "GCodeInput.cpp", "void GCodeInput::readFrame()",
@@ -70,7 +84,7 @@ def check_prefix_mutations(root):
         ("HAL reads twice", "HAL.h", "    static inline bool serialByteAvailable()",
          (("        return UsbSerial::read();", "        UsbSerial::read();\n        return UsbSerial::read();"),)),
     )
-    assert len(cases) == 11
+    assert len(cases) == 17
     for name, filename, start, replacements in cases:
         path = root / filename
         original = path.read_text()

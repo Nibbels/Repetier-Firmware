@@ -18,7 +18,7 @@ import sys
 sys.dont_write_bytecode = True
 admission = runpy.run_path(str(Path(__file__).with_name("task0044-admission.py")))
 from task0044_admission_timer import MotionTimer, TimedCPU
-from command_foreground import GCODE_SLOT_BYTES, QUEUE_COUNT_OFFSET
+from command_foreground import GCODE_SLOT_BYTES, QUEUE_COUNT_OFFSET, frame_marker
 from g1_manifest import encode_binary_v2_g1
 from peripheral_fixture import ram_symbol
 import printline_layout as pl
@@ -81,12 +81,12 @@ class AdmissionCPU(TimedCPU):
         self.grid = GridWrites()
         self.supply = img.addr(ram_symbol(img, "::supply"))
         self.clock_ms = img.addr(ram_symbol(img, "::elapsedMs"))
-        self.preview = img.addr(ram_symbol(img, "::previewedHead"))
+        self.marker, self.enter_frame, self.leave_frame = frame_marker(img)
         self.base = img.addr(admission["QUEUE"])
         assert img.sizes[admission["QUEUE"]] == pl.QUEUE_SIZE
         self.count_address = self.base + pl.QUEUE_COUNT
         self.write_index = self.base + pl.MOVE_QUEUE[1]["writeIndex_"]
-        for part, size in (("::supply", 11), ("::elapsedMs", 4), ("::previewedHead", 1)):
+        for part, size in (("::supply", 11), ("::elapsedMs", 4)):
             assert img.sizes[ram_symbol(img, part)] == size
         self.entries = {img.find(name): key for key, name in CALLS.items()}
         for name in FLOAT:
@@ -193,12 +193,12 @@ class AdmissionCPU(TimedCPU):
             value &= 255
             if self.grid.open and self.base <= addr <= self.count_address:
                 self.grid.store(self, addr, value)
-            if addr == self.preview:
-                if value == 0xFE:
+            if addr == self.marker:
+                if value == self.enter_frame:
                     assert self.parser_start is None and self.parser_end is None
                     self.parser_start = self.timer.foreground_cycle
                 elif self.parser_start is not None and self.parser_end is None:
-                    assert value == 0xFF
+                    assert value == self.leave_frame
                     self.parser_end = self.timer.foreground_cycle
             if self.estimate is not None and self.publication is None:
                 previous = self.base + ((self.get(self.write_index) - 1) % pl.QUEUE_CAPACITY) * pl.SLOT_SIZE
@@ -281,16 +281,16 @@ def motion_metrics(timer, distance, scale):
 class G1Input:
     """Feed a verified frame to the linked parser and dispatch queue."""
     def __init__(self, img):
-        rx, tx = (img.addr("UsbSerial::" + part + "_") for part in ("rx", "tx"))
+        assert img.sizes["UsbSerial::tx_"] == 66
+        self.tx = img.addr("UsbSerial::tx_")
         self.fifo = img.addr(ram_symbol(img, "commandQueue"))
         self.read, self.peek, self.pop_pc = (
             img.find(f"GCodeInput::{name}(")
             for name in ("readFromSerial", "peekCurrentCommand", "popCurrentCommand"))
         self.execute = img.symbols["Commands::executeGCode(GCode*)"]
-        self.rx, self.tx = rx, tx
 
     def decode(self, c, line, x, e, throttle=None, *, diagonal=False):
-        rx, tx, fifo = self.rx, self.tx, self.fifo
+        tx, fifo = self.tx, self.fifo
         # One ready frame is fed from RX; no other arrivals are imposed
         # when this consumer is occupied. No ring slot is released here.
         fields = dict(x=x, e=e, f=3600)
@@ -298,19 +298,14 @@ class G1Input:
             fields["y"] = x
         frame = encode_binary_v2_g1(line, fields)
         assert len(frame) == (26 if diagonal else 22)
-        head = c.get(rx + 128)
-        assert head == c.get(rx + 129)
-        for i, byte in enumerate(frame):
-            c.put(rx + (head + i) % 128, byte)
-        head = (head + len(frame)) % 128
-        c.put(rx + 128, head)
+        tail_addr, head = admission["seed_frame"](c, frame)
         depth_before = c.timer.depth
         if throttle is not None:
             c.begin(throttle)
         start = c.timer.foreground_cycle
         c.run(self.read)
         parsed = c.timer.foreground_cycle
-        assert c.get(rx + 129) == head and c.get(fifo + QUEUE_COUNT_OFFSET) == 1
+        assert c.get(tail_addr) == head and c.get(fifo + QUEUE_COUNT_OFFSET) == 1
         tail = c.get(tx + 65)
         assert bytes(c.get(tx + (tail + i) % 64) for i in range((c.get(tx + 64) - tail) % 64)) == f"ok {line}\r\n".encode()
         c.put(tx + 65, c.get(tx + 64))

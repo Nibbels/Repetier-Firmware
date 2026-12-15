@@ -2,6 +2,7 @@
 #include "EventLogRead.h"
 #include "ThermalEmergency.h"
 #include "CompactEvent.h"
+#include "ScanFaultText.h"
 #ifdef __AVR__
 #include <avr/pgmspace.h>
 #define EVENT_LOG_TEXT(s) PSTR(s)
@@ -46,16 +47,10 @@ inline bool scanEntry(const EntryView& v){
     return v.channel()==Channel::System&&isScanReason(v.reason());
 }
 template<class Line> void scanReasonText(Line& line,uint8_t reason){
-    switch(reason){
-#define RF_SCAN_LOG(name, value, code, shortText, hint) \
-    case code: \
-        line.text(EVENT_LOG_TEXT(shortText)); \
-        if(sizeof(hint)>1){line.character(' ');line.text(EVENT_LOG_TEXT(hint));} \
-        break;
-    RF_SCAN_FAULTS(RF_SCAN_LOG)
-#undef RF_SCAN_LOG
-    default:line.unknown();break;
-    }
+    const auto text=scanFaultText(reason);
+    if(!text.description){line.unknown();return;}
+    line.text(text.description);
+    if(text.hint){line.character(' ');line.text(text.hint);}
 }
 template<class Line> void scanLine(Line& line,const EntryView& v,uint8_t row){
     switch(row){

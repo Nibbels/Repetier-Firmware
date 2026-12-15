@@ -26,6 +26,8 @@ using PGM_P = const char*;
 namespace {
 std::deque<uint8_t> incoming;
 std::string prefixReplayAppend;
+std::string scanArrival;
+bool scanReplay = false;
 bool prefixReplayLoss = false;
 void prefixReplayAfterSnapshot();
 void prefixReplayAfterClassification();
@@ -101,15 +103,20 @@ void researchAfterCommit(){
 namespace HAL {
 char readFlashByte(const char* address) { return *address; }
 millis_t timeInMilliseconds() { return clockMs; }
-bool takeCompensationTick() { assert(false); return false; }
+bool takeScanTick();
+bool takeCompensationTick() { assert(scanReplay); return false; }
+bool temperatureTickPending() { assert(scanReplay); return false; }
 bool serialByteAvailable() {
     if(!UsbSerial::available() && !incoming.empty()){
         UCSR0A=0;UDR0=incoming.front();incoming.pop_front();USART0_RX_vect();
     }
     return UsbSerial::available();
 }
-uint8_t serialReadByte() {
-    const int byte=UsbSerial::read();assert(byte>=0);return uint8_t(byte);
+int serialReadByte() {
+    // The simulated wire delivers one character per availability probe.
+    // The ring reader now performs that probe itself in production.
+    serialByteAvailable();
+    return UsbSerial::read();
 }
 void serialFlush() {
     assert(!thermalLocked && !heatWaitLocked);
@@ -121,6 +128,9 @@ void serialFlush() {
 
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
 struct {
+    bool needsFastKeyService(millis_t) { assert(false); return false; }
+    void slowAction() { assert(false); }
+    void refreshEmergencyPage() { assert(false); }
     bool maintenanceOpen() const { return ::maintenanceOpen; }
     void leaveMaintenanceForHost() { ::maintenanceOpen = false; ++hostTakeovers; }
 } uid;
@@ -128,6 +138,7 @@ namespace Printer {
 MachineInactivity inactivity;
 bool injectedFault=false;
 bool panelJogActive() { return jogMoving; }
+void servicePanelJog() { assert(false); }
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
 bool heatingInhibited() { return settingsBlocked || legacyRejected
@@ -187,13 +198,20 @@ enum class MotionWait { QueueAndZ };
 enum class PauseWait { Resume };
 bool waitForMotion(MotionWait, PauseWait) { return true; } // start dwell after a settled queue
 void commandLoop();
-bool serviceTemperatureTick() { assert(false); return false; }
+bool serviceTemperatureTick() { assert(scanReplay && scanArrival.empty()); return false; }
+void printTemperatures() { assert(false); }
 void serviceStrainGauge() { assert(false); }
 bool panelJogEntryAllowed();
 void emergencyStop() { throw EmergencyReached{}; }
 void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
+    if (scanReplay) {
+        assert(state == NotBusy);
+        // Actual scheduler through its post-RX transport fence, before DMS.
+#include "serial-periodic-scan.inc"
+        return;
+    }
     if (replayBlockingWait && state == replayWaitState) {
         // Dwell and heater scenarios call the actual blocking wait bodies.
         // Prime, Stop and split-frame cases intentionally model the owner.
@@ -202,7 +220,7 @@ void checkForPeriodicalActions(FirmwareState state) {
                 assert(Printer::inactivity.waitActive());
         }
         ++clockMs;
-        assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
+        assert(++blockingWaitVisits <= 127);
         if (!arrivingDuringWait.empty()) {
             rxFeed(arrivingDuringWait);
             arrivingDuringWait.clear();
@@ -315,6 +333,18 @@ bool zOffsetHostCommandPending() { return hostZOffsetScan; }
 }
 #include "legacy-dispatch.inc"
 #include "gcode-receiver.inc"
+
+bool HAL::takeScanTick() {
+    // At the scheduler cut the first 127-byte visit has ended just
+    // before LF at index 255. N1 still follows it at index zero.
+    const auto rx = UsbSerial::snapshotReceive();
+    assert(scanReplay && !scanArrival.empty() && rx.size == scanArrival.size());
+    assert(rx.tail == 255 && rx[0] == '\n' && frame.comment && !frame.length);
+    assert(!GCodeInput::peekCurrentCommand() && !pendingAck.pending);
+    rxFeed(scanArrival);
+    scanArrival.clear();
+    return true;
+}
 
 namespace {
 
@@ -660,6 +690,49 @@ std::string txDrain() {
 void drainCanonicalTx(){replies+=txDrain();}
 void canonicalRead(){GCodeInput::readFromSerial();drainCanonicalTx();}
 void canonicalLoop(){Commands::commandLoop();drainCanonicalTx();}
+// A real commandLoop, both receiver visits and the real UART rings.
+// No UDRE progress is allowed until after the second visit.
+void scanReceiveBoundary(bool emergency) {
+    rxFeed(std::string(128, '\n'));
+    canonicalRead();
+    canonicalRead();
+    assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 128);
+    for (unsigned i = 0; i < 63; ++i) assert(UsbSerial::tryWrite('U'));
+
+    const auto first = "\n" + numbered("N1 G1 X1");
+    const auto next = numbered(emergency ? "N2 M112" : "N2 G1 X2");
+    assert(next.size() <= first.size());
+    // After N1, exactly as many bytes remain as in the earlier preview.
+    // Reusing the cached length would hide the reset behind a pending ACK.
+    const auto held = std::string(first.size() - next.size(), '\n') + next;
+    rxFeed(";" + std::string(126, 'x') + first);
+    scanArrival = held;
+    scanReplay = true;
+    bool reset = false;
+    try { Commands::commandLoop(); }
+    catch (const EmergencyReached&) { reset = true; }
+    scanReplay = false;
+    assert(scanArrival.empty() && periodicVisits == 1 && !frame.comment && !frame.length);
+    const auto* n1 = GCodeInput::peekCurrentCommand();
+    assert(n1 && n1->N == 1 && n1->G == 1 && n1->X == 1 && !commandQueue.full());
+    assert(pendingAck.pending && pendingAck.line == 1 && !UsbSerial::transmitFree());
+    assert(reset == emergency && "scan preview must detect M112 behind a pending ACK");
+    if (!emergency) Commands::commandLoop(); // full TX still blocks N1 dispatch
+    const auto rx = UsbSerial::snapshotReceive();
+    assert(rx.tail == first.size() - 1 && rx.size == held.size());
+    for (uint8_t i = 0; i < rx.size; ++i) assert(rx[i] == uint8_t(held[i]));
+    assert(!dispatchedCommands && !GCodeInput::transportFailed() && replies.empty());
+    assert(GCodeInput::peekCurrentCommand() == n1 && pendingAck.pending);
+    assert(txDrain() == std::string(63, 'U'));
+    if (emergency) return;
+
+    Commands::commandLoop();
+    assert(txDrain() == "ok 1\r\nok 2\r\n" && !pendingAck.pending && !UsbSerial::available());
+    const auto* n2 = GCodeInput::peekCurrentCommand();
+    assert(dispatchedCommands == 1 && n2 && n2->N == 2 && n2->G == 1 && n2->X == 2);
+    Commands::commandLoop();
+    assert(dispatchedCommands == 2 && !GCodeInput::peekCurrentCommand() && txDrain().empty());
+}
 void assertQuiet() {
     assert(replies.empty() && !GCodeInput::peekCurrentCommand());
     assert(!dispatchedCommands && !heaterRequests && !extrusionRequests);
@@ -680,7 +753,7 @@ void promotedQuarantine() {
 }
 void stageLoss(const std::string& mode) {
     if(mode=="stage-ring"){
-        rxFeed(std::string(127,'q'));rxByte('9');
+        rxFeed(std::string(255,'q'));rxByte('9');
         assert(UsbSerial::lossFlags()&1);
     }else{
         rxFeed("G1 X");GCodeInput::readFromSerial();
@@ -1278,10 +1351,10 @@ void boundedReceive() {
     // In a healthy checked binary stream, discard idle NULs within the
     // ordinary per-visit budget, then decode the next frame without resync.
     const auto next = binary({0x83,0x10,0,0,3,0,105,0});
-    feed(std::string(UsbSerial::receiveCapacity + 1, '\0') + next);
+    feed(std::string(128, '\0') + next);
     const auto before = incoming.size();
     canonicalLoop();
-    assert(before - incoming.size() == UsbSerial::receiveCapacity);
+    assert(before - incoming.size() == 127);
     assert(replies.empty() && !GCodeInput::peekCurrentCommand());
     readReply("ok 3\r\n");
     assert(GCodeInput::peekCurrentCommand()->isV2());
@@ -1635,7 +1708,7 @@ void panelMotionHandoff() {
     assert(commandQueue.full() && !maintenanceOpen && hostTakeovers == 2);
     rxFeed(numbered("N3 M112"));
     try {
-        for (unsigned visit=0; visit<UsbSerial::receiveCapacity; ++visit)
+        for (unsigned visit=0; visit<127; ++visit)
             canonicalLoop();
     } catch (const EmergencyReached&) {
         assert(dispatchedCommands == 4 && commandQueue.full());
@@ -1772,6 +1845,13 @@ int main(int argc, char** argv) {
     const std::string scenario = argv[1];
     UsbSerial::begin();
     if(scenario.compare(0,7,"prefix-")==0)emergencyPrefixReplay(scenario);
+    else if(scenario=="scan-ack" || scenario=="scan-emergency")
+        scanReceiveBoundary(scenario=="scan-emergency");
+    else if(scenario.compare(0,8,"backlog-")==0) {
+        unsigned count, head, mode, text;
+        assert(std::sscanf(argv[1], "backlog-%u-%u-%u-%u", &count, &head, &mode, &text) == 4);
+        emergencyBacklog(count, head, mode, text);
+    }
     else if(scenario=="stage-ring"||scenario=="stage-fe"||scenario=="stage-dor"||scenario=="stage-upe")stageLoss(scenario);
     else if(scenario.compare(0,9,"priority-")==0) emergencyPriority(scenario.substr(9));
     else if(scenario=="stage-before"||scenario=="stage-after"||scenario=="stage-m110"||scenario=="stage-m112")stageBoundary(scenario);

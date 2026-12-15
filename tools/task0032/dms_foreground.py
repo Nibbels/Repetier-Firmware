@@ -561,12 +561,23 @@ class DmsForeground:
                 firmwareCompletion=frame['gaugeReturn']['cycle'],motion=motion(begin,end),
                 foregroundRxReads=[r for r in self.fg.rx_reads if begin<=r['cycle']<=end]))
         assert any(r['motion']['x']['risesDuring'] and r['motion']['e']['risesDuring'] for r in overlap)
-        if not overlap[0]['foregroundRxReads']:
+        if not overlap[0]['foregroundRxReads'] and getattr(
+                getattr(self.fg,'mesh_service',None),'dms_prefix_control',False):
+            # Only the RF1000/X44 mesh prefix, always accompanied by a longer
+            # positive run. Require all 200 actual commits before START.
+            host=self.fg.mesh_service.host
+            assert c.img.board in ('RF1000','RF2000-X44') and host.credit==127 and host.frame_period==16000
+            assert host.scheduled[0]['wireStart']==85*16000 and host.tail_release is None
+            assert len(host.frames)==20 and len(self.fg.rx_reads)==200
+            assert bytes(r['value'] for r in self.fg.rx_reads)==b''.join(host.frames)
+            assert all(r['cycle']<overlap[0]['start'] for r in self.fg.rx_reads)
+            overlap[0]['allInputBeforeStart']=True
+        elif not overlap[0]['foregroundRxReads']:
             # Keep the original assertion; export the actual missed interval
             # and all committed RX cycles before selecting any new schedule.
             print('DMS/RX overlap failure', self.c.img.board,
                   dict(first=overlap[0], rxCycles=[r['cycle'] for r in self.fg.rx_reads]), flush=True)
-        assert overlap[0]['foregroundRxReads'], 'first DMS transaction did not overlap actual RX consumption'
+            raise AssertionError('first DMS transaction did not overlap actual RX consumption')
         assert all(q['active'] and q['count'] for q in (last['queueBefore'],last['queueAfter']))
         feature_motion=motion(last['start'],last['end'])
         digit=self.digit
@@ -658,8 +669,12 @@ class DmsForeground:
             releaseProof=False,scope='Actual same-CPU polled DMS, publication and neutral pressure consumption; conditional warm state, no full protection window or global response bound')
 
 
+def _branch_target(ins):
+    return int(re.search(r'0x[0-9a-f]+',ins[3])[0],16)
+
+
 def driver_event_contract(img, owner):
-    """Find all four uses of one actual byte, in a register or stack slot."""
+    """Bind the four event bits, including a split Failed test after LTO."""
     instructions=sorted((pc,ins) for pc,ins in img.code.items()
         if owner<=pc<owner+img.sizes['Commands::serviceStrainGauge()'])
     groups={}
@@ -672,13 +687,36 @@ def driver_event_contract(img, owner):
                 storage=('frame',prior_args[1]);load_pc=prior_pc
         groups.setdefault(storage,[]).append((pc,op,int(args[1]),args[0],load_pc))
     signature=[('sbrc',2),('sbrs',0),('sbrs',1),('sbrs',3)]
-    storage,= [key for key,uses in groups.items()
-               if sorted((op,bit) for _,op,bit,_,_ in uses)==signature]
-    # LTO may spill the return byte and reload it into different registers.
-    # Accept only four direct reloads from the same exact Y-relative slot;
-    # every observed use below checks the full register byte against memory.
+    matches=[]
+    for key,uses in groups.items():
+        bits=sorted((op,bit) for _,op,bit,_,_ in uses)
+        if bits==signature:
+            matches.append((key,uses))
+        elif key[0]=='frame' and bits==[('sbrc',2),('sbrc',2),('sbrs',1),('sbrs',3)]:
+            # One Failed test protects publication, the other protects the
+            # footer. The latter keeps the same callee-saved event register
+            # across senseContextLocked for Started. Prove the exact path
+            # and check the whole byte against its stack slot at both uses.
+            extra=[]
+            for pc,op,bit,reg,load_pc in uses:
+                if bit!=2:continue
+                i=next(i for i,v in enumerate(instructions) if v[0]==pc)
+                path=instructions[i:i+8]
+                if [ins[1] for _,ins in path]!=['sbrc','rjmp','ldi','call','and','brne','rjmp','sbrs']:
+                    continue
+                (_,skip,zero,context,test,valid,deny,start)=[ins for _,ins in path]
+                assert 2<=int(reg[1:])<=17 and start[2]==(reg,'0')
+                assert zero[2]==('r22','0x00') and 'senseContextLocked(' in context[3]
+                assert test[2]==('r24','r24') and _branch_target(valid)==path[-1][0]
+                assert _branch_target(skip)==_branch_target(deny)==dirty_footer_revoke(img,owner)
+                extra.append((path[-1][0],'sbrs',0,reg,load_pc))
+            assert len(extra)==1,extra
+            matches.append((key,uses+extra))
+    assert len(matches)==1,(hex(owner),groups)
+    storage,uses=matches[0]
     sites={pc:dict(register=reg,testedBit=bit,loadPc=load_pc)
-           for pc,_,bit,reg,load_pc in groups[storage]}
+           for pc,_,bit,reg,load_pc in uses}
+    assert len(sites)==len(uses)
     return storage,sites
 
 
@@ -699,13 +737,17 @@ def dirty_footer_revoke(img,owner):
     matches=[]
     for i,(pc,(_,op,_,comment)) in enumerate(code):
         if i<4 or op!='call' or 'SenseOffsetControl::revokeObservationLocked()' not in comment:continue
-        prefix=code[i-4:i]
-        if [ins[1] for _,ins in prefix]!=['lds','andi','brne','rjmp']:continue
-        load,mask,branch,_=[ins for _,ins in prefix]
-        reg=load[2][0]
-        if int(load[2][1],0)!=img.addr('Printer::senseOffsetControl')+7:continue
-        if mask[2]!=(reg,'0x03'):continue
-        if int(re.search(r'0x[0-9a-f]+',branch[3])[0],16)!=pc:continue
+        # Either BRNE selects the call directly or BREQ skips an RJMP
+        # to a distant shared revoke. Require the same actual dirty load.
+        def dirty_edge(j):
+            load,mask,branch,jump=[ins for _,ins in code[j:j+4]]
+            if load[1]!='lds' or mask[1]!='andi' or jump[1]!='rjmp':return False
+            if int(load[2][1],0)!=img.addr('Printer::senseOffsetControl')+7:return False
+            if mask[2]!=(load[2][0],'0x03'):return False
+            if branch[1]=='brne':return j+4==i and _branch_target(branch)==pc
+            return (branch[1]=='breq' and _branch_target(branch)==code[j+4][0]
+                    and _branch_target(jump)==pc)
+        if not any(dirty_edge(j) for j in range(i-3)):continue
         tail=[]
         for _,ins in code[i+1:]:
             tail.append(ins)
@@ -717,11 +759,24 @@ def dirty_footer_revoke(img,owner):
     return matches[0] if matches else None
 
 
-def observe_dirty_footer(c,pc,cycle):
+def observe_dirty_footer(c,pc,cycle,failed_event=None):
     sense=c.img.addr('Printer::senseOffsetControl')
     evidence=c.mem[sense+7]
-    assert not c.flag(7) and evidence&3
-    return dict(cycle=cycle,pc=hex(pc),evidenceBefore=evidence,stageBefore=c.mem[sense+10])
+    assert not c.flag(7)
+    row=dict(cycle=cycle,pc=hex(pc),evidenceBefore=evidence,stageBefore=c.mem[sense+10])
+    if failed_event is None:
+        assert evidence&3
+    else:
+        # With the split tests a failed transfer reaches the shared revoke
+        # directly from Failed, before the observation becomes dirty.
+        assert evidence==0x18 and failed_event['value']==4 and failed_event['testedBit']==2
+        bit_pc=int(failed_event['pc'],16)
+        assert [step[1] for step in c.timeline[-3:]]==[bit_pc,bit_pc+2,pc]
+        assert c.img.code[bit_pc][1:3]==('sbrc',(failed_event['register'],'2'))
+        jump=c.img.code[bit_pc+2]
+        assert jump[1]=='rjmp' and _branch_target(jump)==pc
+        row['failedBranchPc']=hex(bit_pc+2)
+    return row
 
 
 def final_budget_contract(img,offset,stores,masks):
@@ -915,7 +970,8 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
             if pc in event_sites:
                 events.append(observe_driver_event(c,pc,c.cy,event_storage,event_sites))
             if pc==footer_revoke:
-                footer_exits.append(observe_dirty_footer(c,pc,c.cy))
+                failed=events[-1] if case=='failed-transfer' and len(event_sites)==5 else None
+                footer_exits.append(observe_dirty_footer(c,pc,c.cy,failed))
             if case=='final-age':
                 assert budget_contract is not None
                 if hex(pc) in budget_contract['budgetStorePcs']:
@@ -985,6 +1041,15 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
         expected_event=8 if confirmation else 4 if case=='failed-transfer' else 3
         assert events and all(e['value']==expected_event for e in events)
         bits={e['testedBit'] for e in events}
+        if len(event_sites)==5:
+            # The two Failed checks have distinct PCs and the same frame
+            # byte. Cover both on a clean publication, only the footer on
+            # failure and neither after an already stale confirmation.
+            order={'positive':[1,2], 'final-context':[1,2], 'failed-transfer':[1,2],
+                   'stale-confirmed':[1], 'zero':[1,2,2,0,3], 'final-age':[1,2,2,0,3]}
+            assert [e['testedBit'] for e in events]==order.get(case,[1,2,0,3]),case
+            assert len({e['stackByte'] for e in events})==1
+            assert len({e['pc'] for e in events})==len(events)
         short_exit=footer_revoke is not None and case in (
             'positive','final-context','failed-transfer','stale-confirmed')
         assert len(footer_exits)==int(short_exit),(case,footer_exits,bits)

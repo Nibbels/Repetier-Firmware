@@ -12,6 +12,7 @@ from pathlib import Path
 from advance_arrival import service_budget, MAX_INTERVAL, window_service_budget, window_self_test
 
 ENTRY = 10
+RX_CAPACITY = 255  # Reviewed with UsbSerial.h by joint-chain-window.py.
 BOARDS = {"RF1000", "RF2000", "RF2000v2", "RF2000-X44"}
 
 def ceildiv(n, d):
@@ -39,7 +40,7 @@ def uart_wire_envelope(window):
 def ack_only_counts(rx, minimum_frame_bytes, maximum_ack_bytes=15):
     """Bound successful ACK span publications and TX invocations.
 
-    127 RX bytes may already be buffered, one partial/complete frame
+    The full RX ring may already be buffered, one partial/complete frame
     may precede the window, and one staged/in-flight ACK may precede it.
     No extra ACK for a retry of the same publication.
     The TX ring carries at most 63 bytes plus an intersecting service.
@@ -47,7 +48,7 @@ def ack_only_counts(rx, minimum_frame_bytes, maximum_ack_bytes=15):
     an initial epoch and a left-boundary empty invocation.
     """
     assert rx>=0 and minimum_frame_bytes>=10 and 6<=maximum_ack_bytes<=15
-    spans=(rx+127)//minimum_frame_bytes+2
+    spans=(rx+RX_CAPACITY)//minimum_frame_bytes+2
     return dict(ackSpans=spans, tx=64+maximum_ack_bytes*spans, empty=spans+2)
 
 
@@ -61,17 +62,21 @@ def ack_only_uart_envelope(window, minimum_frame_bytes):
 
 def ack_span_self_test():
     import random
+    # Carry-in alone can already exceed a 127-byte visit. Charge all
+    # completed frames plus a partial frame and a staged publication.
+    assert ack_only_counts(0,14)['ackSpans'] == 20
+    assert ack_only_counts(5,26)['ackSpans'] == 12
     rng=random.Random(3201760);count=0
     for minimum in (14,22,26):
         for _ in range(160):
-            rx=rng.randrange(128);tx=rng.randrange(64)
+            rx=rng.randrange(RX_CAPACITY+1);tx=rng.randrange(64)
             frame=rng.randrange(minimum,minimum+17)
             partial=rng.randrange(frame);pending=rng.randrange(6,16) if rng.randrange(2) else 0
             enabled=bool(tx or rng.randrange(2))
             prefix=[(0,0,0,0)]
             for i in range(600):
                 event=rng.randrange(4);r=s=t=e=0
-                if event==0 and rx<127:
+                if event==0 and rx<RX_CAPACITY:
                     rx+=1;r=1
                 elif event==1 and rx and not pending:
                     rx-=1;partial+=1

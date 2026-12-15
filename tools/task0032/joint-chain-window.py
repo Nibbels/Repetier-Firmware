@@ -44,10 +44,16 @@ def review_ack_only_source(root):
     # 64493 worst second sum. Comment bytes never extend the frame.
     # Replay remains foreground-owned, sticky loss checked per byte.
     # No TX writer intervenes between reads except requestResend, which
-    # rechecks both failures. Only comment body bytes skip append. They
+    # rechecks both failures. Comment-only headers and body bytes skip append. They
     # still advance the tail, prefix and visit budget, including on wrap.
     # Preview remembers only impossible ASCII/binary M starts. A split
     # marker stays live, a possible one still requires the whole prefix.
+    # RX255: a stationary tail cannot be lapped. A cached nonzero size
+    # remains valid until read/discard, which both clear it. A separate
+    # bool brackets admission. Neither preview nor discard creates ACKs.
+    # A visit and host credit remain 127. The unconditional carry-in must
+    # cover the entire 255-byte usable ring in the pinned declaration.
+    assert demand.RX_CAPACITY == 255
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
          "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
@@ -72,12 +78,15 @@ def review_ack_only_source(root):
          "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
         ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
          "68141e42b5ffdd5d097c5c8b1483e503901c523bcf0934714d265f25ce7c18fa"),
+        # An empty read returns -1 before prefix, budget or frame changes.
+        # The entry bound survives every non-append edge. A full append
+        # rechecks length after resend before the next byte is read.
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
-        ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "abfb4bb28204403297ca166c871d08d099d09677d5536bf43be70226201bd37d"),
+        ("GCodeInput.cpp","void GCodeInput::readFrame()","static __attribute__((noinline)) void serviceActiveTransportTx()",
+         "b94213ca357c4da0b2e9cca8a2efd78a9ec61d6d3551d029433292733cefcfc7"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -89,32 +98,34 @@ def review_ack_only_source(root):
         # Include the preview state: the cached prefix starts empty and
         # covers only unread bytes already proved free of emergency markers.
         ("GCodeInput.cpp","struct ReceiveFrame {","// Embedded flash commands use",
-         "20959975f1641911aa031ba3444c30fefb381a3174ab67a4822305f8512e7c68"),
+         "60cf118f2d76214ea824611c93620d4e937a5d2f229a22ea0c6475b1b2ed3c2d"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         # A bulk RX discard must invalidate the proof before resend publication.
         ("GCodeInput.cpp","static void discardUnadmittedFrame()","} // namespace",
-         "1c7bb345b0df89961eb0e6143e411fff1cf434d7c09489d258984559a862d29b"),
+         "da92135fdddc839d40de7b7beb6be361f3dae2eb292d58421e6f17957ae621a7"),
         # Known binary payload is copied within the same snapshot/frame limit;
         # header framing, complete-frame classification and all owners are unchanged.
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
-         "d6b65fafb36f914859dfebcad1970df7afdacc44348ec2f668f5709a0cc86402"),
+         "72bc8f2def89a6e462a23e4207e254eb9691d2a1f282a229d0bbbe386c71b479"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
          "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         # Bind the unchanged owners behind the prefix invariant: replay drops
         # the ring, one successful read retires one byte, and RX only appends.
         ("UsbSerial.cpp","bool UsbSerial::tryWriteResendSpan(","uint16_t UsbSerial::transmitRetired()",
          "f449738330d69e8470cdd878621da78f64628d05fe36a89a7cf4f3e02e4b0f9c"),
+        # Single consumer loads the tail once, observes the published head
+        # and retires the byte only after the existing acquire/read fences.
         ("UsbSerial.cpp","bool UsbSerial::available()","// Only the foreground publisher enables UDRE;",
-         "5d14f91d266772bd8c34765538fc20aa6691d6a83f24d5dc8ff2a9d25aa3bcc3"),
+         "2f6e92fadd990c5b53a5de54def6f9ef29cefdc88bbae238a7686213b3414c72"),
         ("UsbSerial.cpp","inline void UsbSerial::receiveInterrupt()","inline void UsbSerial::transmitInterrupt()",
          "04237f2ad6ca5b672854f21a1a122e9b069d4f02cf55be996f3f24e924f86c48"),
         ("HAL.h","    static inline bool serialByteAvailable()","    static inline void serialWriteByte",
-         "9f27777bc62ac404c20052ce3cdcb8a11cdb312aca8a71c3b4dee83be3f55e8d"),
+         "13a6c5083fbbc76944001252fe922475931e88a1d01ae462263680b6103eb169"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "01e65f77a6b064f523178e71c1e676eee5ac39991402e65a3971123a320be5ae"),
-        ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
-         "ccfc9ffdede9045fb3b12e88c30a1cf7508c0992cd661d699d51cc10b4bc78d1"),
+        ("UsbSerial.h","static constexpr uint16_t receiveBufferSize","static void begin()",
+         "812852564d45ba5c414f5e57b67aef593fdc9bebc8965ac0a1634148f659afda"),
     )
     for filename,start,end,expected in spans:
         source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
@@ -142,7 +153,7 @@ def ack_only_uart_windows(q):
             counts={k:ack[k] for k in ("rx","tx","empty")}
             cost=demand.ledger(q,n,**counts,lease_expiries=1)["knownConditionalSumCycles"]
             rows.append(dict(windowCycles=n,minimumFrameBytes=minimum,
-                maximumAckBytes=15,conditionalCounts=ack,
+                maximumAckBytes=15,rxCarryInBytes=demand.RX_CAPACITY,conditionalCounts=ack,
                 fullWireOtherOwnUpperCycles=full,ackOnlyOtherOwnUpperCycles=cost,
                 conditionalReductionCycles=full-cost,releaseProof=False))
     return rows
@@ -450,14 +461,25 @@ def review_prepared_queue_source(root):
         # Falling caps and the deferred stepsRemaining read occur only
         # after the ordinary-pair return. No live slot is revised here.
         # Grid/repeat execution and all linked costs require fresh proof.
-        # Square the target once. The rising shortcut is admissible only
-        # for before <= target <= exit, a lower bound on every cap.
+        # Each ordinary saturated falling boundary forces the next
+        # energy to before - drop. Its cap decreases by exactly drop.
+        # Neither flattened horizon uses this carry. Re-arm, repeat
+        # and transfer all reset it before reserving another exit.
+        # For before <= target <= exit every cap is high enough. Also
+        # allow before <= target when remaining-1 >= positive horizon.
+        # That cap is UINT32_MAX and cannot set the braking latch.
+        # Neither flattened horizon satisfies the distance predicate.
+        # A cached peak at or below the reserved exit is also exact inside
+        # the stopping horizon. A one-unit smaller exit excludes reuse.
+        # Only the completed interior slot checks reuse. Both rates, exact
+        # energy, scale, brake and horizon still gate it. Tag both recompute
+        # and period loads as queueEnergyPlan on the new linked images.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","390eab18c2a7e397c0e13a2154acb1fc9ca257ee112171f8bda94d1f3124723c"),
+         "\n// Isolate completion from step scheduling.","50f71778c83d2b14de6766eae96e6061f1166a3b42ed1d1941c574cb4bcde597"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","b691c3e59a77b3975e1167b058c840b48acf3e35fee06a430313d1a5645ed367"),
+         "\n    // The remaining path is a fixed-rate scan","c53b5a54f63e310e47d9275d970818b883bf889bf10b279016afc90238b98093"),
         # Task0043 observes activation/base slots and revokes learning only.
         # Its new bit32 is disjoint from the existing profile/intent flags;
         # geometry, rate limits, base stores and queue retirement stay owned
@@ -482,8 +504,13 @@ def review_prepared_queue_source(root):
         # Short unsplit intervals now reserve 32 more clocks after the
         # 128-clock guard. Keep the independent <128 compare-tail proof
         # and the original continuation calculation.
+        # Normal Timer1 offers one vector after the temporary TOP.
+        # A visible enabled E still outranks lower vectors at this point.
+        # E may now become pending inside a lower vector admitted here.
+        # The immediate second opening is E-exclusive. Include the
+        # first CLI and the recheck path for a visible pending E.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("370345eb3beac67aa16c4264ab75eaac77b7a204cc8cb53cd64857fd47a47043")),
+         "\n// Heater and secondary fan PWM",("c70368d3cabfa8eb7904e3b7a69df2e30e7db5586172ab93e78bde3ee1f75232")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
