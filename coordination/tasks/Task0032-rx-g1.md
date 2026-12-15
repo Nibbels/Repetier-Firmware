@@ -116,3 +116,29 @@ Für beide Timer1-Versuche bestanden die Quellbindungen, Schrittphasen, lange Wa
 | Unveränderte Periode | 165,24 | 52,40 | 37,97 | 30,59 | 929.089 |
 
 Keine internen Stopps. Primäres X spart rund 37 Takte bis zur Probe, die Sollperioden ändern sich durch die andere Nachschublage. Der Vorteil der wiederverwendeten Periode entsteht nach der Probe. Einzelne positive Durchsatzwerte ersetzen keine Prüfung des langen Verlustfalls. Bei Kommentarbyte 4.703 im langen Fall verarbeitet TX bereits 50 Bytes mehr als R2 bei identischer Schrittzahl (266 X, 60 E). 50 weitere angebotene Bytes später läuft TX trotzdem über. Der gemeinsame Vergleich g1_rx_long_trials zählt die letzte abgewiesene Anforderung als Rückstand 256.
+
+## Langer Vergleich mit Advance
+
+Alle fünf Spuren enthalten dieselben Eingangsdaten bis zum jeweiligen ersten Verlust. Das Fenster beginnt bei der letzten leeren Empfangsschlange vor der Abweisung. Das abgewiesene Byte zählt bei den Ankünften mit. Takte und X/E-Flanken sind an den lokalen AVR-Programmen gemessen. Keine Hardwareüberläufe.
+
+| Variante | Erstes verlorenes Kommentarbyte | Abbruch bei Takt | UART-Reserve | Ankünfte / Freigaben | X / E im Fenster |
+|---|---:|---:|---:|---:|---:|
+| TX | 4.753 | 60.122.416 | +425 | 510 / 254 | 158 / 28 |
+| Kommentarstart | 4.805 | 60.163.870 | +511 | 383 / 127 | 124 / 18 |
+| Lesen nach Scan-Tick | 4.899 | 60.238.830 | +582 | 510 / 254 | 163 / 23 |
+| Primäre X/Y-Phase | 4.291 | 59.752.350 | +681 | 614 / 358 | 177 / 34 |
+| Unveränderte Periode | 4.805 | 60.164.084 | +512 | 510 / 254 | 161 / 26 |
+
+Bei Byte 4.291 hat TX erst 40 Bytes Rückstand und 139 X / 37 E ab Eintritt in die X/E-Fahrt. Primäres X/Y aktiviert das Segment bereits bei 58.808.767 und erreicht bis zum selben Byte 248 X / 57 E. Diese Variante scheidet aus. Bei Byte 4.753 haben Kommentarstart und unveränderte Periode jeweils 204, Scan 208 Bytes Rückstand. Die Mehrzeit bis zum Überlauf ist kein Durchsatzbeweis.
+
+Bei 48 längeren Segmenten verbessert die unveränderte Periode gegenüber TX die Rate bis zum letzten ACK von 219,36 auf 227,54 G1/s, bis zur letzten Ausführung von 212,49 auf 223,38. Bei 59,97 mm/s aus Sollperioden bleibt die gemessene Mitte bei 42,46 bzw. 42,53 mm/s, die gesamte Fahrt bei 37,20 bzw. 37,22. Beide ohne Zwischenstopp. Heiß mit Advance bei 60/320 erreicht diese Variante 79 / +207, bei 75/0 195 / +205.
+
+[Kosten am Übergang](https://github.com/Nibbels/Repetier-Firmware/blob/81b34e82013f6b9ebffc985f6cdbb007e4ece086/tools/task0032/g1_rx_junction_cost.py). Auf dem bytegleich nachgespielten TX-Lauf mit 96 G1 (Spur ab5cab138c27537bf470af71cb05682fbdf666cb4d8bbcdd1551b44ec6fd499b) stimmen bei 72 von 95 Übergängen die geprüften Eingänge für die zweite Begrenzung der Geschwindigkeit überein. Die jeweiligen Aufrufe von limitRestProfileSpeed kosten zusammen 70.610 Takte, 919 bis 990 je Aufruf. Rund 736 Takte je G1 oder 2,4 % der Vorbereitung vor Aufwand für die Erkennung. Kein Eingriff in die Bahnplanung.
+
+## Prüfläufe und Kombination
+
+[PR #286](https://github.com/Nibbels/Repetier-Firmware/pull/286) auf fabcb9d0, Kopf 7d4149023744b077e980af1faa02ce6e98ce33e0, Testmerge 015821870a462030482646db7e62e4098d2e1494. Native #1340 (49567152217) und Supplemental #1860 (49567152204) grün. [Canonical #2904](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49567152212) rot im gelinkten Replay. Beim RF1000 mit Heizleistung hat der externe Speicher am Terminal bereits quittiert, der Test fordert noch laufende Programmierung. Bei RF2000-X44 mit 63 Byte Kredit und dem ab 100 ms freigegebenen Rest fehlt der Nachweis einer UDR-Lesung innerhalb eines TX-Frames. Beide Zeitlagen und die positiven Anforderungen erhalten. Die späteren gemeinsamen Replays sind offen.
+
+Artefakt 16898497557, 40.355.071 Bytes, SHA-256 826cc95e9bc3fee1180bd1103baf2466ce2dc177452193207916f60dd68231ed geprüft. Je vier Programmbilder pro Board stimmen mit TX überein, ELF-Dateien nicht bytegleich. Referenz für den offenen RX-Verlust und beide Zeitlagen. Externe Sicherung über die private Bridge von der automatischen Freigabeprüfung abgelehnt, noch kein übertragener Nachweis.
+
+[PR #287](https://github.com/Nibbels/Repetier-Firmware/pull/287) kombiniert Kommentarstart, Scan und unveränderte Periode auf TX. Kopf eaee80e26e05d829935efb1453d5070f76be74d7, Testmerge 08853de2dca71741933357c9af0516c06db6d9be auf cf8314e0. Lokal f79b3a1a, Repetier 4369f68de52f0e45069baa2a13e1083f57e62968. Neun lokale Hostaufrufe und vier AVR-Builds mit IRQ- und Transportprüfung bestanden. Flash 246.762 / 253.652 / 253.612 / 248.570 Bytes bei gleichem statischem SRAM. Auf RF2000 bleiben 300 Bytes Flash. Kein Integrationsstand.
