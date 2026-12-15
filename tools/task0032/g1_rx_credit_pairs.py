@@ -99,6 +99,63 @@ def rx_metrics(raw, net, n, start):
                 rxIndices=[i for i,v in enumerate(gaps) if v == gap])
 
 
+def verify_advance(raw, rises):
+    """Check the actual setter, physical E balance and Advance at every slot.
+
+    The credited fixtures keep L20 and gain 163 through the entire path.
+    Last slots use the handoff rate, including the zero rate after the path.
+    """
+    e = raw['extrusion']
+    timers = {t['start']: t for t in e['timer1']}
+    assert len(timers) == len(e['timer1'])
+    pulses = e['pulses']
+    physical = [p['cycle'] for p in pulses]
+    counts = [0]
+    for p in pulses:
+        counts.append(counts[-1] + p['sign'])
+    base = [p['cycle'] for p in e['publications'] if p['kind'] == 'base']
+    assert all(a < b for a,b in zip(base,base[1:]))
+    total = [0] * (len(rises) + 1)
+    for p in pulses:
+        total[bisect_left(rises,p['cycle'])] += p['sign']
+    for i in range(1,len(total)):
+        total[i] += total[i-1]
+    leads, changes = [], []
+    handoffs = 0
+    lead = 0
+    for r in raw['newGenerationEnergyBoundaries']['records']:
+        if not r['consumedSlots']:
+            continue
+        assert r['consumedSlots'] == 1 and r['start'] < rises[len(leads)] < r['end']
+        t = timers[r['start']]
+        (old, pending, new), = t['setters']
+        before, after = r['before'], r['after']
+        assert old == lead and before['profile']['leadGain'] == 163
+        rate = after['queuedRate']
+        if before['profile']['remaining'] == 1:
+            handoffs += 1
+            if after['profile'] is None:
+                assert rate == 0 and len(leads)+1 == len(rises)
+            else:
+                assert after['profile']['leadGain'] == 163
+        else:
+            assert rate == before['clock']['peak']
+        floor, rem = divmod(rate * 163, 65536)
+        ceiling = floor + int(rem != 0 and pending <= 0)
+        lead = min(ceiling, max(floor, old))
+        assert lead == new == t['leadAfter']
+        if lead != old:
+            changes.append(lead - old)
+        leads.append(lead)
+        executed = counts[bisect_left(physical, r['end'])]
+        assert executed + t['pendingAfter'] == bisect_left(base, r['end']) + lead
+    assert len(leads) == len(rises) and lead == 0
+    assert changes == [p['delta'] for p in e['publications'] if p['kind'] == 'lead']
+    assert len(base) == len(rises)//8
+    return dict(handoffs=handoffs, inner=len(leads)-handoffs, leadVariation=sum(map(abs,changes)),
+                baseAtX=[bisect_left(rises,b) for b in base], byX=total, leadByX=leads)
+
+
 def extrusion(raw, summary, rises, interval):
     e = raw['extrusion']
     pulses = e['pulses']
@@ -126,7 +183,7 @@ def extrusion(raw, summary, rises, interval):
     positions = [bisect_left(rises,c) for c in reverse]
     dirs = [v['direction'] for v in e['alignments']]
     assert dirs == [v['alignment'] for v in e['timer0'] if v['alignment']]
-    return dict(advance=summary, reverseAtX=positions, directions=dirs,
+    return dict(advance=summary, audit=verify_advance(raw, rises), reverseAtX=positions, directions=dirs,
                 pulseRuns=[[sign,len(list(group))] for sign,group in groupby(signs)],
                 reverseCycles=reverse,
                 reverseFromPriorX=[c-rises[i-1] if i else None for c,i in zip(reverse,positions)],
@@ -233,7 +290,14 @@ def compare(key, old, new):
         delta = {m:b[m]-a[m] for m in METRICS}
         same_e = (a['directions'],a['pulseRuns']) == (b['directions'],b['pulseRuns'])
         same_x = a['reverseAtX'] == b['reverseAtX']
-        pairs.append(dict(reference=i,candidate=j,delta=delta,sameDirectionsAndPulses=same_e,
+        x, y = a['audit'], b['audit']
+        assert x['handoffs'] == y['handoffs'] == key[1]
+        diff = [v-u for u,v in zip(x['byX'],y['byX'],strict=True)]
+        dlead = [v-u for u,v in zip(x['leadByX'],y['leadByX'],strict=True)]
+        pairs.append(dict(sameBasePositions=x['baseAtX'] == y['baseAtX'],
+                          maxNetEDifference=max(map(abs,diff)),
+                          maxAfterLead=max(abs(u-v) for u,v in zip(diff[1:],dlead,strict=True)),
+                          reference=i,candidate=j,delta=delta,sameDirectionsAndPulses=same_e,
                           sameReversePositions=same_x))
         fields = [f"{a[k]:.2f}/{b[k]:.2f}" for k in METRICS[:-2]]
         fields += [f"{a[k]}/{b[k]}" for k in METRICS[-2:]]
@@ -242,6 +306,10 @@ def compare(key, old, new):
         if not (same_e and same_x):
             for r in (a,b):
                 print('  E',r['pulseRuns'],'DIR',r['directions'],'reverse X',r['reverseAtX'],file=sys.stderr)
+    for img in (old,new):
+        for row in img['rows']:
+            for k in ('baseAtX','byX','leadByX'):
+                del row['audit'][k]
     return dict(key=key,reference=old,candidate=new,pairs=pairs)
 
 
