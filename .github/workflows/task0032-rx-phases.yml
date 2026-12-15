@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ccd1d6e42417df7e595cccac1225a3d14d770da3
+          ref: 3c71e95882772d5e88321bbd57c8766886c42fd8
           path: diagnosis
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
@@ -38,21 +38,40 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16912227920/zip" > "$RUNNER_TEMP/firmware.zip"
           echo "518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-      - name: Require the frozen early guard and the shifted sticky match
+          cd "$RUNNER_TEMP"
+          fetch_capture() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$1.zip"
+            echo "$2  $1.zip" | sha256sum --check
+            unzip -qn "$1.zip" 'ratio/*.json'
+          }
+          fetch_capture 16914127786 0499856b17aec522c04ebd1e60a8c466de43541319d18cbd0e6d0897e521819c
+          fetch_capture 16913548312 4c33b5f543061d979e1509957f61ae2460ed2bf43f68b60e051f7f72ece374a9
+          fetch_capture 16914882520 0906141f82c87bad955f388eb01080fe2347ccc7d129c99ecabedd3c75ca5878
+          fetch_capture 16913678748 2c3301eef0a5aa9a311203bf86de9257b0d6c737957f4b64d49b3f96d60cf931
+          test "$(find ratio -name '*.json' | wc -l)" = 16
+      - name: Bind the reviewed mixed E meter
         run: |
           mkdir "$RUNNER_TEMP/binding"
           cd "$RUNNER_TEMP/binding"
           python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_joint.py" \
             "$RUNNER_TEMP/firmware.zip" 518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested"
-          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_guard_cut.py" meter \
-            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures"
+          unzip -q "$RUNNER_TEMP/firmware.zip" -d evidence
+      - name: Observe two complete burst replays and recheck all sixteen captures
+        run: |
+          cd "$RUNNER_TEMP/binding"
+          helpers="$GITHUB_WORKSPACE/diagnosis/tools/task0032"
+          python3 -B "$helpers/g1_rx_occupancy.py" meter evidence RF1000 "$RUNNER_TEMP/checks" &
+          first=$!
+          python3 -B "$helpers/g1_rx_occupancy.py" meter evidence RF2000v2 "$RUNNER_TEMP/checks" &
+          second=$!
+          python3 -B "$helpers/g1_rx_ratios.py" meter "$RUNNER_TEMP/ratio"
+          wait "$first"
+          wait "$second"
+          cp "$RUNNER_TEMP/ratio/summary.json" "$RUNNER_TEMP/checks/"
       - uses: actions/upload-artifact@v7.0.2
-        if: always()
         with:
-          path: |
-            ${{ runner.temp }}/captures/*.z
-            ${{ runner.temp }}/captures/*.json
-          name: rx-guard-${{ github.sha }}
+          path: ${{ runner.temp }}/checks/*.json
+          name: rx-occupancy-${{ github.sha }}
           compression-level: 4
           retention-days: 2
           if-no-files-found: error
