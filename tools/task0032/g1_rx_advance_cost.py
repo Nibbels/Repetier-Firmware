@@ -35,10 +35,16 @@ def foreground(row, n):
     return total
 
 
-def trace(path,mode,n=6,charge=False,offset=0):
+def trace(path,mode,n=6,charge=False,offset=0,order_index=None):
     data=path.read_bytes()
     doc=json.loads(zlib.decompress(data))
-    row,=doc['rows']
+    if order_index is None:
+        row,=doc['rows']
+    else:
+        from g1_rx_ring import orders
+        ties=orders(doc['rows'])
+        assert 0<=order_index<len(ties)
+        row=doc['rows'][order_index]
     assert doc['advance']==mode and row['status']=='completed'
     w=doc['work']
     assert w['count']==n and w['moves']==[[3072//n,0,384//n]]*n and w['powered']
