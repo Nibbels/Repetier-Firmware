@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify all 108 unmodified #8 motion captures, separately from fault injection.
 
+Default to #2909. For a separately bound plateau run, pass --plateau
+with the exact tested commit and ZIP SHA-256 from the workflow.
 Pass the g1_rx_joint.py meter, the directory of joint captures and a new
 report path. Use g1_rx_joint_check.py and g1_rx_guard_cut.py for stalls.
 """
@@ -9,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
+import subprocess
 import sys
 from zipfile import ZipFile
 import zlib
@@ -34,6 +37,25 @@ def verify_row(args):
     return result
 
 
+def check_binding(meter, plateau, g):
+    archive = meter.parent/'build-paired.zip'
+    assert g.DIGEST == sha256(archive.read_bytes()).hexdigest()
+    with ZipFile(archive) as z:
+        meta = json.loads(z.read('summary.json'))
+    assert not meta['failures'] and meta['sha'] == g.SHA
+    if plateau is None:
+        assert g.SHA == 'b9137506e93b537b9f9953c8eebf504b9a688bee'
+    else:
+        from g1_rx_ring import TRIALS
+        assert plateau == [g.SHA, g.DIGEST]
+        git = ['git', '-C', meter.parent/'paired']
+        head, tree = subprocess.check_output(git + ['rev-parse', 'HEAD', 'HEAD:Repetier'],
+                                             text=True).splitlines()
+        assert head == g.SHA and tree == TRIALS['plateau']
+        subprocess.run(git + ['diff', '--quiet', 'HEAD', '--', 'Repetier'], check=True)
+    return meta
+
+
 if __name__ == '__main__':
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -41,16 +63,12 @@ if __name__ == '__main__':
     for name in ('meter', 'joint', 'report'):
         arg.add_argument(name, type=Path)
     arg.add_argument('--jobs', type=int, default=2)
+    arg.add_argument('--plateau', nargs=2, metavar=('TESTED_SHA', 'ZIP_SHA256'))
     a = arg.parse_args()
     meter = str((a.meter/'tools/task0032').resolve())
     sys.path.insert(0, meter)
     import g1_combined_matrix as g
-    archive = a.meter.parent/'build-paired.zip'
-    assert g.DIGEST == sha256(archive.read_bytes()).hexdigest()
-    with ZipFile(archive) as z:
-        meta = json.loads(z.read('summary.json'))
-        assert meta['sha'] == g.SHA == 'b9137506e93b537b9f9953c8eebf504b9a688bee'
-        assert not meta['failures']
+    meta = check_binding(a.meter, a.plateau, g)
     jobs = [(meter, a.joint/g.name(job), job, meta['targets'][job[0]]['elf_sha256'])
             for job in g.cases()]
     assert len(set(path for _, path, _, _ in jobs if path.is_file())) == len(jobs) == 108

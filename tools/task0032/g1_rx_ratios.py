@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Check all 16 raw #8 ratio/burst JSONs with the reviewed #2909 timer family.
+"""Check all 16 raw ratio/burst JSONs. Default to #8 with #2909 and #10.
 
 Pass the meter created by g1_rx_joint.py and a directory of raw ratio
 captures. All producer identities and independent numerical tests stay fixed.
+For #290 pass --plateau with the exact tested merge and ZIP SHA-256.
+Any new occupancy ambiguity requires its own independent LDS replay.
 """
 from argparse import ArgumentParser
 from hashlib import sha256
@@ -28,11 +30,24 @@ PINS = {
 }
 
 
-def reader(meter, target):
+def reader(meter, target, plateau=None):
     paired = meter.parent/'paired'
     def git(*args):
         return subprocess.check_output(['git', '-C', paired, *args], text=True).strip()
-    assert git('rev-parse', 'HEAD') == SHA and git('rev-parse', 'HEAD:Repetier') == TREE
+    if plateau is None:
+        assert git('rev-parse', 'HEAD') == SHA and git('rev-parse', 'HEAD:Repetier') == TREE
+        owner_sha = 'a05382ee9ab0d5c203e8ea584f689c2de6826bb02ad43e663241a67c0c8b9a64'
+    else:
+        from g1_rx_delivery import check_binding
+        src = (meter/'tools/task0032').resolve()
+        sys.path.insert(0, str(src))
+        try:
+            import g1_ratio_matrix as matrix
+        finally:
+            sys.path.pop(0)
+        assert matrix.HERE == src
+        check_binding(meter, plateau, matrix)
+        owner_sha = '1a8771069bf1f0fda5f5382c14c2cce24647ac6bca32a3e1dad50d8169b1f091'
     assert not git('status', '--porcelain', '--untracked-files=all', '--', 'Repetier')
     shutil.copytree(paired/'Repetier', target/'Repetier')
     tools = target/'tools/task0032'
@@ -42,12 +57,14 @@ def reader(meter, target):
     # Pacing imports review_prepared_queue_source from the tested tree.
     # This file is a consumer only. The original producers remain pinned.
     owner = paired/'tools/task0032/joint-chain-window.py'
-    assert sha256(owner.read_bytes()).hexdigest() == 'a05382ee9ab0d5c203e8ea584f689c2de6826bb02ad43e663241a67c0c8b9a64'
+    assert sha256(owner.read_bytes()).hexdigest() == owner_sha
     shutil.copyfile(owner, tools/owner.name)
     path = tools/'g1_period_scope.py'
     assert sha256(path.read_bytes()).hexdigest() == SCOPE
     source = path.read_text()
     for name, (old, new) in PINS.items():
+        if plateau is not None and name == 'StepExecutor.cpp':
+            new = '23ce3dccde52cafca76aa3bb8c3c54d5d12ad2643e1db20eb0d8ec4de039392d'
         assert sha256((meter/'Repetier'/name).read_bytes()).hexdigest() == old
         assert sha256((target/'Repetier'/name).read_bytes()).hexdigest() == new
         assert source.count(old) == 1
@@ -61,6 +78,9 @@ def reader(meter, target):
     serial.write_text(serial.read_text().replace(old, "v['index']==index%256"))
     eight = tools/'g1_eight_step.py'
     assert sha256(eight.read_bytes()).hexdigest() == '1e5e9631645e30a154e43ae9c1649774a03fafb07ba8bb94ec27e2e3af9683d0'
+    if plateau is not None:
+        # Keep the original all-projections check. #10 only observed #8.
+        return tools/'g1_ratio_matrix.py'
     old = """            for possible in range(after,q):
                 assert projection(possible,refill)==result[g], ('ambiguous occupancy',g,q,after,refill)"""
     # g1_rx_occupancy.py replays both complete raw captures with a second
@@ -90,12 +110,14 @@ if __name__ == '__main__':
     arg = ArgumentParser(description=__doc__)
     arg.add_argument('meter', type=Path)
     arg.add_argument('captures', type=Path)
+    arg.add_argument('--plateau', nargs=2, metavar=('TESTED_SHA', 'ZIP_SHA256'))
     a = arg.parse_args()
-    from g1_rx_occupancy import CASES
-    for board, (mode, _, _, _, _, expected) in CASES.items():
-        raw = a.captures/(board+'-bursts-'+mode+'.json')
-        assert sha256(raw.read_bytes()).hexdigest() == expected
+    if a.plateau is None:
+        from g1_rx_occupancy import CASES
+        for board, (mode, _, _, _, _, expected) in CASES.items():
+            raw = a.captures/(board+'-bursts-'+mode+'.json')
+            assert sha256(raw.read_bytes()).hexdigest() == expected
     with TemporaryDirectory() as tmp:
-        script = reader(a.meter, Path(tmp))
+        script = reader(a.meter, Path(tmp), a.plateau)
         subprocess.run([sys.executable, '-B', script, '--work', a.captures,
                         '--archive', a.meter.parent/'build-paired.zip', '--verify-only'], check=True)
