@@ -821,7 +821,7 @@ def replay_rx_controls(mod,img,transport):
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
-          rx_witness_window=None, final_state_witnesses=None, mesh_service=None):
+          rx_witness_window=None, final_state_witnesses=None, mesh_service=None, ascii_pair=None):
     assert mesh_service is None or (foreground and dms and commands and not planner_move)
     dynamic_cmp=bool(mesh_service is not None and getattr(mesh_service,'dynamic_cmp',False))
     assert not dynamic_cmp or not cmp_target
@@ -1329,6 +1329,15 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     assert img.board=='RF2000-X44' and host.credit==63 and host.frame_period==16000
                     assert host.tail_release==(6,100*16000) and host.scheduled[0]['wireStart']==85*16000
                     overlap['wirePhaseControl']=True
+                elif ascii_pair is not None:
+                    # On X44 the original ASCII E input can finish before
+                    # ACK 1 starts. Its full-duplex partner must still
+                    # pass the unmodified strict assertion below.
+                    assert img.board=='RF2000-X44' and command_mode=='ascii' and planner_move
+                    assert mesh_service is None and planner_e_steps==4 and commands==tuple(range(1,13))
+                    check_ascii_pair(result['actualRx']['byteReads'],out,ascii_pair,
+                                     peripheral_options['e_old_equality'])
+                    result['asciiWireWitness']=ascii_pair
                 else:
                     assert overlap['rxReadCompletionsInFrames'], 'missing UDR completion in active TX frame'
                 assert max(overlap['firstPrimaryRise'],overlap['firstERise'])<first
@@ -1387,6 +1396,29 @@ def replay_joint_planner(mod,img,irq,transport):
     return replay_checked_commands(mod,img,irq,transport,True)
 
 
+def check_ascii_pair(reads,tx,paired,order):
+    # Compare the transmitted input, including the original comment
+    # prelude. Count only completions strictly inside a real wire frame.
+    assert order in ('cancel-old-match','retain-old-match')
+    assert len(paired) in (1,2) and len(reads)>80
+    assert reads[0]['start']==65536 and reads[80]['start']==1936000
+    if not tx['motionDuringWire']['rxReadCompletionsInFrames']:
+        assert reads[-1]['readComplete']<tx['completedFrames'][0]['start']
+    for other in paired:
+        assert other['actualCommands']['mode']=='ascii'
+        assert other['oldOcrEqualitySensitivity']['mode']==order
+        shifted=other['actualRx']['byteReads']
+        for i,(a,b) in enumerate(zip(reads,shifted,strict=True)):
+            assert a['id']==b['id']==i and a['value']==b['value'] and not (a['status'] or b['status'])
+            assert b['start']-a['start']==b['complete']-a['complete']==(640 if i>=80 else 0)
+        witness=other['actualTx']
+        frames=witness['completedFrames']
+        assert [f['value'] for f in frames]==[f['value'] for f in tx['completedFrames']]
+        inside=[b['readComplete'] for b in shifted
+                if any(f['start']<b['readComplete']<f['complete'] for f in frames)]
+        assert inside and inside==witness['motionDuringWire']['rxReadCompletionsInFrames']
+
+
 def replay_joint_planner_extrusion(mod,img,irq,transport):
     """Real host-E admission binds a declared manifest to physical execution."""
     # Original input phase, two explicit event-order sensitivity models.
@@ -1426,6 +1458,12 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
     assert e_old_equality=='reject' or planner_e_steps
     assert command_modes and all(mode in ('ascii','binary-v2') for mode in command_modes)
     for mode in command_modes:
+        ascii_pair=None
+        if (img.board=='RF2000-X44' and mode=='ascii' and planner_e_steps==4
+                and command_start==1936000 and e_old_equality!='reject'):
+            ascii_pair=replay_checked_commands(mod,img,irq,transport,True,
+                planner_e_steps=4,command_start=1936640,e_old_equality=e_old_equality,
+                command_modes=('ascii',))
         commands=b''.join(checked_frames(lines,mode,motion_x,motion_e))
         frames=[(65536+i*640,65536+i*640+616,value) for i,value in enumerate(comments)]
         frames += [(command_start+i*640,command_start+i*640+616,value) for i,value in enumerate(commands)]
@@ -1449,7 +1487,7 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
                     timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000)),
                     e_old_equality=e_old_equality),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
-                planner_move=planner_move,planner_e_steps=planner_e_steps)
+                planner_move=planner_move,planner_e_steps=planner_e_steps,ascii_pair=ascii_pair)
         for row in replay_store_orders(run):
             row['commandCase']=mode+('-checked-g1-queue-refill-physical-steps' if planner_move else '-checked-numbered-g21-ack-wrap')
             if planner_e_steps:
