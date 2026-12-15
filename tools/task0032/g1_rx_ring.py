@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'comment': 'e1ac0dca294070d09365fa80206d79557d91f0c7',
     'r2': 'a603b1e75f31053c8e5343f567681f4a65fefd54',
     'r3': 'f06f9a0d53985a2fb5f190d6257910c2c705da48',
     'r4': 'e24d44f954129db38a762d5fdc1afe115ff2c6ec',

@@ -780,6 +780,15 @@ void GCodeInput::readFrame() {
                     serialReceive.waitingForResend = 30;
                 continue;
             }
+            // At a true frame boundary ';' always starts an empty ASCII
+            // comment, including after a binary frame. Preserve append's
+            // header reset and account for this byte in the same visit.
+            if (byte == ';') {
+                frame.binary = false;
+                frame.expectedLength = 0;
+                frame.comment = true;
+                continue;
+            }
         }
         if (frame.append(byte, asciiOnly)) {
             admittingFrame = true; // not a partial frame while its owner is admitting it
