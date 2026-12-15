@@ -97,7 +97,7 @@ struct TemperatureController {
     bool displayReadingFresh(uint32_t now)const{return cachedReadingFresh(now,true);}
     uint16_t displayReadingValidFor(uint32_t now)const;
     bool sampleForControl(HAL::HeaterSample*,ThermalEmergency::SensorObservation&);
-    bool updateCurrentTemperature(HAL::HeaterSample*,ThermalEmergency::SensorObservation*){
+    bool updateCurrentTemperature(HAL::HeaterSample*,ThermalEmergency::SensorObservation*,bool){
         if(duringConversion)duringConversion();
         return sensorType!=0;
     }

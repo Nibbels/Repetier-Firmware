@@ -60,7 +60,11 @@ struct TemperatureController {
     uint8_t adcIndex() const { return sampleIndex; }
     int16_t currentTemperature;
     float currentTemperatureC;
+#ifdef CHECK_REPEATED_CONVERSION
+    bool updateCurrentTemperature(HAL::HeaterSample* = nullptr, ThermalEmergency::SensorObservation* = nullptr, bool = false);
+#else
     bool updateCurrentTemperature(HAL::HeaterSample* = nullptr, ThermalEmergency::SensorObservation* = nullptr);
+#endif
 };
 #ifdef X35_ADC_CHANNEL
 constexpr uint8_t ChamberAdcIndex = 2;
@@ -117,6 +121,27 @@ int main() {
             assert(measuredObservation.raw == observation.raw);
             assert(measuredObservation.publishedAt == observation.publishedAt);
             assert(measuredObservation.invalidCause == observation.invalidCause);
+#ifdef CHECK_REPEATED_CONVERSION
+            if (analog) {
+                const float expected = c.currentTemperatureC;
+                measuredObservation = {};
+                assert(measured.updateCurrentTemperature(&ticket, &measuredObservation, true) == supported);
+                assert(reads == 3 && ticketReads == 2 && measuredObservation.raw == raw);
+                assert(measuredObservation.rawKnown && measuredObservation.publishedAt == 123);
+                assert(!std::memcmp(&expected, &measured.currentTemperatureC, sizeof(float)));
+                fresh = false;
+                assert(!measured.updateCurrentTemperature(&ticket, &measuredObservation, true));
+                assert(!measuredObservation.rawKnown && reads == 4 && ticketReads == 3);
+                fresh = true;
+                sample = (raw + 1) % 4096;
+                TemperatureController changed = c;
+                const bool accepted = changed.updateCurrentTemperature();
+                assert(measured.updateCurrentTemperature(&ticket, &measuredObservation, true) == accepted);
+                assert(measured.currentTemperature == sample);
+                assert(!std::memcmp(&changed.currentTemperatureC, &measured.currentTemperatureC, sizeof(float)));
+                sample = raw;
+            }
+#endif
             assert(c.currentTemperature == (analog ? int(raw) : type == 0 ? 25 : 4095));
             assert(std::isfinite(c.currentTemperatureC));
             if (!analog && type != 0) assert(c.currentTemperatureC == MAX_DEFECT_TEMPERATURE + 1.0f);
@@ -210,6 +235,8 @@ def main():
                 "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
             if fw.resolve() == Path(__file__).resolve().parents[1] / 'Repetier':
                 defines["CHECK_CURVE_ORDER"] = "1"
+            if "bool sameSensor" in source:
+                defines["CHECK_REPEATED_CONVERSION"] = "1"
             if legacy_scale:
                 defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
                 assert defines["CELSIUS_EXTRA_BITS"] == "3"

@@ -274,7 +274,7 @@ __attribute__((noinline)) float lookupCurve(uint8_t index, int16_t currentTemper
 // chamber sensor. The latter never owns a heater, PID or target state.
 template<class Sensor>
 bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
-                         ThermalEmergency::SensorObservation* observation) {
+                         ThermalEmergency::SensorObservation* observation, bool sameSensor) {
     if(observation) *observation=ThermalEmergency::SensorObservation{};
     const auto definition = TemperatureSensors::describe(sensor.sensorType);
     using TemperatureSensors::Conversion;
@@ -301,6 +301,10 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
     if (observation) observation->observe(sampleFresh, raw);
     // Exact rails are saturation/open/short candidates, not heat authorization.
     sampleFresh = sampleFresh && TemperatureAdcDomain::isInterior(raw);
+    // Only the pure conversion is identical. Always acquire and validate the
+    // new ADC publication above, including its own timestamp and reservation.
+    if (sampleFresh && sameSensor && raw == currentTemperature)
+        return true;
     currentTemperature = raw;
 
     switch (definition.conversion) {
@@ -332,14 +336,14 @@ struct OptionalSensorReading {
 }
 
 bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample* sample,
-    ThermalEmergency::SensorObservation* observation) {
-    return updateSensorReading(*this, sample, observation);
+    ThermalEmergency::SensorObservation* observation, bool sameSensor) {
+    return updateSensorReading(*this, sample, observation, sameSensor);
 }
 
 #ifdef X35_ADC_CHANNEL
 bool readOptionalSensorTemperature(float& celsius) {
     OptionalSensorReading reading{};
-    if (!reading.sensorType || !updateSensorReading(reading, nullptr, nullptr))
+    if (!reading.sensorType || !updateSensorReading(reading, nullptr, nullptr, false))
         return false;
     celsius = reading.currentTemperatureC;
     return true;

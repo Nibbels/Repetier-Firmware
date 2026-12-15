@@ -67,7 +67,7 @@ Extruder* Extruder::current=&selected;
 BedTemperatureLimit TemperatureController::bedLimit_{BedTemperatureLimit::DefaultC};
 // Actual conversion and heater reservation tests remain in the canonical
 // thermal replay. Here supply its result, not a second ADC converter.
-bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample*,ThermalEmergency::SensorObservation* o){
+bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample*,ThermalEmergency::SensorObservation* o,bool){
     currentTemperatureC=measured;o->rawKnown=rawKnown;o->publishedAt=rawAt;
     return rawValid;
 }

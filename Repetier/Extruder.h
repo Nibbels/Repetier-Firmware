@@ -177,7 +177,7 @@ public:
 private:
     void clearTargetTemperatureState();
     bool cachedReadingFresh(uint32_t now, bool forDisplay) const;
-    bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation);
+    bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation, bool sameSensor);
     void autotunePIDPrepared(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
 public:
     static bool autotuneActive();

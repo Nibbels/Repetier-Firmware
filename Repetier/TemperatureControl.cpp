@@ -56,9 +56,10 @@ ControllerReading controllerReadings[NUM_TEMPERATURE_LOOPS];
 
 bool TemperatureController::sampleForControl(HAL::HeaterSample* sample,
                                             ThermalEmergency::SensorObservation& observation) {
-    const bool supported = updateCurrentTemperature(sample, &observation);
-    const bool valid = validTemperatureSample(supported, currentTemperatureC);
     ControllerReading& reading = controllerReadings[pwmIndex];
+    // configureSensor invalidates the raw/converted pair even on a switch back.
+    const bool supported = updateCurrentTemperature(sample, &observation, reading.state == ReadingState::Control);
+    const bool valid = validTemperatureSample(supported, currentTemperatureC);
     // Conversion work can outlive the OLD converted reading. Test its age
     // before replacing its timestamp: a new result must not conceal a gap.
     const uint32_t now = HAL::timeInMilliseconds();

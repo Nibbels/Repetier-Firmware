@@ -973,6 +973,17 @@ int main(int argc, char** argv) {
         publishAdc();
         assert(c.sampleForControl(nullptr, observation) && c.readingFresh());
         const auto originalType=c.sensorType;
+        const float originalC=c.currentTemperatureC;
+        // A new publication with an identical raw code needs its own timestamp.
+        ++now;
+        publishAdc();
+        assert(c.sampleForControl(nullptr, observation) && observation.publishedAt==now);
+        assert(c.currentTemperatureC==originalC && c.displayReadingValidFor(now)==151);
+        c.configureSensor(53);
+        assert(!c.displayReadingFresh());
+        assert(c.sampleForControl(nullptr, observation) && c.currentTemperatureC!=originalC);
+        c.configureSensor(originalType);
+        assert(c.sampleForControl(nullptr, observation) && c.currentTemperatureC==originalC);
         c.configureSensor(13);
         assert(!c.displayReadingFresh() && !c.readingFresh());
         assert(c.displayReadingValidFor(now)==0);
