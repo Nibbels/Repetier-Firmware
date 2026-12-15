@@ -1,6 +1,6 @@
 # Task0032 · RX unter Last und G1-Durchsatz
 
-**15.12.2026.** [#289 ist auf Main integriert, die Prüfungen des Pushs laufen](#integration-von-289). Hostkredit 127, pro Parserbesuch höchstens 127 gelesene Bytes, nutzbarer RX-Ring 255. Unveränderte Funktionen und Frequenzen. Die unten untersuchten Varianten sind Vorstufen. [Rampenrechnung, Quellen und heißer Gegenfall](Task0032-rx-rampe.md). [Kosten und mögliche Vereinfachungen](#aufwand-innerhalb-eines-schritts-und-an-der-segmentgrenze).
+**15.12.2026.** [#289 auf Main 68265bd8 geprüft und archiviert](#integration-von-289). Hostkredit 127, pro Parserbesuch höchstens 127 gelesene Bytes, nutzbarer RX-Ring 255. Unveränderte Funktionen und Frequenzen. Die unten untersuchten Varianten sind Vorstufen. [Rampenrechnung, Quellen und heißer Gegenfall](Task0032-rx-rampe.md). [Kosten im Schritt](#aufwand-innerhalb-eines-schritts-und-an-der-segmentgrenze), [Advance-Vergleich](#vergleich-mit-und-ohne-advance) und [sieben Segmentlängen](#gleiche-strecke-mit-sieben-segmentlängen).
 
 ## Zuordnung der Messungen
 
@@ -428,7 +428,7 @@ Die Z-Korrektur setzt bei ausgeglichenem Ziel in stepCorrection auch die Rampe z
 
 ## Integration von #289
 
-**PR bestanden.** Kopf [58d4fa58](https://github.com/Nibbels/Repetier-Firmware/commit/58d4fa58657f3157d82e08c4ada539e4ed4bfba0), getesteter Merge e0930a49908dab5405fd978d659e6bea62fd2c31. [Canonical #2911](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269182), [Native #1347](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269153) und [Simulation #1867](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269228) grün. Beide ZIPs heruntergeladen und geprüft.
+**PR bestanden.** Jobs 152809758808 und 152809757217 für Canonical und Native. Kopf [58d4fa58](https://github.com/Nibbels/Repetier-Firmware/commit/58d4fa58657f3157d82e08c4ada539e4ed4bfba0), getesteter Merge e0930a49908dab5405fd978d659e6bea62fd2c31. [Canonical #2911](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269182), [Native #1347](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269153) und [Simulation #1867](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49619269228) grün. Beide ZIPs heruntergeladen und geprüft.
 
 | Lauf | Artefakt | Bytes | SHA-256 |
 |---|---:|---:|---|
@@ -437,7 +437,16 @@ Die Z-Korrektur setzt bei ausgeglichenem Ziel in stepCorrection auch die Rampe z
 
 Alle vier ELF und alle 16 Programmdateien aus #2911 sind bytegleich zu #2909. Der vollständige Advance-Bericht mit 680.295.131 Bytes ist lesbar, SHA-256 89e4625e79537bca6c595efa57b135d85d27469012726bfdf0ac994f279c9b0e. Die 16 Planner/E- und acht RX-Fälle enthalten die erwartete Überlappung einschließlich des zusätzlichen X44-Nachweises mit je sechs Abschlüssen in beiden OCR-Reihenfolgen. Die ursprüngliche Lücke von 9.056 Takten bleibt nachgewiesen. Der absichtliche Überkredit endet auf allen vier Boards im Terminalzustand 3 ohne Hardware-DOR. 484 geänderte Text-/Zeigerfälle pro Board verworfen. Der native Bericht ist an den Canonical-Hash und denselben Testmerge gebunden. Die 630 / 622 / 596 / 558 abweichenden Anwendungsbytes sind vollständig zugeordnet, sechs Gegenproben bestanden. Der native Vergleich ist getrennt vom Vergleich der Canonical-Programme zwischen Läufen.
 
-**Main.** [PR #289](https://github.com/Nibbels/Repetier-Firmware/pull/289) auf [68265bd8](https://github.com/Nibbels/Repetier-Firmware/commit/68265bd8a3c4cec178757469e59e6638e82453e5) integriert. Gegen e0930a49 ändern sich ausschließlich die beiden Akten Task0032 und Task0032-rx-g1. [Canonical #2912](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980254), [Native #1348](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980248) und [Simulation #1868](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980217) gestartet. Kein Release und keine Hardwarefreigabe.
+**Main.** [PR #289](https://github.com/Nibbels/Repetier-Firmware/pull/289) auf [68265bd8](https://github.com/Nibbels/Repetier-Firmware/commit/68265bd8a3c4cec178757469e59e6638e82453e5) integriert. Gegen e0930a49 ändern sich ausschließlich die beiden Akten Task0032 und Task0032-rx-g1. [Canonical #2912](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980254), [Native #1348](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980248) und [Simulation #1868](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49627980217) am exakten Push 68265bd8a3c4cec178757469e59e6638e82453e5 bestanden. Firmwarebaum 9b95f81a5f13cb1f52df96fce6a96d927f4849ff einschließlich der damaligen Dokumentation. Der Nachfolger a4d373fa und der Abschlussvermerk ändern nur die beiden vom CI ausgeschlossenen Markdown-Akten. Keine neue Binärqualifikation dieser Dokumentationsstände.
+
+| Lauf | Job | Artefakt | Bytes | SHA-256 |
+|---|---:|---:|---:|---|
+| #2912 | 152840965189 | 16923513633 | 85.694.676 | cdd1bfa9f65074da269452d1207c664225ff162d1ce3cbed2830262c92848d97 |
+| #1348 | 152840964849 | 16922874648 | 31.281.950 | bf8e3400a323649b7dad3ecf864c917e4da78c2cb834b63d50d3db7756b0d375 |
+
+**Einzelprüfungen nach dem Download.** Archivgröße, SHA-256, Testcommit, Programm- und ELF-Hashes geprüft. Zwischen PR und Main 20/20 Canonical-Dateien und 12/12 native Dateien bytegleich, jeweils innerhalb derselben Buildart. Native #1348 bindet den exakten SHA-256 von #2912. Die vier Vergleichsberichte für die Boards stimmen mit #1347 überein, sechs Gegenproben. Pro Board 18 gemeinsame Fälle, acht verschachtelte und acht mit stabiler Kompensation im gemeinsamen Bericht. Gegen #2911 unterscheiden sich dort nur Testcommit und Eingabearchivhash. Der vollständige Advance-Bericht von #2912 hat 680.295.131 Bytes und SHA-256 50f7bb0940231cb60ccaa535733f561327ddea8cb41eb44f4e2eaaccab491515. Nach Abgleich des Testcommits und der vier Disassembly-Hashes identischer Inhalt. Die vier Disassemblies unterscheiden sich nur im temporären Buildpfad. Die beiden X44-Zeitlagen, Überkredit, die 484 Textgegenproben je Board und die vier oben angegebenen Ressourcenpaare erneut geprüft.
+
+**Aufbewahrung.** Vollständiges Main-Referenzarchiv für die nächsten Timer1- und RX-Vergleiche in Nextcloud unter `Repetier-Firmware-Archive/new-evidence/Task0032/main-2912-68265bd8-artifact-16923513633.zip`. [Transfer 49635787134](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49635787134), Job 152868935983. Rücklesen mit identischer Größe und SHA-256 bestanden. #2909 bleibt die nachweislich verwendete Eingabe für die Zusatzreihen und der ursprüngliche DMS-Gegenfall. Keine weitere Kopie der PR-ZIPs oder des abgeschlossenen nativen Vergleichs erforderlich. Entwicklungsstand ohne Hardware- oder Releasefreigabe.
 
 ## Aufwand innerhalb eines Schritts und an der Segmentgrenze
 
@@ -445,7 +454,7 @@ Alle vier ELF und alle 16 Programmdateien aus #2911 sind bytegleich zu #2909. De
 
 | Gemessene Arbeit in CPU-Takten | 48 G1 | 96 G1 |
 |---|---:|---:|
-| Neun Registerpaare PUSH/POP im Z-Dienst bei ausgeglichenem Ziel | 54.432 | 53.568 |
+| Sichern und Wiederherstellen von neun Registern im Z-Dienst bei ausgeglichenem Ziel | 54.432 | 53.568 |
 | Zweite Abfrage von Stopp und Pause im aktiven Pfad, einschließlich Sprung | 45.360 | 44.640 |
 | Aufruf und Rückkehr von setLeadSteps bei nach der Rundung gleichem Vorhalt | 28.728 | 28.025 |
 | Wiederholte Prüfungen bei gleichbleibender Energie innerhalb der Ausstiegsreserve | 153.264 | 116.287 |
@@ -456,3 +465,43 @@ Damit sind 7,40 bzw. 5,68 % der gemessenen Gesamtzeit erfasst. Das ist kein vorh
 **Priorität der nächsten Versuche.** Zuerst die erneute Periodenprüfung nach bereits bestätigter Wiederverwendung innerhalb der Ausstiegsreserve untersuchen. In der Mitte sind 1.488 bzw. 1.129 Wiederholungen mit je 103 Takten betroffen. Nur die Quadratprüfung allein beträfe 1.512 bzw. 1.167 Schritte mit 44 Takten. Die Alternativen überlappen. Bei neuer Armierung, Aktivierung, Wiederholung oder Wiederaufnahme die alte Zusage verwerfen. Aktuelle Skala und Bremsanforderung immer prüfen. Im 48er wechselt am Schrittereignis 2.712 in G1 43 die Rate von 9.142 auf 9.116 trotz vorher konstanter Periode, Höchstrate und exakt passender Ausstiegsenergie. Die Advance-Projektion bleibt pro Schritt erforderlich. Einen Vergleich vor der Veröffentlichung erst nach der Rundung vornehmen. Bei Stopp/Pause nur den Teil zwischen zwei Abfragen ohne Öffnung für Interrupts und ohne Zustandswechsel untersuchen. Nach einem Korrekturaufruf muss neu geprüft werden.
 
 **Z-Rampe.** `python3 -B tools/task0032/g1_rx_z_idle.py /pfad/ci2909.zip` am archivierten #2909 prüft alle vier Boards, beide Vorzeichen, sechs Zustände und die vier Alterswerte 48.015, 48.016, 51.016 und 51.017. Nach genau einem Puls setzt ein zugelassener Dienst bei ausgeglichenem Ziel die Rampe auf 15. Erst bei 51.017 ist ein weiterer Puls in derselben Richtung möglich. Ohne den Dienst oder bei Maschinenfehler, Scan oder schlafendem Z-Treiber mit oder ohne Referenz bleibt der vorherige Zustand bestehen. Dann genügt 48.016. Alle 192 isolierten Zustandsproben bestanden. Kein neuer Zeitnachweis des vollständigen Interrupts. Ein Auslagern des aktiven Zweigs muss diesen Unterschied bewahren und auch bei laufender Korrektur gemessen werden.
+
+## Vergleich mit und ohne Advance
+
+[Erweiterter Kostenprüfer 725bc573](https://github.com/Nibbels/Repetier-Firmware/commit/725bc57370406795ca724e57d12c4c60a1a3595c) mit den 48er- und 96er-Kreditläufen. Dieselben binären G1, derselbe simulierte Heizbetrieb, identische Eingangsparameter bis auf Advance 20 bzw. 0 ms. Die Einstellung ist nur im Vergleichslauf geändert. Alle zehn vollständigen Messspuren aus den lokalen Programmen stimmen nach erneuter Ausführung auf den vier archivierten ELF aus #2909 mit den jeweiligen CI-Bildern überein. Die ursprüngliche Sechserprobe liefert weiter denselben Bericht.
+
+| Board | G1 | ACK/s an → aus | Mitte in mm/s an → aus | Gesamte Fahrt in mm/s an → aus | Zusätzliche CPU-Takte mit Advance |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 96 | 165,59 → 178,65 | 40,23 → 38,76 | 31,33 → 32,19 | 234.581 |
+| RF2000 | 96 | 164,94 → 171,55 | 37,79 → 38,68 | 30,71 → 33,50 | 169.907 |
+| RF2000v2 | 96 | 163,69 → 167,64 | 38,74 → 39,36 | 32,06 → 33,42 | 70.357 |
+| RF2000-X44 | 96 | 164,65 → 174,90 | 39,16 → 40,59 | 30,85 → 33,34 | 211.005 |
+| RF2000 | 48 | 227,29 → 238,17 | 42,38 → 42,70 | 37,15 → 37,35 | 300.661 |
+
+Differenz aus den Eigenzeiten der 3.072 schrittausgebenden Timer1-Aufrufe und allen Timer0-E-Diensten. Verschachtelungen sind nur einmal enthalten. Die Differenz schließt die geänderte Nachschub- und Rampenlage ein. Beim RF1000 sinkt zum Beispiel die aus den Sollperioden errechnete Mitte von 57,16 auf 53,85 mm/s. Das erklärt, warum geringerer Rechenaufwand nicht in jedem Abschnitt zu höherem Tempo führt. Ohne Advance liegen alle 96er deutlich unter den benötigten 285,71 G1/s. Kein innerer Stopp in den zehn Läufen. Jeweils 3.072 X und netto 384 E. Mit Advance gibt es 391 Vor- und sieben Rückpulse, ohne genau 384 Vorpulse. Die Regelung bleibt erhalten.
+
+**Reproduktion.** Wie in Zusatzlauf #8 den [festen Messstand](https://github.com/Nibbels/Repetier-Firmware/tree/4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4) und Testmerge b9137506 mit `g1_rx_joint.py` an das archivierte #2909 binden und die ZIP als evidence entpacken. Bei 725bc573 unter tools/task0032 mit `g1_rx_credit_check.py --meter meter --archive ci2909.zip --evidence evidence --out DATEI --board BOARD --count N --feed 60 --advance MODUS --offset 0 --finish 940 --guard 160` je Eintrag on und off getrennt erfassen. `g1_rx_advance_cost.py --count N --on DATEI_AN --off DATEI_AUS` verlangt identische Eingabe- und Programmzuordnung. Die Messungen sind lokale Auswertungen der verlinkten Programme. Keine Aussage zur Druckqualität oder zur Worst-Case-Laufzeit.
+
+## Gleiche Strecke mit sieben Segmentlängen
+
+[Messreihe f6c13ddd](https://github.com/Nibbels/Repetier-Firmware/commit/f6c13ddd84c559006de71428195b226c445c3d12) und [Prüfung der Rechenzeit c293ddc8](https://github.com/Nibbels/Repetier-Firmware/commit/c293ddc868015ef35c518cfd599efbee24bdf018). RF2000 aus #2909, fester ADC, Heizbetrieb, Hostkredit 127, Advance 20 ms. Gleiche Gerade mit 3.072 X und netto 384 E, gleichmäßig aufgeteilt. Alle 14 Fälle ohne internen Stopp oder Queue-Leerlauf. Je Lauf sieben Gegenproben für den gemeinsamen Ablauf, sechs für die Terminierung und fünf für die Eingabe und Messung verworfen. Die 48er- und 96er-Spuren bei 60 stimmen bis auf die Kennung der erweiterten Messsoftware vollständig mit der vorherigen Aufnahme überein.
+
+Je Spalte links der Versuch mit 60, rechts mit 75 mm/s Vorgabe. Die Mitte erfasst 1.536 X-Abstände. Die letzte Spalte vergleicht einen Teil des gemessenen CPU-Aufwands für die gesamte Strecke mit der rechnerischen Zeit für dieselbe Strecke bei konstanter Vorgabe.
+
+| G1 | Länge in mm | Aus Sollperioden in der Mitte in mm/s | Gemessene Mitte in mm/s | Gesamte Fahrt in mm/s | Teilaufwand / Konstantfahrt |
+|---:|---:|---:|---:|---:|---:|
+| 12 | 1,6800 | 59,94 / 74,95 | 42,59 / 51,07 | 39,17 / 44,97 | 84,20 / 110,96 % |
+| 24 | 0,8400 | 59,41 / 72,66 | 42,23 / 49,57 | 38,66 / 43,44 | 94,11 / 120,54 % |
+| 32 | 0,6300 | 59,26 / 73,21 | 42,12 / 49,78 | 37,90 / 42,65 | 98,66 / 126,41 % |
+| 48 | 0,4200 | 59,97 / 74,95 | 42,38 / 50,49 | 37,15 / 41,81 | 109,41 / 139,55 % |
+| 64 | 0,3150 | 59,97 / 74,95 | 42,17 / 50,15 | 36,58 / 41,19 | 119,82 / 152,83 % |
+| 96 | 0,2100 | 52,29 / 51,76 | 37,79 / 37,60 | 30,71 / 30,67 | 147,92 / 186,94 % |
+| 128 | 0,1575 | 36,57 / 36,29 | 28,90 / 28,56 | 25,94 / 26,93 | 179,74 / 225,79 % |
+
+Gezählt werden alle G1-Ausführungen ohne Unterbrechungen, die 3.072 Timer1-Aufrufe mit Schritt ohne Verschachtelungen sowie die tatsächlichen Timer0-E-Dienste. Beispiel 96 bei 60. G1 benötigt 3.194.497 Takte und beide Schrittdienste zusammen 4.757.866. Zusammen 7.952.363 gegenüber rund 5.376.033 bei rechnerischer Konstantfahrt. Kommunikation, übrige IRQs, Aktivierung und weitere Dienste fehlen in der Summe. Die gemessene Arbeit umfasst Anfahren und Abbremsen. Die Referenz lässt beides aus. Ein Verhältnis über 100 % ist daher weder eine CPU-Auslastung über 100 % noch ein Beweis für die erreichbare Dauergeschwindigkeit.
+
+**Zwei getrennte Engpässe.** Bei zwölf Segmenten ist vor dem mittleren Fenster bereits alles vorbereitet. Bei 60 entfallen dort 1.084.692 Takte auf die Zeit bis zur Zählerprobe und nur 10.108 auf die nachträgliche Begrenzung der Termine. Bei 64 G1 und 60 genügen die 196,72 ACK/s für den nominellen Bedarf von 190,48. Der Schrittzeitpunkt bleibt trotzdem deutlich hinter der Sollperiode. Bei 96 und 128 sinkt zusätzlich die geplante Geschwindigkeit. Eine höhere Vorgabe beseitigt diese Begrenzung nicht. Die gleichen Punkte länger zusammenzufassen würde allein nicht ausreichen. Die Messung rechtfertigt keine Änderung realer G-Code-Geometrie.
+
+**Abnahme für den nächsten Versuch.** Den Zeitverlust bis zur Zählerprobe und die Arbeit für G1 getrennt reduzieren. Den 12er als Kontrolle für die Schrittfolge und den 96er für Schrittfolge plus Nachschub verwenden. Den 128er und beide Vorgaben gegenprüfen. Kein pauschaler Abzug vom Termin wegen des 3.000-Takte-Gegenfalls. Bei jedem geänderten Programm auch die ursprünglichen RX-Phasen, E- und Z-Zustände, Ausgänge und Stack prüfen. Kein Merkmal abgeschaltet.
+
+**Wiederholung.** Messaufbau wie beim Advance-Vergleich. Bei c293ddc8 mit dem erweiterten `g1_rx_credit_check.py` die sieben Werte für N, beide Vorgaben und Advance on verwenden. Der Eingabe-Selbsttest prüft 28 Varianten. In der ersten Auswertung war eine zweite Prüfung auf 48 und 96 beschränkt. Nach Angleichung der erlaubten Anzahlen wurden die unveränderten Rohspuren aller sieben 60er-Fälle erneut gelesen und die Berichte verglichen. Anschließend alle sieben 75er-Fälle frisch erfasst. `g1_rx_advance_cost.py --count N --on DATEI --charge` prüft die exklusive G1-Arbeit unabhängig über sämtliche äußeren IRQ-Intervalle. Fünf lokale Veränderungen von IRQ-Ende, Verschachtelung, Eigenzeit, Zeilennummer und Befehlsbeginn am 96er bei 60 verworfen. Die bisherigen Kostenberichte des RF2000 für sechs, 48 und 96 G1 sind bytegleich.
