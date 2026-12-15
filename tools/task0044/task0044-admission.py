@@ -26,6 +26,7 @@ from command_foreground import GCODE_SLOT_BYTES, QUEUE_COUNT_OFFSET
 from peripheral_fixture import ram_symbol
 from planner_foreground import fget, fput, initialize_planner
 from thermal_layout import EXTRUDER
+from usart_rx import rx_ring_size
 
 QUEUE = "PrintLine::queue"
 CALLS = {"prepare": "MotionPlanner::prepareCheckedMove(",
@@ -109,15 +110,29 @@ def warm(img, advance, cpu_type=Observe):
     return c, initial["moveTargetFloats"][0]
 
 
+def seed_frame(c, frame):
+    """Offer one complete frame in an empty linked RX ring, without retiring it."""
+    rx = c.img.addr("UsbSerial::rx_")
+    size = rx_ring_size(c.img)
+    head = c.get(rx + size)
+    tail_addr = rx + size + 1
+    assert head == c.get(tail_addr) and head < size and 0 < len(frame) < size
+    for byte in frame:
+        c.put(rx + head, byte)
+        head = (head + 1) % size
+    c.put(rx + size, head)
+    return tail_addr, head
+
+
 def trial(img, advance, feed, details, rolling):
     c, x0 = warm(img, advance)
     base = img.addr(QUEUE)
     count = base+img.sizes[QUEUE]-1
     capacity, remainder = divmod(img.sizes[QUEUE]-5, pl.SLOT_SIZE)
     assert not remainder and 16 <= capacity <= 48 and c.get(count) == 0
-    rx, tx = (img.addr("UsbSerial::"+part+"_") for part in ("rx", "tx"))
+    tx = img.addr("UsbSerial::tx_")
     fifo = img.addr(ram_symbol(img, "commandQueue"))
-    assert img.sizes["UsbSerial::rx_"] == 130 and img.sizes["UsbSerial::tx_"] == 66
+    assert img.sizes["UsbSerial::tx_"] == 66
     read, peek, pop = [img.find(f"GCodeInput::{name}(")
                        for name in ("readFromSerial", "peekCurrentCommand", "popCurrentCommand")]
     execute = img.symbols["Commands::executeGCode(GCode*)"]
@@ -143,16 +158,12 @@ def trial(img, advance, feed, details, rolling):
         # Identity check for the protected prefix even across a ring wrap.
         prefix = [base+(head_slot+i)%capacity*pl.SLOT_SIZE for i in range(min(occupancy, 2))]
         before = [c.mem[a:a+pl.SLOT_SIZE] for a in prefix]
-        head = c.get(rx+128)
-        assert head == c.get(rx+129) and len(frame) == 22
-        for byte in frame:
-            c.put(rx+head, byte)
-            head = (head+1) % 128
-        c.put(rx+128, head)
+        assert len(frame) == 22
+        tail_addr, head = seed_frame(c, frame)
         start = c.cy
         c.run(read)
         parsed = c.cy
-        assert c.get(rx+129) == head and c.get(fifo+QUEUE_COUNT_OFFSET) == 1
+        assert c.get(tail_addr) == head and c.get(fifo+QUEUE_COUNT_OFFSET) == 1
         tail = c.get(tx+65)
         assert bytes(c.get(tx+(i+tail)%64) for i in range((c.get(tx+64)-tail)%64)) == f"ok {line}\r\n".encode()
         # Explicit TX sink between top-level calls, never inside measured firmware.
