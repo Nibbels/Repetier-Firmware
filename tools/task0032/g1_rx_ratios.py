@@ -3,7 +3,7 @@
 
 Pass the meter created by g1_rx_joint.py and a directory of raw ratio
 captures. All producer identities and independent numerical tests stay fixed.
-For #290 pass --plateau with the exact tested merge and ZIP SHA-256.
+For a trial pass --trial with its name, exact tested merge and ZIP SHA-256.
 Any new occupancy ambiguity requires its own independent LDS replay.
 """
 from argparse import ArgumentParser
@@ -13,6 +13,8 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+
+from g1_rx_delivery import check_binding, trial_args
 
 SHA = 'b9137506e93b537b9f9953c8eebf504b9a688bee'
 TREE = '1de495b61a629bef56d3779cf75572a3a48600de'
@@ -30,15 +32,31 @@ PINS = {
 }
 
 
-def reader(meter, target, plateau=None):
+# The post-snapshot consume changes neither queue state nor ADC ownership.
+# The additional Timer1 slots in three precede motion and the E recheck.
+# Its shared root changes no vMax or publication order. Only the current
+# two-guard schema may use that planner and numerical helper.
+HEATER_HAL = {
+    'grant': 'bceb21f1e9bb018421d904f27d07ec55bbbdcdd72dced3907d8737abb0c24f0c',
+    'three': 'dd592fb8f080ab81c0afd543d375a075ace0919f6ebf01b618aab3fceb254aea',
+}
+JUNCTION = {
+    'MotionPlanner.cpp': ('b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
+                          '9b796617d70f2335e8ae85835727abc277a964505bc0a24a18ec559999547cb5'),
+    'MotionNumericDomain.h': ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
+                              '8e12dd3e39261f19f66854ebe63bb96366fa0861291b6d11bc50f7c7eb749f4d'),
+}
+
+
+def reader(meter, target, trial=None):
     paired = meter.parent/'paired'
     def git(*args):
         return subprocess.check_output(['git', '-C', paired, *args], text=True).strip()
-    if plateau is None:
+    variant = trial[0] if trial else 'paired'
+    owner_sha = 'a05382ee9ab0d5c203e8ea584f689c2de6826bb02ad43e663241a67c0c8b9a64'
+    if trial is None:
         assert git('rev-parse', 'HEAD') == SHA and git('rev-parse', 'HEAD:Repetier') == TREE
-        owner_sha = 'a05382ee9ab0d5c203e8ea584f689c2de6826bb02ad43e663241a67c0c8b9a64'
     else:
-        from g1_rx_delivery import check_binding
         src = (meter/'tools/task0032').resolve()
         sys.path.insert(0, str(src))
         try:
@@ -46,7 +64,10 @@ def reader(meter, target, plateau=None):
         finally:
             sys.path.pop(0)
         assert matrix.HERE == src
-        check_binding(meter, plateau, matrix)
+        check_binding(meter, trial, matrix)
+    if variant == 'three':
+        owner_sha = '66d8b41ffdd7c39cb9fa694ea65dabc27aadbb599cd86c79ecb4b8697acfd82a'
+    elif variant == 'plateau':
         owner_sha = '1a8771069bf1f0fda5f5382c14c2cce24647ac6bca32a3e1dad50d8169b1f091'
     assert not git('status', '--porcelain', '--untracked-files=all', '--', 'Repetier')
     shutil.copytree(paired/'Repetier', target/'Repetier')
@@ -62,13 +83,21 @@ def reader(meter, target, plateau=None):
     path = tools/'g1_period_scope.py'
     assert sha256(path.read_bytes()).hexdigest() == SCOPE
     source = path.read_text()
-    for name, (old, new) in PINS.items():
-        if plateau is not None and name == 'StepExecutor.cpp':
+    pins = dict(PINS)
+    if variant == 'three':
+        pins.update(JUNCTION)
+    for name, (old, new) in pins.items():
+        if name == 'HAL.cpp' and variant in HEATER_HAL:
+            new = HEATER_HAL[variant]
+        if variant == 'plateau' and name == 'StepExecutor.cpp':
             new = '23ce3dccde52cafca76aa3bb8c3c54d5d12ad2643e1db20eb0d8ec4de039392d'
         assert sha256((meter/'Repetier'/name).read_bytes()).hexdigest() == old
         assert sha256((target/'Repetier'/name).read_bytes()).hexdigest() == new
         assert source.count(old) == 1
-        source = source.replace(old, new)
+        if name == 'MotionNumericDomain.h':
+            source = source.replace(repr(old), f'{new!r} if current else {old!r}')
+        else:
+            source = source.replace(old, new)
     path.write_text(source)
     # This decoder is independent of credit (127) and G1 count (128).
     serial = tools/'g1_ratios.py'
@@ -78,7 +107,7 @@ def reader(meter, target, plateau=None):
     serial.write_text(serial.read_text().replace(old, "v['index']==index%256"))
     eight = tools/'g1_eight_step.py'
     assert sha256(eight.read_bytes()).hexdigest() == '1e5e9631645e30a154e43ae9c1649774a03fafb07ba8bb94ec27e2e3af9683d0'
-    if plateau is not None:
+    if trial is not None:
         # Keep the original all-projections check. #10 only observed #8.
         return tools/'g1_ratio_matrix.py'
     old = """            for possible in range(after,q):
@@ -110,14 +139,13 @@ if __name__ == '__main__':
     arg = ArgumentParser(description=__doc__)
     arg.add_argument('meter', type=Path)
     arg.add_argument('captures', type=Path)
-    arg.add_argument('--plateau', nargs=2, metavar=('TESTED_SHA', 'ZIP_SHA256'))
-    a = arg.parse_args()
-    if a.plateau is None:
+    a = trial_args(arg)
+    if a.trial is None:
         from g1_rx_occupancy import CASES
         for board, (mode, _, _, _, _, expected) in CASES.items():
             raw = a.captures/(board+'-bursts-'+mode+'.json')
             assert sha256(raw.read_bytes()).hexdigest() == expected
     with TemporaryDirectory() as tmp:
-        script = reader(a.meter, Path(tmp), a.plateau)
+        script = reader(a.meter, Path(tmp), a.trial)
         subprocess.run([sys.executable, '-B', script, '--work', a.captures,
                         '--archive', a.meter.parent/'build-paired.zip', '--verify-only'], check=True)
