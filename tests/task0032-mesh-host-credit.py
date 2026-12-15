@@ -162,6 +162,29 @@ def rejects():
     else:raise AssertionError('ACK before complete command was admitted')
     print('wrong ACK and premature ACK negative controls PASS')
 
+def dms_extension_controls():
+    from mesh_live_linked import check_dms_extension
+    wire=[dict(start=640*i,complete=640*i+616,value=i) for i in range(240)]
+    commits=[dict(index=i,value=i,cycle=640*i+720) for i in range(240)]
+    first=dict(start=commits[200]['cycle'],hardwareEnd=commits[201]['cycle'],
+               foregroundRxReads=deepcopy(commits[200:202]))
+    prefix=dict(actualRx=dict(byteReads=deepcopy(wire[:200])))
+    extra=dict(actualRx=dict(byteReads=wire),actualForeground=dict(rxCommittedReads=commits),
+               actualDms=dict(transactionMotionAndRxOverlap=[first]))
+    def check():
+        check_dms_extension(prefix,extra)
+    check()
+    for row,key in ((wire[199],'start'),(wire[199],'value'),(commits[200],'index'),
+                    (commits[200],'value'),(first['foregroundRxReads'][0],'cycle')):
+        row[key]^=1
+        rejected(check)
+        row[key]^=1
+    first.update(start=commits[199]['cycle'],hardwareEnd=commits[200]['cycle']-1,
+                 foregroundRxReads=commits[199:200])
+    rejected(check)
+    print('DMS extension requires the same prefix and real appended commits PASS')
+
+
 def fault_program_controls():
     from mesh_fault_linked import verify_header_program
     from mesh_live_linked import ReadyAtAddressStart, initial_image, header, HEADER_ADDRESS
@@ -196,5 +219,6 @@ def fault_program_controls():
 
 
 if __name__=='__main__':
+    dms_extension_controls()
     fault_program_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

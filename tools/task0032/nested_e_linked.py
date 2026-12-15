@@ -1342,7 +1342,18 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlaps.append(dict(transactionId=transaction['id'],start=start,end=end,
                     txFrameIds=[f['id'] for f in frames],udreStarts=[i['start'] for i in invocations],
                     receivedByteIntersections=byte_intersections))
-            assert any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
+            tx_during_twi=any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
+            if not tx_during_twi and getattr(mesh_service,'dms_prefix_control',False):
+                # The 20-command RF1000 control may already have drained
+                # its input. The required 24-command run below this same
+                # caller still has to exercise both TX and RX overlaps.
+                first=result['actualDms']['transactionMotionAndRxOverlap'][0]
+                assert first['allInputBeforeStart'] and img.board=='RF1000'
+                assert mesh_service.host.credit==127 and len(mesh_service.frames)==20
+                first['lastAckComplete']=out['completedFrames'][-1]['complete']
+                assert first['lastAckComplete']<first['start']
+            else:
+                assert tx_during_twi
             result['actualCommands']['twiOverlap']=dict(transactions=overlaps,
                 scope='TWI transaction lifetime includes firmware-held waits; actual received-byte/USART-frame intersections are separately listed, not inferred')
     if mesh_service is not None:

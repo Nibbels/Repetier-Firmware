@@ -561,12 +561,23 @@ class DmsForeground:
                 firmwareCompletion=frame['gaugeReturn']['cycle'],motion=motion(begin,end),
                 foregroundRxReads=[r for r in self.fg.rx_reads if begin<=r['cycle']<=end]))
         assert any(r['motion']['x']['risesDuring'] and r['motion']['e']['risesDuring'] for r in overlap)
-        if not overlap[0]['foregroundRxReads']:
+        if not overlap[0]['foregroundRxReads'] and getattr(
+                getattr(self.fg,'mesh_service',None),'dms_prefix_control',False):
+            # Only the RF1000 mesh prefix, always accompanied by a longer
+            # positive run. Require all 200 actual commits before START.
+            host=self.fg.mesh_service.host
+            assert c.img.board=='RF1000' and host.credit==127 and host.frame_period==16000
+            assert host.scheduled[0]['wireStart']==85*16000 and host.tail_release is None
+            assert len(host.frames)==20 and len(self.fg.rx_reads)==200
+            assert bytes(r['value'] for r in self.fg.rx_reads)==b''.join(host.frames)
+            assert all(r['cycle']<overlap[0]['start'] for r in self.fg.rx_reads)
+            overlap[0]['allInputBeforeStart']=True
+        elif not overlap[0]['foregroundRxReads']:
             # Keep the original assertion; export the actual missed interval
             # and all committed RX cycles before selecting any new schedule.
             print('DMS/RX overlap failure', self.c.img.board,
                   dict(first=overlap[0], rxCycles=[r['cycle'] for r in self.fg.rx_reads]), flush=True)
-        assert overlap[0]['foregroundRxReads'], 'first DMS transaction did not overlap actual RX consumption'
+            raise AssertionError('first DMS transaction did not overlap actual RX consumption')
         assert all(q['active'] and q['count'] for q in (last['queueBefore'],last['queueAfter']))
         feature_motion=motion(last['start'],last['end'])
         digit=self.digit

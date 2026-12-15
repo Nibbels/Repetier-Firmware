@@ -528,6 +528,20 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
+    if img.board=='RF1000' and credit==127 and profile is None:
+        # A faster receiver can finish all 20 commands before the first
+        # DMS START. Retain the full original and extend the same input by
+        # four commands. Both use the same start, real ACKs and 1 ms pace.
+        assert tail_release is None and not coverage_control
+        def replay(length):
+            return _mesh_phase(mod,img,irq,transport,credit,control_order,None,None,
+                               False,85*16000,False,dms_length=length)
+        prefix=replay(20)
+        extended=replay(24)
+        for original in prefix:
+            for row in extended:
+                check_dms_extension(original,row)
+        return prefix+extended
     # At exactly 85 ms on X44 the UDR reads can all fall between TX
     # bytes. Retain the full original run and require positive overlap on
     # a second fixed input half a command period later. The 100 ms tail,
@@ -541,8 +555,23 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
         85*16000+phase,paired and not phase)]
 
 
+def check_dms_extension(prefix,extended):
+    def wire(row):
+        return [(b['start'],b['complete'],b['value']) for b in row['actualRx']['byteReads']]
+    before,after=wire(prefix),wire(extended)
+    assert len(before)==200 and len(after)==240 and before==after[:200]
+    first=extended['actualDms']['transactionMotionAndRxOverlap'][0]
+    commits=extended['actualForeground']['rxCommittedReads']
+    assert len(commits)==len(after)
+    assert all(r['index']==i and r['value']==after[i][2] and r['cycle']>after[i][1]
+               for i,r in enumerate(commits))
+    during=[r for r in commits if first['start']<=r['cycle']<=first['hardwareEnd']]
+    assert first['foregroundRxReads']==during
+    assert any(r['index']>=200 for r in during), 'no appended RX byte during first DMS transfer'
+
+
 def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
-                coverage_control,host_start,wire_phase_control):
+                coverage_control,host_start,wire_phase_control,dms_length=None):
     profile=off_seed() if profile is None else profile
     assert not profile.slot or credit is not None
     assert not coverage_control or (credit==63 and tail_release is None and not profile.slot)
@@ -550,7 +579,9 @@ def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
     # 255-byte receiver cannot overflow on those 240 bytes alone. Continue
     # the second burst with numbered frames, at the same wire rate.
     count = 24 if rx_ring_size(img) == 128 else 48
-    lines=tuple(range(1,21 if credit is not None else count+1))
+    if credit is not None:
+        count=dms_length or 20
+    lines=tuple(range(1,count+1))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
     wire=[]
@@ -569,6 +600,7 @@ def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
             host=CreditHost(rx,frames,credit=credit,start=host_start,frame_period=16000,tail_release=tail_release)
         witness=MeshLiveWitness(ee,frames,wire,host,profile) if credit is not None else OvercreditWitness(ee,frames,wire)
         witness.wire_phase_control=wire_phase_control
+        witness.dms_prefix_control=dms_length==20
         slots=144 if credit is None else SEGMENT_SLOTS
         try:
             result=trial(mod,img,MotionPathCharge(irq),((slots,slots,1,1310),)*3,MAXIMUM_RATE,0,True,
@@ -583,6 +615,8 @@ def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
             assert credit is not None,'expected overcredit terminal not reached'
             result['actualMeshLiveService']['hostStartCycle']=host_start
             result['actualMeshLiveService']['wirePhaseControl']=wire_phase_control
+            if dms_length:
+                result['actualMeshLiveService']['dmsRxRole']='prefix' if dms_length==20 else 'required extension'
             result['actualMeshLiveService']['coverageRole']='frozen 85-ms control with real ingress' if coverage_control else 'required positive ingress'
             return result
         except OvercreditTerminal as terminal:
