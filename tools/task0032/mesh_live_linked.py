@@ -528,19 +528,19 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
-    if img.board=='RF1000' and credit==127 and profile is None:
+    if img.board in ('RF1000','RF2000-X44') and credit==127:
         # A faster receiver can finish all 20 commands before the first
         # DMS START. Retain the full original and extend the same input by
         # four commands. Both use the same start, real ACKs and 1 ms pace.
         assert tail_release is None and not coverage_control
         def replay(length):
-            return _mesh_phase(mod,img,irq,transport,credit,control_order,None,None,
+            return _mesh_phase(mod,img,irq,transport,credit,control_order,profile,None,
                                False,85*16000,False,dms_length=length)
         prefix=replay(20)
         extended=replay(24)
         for original in prefix:
             for row in extended:
-                check_dms_extension(original,row)
+                check_dms_extension(original,row,profile)
         return prefix+extended
     # At exactly 85 ms on X44 the UDR reads can all fall between TX
     # bytes. Retain the full original run and require positive overlap on
@@ -555,7 +555,15 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
         85*16000+phase,paired and not phase)]
 
 
-def check_dms_extension(prefix,extended):
+def check_dms_extension(prefix,extended,profile=None):
+    before_slot,after_slot=(r['actualMeshLiveService'].get('profile') for r in (prefix,extended))
+    assert before_slot==after_slot
+    if profile is None:
+        assert before_slot is None
+    else:
+        assert before_slot and before_slot['slot']==profile.slot
+        assert before_slot['deltaMicrometers']==profile.delta
+        assert before_slot['initialEepromSha256']==hashlib.sha256(profile.image()).hexdigest()
     def wire(row):
         return [(b['start'],b['complete'],b['value']) for b in row['actualRx']['byteReads']]
     before,after=wire(prefix),wire(extended)

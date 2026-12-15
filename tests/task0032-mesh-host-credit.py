@@ -171,9 +171,33 @@ def dms_extension_controls():
     prefix=dict(actualRx=dict(byteReads=deepcopy(wire[:200])))
     extra=dict(actualRx=dict(byteReads=wire),actualForeground=dict(rxCommittedReads=commits),
                actualDms=dict(transactionMotionAndRxOverlap=[first]))
+    prefix['actualMeshLiveService']={}
+    extra['actualMeshLiveService']={}
     def check():
         check_dms_extension(prefix,extra)
     check()
+    from mesh_live_linked import measured_profile_case
+    from hashlib import sha256
+    for direction in ('down','up'):
+        profile=measured_profile_case(direction)
+        def measured():
+            check_dms_extension(prefix,extra,profile)
+        rejected(measured)  # losing both measured seeds must not turn this into an off case
+        seed=dict(slot=profile.slot,deltaMicrometers=profile.delta,
+                  initialEepromSha256=sha256(profile.image()).hexdigest(),finalOffsetHex='00')
+        prefix['actualMeshLiveService']['profile']=deepcopy(seed)
+        rejected(measured)
+        extra['actualMeshLiveService']['profile']=deepcopy(seed)
+        measured()
+        rejected(check)
+        extra['actualMeshLiveService']['profile']['finalOffsetHex']='01'
+        rejected(measured)
+        for key in ('slot','deltaMicrometers','initialEepromSha256'):
+            for row in (prefix,extra):
+                row['actualMeshLiveService']['profile']=dict(seed,**{key:None})
+            rejected(measured)
+        for row in (prefix,extra):
+            row['actualMeshLiveService'].clear()
     for row,key in ((wire[199],'start'),(wire[199],'value'),(commits[200],'index'),
                     (commits[200],'value'),(first['foregroundRxReads'][0],'cycle')):
         row[key]^=1
