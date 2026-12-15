@@ -492,7 +492,7 @@ def build_replay(src, d):
     (d / "callers.inc").write_text(
         between("void GCodeInput::readFrame()", "void GCodeInput::processFrame(")
         + between("bool GCodeInput::transportFailed()", "bool GCodeInput::dispatchDeferred()")
-        + between("void GCodeInput::serviceTransportTx()", "// Copy only the partial unretired frame.")
+        + between("static __attribute__((noinline)) void serviceActiveTransportTx()", "// Copy only the partial unretired frame.")
         + between("__attribute__((noinline)) static bool pendingEmergency(", "void GCodeInput::serviceEmergencyInput()"),
         encoding="utf-8")
     (d / "test.cpp").write_text(cpp, encoding="utf-8")

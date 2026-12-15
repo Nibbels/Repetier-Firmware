@@ -862,6 +862,15 @@ bool GCodeInput::dispatchDeferred() {
     return pendingAck.pending || (phase!=ReplayPhase::Healthy && phase!=ReplayPhase::Fatal);
 }
 
+static __attribute__((noinline)) void serviceActiveTransportTx() {
+    // Keep ACK formatting and its stack frame off the empty TX path.
+    const uint32_t now=HAL::timeInMilliseconds();
+    pendingAck.service();
+    if(ackDeadline.expired(pendingAck.pending,now) ||
+       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now))
+        recovery.failTx();
+}
+
 void GCodeInput::serviceTransportTx() {
     if(transportFailed() || Printer::printJob.emergencyLocked())return;
     // The periodic scheduler calls this at several admission boundaries.
@@ -870,11 +879,7 @@ void GCodeInput::serviceTransportTx() {
         txDeadline.poll(0,false,0);
         return;
     }
-    const uint32_t now=HAL::timeInMilliseconds();
-    pendingAck.service();
-    if(ackDeadline.expired(pendingAck.pending,now) ||
-       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now))
-        recovery.failTx();
+    serviceActiveTransportTx();
 }
 
 // Copy only the partial unretired frame. The live bytes may include borrowed

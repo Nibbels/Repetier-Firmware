@@ -85,7 +85,7 @@ def review_ack_only_source(root):
         # path. Only a complete, nonempty frame can reach processFrame.
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
-        ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
+        ("GCodeInput.cpp","void GCodeInput::readFrame()","static __attribute__((noinline)) void serviceActiveTransportTx()",
          "c90144aa99723fc26346b613c80066a1fe817103ccd3e5cef978ab62933da313"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.

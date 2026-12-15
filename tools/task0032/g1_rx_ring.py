@@ -6,7 +6,7 @@ and IRQ analysis), with the original build ZIPs next to them. fixsim and
 fixramp are the fixed and changing ADC meters pinned in the task record.
 The bind subcommand creates disposable copies only. Run one case per
 invocation to keep the images and their imported modules isolated.
-For the ramp and DMS comparisons use r2, r3 and r4 with the matching
+For the ramp, DMS and TX comparisons use r2, r3, r4 and txtrial with the matching
 firmware trees below. The checkout must name the exact build SHA.
 """
 import argparse
@@ -28,6 +28,7 @@ TRIALS = {
     'r2': 'a603b1e75f31053c8e5343f567681f4a65fefd54',
     'r3': 'f06f9a0d53985a2fb5f190d6257910c2c705da48',
     'r4': 'e24d44f954129db38a762d5fdc1afe115ff2c6ec',
+    'txtrial': '0ae30b84f04c508bc8309b4d05940af7cb7a8b6b',
 }
 
 

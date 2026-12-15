@@ -123,6 +123,7 @@ def generate(d):
         'namespace GCodeInput {',
         body('GCodeInput.cpp', 'struct PendingAck {', 'using ReplayMode=ResendEnvelope::Mode;'),
         body('GCodeInput.cpp', 'PendingAck pendingAck;', 'enum class LineOrder'),
+        body('GCodeInput.cpp', 'static __attribute__((noinline)) void serviceActiveTransportTx()'),
         '}', body('GCodeInput.cpp', 'void GCodeInput::serviceTransportTx()'),
         body('Commands.cpp', 'bool Commands::serviceTemperatureTick()'),
         body('Commands.cpp', 'static bool serviceTransportFailure()'),
