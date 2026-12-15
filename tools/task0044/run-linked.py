@@ -17,11 +17,12 @@ def cases():
     yield "mixed", "step-variation", []
     yield "straight", "timed-admission", ["--moves", "1000", "--prefill", "20", "--expect-single-scale"]
     # Preserve the short terminal case as well. The long L30 control
-    # exposed 513 reversals with the former floor-only release. Hold it
-    # to the observed 18-pulse ceiling of the matching host regression.
+    # exposed 513 reversals with the former floor-only release. The old
+    # ceiling of 18 admits the 17-pulse diagonal regression on PR291.
+    # Preserve the seven reverse pulses observed on #289 for this fixture.
     yield "diagonal-long", "timed-admission", ["--case", "diagonal", "--advance", "30",
                                                "--moves", "1000", "--prefill", "20",
-                                               "--max-reverse", "18"]
+                                               "--max-reverse", "7"]
     for board in BOARDS:
         yield board, "linked", ["--board", board, "--repeat"]
     yield "rolling", "admission", ["--board", "RF1000", "--rolling", "48"]

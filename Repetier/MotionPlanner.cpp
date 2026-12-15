@@ -416,7 +416,11 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
     using namespace MotionNumericDomain;
     const uint16_t maximum=previous.stepProfile.vMax;
     const uint32_t inv=bits(from.invFullSpeed);
-    if (maximum==next.stepProfile.vMax && inv==bits(to.invFullSpeed) &&
+    // Keep multi-axis and Z pairs on the original service path. Faster
+    // pair admission changes refill timing on short diagonal segments.
+    const uint8_t axes=(previous.dir|next.dir)&0x70;
+    if ((axes==(16<<X_AXIS) || axes==(16<<Y_AXIS)) &&
+        maximum==next.stepProfile.vMax && inv==bits(to.invFullSpeed) &&
         from.accelerationPrim==to.accelerationPrim && previousSteps==uint32_t(next.stepsRemaining) &&
         inv>=0x00800000UL && inv<0x77000000UL && maximum && maximum<=31250 &&
         positive(join) && primaryAccelerationFits(from.accelerationPrim) &&
