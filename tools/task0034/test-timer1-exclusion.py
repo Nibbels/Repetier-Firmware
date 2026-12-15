@@ -89,7 +89,8 @@ class PairedAdmissionTest(unittest.TestCase):
         # Both disabled/not-pending exits converge on a long closed tail
         # or on the two ordinary CMP openings. A terminal bypass stays closed.
         ops = [
-            ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"), ("first_cli", "cli"),
+            ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"),
+            ("second_nop", "nop"), ("third_nop", "nop"), ("first_cli", "cli"),
             ("enable", "lds r0, 0x006e"), ("mask", "sbrs r0, 1"), ("disabled", "rjmp dispatch"),
             ("flag", "sbis 0x15, 1"), ("absent", "rjmp dispatch"),
             ("e", "sei"), ("e_nop", "nop"), ("e_cli", "cli"), ("dispatch", "breq pre"),
@@ -99,7 +100,7 @@ class PairedAdmissionTest(unittest.TestCase):
             ("resume", "nop"), ("end", "reti"),
         ]
         if gap:
-            ops.insert(4, ("gap", "nop"))
+            ops.insert(6, ("gap", "nop"))
         if omit:
             ops = [(name, text) for name, text in ops if name != omit]
         graph, states, ins = nx.DiGraph(), {}, {}
@@ -128,6 +129,7 @@ class PairedAdmissionTest(unittest.TestCase):
 
     def test_lower_vector_must_recheck_pending_advance(self):
         report = self.check()
+        self.assertEqual(len(report["gateInstructions"]), 5)
         self.assertEqual(report["pendingGateThroughNopUpperCycles"], 2)
         paths = report["resumePaths"]
         # CLI, LDS, two conservative 3-cycle skips, SEI, NOP.
@@ -145,7 +147,9 @@ class PairedAdmissionTest(unittest.TestCase):
             dict(change={"mask": "sbrs r0, 2"}), dict(change={"flag": "sbis 0x15, 2"}),
             dict(change={"enable": "lds r0, 0x006f"}), dict(change={"flag": "sbis 0x16, 1"}),
             dict(change={"disabled": "rjmp pre"}), dict(change={"absent": "rjmp pre"}),
-            dict(omit="first_nop"), dict(omit="e_nop"), dict(gap=True),
+            dict(omit="first_nop"), dict(omit="second_nop"), dict(omit="third_nop"),
+            dict(omit="e_nop"), dict(gap=True),
+            dict(extra=("post_cli", "second_nop")), dict(extra=("post_cli", "third_nop")),
             dict(omit="first_cli"), dict(omit="e_cli"),
             dict(extra=("post_cli", "enable")), dict(extra=("post_cli", "e")),
             dict(extra=("post_cli", "first_cli")), dict(extra=("post_cli", "e_cli")),

@@ -26,10 +26,10 @@ def section(s, start, end):
 vector = section(hal, 'static inline __attribute__((always_inline)) uint16_t setTimer(', '} // ISR(TIMER1_COMPA_vect)')+'}\n'
 # Translate only the four exact AVR-only admission fragments. The host
 # checks their state boundary; the linked image proves instruction timing.
-entry_gate = r'asm volatile("sei\n\tnop\n\tcli" ::: "memory");'
-assert vector.count(entry_gate)==1
+entry_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
+assert vector.count(entry_gate)==2  # Same sequence after CMP.
 assert vector.index('StepExecutor::stoppedBeforeFirstDirectSlot()') < vector.index(entry_gate) < vector.index('    uint32_t delay = 3000U;')
-vector=vector.replace(entry_gate, 'entryOpportunity();')
+vector=vector.replace(entry_gate, 'entryOpportunity();', 1)
 # Only compare A may run here. The linked CFG tests verify the two
 # skips. This host fixture models the boundary with no pending E.
 import hashlib
@@ -41,7 +41,7 @@ vector=vector[:i]+'    assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);\n'+vec
 cmp_pre_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_pre_gate)==1
 vector=vector.replace(cmp_pre_gate, 'cmpPreOpportunity();')
-cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
+cmp_gate = entry_gate
 assert vector.count(cmp_gate) == 1
 vector=vector.replace(cmp_gate, 'cmpOpportunity();')
 assert 'asm volatile' not in vector

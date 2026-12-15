@@ -141,30 +141,29 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     assert timer.count("asm volatile(") == 4
     cmp_pre_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
-    assert timer.count(cmp_pre_gate_source)==timer.count(cmp_gate_source)==1
+    assert timer.count(cmp_pre_gate_source)==1 and timer.count(cmp_gate_source)==2
+    assert timer.index(cmp_gate_source)==timer.index("asm volatile(")
     assert timer.index("if (remaining)") < timer.index(cmp_pre_gate_source) < timer.index(
-        "StepExecutor::serviceCorrectionBetweenSlots();") < timer.index(
+        "StepExecutor::serviceCorrectionBetweenSlots();") < timer.rindex(
         cmp_gate_source) < timer.index("delay = remaining - 1U;")
     assert timer.index("if(Printer::printJob.emergencyLocked())") < timer.index(
         "if (Printer::printJob.machineFaulted() && !(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive()))")
     assert timer.index("cbi(TIMSK1, OCIE1A); // prevent retrigger") < timer.index(
         "OCR1A = 61000;") < timer.index("asm volatile(") < timer.index(
         "uint32_t delay = 3000U;") < timer.index("if (remaining)")
-    first = r'asm volatile("sei\n\tnop\n\tcli" ::: "memory");'
-    assert timer.count(first) == 1 and timer.index(first)==timer.index("asm volatile(")
     reached = {s[0] for s in graph}
-    def check_gate(nops):
+    def check_gate(nops, first=False):
         cmp_ops = ("sei",) + ("nop",)*nops + ("cli",)
         cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
                    and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
-        if nops == 1:
-            # Other motion paths may use SEI/NOP/CLI inside called
-            # functions. Require the first opening of the ISR itself.
+        if nops == 3:
+            # Entry and post-CMP windows have identical instructions.
+            # Identify the first opening using the closed prefix.
             closed=graph.subgraph({s for s in graph if not s[-1]})
             before={root} | nx.descendants(closed,root)
             entry={s[0] for s in before if any(n[-1] for n in graph.successors(s))}
             assert len(entry)==1
-            cmp_sites=[pc for pc in cmp_sites if pc in entry]
+            cmp_sites=[pc for pc in cmp_sites if (pc in entry)==first]
         cmp_site,=cmp_sites
         assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
         cmp_states={s for s in graph if s[0]==cmp_site}
@@ -185,9 +184,8 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     cmp_pre_site=check_gate(4)
     cmp_site=check_gate(3)
     # Same single-entry and closed-return proof as both CMP windows.
-    site=check_gate(1)
-    seq=[site,site+2,site+4]
-    after=site+6
+    site=check_gate(3, first=True)
+    seq=[site+2*i for i in range(5)]
     gates = {s for s in graph if s[0] == site}
 
     assert '"n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE)' in timer
@@ -237,11 +235,11 @@ def pending_advance_gate(z, prefix, graph, root, ins):
 
     # No intervening work, alternate entry or alternate return between
     # the shared CLI and the recheck of OCIE0A and OCF0A.
-    assert e_seq[0] == seq[2]+2
+    assert e_seq[0] == seq[-1]+2
     for st in e_gates:
-        assert {p[0] for p in graph.predecessors(st)} == {seq[2]}
+        assert {p[0] for p in graph.predecessors(st)} == {seq[-1]}
     for st in graph:
-        if st[0]==seq[2]:
+        if st[0]==seq[-1]:
             assert set(graph.successors(st)) <= e_gates and graph.out_degree(st)==1
     recheck_cycles = cost("cli")+sum(cost(ins[e_seq[i]][1]) for i in (0,1,3,5,6))
 

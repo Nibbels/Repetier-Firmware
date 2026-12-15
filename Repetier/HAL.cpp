@@ -773,12 +773,12 @@ ISR(TIMER1_COMPA_vect) {
     ZMotion::observeTopWrite();
 
     // Timer1 is self-masked and the temporary TOP is committed.
-    // Before any new motion transaction, offer one pending vector a
-    // slot, even if the previous PWM and overflow services delayed RX.
-    // Advance still wins priority. CLI is the first resumed instruction.
-    asm volatile("sei\n\tnop\n\tcli" ::: "memory");
+    // Allow three admissions before motion. With no pending Advance,
+    // PWM and overflow can both run before RX. A resumed NOP after
+    // either RETI permits the next arbitration. Advance wins each time.
+    asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
 
-    // E may become pending during that one lower-priority handler.
+    // E may become pending during the last lower-priority handler.
     // Recheck the enabled compare before entering any motion work.
     // Only the still-pending E vector can win this second opening.
     asm volatile(
