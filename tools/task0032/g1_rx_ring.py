@@ -5,7 +5,9 @@ build-ref and build-wide their extracted local builds (with linked transport
 and IRQ analysis), with the original build ZIPs next to them. fixsim and
 fixramp are the fixed and changing ADC meters pinned in the task record.
 The bind subcommand creates disposable copies only. Run one case per
-invocation to keep the two images and their imported modules isolated.
+invocation to keep the images and their imported modules isolated.
+For the ramp and DMS comparisons use r2, r3 and r4 with the matching
+firmware trees below. The checkout must name the exact build SHA.
 """
 import argparse
 import hashlib
@@ -22,6 +24,11 @@ BUILDS = {
     'wide': ('be46905a7e9cccca0acc000ac8e017e57b55b1c5',
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
+TRIALS = {
+    'r2': 'a603b1e75f31053c8e5343f567681f4a65fefd54',
+    'r3': 'f06f9a0d53985a2fb5f190d6257910c2c705da48',
+    'r4': 'e24d44f954129db38a762d5fdc1afe115ff2c6ec',
+}
 
 
 def edit(path,changes):
@@ -37,12 +44,18 @@ def bind(bench,out,variant):
     shutil.copytree(bench,dest,ignore=shutil.ignore_patterns('.git','__pycache__'))
     build=Path('build-'+variant)
     meta=json.loads((build/'summary.json').read_bytes())
-    assert not meta['failures'] and meta['sha'] in BUILDS[variant]
+    assert not meta['failures']
     assert sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD'], text=True).strip() == meta['sha']
+    if variant in TRIALS:
+        tree = sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD:Repetier'], text=True).strip()
+        assert tree == TRIALS[variant]
+        sp.run(['git', '-C', variant, 'diff', '--quiet', 'HEAD', '--', 'Repetier'], check=True)
+    else:
+        assert meta['sha'] in BUILDS[variant]
     if variant == 'wide':
         tree = sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD^{tree}'], text=True).strip()
         assert tree == '87908b31a4b7300eeef69757b87ac80b3cd14416'
-    for name in ('UsbSerial.h','GCodeInput.cpp','Printer.cpp'):
+    for name in ('UsbSerial.h','GCodeInput.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
         assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1]==(Path(variant)/'Repetier'/name).read_bytes()
     d=dest/'tools/task0032'
     edit(d/'g1_ratio_matrix.py',[('2a9faa7748b776846e344bdc8363e7fd20c6e409',meta['sha']),
@@ -67,6 +80,9 @@ def bind(bench,out,variant):
         ('if value==0xfe:', 'if value==1:'),('assert value==0xff and c.get(self.frame)','assert value==0 and c.get(self.frame)')])
     edit(d/'g1_combined_check.py',[('%128','%256'),('len(consumed)+128','len(consumed)+256')])
     edit(d/'g1_combined_sweep.py',[('base+128','base+256'),('base+129','base+257')])
+    if variant in TRIALS:
+        from g1_rx_cadence import settle
+        settle(d)
 
 
 def prepare(src,dest,b):
@@ -124,7 +140,7 @@ def main():
     binder = sub.add_parser('bind')
     probe = sub.add_parser('run')
     for parser in (binder, probe):
-        parser.add_argument('variant', choices=BUILDS)
+        parser.add_argument('variant', choices=tuple(BUILDS) + tuple(TRIALS))
         parser.add_argument('profile', choices=('fixed', 'ramp'))
         parser.add_argument('b', type=int, choices=(64, 96, 128, 148, 159, 160))
     probe.add_argument('mode', choices=('on', 'off'))

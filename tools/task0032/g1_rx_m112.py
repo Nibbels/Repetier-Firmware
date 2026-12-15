@@ -44,6 +44,12 @@ def main():
             return host
         def setup(self,fg,*args):
             super().setup(fg,*args)
+            # With less RX backlog the ordinary parser may take the
+            # emergency frame before the read-only preview sees it. Check
+            # its bytes too, but never extend the six-command FIFO/ACK
+            # manifest. A seventh admission is still a failure.
+            assert len(fg.commands.input_frames)==6
+            fg.commands.input_frames += (packet(),)
             c,clock=fg.c,fg.clock
             reset=c.img.addr('Commands::emergencyStop()')
             original=fg.boundary
@@ -65,7 +71,10 @@ def main():
                 peak=max(i+1-bisect_left(tails,x['readComplete']) for i,x in enumerate(wire))
                 gap=min(y['complete']-x['readComplete'] for x,y in zip(wire,wire[2:]))
                 assert gap>0 and peak<=c.img.sizes['UsbSerial::rx_']-3
-                raise Entered(dict(status='entered',start=start,entry=clock.now(),last=wire[-1]['complete'],
+                direct = any(v.get('command',{}).get('frame',{}).get('rawFrameHex') == packet().hex()
+                             for v in fg.active)
+                assert not direct or len(tails)==len(wire)
+                raise Entered(dict(status='entered',ordinaryFrame=direct,start=start,entry=clock.now(),last=wire[-1]['complete'],
                     latency=clock.now()-start,gap=gap,peak=peak,unread=len(wire)-len(tails),
                     heaterHigh=bool(c.mem[0x25]&16)))
             fg.boundary=watch
