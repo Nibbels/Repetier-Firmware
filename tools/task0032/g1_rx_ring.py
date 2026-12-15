@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'projecteq': '44ec982d1c1118740583c9126498abdbb5194d09',
     'plateau': '22fdf1cb5c082b9042cf2db0d98429421b867354',
     'paired': '1de495b61a629bef56d3779cf75572a3a48600de',
     'gate': '38d27a69897b629afbb3697b6fe17e1cc77aeacf',
@@ -65,7 +66,7 @@ def bind(bench,out,variant,*,trial=None):
     if variant == 'wide':
         tree = sp.check_output(['git', '-C', variant, 'rev-parse', 'HEAD^{tree}'], text=True).strip()
         assert tree == '87908b31a4b7300eeef69757b87ac80b3cd14416'
-    for name in ('HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
+    for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
         assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1]==(Path(variant)/'Repetier'/name).read_bytes()
     d=dest/'tools/task0032'
     edit(d/'g1_ratio_matrix.py',[('2a9faa7748b776846e344bdc8363e7fd20c6e409',meta['sha']),
