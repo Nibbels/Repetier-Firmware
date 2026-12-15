@@ -1,6 +1,6 @@
 # Task0032 · RX unter Last und G1-Durchsatz
 
-**15.12.2026.** [Aktueller Planerversuch](#gleiche-grenzwerte-am-übergang). [#290 bleibt Entwurf](#empfang-und-abschaltung-auf-290). [#289 auf Main 68265bd8 geprüft und archiviert](#integration-von-289). Hostkredit 127, pro Parserbesuch höchstens 127 gelesene Bytes, nutzbarer RX-Ring 255. Unveränderte Funktionen und Frequenzen. Die unten untersuchten Varianten sind Vorstufen. [Rampenrechnung, Quellen und heißer Gegenfall](Task0032-rx-rampe.md). [Kosten im Schritt](#aufwand-innerhalb-eines-schritts-und-an-der-segmentgrenze), [Advance-Vergleich](#vergleich-mit-und-ohne-advance) und [sieben Segmentlängen](#gleiche-strecke-mit-sieben-segmentlängen).
+**15.12.2026.** [Planerversuch und offene RX-Reserve](#heizfreigabe-im-knappsten-empfangsfenster). [Rechnung](#gleiche-grenzwerte-am-übergang). [#290 bleibt Entwurf](#empfang-und-abschaltung-auf-290). [#289 auf Main 68265bd8 geprüft und archiviert](#integration-von-289). Hostkredit 127, pro Parserbesuch höchstens 127 gelesene Bytes, nutzbarer RX-Ring 255. Unveränderte Funktionen und Frequenzen. Die unten untersuchten Varianten sind Vorstufen. [Rampenrechnung, Quellen und heißer Gegenfall](Task0032-rx-rampe.md). [Kosten im Schritt](#aufwand-innerhalb-eines-schritts-und-an-der-segmentgrenze), [Advance-Vergleich](#vergleich-mit-und-ohne-advance) und [sieben Segmentlängen](#gleiche-strecke-mit-sieben-segmentlängen).
 
 ## Zuordnung der Messungen
 
@@ -653,3 +653,59 @@ Die bedingten Timer1-Obergrenzen aus dem gelinkten Kontrollfluss bei einem Schri
 Die Mitte umfasst die 1.536 X-Abstände von Anstieg 769 bis 2.305. In jedem Lauf 64 aufeinanderfolgende Teilstücke zu 24 X-Schritten, Geschwindigkeit aus Weg und tatsächlicher Zeit. Das mittlere Minimum steigt von 21,24 auf 24,59 mm/s, das mittlere Maximum sinkt von 39,72 auf 35,66. Die Summe der Beträge der 63 Geschwindigkeitsänderungen sinkt bei jedem Start, im Mittel von 90,80 auf 31,38 mm/s. Das misst die Gleichmäßigkeit in diesem Raster. Keine Aussage über mechanische Schwingungen.
 
 **Aufteilung.** Die Summe der Mindestperioden aus den jeweiligen Segmentobergrenzen wächst im Mittel um 45,743 ms. Über diese Mindestperioden hinaus benötigt die Schrittplanung 37,703 ms weniger, die Differenz von gemessenen Flankenabständen zu Sollperioden sinkt um 0,632 ms. Zusammen +7,408 ms in der Mitte bei −18,818 ms über die ganze Fahrt. Beim Start ohne Versatz mit unveränderter 8-ms-Regel gibt es auf #289 zehn Messabstände über 8 ms, im Versuch keinen. Dort bleibt der Nachschubschätzer aktiv. Die höchste Grenze über die Fahrt liegt jetzt bei 7.036 statt 11.428 Schritten/s. Immer dieselbe absolute Zeitbasis verwenden, denn das schnellste beobachtete Segment ändert sich.
+
+### Beide 96er-Serien und die doppelte Strecke
+
+**[20 gepaarte Starts](https://github.com/Nibbels/Repetier-Firmware/commit/d298b5e6a4a69b7023607fadfa359173bb2bed8b).** Je sechs Versätze 0 / 320 / 2.048 / 8.000 / 12.000 / 16.000 für die beiden 96er und die 128er, dazu zwei kürzere Kontrollreihen bei Versatz null. #289 gegen 36370aec, mit Advance 20 ms und identischem Drahtinhalt je Paar. Alle 20 Fensterberichte noch einmal aus den geprüften Rohspuren berechnet und bytegleich verglichen. Die zwei möglichen TX-Reihenfolgen für RF2000 bei 320 ergeben 21 Vergleiche. Untere und obere Mittelwerte je Kennzahl mit genau einer Alternative pro Start. Zwei unpassende Starts sowie sieben zusätzliche Änderungen der Serienzuordnung oder Messergebnisse wurden abgewiesen.
+
+| 96 G1 bei 60 mm/s | RF2000 | RF2000v2 |
+|---|---:|---:|
+| Eigene G1-Takte im Mittel gespart | 307.403 | 334.981 |
+| G1/s bis zum letzten ACK, Differenz | +4,325 bis +4,333 | +25,60 |
+| Ganze Fahrt in mm/s, Mittel | 30,75 → 33,40 | 31,83 → 33,99 |
+| Schnellere Gesamtfahrten | 6 von 6 | 6 von 6 |
+| Mitte in mm/s, Mittel | 38,43 → 39,53 | 38,40 → 37,59 |
+| Schnellere Mittelteile | 5 von 6 | 1 von 6 |
+
+Auf dem v2 verlängert die Summe der Mindestperioden die Mitte im Mittel um 103.984 Takte. Der Rest der Sollperioden sinkt um 17.788 Takte, die Differenz zwischen Flanken und Sollperioden steigt um 5.643 Takte. Das ergibt zusammen 91.839 Takte mehr. Bei 12 und 48 G1 auf RF2000 werden 9.826 bzw. 131.761 eigene G1-Takte gespart. Die gesamte Fahrt gewinnt nur 0,046 bzw. 0,003 mm/s.
+
+**Abweichung bei v2 und 16.000.** Der Vergleich gleicher X-Zählstände schlägt einmal an. Die letzten sieben E-Pulse sind in beiden Aufnahmen die einzigen sieben Rückpulse. Der zweite liegt auf #289 304 Takte nach X-Flanke 3.056, im Versuch 729 Takte davor. Die vier Sollperioden 3.054 bis 3.057 stimmen mit 5.504 / 5.659 / 5.828 / 6.013 überein. In allen Vergleichen endet der Versuch mit derselben X-Zuordnung wie oben beim 128er. Je 384 E netto und Vorhalt sowie Rückstand null am Ende. Keine zusätzliche E-Umkehr im Fahrinneren. Eine identische zeitliche Lage aller Impulse ist damit nicht belegt.
+
+**[256 G1, RF2000, 75, Versatz 320](https://github.com/Nibbels/Repetier-Firmware/commit/b4936c9eda448e756cd94df20b83b8f4e3b7ec01).** Doppelte Strecke bei gleicher Segmentlänge, 6.144 X und 768 E netto, 1.740 ms Prüfzeit. Die erste Auswertung beider vollständiger Aufnahmen scheiterte am ersten 16-Bit-Umlauf von Timer5. Der Prüfer verglich den Hardwarezähler mit der ungekürzten Taktzahl geteilt durch 256. Auf den unveränderten Spuren den ursprünglichen Fehler reproduziert, Zähler modulo 65.536 und absolute Frist unabhängig nachgerechnet. Je 17 Heizdienste, kleinste verbleibende Watchdog-Reserve 1.522.575 bzw. 1.524.988 Takte. Je 18 bisherige und zehn zusätzliche Gegenproben verworfen. Kein Eingriff in den Watchdog der Firmware.
+
+Bis zur letzten Bestätigung 172,80 → 196,46 G1/s. Über die ganze Strecke 26,05 → 25,98 mm/s, in der Mitte 25,62 → 25,15. Bei den 128 mittleren Teilstücken zu je 24 X-Schritten steigt das Minimum 13,88 → 20,43 und das Maximum fällt 43,27 → 37,50 mm/s. Summe der absoluten Geschwindigkeitsänderungen 142,55 → 76,49 mm/s. Beide ohne Leerlauf oder inneren Halt, RX-Spitze 126, Rückpulse bei X 6.127 / 6.127 / 6.136 / 6.141 / 6.143 / 6.144 / 6.144. Der einzelne lange Lauf zeigt gleichmäßigere Abschnitte und keine höhere Gesamtgeschwindigkeit.
+
+SHA-256 der komprimierten 256er-Spuren in Tabellenrichtung #289 → Versuch, `34c8bbd36a41ca523c33aa388d1bc6918c35462df3bcafe85ef1195ba798ffc6` und `b2c9d22d2fd7bc0b5ef04d3bb122e97b0d8999e1410eaa275aad829e6a593adc`.
+
+### Heizfreigabe im knappsten Empfangsfenster
+
+**[Zwei wiederholte Programmläufe und Einordnung aller Phasen](https://github.com/Nibbels/Repetier-Firmware/commit/fd760e9a6c229d27c834493608512907d7546a95).** Lokale RF2000-Bilder #289 und 36370aec, je 20 gleiche Versätze bei festem ADC und bei Rampe. Sechs G1 mit Advance 20 ms, B64, 20.000 Kommentarbytes/s im Lastfenster. Auf jeder der 40 neuen Spuren alle 10.108 Bytes verarbeitet, 3.072 X, 384 E netto, positive innere Übergänge, kein Leerlauf. Je 20 veränderte Übergänge verworfen, insgesamt 800. Zehn zusätzliche Änderungen der Zuordnung zwischen Eingangsdaten und Messung verworfen. Kein allgemeiner Maximalnachweis.
+
+| Eingabe | #289 kleinste Reserve | 36370aec kleinste Reserve | Größte Ringbelegung alt → neu | Reserve besser / gleich / schlechter |
+|---|---:|---:|---:|---:|
+| 75 fest | 199 bei 16.640 | 143 bei 12.000 | 149 → 152 | 9 / 2 / 9 |
+| 60 Rampe | 156 bei 12.000 | 182 bei 8.000 | 104 → 103 | 11 / 0 / 9 |
+
+Reserve in CPU-Takten vom abgeschlossenen UDR-Lesen bis zum vollständigen dritten Zeichen. Die Werte rechts von „bei“ sind Startversätze in Takten. **Gleicher Start 12.000** ergibt 273 → 143 fest und 156 → 284 Rampe. Die Differenz der beiden festen Minima beträgt 56 Takte, am gleichen Start sind es 130. Alle bei gleicher kleinster Reserve betroffenen Bytes berücksichtigt. Bei 4.800 fest im Versuch teilen sich zwei Bytes das Minimum von 411. Von 80 Aufnahmen haben genau zwei bei ihrem Minimum ein gerade vollständig empfangenes Byte innerhalb einer Interruptsperre im Vordergrund.
+
+**Beide 370-Takte-Intervalle.** Jeweils 223 ausgeführte Instruktionen nach CLI bis einschließlich Wiederherstellung von SREG in `HAL::setHeaterDuty` aus `Extruder::manageTemperatures`. Der zusätzliche Beobachter zeichnet die Programmadressen auf. Beide vollständigen dekomprimierten Aufnahmen stimmen mit den jeweiligen Originalen überein. Der UART-Empfang läuft im Modell auch bei gesperrten Interrupts weiter.
+
+| Messung | #289 Rampe, Byte 3.709 | 36370aec fest, Byte 5.757 |
+|---|---:|---:|
+| CLI / SREG, Byteadressen | 0x1919e / 0x191ba | 0x13582 / 0x1359e |
+| Intervall in Takten, Ende exklusiv | 4.833.186 bis 4.833.556 | 6.471.654 bis 6.472.024 |
+| Bis zum Ende der Sperre ab vollständigem Byte | 300 | 368 |
+| Sonstiger Vordergrund | 0 | 2 |
+| Timer0 COMPB / Timer1 ohne Verschachtelung / Timer0 OVF | 340 / 371 / 80 | 340 / 314 / 80 |
+| USART bis einschließlich Lesen | 33 | 33 |
+| Gesamt bis zum Lesen / Rest von 1.280 | 1.124 / 156 | 1.137 / 143 |
+
+Im ersten Fall unterbricht COMPB den Timer1. Im zweiten läuft COMPB vor Timer1. Jede Zeitspanne zählt nur zum innersten gerade ausführenden Kontext. Die 370 Takte sind zwei Beobachtungen am gelinkten Programm. Für andere Kanäle, Ablaufpfade und Startphasen ist die längste zusammenhängende Sperre weiterhin gesondert nachzuweisen.
+
+**Entscheidung und nächster Versuch.** 36370aec bleibt separat. Alle Funktionen bleiben erhalten. Vor Änderungen an der Heizfreigabe [Schutzanforderungen](../../docs/heater-safety.md) und den HAL-Abschnitt der Modulreferenz lesen. Als kleinsten isolierten Versuch das Zustandsbyte in `HeaterSample::consume` erst nach erfolgreichem Timer3-Snapshot einmal lesen und unter derselben Sperre einmal zurückschreiben. Die Synchronisation kann den Zustand beim Umlauf ändern. Frische nur für das übereinstimmende Sample löschen, auch eine zu alte Reservierung verbrauchen, neuere Veröffentlichung und Busy erhalten. Im beobachteten Pfad entfallen rechnerisch rund 16 Takte auf wiederholte Speicherzugriffe und Adressbildung. Das ist weder eine gemessene Einsparung noch ein Beleg für die geforderte Reserve. Keine Verschiebung von Prüfungen, Freigabe, Widerruf oder W1C über die Sperrgrenzen.
+
+Zuerst die Heizungs-, ADC- und Abschaltprüfungen sowie die gelinkten Timer3-/Timer5-Nachweise, dann beide Starts 12.000 und alle 40 Startlagen mit unveränderten Eingaben vergleichen. Bei zu geringer Wirkung die Aufteilung der Arbeit im Zusammenhang mit COMPB und Timer1 untersuchen. Die Gleichzeitigkeit gezielt nachstellen, damit ein reiner Phasenwechsel sichtbar bleibt. Für die Annahme weiterhin den Geschwindigkeitsgewinn auf dem Weg und die E-Pulse gegenprüfen. Der längere Lauf hat den höheren ACK-Durchsatz bereits als alleinige Messgröße widerlegt.
+
+**Wiederholung.** Auf dem [Messzweig fd760e9a](https://github.com/Nibbels/Repetier-Firmware/tree/fd760e9a6c229d27c834493608512907d7546a95/tools/task0032) die beiden Ausgangsbäume [fest](https://github.com/Nibbels/Repetier-Firmware/tree/4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4) und [Rampe](https://github.com/Nibbels/Repetier-Firmware/tree/365a03a340862c75a9a12e257ce72b3b31620311) als fixsim und fixramp verwenden. Die geprüften Bäume stimmen mit diesen Quellständen überein. In g1_rx_ring gelten die Varianten paired für #289 und projecteq für 36370aec. Fester B64-Messstand mit erweiterten Versätzen, Rampe mit ihren vorhandenen Versätzen. g1_rx_mask_phase wertet die geprüften .stats neben den .z aus. g1_rx_mask_owner braucht je einen eigenen Prozess mit gebundenem Messstand, zugehöriger Build-ZIP, entpacktem Build und 12.000er-Aufnahme. Die wiederholten Läufe binden Auftrag und alle Beobachtungen unabhängig vom Erstellzeitpunkt der ZIP. Zusätzlich müssen ELF, Build, Messwerk und die komplette Wiederholung einschließlich Metadaten zusammenpassen.
+
+Komprimierte Spuren SHA-256 für die beiden Programmadressprüfungen in Tabellenreihenfolge Rampe → fest, `b03c1f4c73ad8d282d53aacb11044099d3ae89b9a64f9d9b85676ed9a5c5a9ed` und `f886be03cbcf780842d7828e892bc6bbffc584733c59135b466bcf8733783245`.
