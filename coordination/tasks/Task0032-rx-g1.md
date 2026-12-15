@@ -515,3 +515,29 @@ Gezählt werden alle G1-Ausführungen ohne Unterbrechungen, die 3.072 Timer1-Auf
 [693fbd4a](https://github.com/Nibbels/Repetier-Firmware/commit/693fbd4a1eb3b3f17ac3d5474ecabe8930342262) ergänzt den unabhängigen Rampenvergleich. Main und Versuch bestehen 23 Pfade, 26.052 Schritte, 61 Übergänge und neun Wiederanläufe. Bei 9.142 ist nach der stabilen Phase der Wechsel auf Skala 1.034 zu beachten. Ein weiterer Fall hält die Wurzel auf 1.000, während die Energie von 1.001.280 über 1.000.440 auf 1.000.000 fällt. Lokale Gegenproben für Skala, Bremsung, exakte Energie, unzureichende Ausstiegsreserve, Neuberechnung und Initialisierung verworfen. Die vorherige Prüfung übersah die ausgelassene Bremsprüfung und die ungenaue Energieprüfung.
 
 Lokaler AVR-Bau bb214c91b62492a408557eb0c66f26629c4a7cd5, Repetier-Teilbaum 22fdf1cb5c082b9042cf2db0d98429421b867354, ZIP-SHA-256 9317ecfa09921e6d02e0697e00c687c35365fd8a194ba08853259e4dc4468e85. Auf allen vier Boards +66 Bytes Flash und unverändertes globales SRAM. Die ersten zehn Quell- und Hostprüfungen einschließlich der neuen Rampenprüfung bestehen. [Messzweig a9954720](https://github.com/Nibbels/Repetier-Firmware/commit/a9954720c0ff58d9f2983e298e7e0f17f07ff28f). PR-Testmerge d0c32793471d2a6393b3570d657b9ae65271dae9. [Canonical #2913](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49639309848) und [Native #1349](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49639309648) gestartet, [Simulation #1869](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49639309667) grün. Keine Übernahme auf Main.
+
+### Preis pro Wiederverwendung und Häufigkeit
+
+[Prüfer cab2da7c](https://github.com/Nibbels/Repetier-Firmware/tree/cab2da7c4c8b40bc6fef1759efc3ff09ce12b98f/tools/task0032). `g1_rx_plateau_cost.py` mit #2912 und dem oben genannten lokalen ZIP vergleicht pro Board zehn Pfade beider Fassungen. Die Instruktionen sind an die gelinkten Bytes und die jeweilige Prüfsumme gebunden. Gezählt wird ab Rückkehr von updateAdvanceSteps bis vor das Schreiben von queuedRate. Gesunder XY-Schritt ohne Unterbrechung, positive Rate. Die beiden Werte stehen für innerhalb und außerhalb des Bremshorizonts.
+
+| Fall | #2912 in Takten | #290 lokal in Takten |
+|---|---:|---:|
+| Erstes erfolgreiches Wiederverwenden bis zur Ausstiegsenergie | 181 / 160 | 206 / 184 |
+| Weitere Wiederverwendung nach Bestätigung | 181 / 160 | 84 / 84 |
+| Oberhalb der Ausstiegsenergie, nur außerhalb | 160 | 182 |
+| Ungleiche Rate, nur bis zum Bremsaufruf in der Neuberechnung | 81 | 88 |
+
+Eine weitere erfolgreiche Wiederverwendung amortisiert den ersten Treffer in diesem Ausschnitt. Bei einem Wechsel der Skala nach Bestätigung sinkt der Aufwand bis vor das Schreiben der Skala von 148 / 127 auf 93 / 93. Keine Schätzung der Gesamtersparnis aus diesen Differenzen. Die bedingte Obergrenze des vollständigen Timer1-Eigenaufwands bei Gruppengröße eins steigt auf allen vier Boards um sieben Takte auf 12.982 / 13.304 / 13.304 / 12.934. Die getrennte obere Schranke für den gesperrten Aufnahmepfad bleibt 1.765 / 1.767 / 1.767 / 1.751. Stackdiagnose Vordergrund 1.672 / 1.686 / 1.686 / 1.684 Bytes, Timer1 103 und größte geschachtelte PWM 40 / 41 / 41 / 41. Bedingter Rest 786 / 639 / 619 / 773 unverändert. Reihenfolge RF1000, RF2000, RF2000v2, RF2000-X44.
+
+**Messung mit Advance und Kredit 127.** `g1_rx_plateau_steps.py` klassifiziert die vollständige Fahrt aus der bereits geprüften .z-Spur und dem gleichnamigen .charge-Bericht. Beide Auswertungen müssen die gleiche Timer1-Eigenzeit ergeben. Als Folge zählen veröffentlichungsfreie innere Schritte nach der ersten Bestätigung innerhalb derselben Generation und Reserve. Die Zuordnung ist aus der Spur hergeleitet. Die Referenz besitzt kein solches Zustandsbit. Alle übrigen inneren Schritte dieser vier Paare sind Ersttreffer oder Neuberechnungen. Segmentgrenzen zählen in der Eigenzeit mit.
+
+| Board und Soll in mm/s | G1 | Folge vorher → nachher | Neuberechnungen vorher → nachher | Änderung Timer1 in Takten | Mitte vorher → nachher in mm/s | Gesamt vorher → nachher in mm/s |
+|---|---:|---:|---:|---:|---:|---:|
+| RF2000 60 | 48 | 2.598 → 2.598 | 381 → 381 | −245.557 | 42,38 → 42,43 | 37,15 → 37,13 |
+| RF2000 60 | 96 | 2.175 → 2.216 | 725 → 684 | −245.561 | 37,79 → 41,02 | 30,71 → 32,44 |
+| RF2000v2 60 | 96 | 1.975 → 1.643 | 932 → 1.275 | +109.086 | 38,74 → 37,20 | 32,06 → 32,16 |
+| RF2000 75 | 128 | 1.637 → 1.859 | 1.230 → 996 | −326.464 | 28,56 → 27,38 | 26,93 → 26,56 |
+
+**Gegenfälle.** Beim 48er erfolgt der Wechsel 9.142 auf 9.116 in G1 43 am Ereignis 2.711 statt 2.712. Beim 96er des RF2000 verkürzen sich die Sollperioden in der Mitte in Summe um 344.732 Takte. Bis zur Zählerprobe fallen 3.120 Takte mehr an. Beim v2 kosten allein die Aufrufe mit Neuberechnung 690.871 Takte mehr. In vier der 1.488 inneren Abstände seines Mittelfensters würde selbst ein pauschaler Vorlauf um acht Takte den 3.000er-Zweig wechseln. Kein Abzug am Termin.
+
+Im 128er bei 75 wechselt die Obergrenze von G1 57 auf 58 von 11.428 auf 4.000 statt von 5.525 auf 5.124. Der Vorhalt sinkt bei Schritt 1.368 von elf auf zehn, der offene Saldo dabei von −1 auf −2. Ein Rückpuls folgt in Takt 6.480.717 im ersten Schritt des nächsten Segments. Die sieben weiteren Rückpulse liegen wie in der Referenz im letzten Segment. 392 vor und acht zurück statt 391 und sieben, netto jeweils 384, am Schluss Saldo und Vorhalt null. Diese Phasenänderung muss im Vergleich erhalten bleiben. Die genaue Ursache des Deckels, weitere Startzeiten und die Übernahme sind offen.
