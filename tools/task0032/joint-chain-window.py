@@ -465,15 +465,17 @@ def review_prepared_queue_source(root):
         # energy to before - drop. Its cap decreases by exactly drop.
         # Neither flattened horizon uses this carry. Re-arm, repeat
         # and transfer all reset it before reserving another exit.
-        # Square the target once. The rising shortcut is admissible only
-        # for before <= target <= exit, a lower bound on every cap.
+        # For before <= target <= exit every cap is high enough. Also
+        # allow before <= target when remaining-1 >= positive horizon.
+        # That cap is UINT32_MAX and cannot set the braking latch.
+        # Neither flattened horizon satisfies the distance predicate.
         # A cached peak at or below the reserved exit is also exact inside
         # the stopping horizon. A one-unit smaller exit excludes reuse.
         # Only the completed interior slot checks reuse. Both rates, exact
         # energy, scale, brake and horizon still gate it. Tag both recompute
         # and period loads as queueEnergyPlan on the new linked images.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","44ca7c01d412b4def4917f016861641c91865dc86f2856b4fd5ecbf2e95dc6c9"),
+         "\n// Isolate completion from step scheduling.","50f71778c83d2b14de6766eae96e6061f1166a3b42ed1d1941c574cb4bcde597"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",

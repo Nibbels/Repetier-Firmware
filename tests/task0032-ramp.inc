@@ -110,14 +110,21 @@ static void rampDifferential() {
     for (unsigned mode=0;mode<5;++mode) {
         const Leg full={512,11428u*11428u,false};
         path(11428,228570,{full,full,full,full,full,{512,0,false}},mode);
+        // The first loaded 0-to-0 X/E leg reaches the horizon before the
+        // rising ramp meets the braking cap. No preceding through segment.
+        path(11428,228570,{{512,0,false}},mode);
         // Five steps are exactly at the 1/32 cutoff. Six steps allow
         // a hump. Then a flattened fall and rise share the non-square
         // energy 950000 rather than the square of the truncated root.
         path(2000,6250,{{80,1000000,false},{5,1000000,true},{6,1000000,false},
             {6,950000,true},{6,1000000,true},{80,0,false}},mode);
     }
+    // Horizon 2. At remaining == 2 a second acceleration would leave
+    // insufficient room for the final stop. One more slot permits it.
+    path(2000,1000000,{{3,0,false}},0);
+    path(2000,1000000,{{4,0,false}},0);
     path(1,1,{{3,0,false}},0);
     path(31250,1023999999,{{7,0,false}},0);
-    assert(paths==12 && resumes==3);
+    assert(paths==19 && resumes==6);
     std::printf("PASS %u ramp paths, %u slots, %u joins, %u re-arms\n",paths,slots,joins,resumes);
 }

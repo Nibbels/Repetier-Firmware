@@ -75,7 +75,7 @@ def measure(archive):
             assert sha256(z.read(f'{BOARD}/build/Repetier.ino.{ext}')).hexdigest() == digest
     image = Image(str(archive), BOARD)
     timer_commit_layout(image)
-    profiles = {f'{a}-{b}': profile(image, a, b) for a, b in ((0, RATE), (RATE, RATE), (RATE, 0))}
+    profiles = {f'{a}-{b}': profile(image, a, b) for a, b in ((0, 0), (0, RATE), (RATE, RATE), (RATE, 0))}
     return dict(sha=meta['sha'], archive=sha256(archive.read_bytes()).hexdigest(),
                 elf=board['elf_sha256'], profiles=profiles, releaseProof=False)
 

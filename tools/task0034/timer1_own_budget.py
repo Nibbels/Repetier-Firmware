@@ -313,7 +313,12 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
             'if (end==cap && clock.steps && clock.steps!=UINT32_MAX && cap!=UINT32_MAX)\n'
             '        queuedOnRamp=true;',
             'if (queuedOnRamp) {\n        end=clock.ticks-(move.lookahead.accelerationPrim<<1);',
-            'else if (clock.ticks<=targetEnergy && targetEnergy<=queuedExitEnergy) {\n'
+            'else if (clock.ticks<=targetEnergy &&\n'
+            '               (targetEnergy<=queuedExitEnergy ||\n'
+            '                (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {\n'
+            '        // With a positive horizon, remaining > horizon means the next\n'
+            '        // boundary is still uncapped. Zero and UINT32_MAX are the two\n'
+            '        // flattened profiles. Neither can enter by this distance check.\n'
             '        const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);\n'
             '        end=next<targetEnergy ? next : targetEnergy;',
             'move.flags |= FLAG_REPEAT_DONE;\n        move.stepsRemaining=move.delta[move.primaryAxis];',

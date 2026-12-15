@@ -261,7 +261,8 @@ PINS = {
     # See task0032-ramp.inc. Rate, root, period and nominal E rules remain.
     # Reuse of the same armed period now precedes the call into the
     # energy calculation. Nominal base counts and E admission are unchanged.
-    'Repetier/StepExecutor.cpp': '936d0f05b608b0552a8c49ee29eb67f05081a54042ab3ffbd80684be686bee35',
+    # A positive horizon <= remaining AFTER the slot leaves the cap unbounded.
+    'Repetier/StepExecutor.cpp': '88c196a853b4dac337231c91ee71fae91aeaeb330751ed627477b83dbc989e0d',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',

@@ -737,7 +737,12 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     uint32_t end;
     if (queuedOnRamp) {
         end=clock.ticks-(move.lookahead.accelerationPrim<<1);
-    } else if (clock.ticks<=targetEnergy && targetEnergy<=queuedExitEnergy) {
+    } else if (clock.ticks<=targetEnergy &&
+               (targetEnergy<=queuedExitEnergy ||
+                (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {
+        // With a positive horizon, remaining > horizon means the next
+        // boundary is still uncapped. Zero and UINT32_MAX are the two
+        // flattened profiles. Neither can enter by this distance check.
         const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);
         end=next<targetEnergy ? next : targetEnergy;
     } else {
