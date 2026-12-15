@@ -26,6 +26,10 @@ assert doc['sources']=={p.name:sha(p.read_bytes()) for p in (root/'g1_rx_m112.py
 # Static independently extracted ELF and call-site pins for each build.
 # Include calls both above and below 64 KiB. AVR stores return word addresses.
 pins={
+    '248fdb4d20639d72e07b82ef6e265c29e270464a':(
+        '739412ba90abb2d82987e0940edf8ffb49cdc800e8b56cacfcd8e598c1f0af1f',
+        'ceed04314283535668ee5d04997ff87527c7703653423b31f1612ced61cca371',
+        0x219f4,0x1e76c,0x1886a,0x1aec0,0x19e8e,8129535,115,329),
     '8e271144f8f29182ad297401c0c6c03137d77967':(
         '218e5d10d02d2ff7069dbc5c5637a94902494c4995a930bee5ef526c8bb147d5',
         '34e140e06eb34ddf019169dd045245c93867eef92e269621aba5c9098000c7b1',
