@@ -181,9 +181,15 @@ def verify(ins, labels, target, cost, mask):
     fail=nxt(nxt(pc))
     assert op(fail)=="call" and "failHeaterLease()" in labels[dest(fail)] and nxt(fail)==vc
     pc=nxt(vc)
-    assert (op(pc),arg(pc))==("and","r24, r24") and op(nxt(pc))=="brne"
-    rejected=nxt(nxt(pc))
-    assert op(rejected)=="rjmp" and dest(nxt(pc))==nxt(rejected)
+    assert (op(pc),arg(pc))==("and","r24, r24")
+    branch=nxt(pc)
+    if op(branch)=="breq":
+        # Short PWM frame (RF1000) reaches the reject block directly.
+        rejected=dest(branch)
+    else:
+        jump=nxt(branch)
+        assert op(branch)=="brne" and op(jump)=="rjmp" and dest(branch)==nxt(jump)
+        rejected=dest(jump)
     high=[]
     for site in vg:
         if op(site)=="sbi" and arg(site) in ("0x05, 4","0x0e, 2"):
@@ -194,7 +200,8 @@ def verify(ins, labels, target, cost, mask):
     assert len(high) in (2,3)
     for site in high:
         dominates(vg,pwm,vc,site)
-        assert not nx.has_path(vg,dest(rejected),site)
+        dominates(vg,pwm,branch,site)
+        assert not nx.has_path(vg,rejected,site)
     # watchdogActive=false cannot have live demands: startup/stop ownership
     # reviewed on the same source+ELF pin. Active progress failure latches
     # heaterLeaseFailed, making checkHeaterLeases return false.

@@ -75,7 +75,9 @@ PINS = {
     # Timer1 rechecks E after one shared IRQ opportunity. OCR0B
     # owner, phase, increment and overflow code are unchanged. Recompute
     # IRQ work, masks and nested return bounds on this exact image.
-    "HAL.cpp": "a1c112b9bb06b87aa340453a8f0cb61b754d3e5b",
+    # Consume now retires a post-snapshot reservation in one store.
+    # No Timer0 or IRQ ownership change. Refresh all linked bounds.
+    "HAL.cpp": "10ab5d6a9884a5712597160610e1f8564630cd8c",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
