@@ -15,30 +15,41 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        part: [0, 1, 2, 3]
+        include:
+          - { series: fixed, part: 0, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
+          - { series: fixed, part: 1, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
+          - { series: fixed, part: 2, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
+          - { series: fixed, part: 3, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
+          - { series: fixed, part: 4, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
+          - { series: fixed, part: 5, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
+          - { series: ratio, part: 0, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
+          - { series: ratio, part: 1, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
+          - { series: ratio, part: 2, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
+          - { series: ratio, part: 3, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: efa38704a1e24d053c6ca549f3d8bcae95956ad4
+          ref: f3dec4168f43771508c0b83426ef2e33587c185f
           path: meter
           persist-credentials: false
-      - name: Fetch existing Canonical 2896 for changing ADC inputs
+      - name: Fetch existing Canonical 2896 for the remaining reference cases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16821977520/zip" > "$RUNNER_TEMP/firmware.zip"
           echo "6e2b9c66a746dd73076171c6ce96de932b5583e6aaa223c1b7dd254937b63562  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-      - name: Collect heated RF2000 traces using the original linked images
-        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ramp ${{ matrix.part }}
+      - name: Collect the additional RX and E traces using the original linked images
+        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }} --parts ${{ matrix.parts }} --indices "${{ matrix.indices }}"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           path: ${{ runner.temp }}/captures/
-          name: rx-ramp-${{ github.sha }}-${{ matrix.part }}
-          compression-level: 0
+          name: rx-${{ matrix.series }}-${{ github.sha }}-${{ matrix.part }}
+          compression-level: ${{ matrix.series == 'ratio' && 4 || 0 }}
           retention-days: 2
           if-no-files-found: error

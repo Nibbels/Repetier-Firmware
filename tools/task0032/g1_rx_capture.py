@@ -18,6 +18,12 @@ from zipfile import ZipFile
 
 def jobs(bench, series):
     offsets = (640, 4096, 16000)
+    if series == 'ratio':
+        for mode in ('off','on'):
+            for timing in ('ratios','bursts'):
+                for board in bench.BOARDS:
+                    yield 'ratio', (board, timing, mode, None, None, None)
+        return
     if series == 'ramp':
         # Keep the original three offsets and zero distinct. Importing the
         # local trial module would change the canonical checker's SHA.
@@ -45,6 +51,8 @@ def jobs(bench, series):
 
 def filename(bench, item):
     folder, job = item
+    if folder == 'ratio':
+        return Path(folder) / f'{job[0]}-{job[1]}-{job[2]}.json'
     if folder == 'stall':
         return Path('joint') / f'stall-{job[0]}-{job[3]}.z'
     return Path(folder) / bench.name(job)
@@ -52,6 +60,10 @@ def filename(bench, item):
 
 def invocation(bench, job):
     board, kind, mode, feed, finish, delay = job
+    if kind in ('ratios','bursts'):
+        return [bench.HERE/'g1_stream_linked.py', '--board', board,
+                '--case', 'xe-eight-128-'+kind+'-'+mode,
+                '--archive-sha256', bench.DIGEST, '--tested-sha', bench.SHA]
     opts = ['--feed',str(feed)]
     if kind == 'stall':
         return [bench.HERE/'g1_progress_stall.py', *opts, '--board', board]
@@ -72,10 +84,12 @@ def main():
     p.add_argument('bench', type=Path)
     p.add_argument('archive', type=Path)
     p.add_argument('out', type=Path)
-    p.add_argument('series', choices=('fixed','ramp'))
+    p.add_argument('series', choices=('fixed','ramp','ratio'))
     p.add_argument('part', type=int)
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--list', action='store_true')
+    p.add_argument('--indices', help='Only missing members of a previously collected set')
+    p.add_argument('--parts', type=int, help='Number of partitions for that subset')
     a = p.parse_args()
     src = (a.bench/'tools/task0032').resolve()
     sys.path.insert(0, str(src))
@@ -84,8 +98,16 @@ def main():
     tasks = list(jobs(bench, a.series))
     import g1_combined_check
     assert (bench.SHA, bench.DIGEST) == (g1_combined_check.SHA, g1_combined_check.DIGEST)
-    count, parts = (28, 4) if a.series == 'ramp' else (164, 10)
+    count, parts = {'ramp': (28, 4), 'fixed': (164, 10), 'ratio': (16, 4)}[a.series]
     assert len(tasks) == len({filename(bench, job) for job in tasks}) == count
+    if a.indices:
+        indices = [int(i) for i in a.indices.split(',')]
+        assert indices == sorted(set(indices)) and 0 <= min(indices) <= max(indices) < count
+        tasks = [tasks[i] for i in indices]
+        assert a.parts and 1 <= a.parts <= len(tasks)
+        parts = a.parts
+    else:
+        assert a.parts is None
     assert 0 <= a.part < parts and a.jobs > 0
     chosen = tasks[a.part::parts]
     if a.list:
@@ -112,7 +134,10 @@ def main():
             subprocess.run([sys.executable, '-B', *invocation(bench, job),
                             '--archive', archive, '--evidence', evidence, '--out', path], check=True)
             elf = summary['targets'][board]['elf_sha256']
-            if folder == 'stall':
+            if folder == 'ratio':
+                # Run g1_ratio_matrix --verify-only on the full reassembled set.
+                print(path.name, sha256(path.read_bytes()).hexdigest(), flush=True)
+            elif folder == 'stall':
                 bench.stall.verify(path, board, feed, elf)
                 print(path.name, 'forced cut', sha256(path.read_bytes()).hexdigest(), flush=True)
             else:
