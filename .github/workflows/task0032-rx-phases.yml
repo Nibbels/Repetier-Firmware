@@ -8,47 +8,257 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  DIAGNOSIS: 93aa6711032f1f6b738151aa95e78c2a2bd8ba4b
+  TESTED: 0f8ac32cd52b52998bd0e13bfa983a2b27639865
+  TRIAL: equal
 jobs:
-  verify:
+  inputs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.input.outputs.artifact-id }}
+      digest: ${{ steps.pin.outputs.digest }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 6acd6cfe5270a9581c3ebdf64a94623c542de7d1
+          ref: ${{ env.TESTED }}
           persist-credentials: false
-      - name: Recheck 80 captures from run 49692422667 and preserve the compact receipts
+      - run: |
+          test "$(git rev-parse HEAD)" = "$TESTED"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Produce independent simulation inputs for comparison with the mandatory full build
+        run: |
+          set -euo pipefail
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          out="$RUNNER_TEMP/firmware-evidence"
+          python3 tools/task0003-baseline.py "$out" --avr-only
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 -m venv "$RUNNER_TEMP/a73-venv"
+          "$RUNNER_TEMP/a73-venv/bin/python" -m pip install networkx==3.4.2
+          python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
+          digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
+          mkdir -p "$out/task0032"
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/task0032/irq-cpu.json"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json"
+      - uses: actions/upload-artifact@v7.0.2
+        id: input
+        with:
+          path: ${{ runner.temp }}/firmware-evidence/
+          name: rx-inputs-${{ github.sha }}
+          retention-days: 2
+          if-no-files-found: error
+      - id: pin
+        env:
+          HASH: ${{ steps.input.outputs.artifact-digest }}
+        run: |
+          h="${HASH#sha256:}"
+          [[ "$h" =~ ^[0-9a-f]{64}$ ]]
+          echo "digest=$h" >> "$GITHUB_OUTPUT"
+
+  phases:
+    needs: inputs
+    env:
+      ARTIFACT: ${{ needs.inputs.outputs.artifact }}
+      DIGEST: ${{ needs.inputs.outputs.digest }}
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4
+          path: fixed
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 365a03a340862c75a9a12e257ce72b3b31620311
+          path: ramp
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.DIAGNOSIS }}
+          path: diagnosis
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TESTED }}
+          path: tested
+          persist-credentials: false
+      - name: Require this run’s pinned simulation artifact for the coupled AVR tests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          mkdir -p checks/parts
-          fetch() {
-            local file="v2part$1.zip"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$2/zip" > "$file"
-            echo "$3  $file" | sha256sum --check
-            echo "$1 $2 $3" >> checks/inputs.txt
-          }
-          fetch 0 16951981864 299be7bcd1e938d2a0c1bb9d822a595d16073fb70e4a354d894b8b6a0f479444
-          fetch 1 16950233278 7c53e5981a496b348968429609ea31ca3378e84d57000bbb2a81d4f99b7074e5
-          fetch 2 16951162655 c5b62e7ddfa39310f5943476ace9f98e86b5df7ad96258c6ec6f6f74a690df6f
-          fetch 3 16950144847 834f53da1f74c34b981546c5b4a76bf4fb5b2f8314a981dcaed6b34b90310672
-          fetch 4 16950837670 a6573517fc1666982cedd69fe1e6799848da5aad9ad1d14182b268e945fac787
-          fetch 5 16951347956 dfc13366b837a833bab7da35e75db2961baccb8b2b12f31504164a00e2933200
-          fetch 6 16951517763 ef981571f6d8e3c06ce4b39e87d1e81ede9571732cf310a2a69e6ca55748b35f
-          fetch 7 16952525672 58ce8f04225dc224b32bd9c8b9218585d72999c6b3f0612f0275ce6736dc2fb6
-          fetch 8 16952750294 74b1026d7b2783c88f13b2a65f10e940d19542612aaa045c7c45f604a470fd22
-          fetch 9 16951398282 08029b7219f862081a864b43677e2f87e39db7c30b89e59bcf41aa8a0c9fa1ac
-          python3 -B tools/task0032/g1_rx_v2_windows.py v2part{0..9}.zip > checks/report.json
-          echo "4dacb5c4df0e90ea3b496142568663296ca8883cc95067b6c3ab7fb424abe0fa  checks/report.json" | sha256sum --check
-          for file in v2part{0..9}.zip; do
-            unzip -nq "$file" '*.stats' -d checks/parts
-          done
-          test "$(find checks/parts -name '*.stats' | wc -l)" -eq 80
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "$DIGEST  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Verify the two ADC profiles and the physical credit-controlled paths
+        run: |
+          mkdir "$RUNNER_TEMP/series"
+          cd "$RUNNER_TEMP/series"
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_grant_series.py" \
+            "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/ramp" "$GITHUB_WORKSPACE/tested" \
+            "$RUNNER_TEMP/firmware.zip" "$DIGEST" "$TRIAL" ${{ matrix.part }} 159
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with:
-          path: checks/
-          name: checked-v2-windows-${{ github.sha }}
-          retention-days: 7
+          path: ${{ runner.temp }}/series/outputs/
+          name: rx-phase-${{ github.sha }}-${{ matrix.part }}
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+
+  capture:
+    needs: inputs
+    env:
+      ARTIFACT: ${{ needs.inputs.outputs.artifact }}
+      DIGEST: ${{ needs.inputs.outputs.digest }}
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - { series: paired, part: 0 }
+          - { series: paired, part: 1 }
+          - { series: paired, part: 2 }
+          - { series: paired, part: 3 }
+          - { series: paired, part: 4 }
+          - { series: paired, part: 5 }
+          - { series: paired, part: 6 }
+          - { series: paired, part: 7 }
+          - { series: paired, part: 8 }
+          - { series: paired, part: 9 }
+          - { series: ratio, part: 0 }
+          - { series: ratio, part: 1 }
+          - { series: ratio, part: 2 }
+          - { series: ratio, part: 3 }
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4
+          path: fixed
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.DIAGNOSIS }}
+          path: diagnosis
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TESTED }}
+          path: tested
+          persist-credentials: false
+      - name: Require this run’s pinned simulation artifact for the coupled AVR tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "$DIGEST  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Bind the fixed meter and require complete delivery
+        run: |
+          mkdir "$RUNNER_TEMP/binding"
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_joint.py" \
+            "$RUNNER_TEMP/firmware.zip" "$DIGEST" "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested" --trial "$TRIAL"
+          python3 -B "$GITHUB_WORKSPACE/tools/task0032/g1_rx_capture.py" meter \
+            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          path: ${{ runner.temp }}/captures/
+          name: rx-${{ matrix.series }}-${{ github.sha }}-${{ matrix.part }}
+          compression-level: ${{ matrix.series == 'ratio' && 4 || 0 }}
+          retention-days: 2
+          if-no-files-found: error
+
+  verify:
+    if: always() && !cancelled() && github.repository == 'Nibbels/Repetier-Firmware'
+    needs: [inputs, capture]
+    env:
+      ARTIFACT: ${{ needs.inputs.outputs.artifact }}
+      DIGEST: ${{ needs.inputs.outputs.digest }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4
+          path: fixed
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.DIAGNOSIS }}
+          path: diagnosis
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TESTED }}
+          path: tested
+          persist-credentials: false
+      - name: Require this run’s pinned simulation artifact for the coupled AVR tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "$DIGEST  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Bind the fixed meter and require complete delivery
+        run: |
+          mkdir "$RUNNER_TEMP/binding"
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_joint.py" \
+            "$RUNNER_TEMP/firmware.zip" "$DIGEST" "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested" --trial "$TRIAL"
+      - name: Check sizes, digests and complete partition map on this exact run
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/tools/task0032/g1_rx_capture.py" meter \
+            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/results" --assemble
+      - name: Independently verify all 108 heated deliveries and UART margins
+        run: |
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_delivery.py" meter \
+            ../results/joint ../results/delivery.json --trial "$TRIAL" "$TESTED" "$DIGEST" --jobs 4
+      - name: Require the full independent motion, refill and extrusion checks
+        if: always() && !cancelled() && steps.collect.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_ratios.py" meter \
+            ../results/ratio --trial "$TRIAL" "$TESTED" "$DIGEST"
+      - name: Require all eight expiry cuts and every prefix mutation
+        if: always() && !cancelled() && steps.collect.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/tools/task0032/g1_rx_capture.py" meter \
+            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/results" --stalls
+      - uses: actions/upload-artifact@v7.0.2
+        if: always() && !cancelled() && steps.collect.outcome == 'success'
+        with:
+          path: |
+            ${{ runner.temp }}/results/partitions.json
+            ${{ runner.temp }}/results/delivery.json
+            ${{ runner.temp }}/results/ratio/summary.json
+            ${{ runner.temp }}/results/stalls.json
+          name: rx-checks-${{ github.sha }}
+          retention-days: 2
           if-no-files-found: error
