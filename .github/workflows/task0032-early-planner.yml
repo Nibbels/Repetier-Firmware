@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   TZ: UTC
-  TARGET_SHA: '5cceaadf9b181a567c60b210bcd4cb5f21aaca25'
+  TARGET_SHA: 'e96cf4e6cf81e10208fd34a848688f3a6ee61159'
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   linked:
