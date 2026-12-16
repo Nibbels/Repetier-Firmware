@@ -289,8 +289,8 @@ def observe(raw, report, board, seed):
         reverseAtX=[bisect_left(x, c) for c in reverse], reverseCycles=reverse,
         lastXrise=x[-1], lastEfall=e['pulses'][-1]['fall'], afterXcycles=e['pulses'][-1]['fall']-x[-1],
         tail=tail, txOrder=raw['actualTx'].get('emptyCompletionStore'),
-        pathError=tracking_error(1, times, rates, base, rises, net, gain=GAIN),
-        tailError=tracking_error(503, times, rates, base, rises, net, gain=GAIN))
+        pathError=tracking_error(1, times, rates, base, rises, net, gain=GAIN, leads=leads),
+        tailError=tracking_error(503, times, rates, base, rises, net, gain=GAIN, leads=leads))
     return metrics, by_x, leads
 
 

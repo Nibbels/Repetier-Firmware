@@ -2,8 +2,8 @@
 
 1. **Frage.** Kann die kürzere Freigabe gemeinsam mit der schnelleren Planung die bisherige Empfangsreserve und das Extrusionsverhalten halten?
 2. **Referenz.** [Main 68265bd8 und #289](https://github.com/Nibbels/Repetier-Firmware/blob/b4b14f2928d380cada12c73cc06bf72578991c6c/coordination/tasks/Task0032-rx-g1.md#integration-von-289), Entwicklung, keine Hardwarefreigabe.
-3. **Befunde.** [#291](#nachprüfung-von-291) verworfen, [18](#gleicher-rohwert-bei-neuer-messung) mit zusätzlicher E-Umkehr ebenfalls. [20](#auswertung-20) auf der Firmware aus [#294](https://github.com/Nibbels/Repetier-Firmware/pull/294) besteht die 108+16+8 Lastfälle. Bei v2 mit 30 mm/s sinkt der Abstand auf 388 Takte. Bei 96 G1 steigt der mittlere Betrag der E-Abweichung vom ungerundeten Soll.
-4. **Weiter.** [21](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49692422667) über je 20 Kabelstarts bei zwei Zählerlagen pro Bild auswerten. Mechanische Folge und gerundetes Advance-Soll separat prüfen. In #294 Pflichtläufe und Bildidentität nach Ergänzung der EEPROM- und DMS-Tests prüfen.
+3. **Befunde.** [20](#auswertung-20) auf [#294](https://github.com/Nibbels/Repetier-Firmware/pull/294) besteht die 108+16+8 Lastfälle, [21](#empfangsreserve-auf-v2) bestätigt die v2-Reserve in beiden 20er-Reihen. [Über die ganze Strecke](#geschwindigkeit-und-gerundeter-vorhalt) ist RF2000/96 in allen sechs Starts unruhiger und führt den ganzzahligen Vorhalt im Mittel schlechter nach. Keine Übernahme allein aufgrund grüner CI.
+4. **Weiter.** Einbrüche der Obergrenze bei erstem vollständigem Nachschubfenster und sofortigem Wegfall nach über 8 ms begrenzen. 95/273, gemischte Strecken und 40er-Ring vor einem AVR-Vergleich prüfen. Kein Absenken der E-Anforderungen. Exakte Pflichtläufe #294 und Bildidentität nach den EEPROM- und DMS-Ergänzungen separat prüfen.
 
 ## Warum viermal dieselbe Diagonale geprüft wurde
 
@@ -178,3 +178,33 @@ Nextcloud `Repetier-Firmware-Archive/new-evidence/Task0032/`, jeweils vollständ
 
 - [Eingabebilder](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49692237225), `pwm-20-inputs-1417f4e5-artifact-16948364935.zip`, 37.756.296 Byte, SHA-256 662b9b81235c43468575fc65485afdcb0902f49660c88f8e92c93168bfd45a93. Eindeutige vier Eingaben für 20 und 21.
 - [Prüfdaten](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49692115789), `pwm-20-checks-1417f4e5-artifact-16949784516.zip`, 43.973 Byte, SHA-256 ec9fc73905d79998a2dcc7b34e76d5ca0b1b29199e9ebc256e01e0175920580d. Messwerte und Manifest der 132 Spuren.
+
+## Empfangsreserve auf v2
+
+[21](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49692422667) auf 13adbd0625609dd9849357eeb20dff547e16c184, [Messwerkzeug](https://github.com/Nibbels/Repetier-Firmware/commit/4d956f61242a5b643412b2d9a27eb7c8c32835d8). Die Originalbilder von #289 und 20 auf je 20 Startversätzen bei zwei Anfangslagen. Sechs X512/E64 mit 30 mm/s, 10.108 Zeichen, fester ADC. Warmes Modell bei Zählerstand null. B64 und B159 entsprechen den Anfangswerten der Firmware. B0 und B31 modellieren den nächsten Termin bei laufendem Raster. Kein Kaltstartnachweis. 80/80 mit 391 Vorwärts- und sieben Rückpulsen, 384 E netto, maximal zwei offen, maximal 72 Byte Rückstand. Keine Verluste. Alle UDR-Leseenden gegen das jeweils dritte vollständige Zeichen geprüft.
+
+| #289 → 20 | Minimum | Median der Minima | Fenster unter 640 / unter 320 Takten | bessere / schlechtere Starts | späteste Nachstellung | Tempo mm/s |
+|---|---:|---:|---:|---:|---:|---:|
+| B64 → 159 | 193 → 321 | 377 → 481,5 | 162 / 13 → 76 / 0 | 15 / 5 | 606 → 528 | 23,7475 → 23,7255 |
+| B0 → 31 | 189 → 317 | 397 → 494,5 | 147 / 7 → 65 / 1 | 17 / 3 | 598 → 516 | 23,7486 → 23,7249 |
+
+Je Zelle für Fenster 202.120 Abstände. An den ersten Minima der 20 Läufe ist der Overflow 20 → 0 bzw. 18 → 0 Mal beteiligt. Die ADC-Publikation im PWM-Dienst bleibt jeweils 17 → 8 Mal beteiligt. Größter Einzelverlust bei 1.280 von 486 auf 385 bzw. bei 32.000 von 599 auf 388. Der Anstoß bei Versatz null, 476 → 388, ist reproduziert. Der Abstand betrifft Byteindex 3.901. Nach dessen Abschluss bis zum UDR-Leseende vergehen 58 Takte Timer1, 240 E, 561 PWM mit dem 38. ADC-Abschluss und 33 RX. Die Heizfreigabe liegt außerhalb. Am neuen Minimum bei 4.800, Index 8.816, teilen sich 959 Takte auf 162 Timer1, 200 E, 564 PWM und 33 RX auf. Bei B31, Versatz 8.000 und Index 2.416 sind es 168, 201, 561 und 33. Die Ergebnisse sprechen gegen eine zweite UDR-Lesestelle oder eine verzögerte Tastenprüfung.
+
+`python3 -B tools/task0032/g1_rx_v2_windows.py v2part{0..9}.zip` nach Prüfung der GitHub-Digests. SHA-256 der zehn hexadezimalen ZIP-Prüfsummen in Reihenfolge 0 bis 9 mit je einem LF 475688ff35c4bdefeb2192889c525001c2d8e21797a207cc283acb5d6ae2c2ab. Bericht SHA-256 4dacb5c4df0e90ea3b496142568663296ca8883cc95067b6c3ab7fb424abe0fa. Für B0 liegt der erste Dienst vor dem ersten fertigen ADC-Wert, bei den anderen Lagen zählt er mit.
+
+## Geschwindigkeit und gerundeter Vorhalt
+
+Erweiterung auf denselben 50 Kredit- und X8-Spuren von #289 und 20. Alle bisherigen Ergebnisfelder gleich. `fullVariation24` summiert die absoluten Differenzen aufeinanderfolgender Geschwindigkeiten in disjunkten 24er-Fenstern vom jeweiligen ersten vollständigen bis zum letzten vollständigen Flankenabstand. Alle 24 möglichen Anfänge gemittelt, dann über die Starts gemittelt. Nur gleich lange Fahrten vergleichen. Die bisherige Mitte bleibt separat. `meanAbsoluteVsLead` verwendet am selben Setzzeitpunkt das tatsächliche ganzzahlige Soll mit Hysterese. Die Zeitmittel der Beträge enthalten alle Intervalle bis zur letzten physischen E-Steigflanke.
+
+| #289 → 20 | Variation gesamt in mm/s | Summe der Vorhaltänderungen in Schritten | mittlere absolute Differenz zum ganzzahligen Soll |
+|---|---:|---:|---:|
+| RF2000 128 | 162,54 → 89,33 | 99,33 → 55,33 | 0,06728 → 0,04043 |
+| RF2000 96 | 131,56 → 177,49 | 54,33 → 87,00 | 0,05002 → 0,07825 |
+| v2 96 | 166,41 → 156,35 | 80,00 → 69,33 | 0,07062 → 0,06339 |
+| RF2000 256 | 270,08 → 180,38 | 164 → 104 | 0,05902 → 0,04672 |
+| RF2000 12 | 99,70 → 102,87 | 44 → 44 | 0,05265 → 0,05283 |
+| RF2000 48 | 128,82 → 135,36 | 44 → 44 | 0,05041 → 0,05037 |
+
+Spitze jeweils zwei Schritte. In X8 bei vier Boards geringerer mittlerer Betrag mit gleichbleibender Spitze vier. v2/96 erhöht den mittleren reinen Rundungsbetrag 0,51167 → 0,59076, die Nachführung des ganzzahligen Vorhalts wird dort besser. RF2000/96 ist anders. Die Bereiche der Variation über sechs Starts 127,39…137,89 und 172,54…186,83 überlappen nicht. Bei gleichen physischen Rückpulsen werden 109 → 207 negative Einzelschritte vor der Ausgabe mit positiven Basisschritten verrechnet.
+
+`g1_rx_credit_supply.py CHECKED.json OUTPUTS --experiments EXPS --rxdata RX` auf dem vollständigen Vergleich von 20, 38 Einzelspuren, 4.352 Übergaben. Für diese zwei konkreten Gitter reproduzieren beobachtete Zeitabfragen und Füllstände alle Obergrenzen bei Veröffentlichung und Aktivierung. RF2000/96 ohne Versatz, G1 52 bis 60 von 235 bis 290 ms, 256 Schritte in 55 ms. G1 61 bis 63 auf 4.654 statt 9.142 Schritte/s. Bei G1 63 liegen bis zur Vorbereitung sieben, bis zur Erfassung zehn Millisekunden seit der letzten Erfassung. G1 64 wieder 9.142. G1 77 allein 4.680, G1 88 allein 6.048, danach jeweils 9.142. Die beiden Zeitentscheidungen sind verschieden. Die zusätzliche Unruhe liegt überwiegend nach X2305. Eine Dämpfung der allerersten Absenkung bei Füllstand 10 bis 26 vom bisherigen Maximum um ein Viertel der Differenz führt im Hostvergleich bei gemischten Abständen zu 56 statt sieben Rückpulsen. Diese Variante ist verworfen.

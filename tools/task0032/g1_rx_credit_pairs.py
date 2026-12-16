@@ -162,7 +162,7 @@ def verify_advance(raw, rises):
     assert len(leads) == len(rises) and lead == 0
     assert changes == [p['delta'] for p in e['publications'] if p['kind'] == 'lead']
     assert len(base) == len(rises)//8
-    error = tracking_error(1, times, rates, base, physical, counts, gain=GAIN)
+    error = tracking_error(1, times, rates, base, physical, counts, gain=GAIN, leads=leads)
     # One scalar summary per trace, shared by every TX order pairing.
     for k in ('firstSetter', 'beginCycle', 'endCycle', 'absoluteStepCycles'):
         del error[k]
@@ -203,6 +203,22 @@ def extrusion(raw, summary, rises, interval):
                 reverseCycles=reverse,
                 reverseFromPriorX=[c-rises[i-1] if i else None for c,i in zip(reverse,positions)],
                 reverseFromNextX=[c-rises[i] if i<len(rises) else None for c,i in zip(reverse,positions)])
+
+
+def motion_variation(x, width=24):
+    """Total absolute change over whole X intervals, every offset once.
+
+    No extrapolated end interval. Only compare like lengths. Keep the
+    established middle-half metric separately for historical comparisons.
+    """
+    assert len(x) > 3*width and all(a < b for a,b in zip(x,x[1:]))
+    totals = []
+    for start in range(width):
+        speed = [width*CLOCK/SCALE/(x[k+width]-x[k])
+                 for k in range(start,len(x)-width,width)]
+        totals.append(sum(abs(a-b) for a,b in zip(speed,speed[1:])))
+    return dict(first=totals[0], minimum=min(totals), maximum=max(totals),
+                mean=sum(totals)/len(totals))
 
 
 def observation(raw, obs, work, job, digest, pwm_start):
@@ -257,7 +273,7 @@ def observation(raw, obs, work, job, digest, pwm_start):
     result.update(extrusion(raw, m['e'], x, interval))
     return dict(result, txOrder=raw['actualTx'].get('emptyCompletionStore'), x=size,
                 whole=whole, middle=middle, wholeCycles=last-first, middleCycles=x[j]-x[i],
-                windows24=len(v), low24=min(v), high24=max(v),
+                windows24=len(v), low24=min(v), high24=max(v), fullVariation24=motion_variation(x),
                 variation24=sum(abs(a-b) for a,b in zip(v,v[1:])), watchdogGuard=base['heater']['watchdogGuardCycles'])
 
 
