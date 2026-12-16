@@ -148,7 +148,7 @@ def orders(rows):
     return ties
 
 
-def run(kind,b,mode,feed,d,archive,evidence,verify_only=False):
+def run(kind,b,mode,feed,d,archive,evidence,verify_only=False,*,board='RF2000'):
     root, out = Path('.'), Path('pairs')
     meter=root/f'{kind}-{b}'
     s=(meter/'tools/task0032').resolve()
@@ -158,7 +158,8 @@ def run(kind,b,mode,feed,d,archive,evidence,verify_only=False):
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==g.DIGEST
     meta=json.loads(zipfile.ZipFile(archive).read('summary.json'))
     assert meta['sha']==g.SHA and not meta['failures']
-    job=('RF2000','sweep',mode,feed,940,d)
+    assert board in ('RF2000','RF2000v2')
+    job=(board,'sweep',mode,feed,940,d)
     dest=out/f'{kind}-{b}'
     dest.mkdir(exist_ok=True,parents=True)
     file=dest/g.name(job)
@@ -185,6 +186,10 @@ def run(kind,b,mode,feed,d,archive,evidence,verify_only=False):
         else:
             assert r['status']=='rx-loss'
             stats.update(loss=r['loss']['offered'],peak=r['loss']['offered']-r['loss']['consumed'])
+        if board=='RF2000v2':
+            assert r['status']=='completed' and len(raw['actualRx']['byteReads'])==10108
+            assert r['motion']['e']['negative']==7
+            stats.update(motion=r['motion'],capture=hashlib.sha256(file.read_bytes()).hexdigest())
         if tie:stats['txTie']=tie
         values.append(stats)
     report=values[0] if len(values)==1 else dict(orders=values,releaseProof=False)
