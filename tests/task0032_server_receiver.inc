@@ -77,7 +77,7 @@ void check(char** argv) {
         assert(code && code->N==ack+i);
         if(stale || mode=="wrap" || mode=="reuse") {
             assert(code->hasG() && code->G==1 && code->hasX() && code->hasE() && code->hasF());
-            assert(code->X==(mode=="reuse"?.5f:.25f) && code->E==0.f && code->F==3600.f);
+            assert(code->X==(stale ? .25f : .5f) && code->E==0.f && code->F==3600.f);
             if(stale) {
                 std::printf("COUNTEREXAMPLE prior N15 X0.25 accepted instead of X0.5 under replay of stale data\n");
                 return; // observation of queue admission only

@@ -86,7 +86,7 @@ def insert(base, target, short):
         profile.write_text(xml.replace('@getip', ''))
         return
     if target.name == 'wrap':
-        moves = ['G1 X0.25 E0 F3600']*65536 + ['G1 X0.5 E0 F3600']*2
+        moves = ['G1 X0.25 E0 F3600']*64000 + ['G1 X0.5 E0 F3600']*1538
     profile.write_text(xml.replace('@getip', '\n        '.join(moves + ['@getip'])))
 
 
@@ -188,7 +188,7 @@ def stream_moves(fd, frame, n, buf, mode):
     for i in ((152,) if short else (1,39)):
         print('G1', i, 'to', i+47, hashlib.sha256(b''.join(packets[i-1:i+47])).hexdigest())
     if gap:
-        assert 1 <= first < 65000
+        assert first==16 and digest == 'eb2d4a3eecee390230768c2202edbfa71621fba8801f79ba8332acffc47e66ec'
     else:
         assert digest == ('5099457754f6dcf076016d4302b2875794c3ed37436b1a0df6ba0bcb56ecbff7'
                       if short else
@@ -206,10 +206,20 @@ def wrap_moves(fd, frame, n, buf):
     old = frame
     previous = None
     clock = time.monotonic()
+    polls = moves = 0
     for pos in range(15, 65553):
         wire = pos & 65535
-        x = .25 if pos < 65551 else .5
-        assert wire == n and g1(frame) == (x, 0., 3600.), (pos, n, frame.hex())
+        assert wire == n, (pos, n, frame.hex())
+        poll = decode(frame)[2] == 105
+        if poll:
+            # Periodic M105 takes a real history slot, even during startup.
+            assert frame[:2] == b'\x83\0' and pos not in (15, 65536, 65551)
+            print('M105 at', pos)
+            polls += 1
+        else:
+            x = .25 if moves < 64000 else .5
+            assert g1(frame) == (x, 0., 3600.), (pos, n, frame.hex())
+            moves += 1
         if pos in (65536, 65551):
             assert not buf and not read(fd, .12)
             name = 'wrap' if not wire else 'reuse'
@@ -234,6 +244,8 @@ def wrap_moves(fd, frame, n, buf):
         ack = b'ok %d\r\n' % wire
         assert os.write(fd, ack) == len(ack)
         previous = frame
+        if poll:
+            os.write(fd, b'T:21.0 /0 B:23.0 /0 @:0 B@:0\r\n')
         if pos == 65552:
             break
         deadline = time.monotonic()+2
@@ -242,7 +254,8 @@ def wrap_moves(fd, frame, n, buf):
         assert decode(buf), (pos, 'missing successor', buf.hex())
         frame, n, _ = decode(buf)
         buf = buf[len(frame):]
-    print('PASS 65538 G1, ACK 0 and replay of the current N15, seconds', round(time.monotonic()-clock, 3))
+    assert polls+moves == 65538 and moves>64000
+    print('PASS 65538 frames, G1', moves, 'M105', polls, 'ACK 0 and current N15 replay, seconds', round(time.monotonic()-clock, 3))
 
 
 def respond(fd, proc, mode):
