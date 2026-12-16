@@ -617,6 +617,8 @@ class NestedE:
                 # no-service witness, even if a real higher vector wins.
                 self.close_rx_gap(self.now(),pc)
                 self.rx_admission_opportunities+=1
+                if hasattr(self,'rx_slot') and c.mem[0xc1]&0x80:
+                    self.rx_slot(self.now(),pc,17)
                 if self.rx is not None and self.rx.pending and c.mem[0xc1]&0x80:
                     self.begin_rx(pc);pc=c.pc
                 elif self.tx_pending:

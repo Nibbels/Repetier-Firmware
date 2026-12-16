@@ -38,10 +38,9 @@ jobs:
           cd "$RUNNER_TEMP"
           tools="$GITHUB_WORKSPACE/tools/task0032"
           mkdir traces
-          python3 "$tools/slope_load.py" evidence firmware.zip "$BOARD" slope "traces/$BOARD.slope.json"
           for test in fade fade64
           do
             python3 "$tools/fade_2929.py" evidence firmware.zip "$BOARD" "$test" "traces/$BOARD.$test.json"
           done
           python3 "$tools/tracking_2929.py" traces/*.json
-          python3 "$tools/irq_pending.py" firmware.zip traces/*.json
+          python3 "$tools/ack_cost_2929.py" traces/*.json

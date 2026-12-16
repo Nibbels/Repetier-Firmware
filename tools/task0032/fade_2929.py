@@ -42,6 +42,11 @@ class Fade(Slope):
         self.steps=[]
         self.z_lag=0
 
+    def attach(self,fg):
+        from slots_2929 import Slots
+        super().attach(fg)
+        self.clock.rx_slot=Slots()
+
     def at(self,x):
         return self.origin - (self.origin-super().at(x))//2
 
@@ -87,7 +92,7 @@ class Fade(Slope):
         assert extra==sum(1 for x in e['publications'] if x['kind']=='ecmp')
         assert sum(p['sign'] for p in e['pulses'])==e['signedPhysicalSteps']==112+extra
         assert e['finalLead']==e['finalPending']==0
-        data.update(scope=__doc__,extra=extra,remainder=rem,ratios=self.ratios,
+        data.update(rxSlots=self.clock.rx_slot.verify(result),scope=__doc__,extra=extra,remainder=rem,ratios=self.ratios,
                     baseEvents=self.steps,maxPublishedZLag=self.z_lag)
         return data
 
@@ -114,3 +119,4 @@ if __name__=='__main__':
                      zPulses=len(s['pulses']),zLag=s['maxPublishedZLag'],
                      peakPending=e['maximumObservedPending'],back=sum(p['sign']<0 for p in e['pulses']))
         print(board,case,json.dumps(stats,sort_keys=True),flush=True)
+        print(board,case,'slots',json.dumps(s['rxSlots'],sort_keys=True),flush=True)

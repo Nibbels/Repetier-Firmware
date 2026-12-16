@@ -591,6 +591,8 @@ class Foreground:
             raise InterruptReady(None)
         if c.flag(7) and not clock.previous:
             vector=(17 if self.t1_due<=now else self.peripherals.select())
+            if vector is None and hasattr(clock,'rx_slot') and c.mem[0xc1]&0x80:
+                clock.rx_slot(now,pc,0)
             if vector is None and clock.rx.pending and c.mem[0xc1]&0x80:vector=25
             if vector is None and clock.tx_pending:vector=26
             if vector is not None:
