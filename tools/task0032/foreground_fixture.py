@@ -761,6 +761,7 @@ class Foreground:
             executedInstructions=self.executed,ownCycles=sum(b-a for a,b in self.slices),
             completedCalls={v['name']:v['completed'] for v in self.calls.values()},
             interruptAdmissions=self.interruptions,foregroundSlices=self.slices,
+            jointSpans=self.clock.joint_spans,stackObserved=0x21ff-c.minsp,
             thermalCompletions=thermal,observedIclearIntervals=self.masked_intervals,
             maximumObservedIclearCycles=max(b-a for a,b in self.masked_intervals),
             rxDataReads=self.rx_data_reads,rxCommittedReads=self.rx_reads,rxTailWrites=self.rx_tails,

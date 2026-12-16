@@ -101,6 +101,7 @@ class NestedE:
         self.cmp_pre_gate=cmp_pre_gate;self.cmp_pre_gate_visits=0
         self.entry=0;self.t1_elapsed=0;self.vector=None
         self.stop_pc=0x3fffe;self.stop_returns=[];self.foreground=None
+        self.joint_spans=[]
         self._due=None;self.arm=None;self.sample=None;self.overflow_cleared=0
         from peripheral_fixture import e_compare_sites
         if peripherals is None:
@@ -692,6 +693,14 @@ class NestedE:
             assert bytes(c.r)==regs and c.sreg==sreg and bytes(c.mem[0x5b:0x5d])==far
         else:assert c.sp==0x21ff and not c.return_stack
         assert bool(c.mem[0x6e]&2)==(self.due is not None)
+        if interrupted and self.foreground is not None:
+            self.joint_spans.append(dict(vector=vector, start=entry, end=self.now(), nested=False))
+            if vector==17:
+                for number, rows in ((21,self.records),(25,self.rx_records),(26,self.tx_records),
+                                     (None,self.peripheral_records)):
+                    for r in rows:
+                        self.joint_spans.append(dict(vector=number or r['vector'],start=r['start'],
+                                                     end=r['end'],nested=True))
         return self.now()
 
 
