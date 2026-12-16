@@ -1,0 +1,57 @@
+name: Task0032 early four-image planner diagnostics
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-early-planner.yml']
+permissions:
+  contents: read
+env:
+  TZ: UTC
+  TARGET_SHA: 'c8a4762856430d9c0c0c4257225ac11cefad6b9e'
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  linked:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.TARGET_SHA }}
+      - run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          python3 -m venv "$RUNNER_TEMP/analysis"
+          "$RUNNER_TEMP/analysis/bin/python" -m pip install networkx==3.4.2
+      - name: Measure just the pinned recovery application builds, outside of qualification
+        run: |
+          python3 tools/task0003-baseline.py "$RUNNER_TEMP/firmware-evidence" --avr-only
+          python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
+      - name: Bind IRQ and wire checks to these four images
+        run: |
+          out="$RUNNER_TEMP/firmware-evidence"
+          mkdir -p "$out/task0032"
+          zip="$RUNNER_TEMP/input.zip"
+          digest=$(sha256sum "$zip" | cut -d' ' -f1)
+          "$RUNNER_TEMP/analysis/bin/python" tools/task0034/irq-mask-cfg.py "$zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/task0032/irq-cpu.json"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: planner-preflight-${{ env.TARGET_SHA }}
+          path: |
+            ${{ runner.temp }}/firmware-evidence/summary.json
+            ${{ runner.temp }}/firmware-evidence/task0032/*.json
+            ${{ runner.temp }}/firmware-evidence/*/symbols.txt
+            ${{ runner.temp }}/firmware-evidence/*/disassembly.txt
+            ${{ runner.temp }}/firmware-evidence/*/build/Repetier.ino.elf
+            ${{ runner.temp }}/firmware-evidence/*/build/Repetier.ino.hex
+            ${{ runner.temp }}/firmware-evidence/*/build/sketch/*
+          retention-days: 1
+          if-no-files-found: error
