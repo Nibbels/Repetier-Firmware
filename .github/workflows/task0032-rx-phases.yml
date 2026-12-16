@@ -9,7 +9,7 @@ permissions:
   contents: read
   actions: read
 env:
-  DIAGNOSIS: 06411c6dc4e770fcbc4248da325633d5c675ff95
+  DIAGNOSIS: 257e5018bf0f2e00e47847ccef0d2140c12505f9
   TESTED: 9642411f778642e7acfd06e1a8ef1dc1085f72c0
   TRIAL: space512
 jobs:
@@ -60,6 +60,7 @@ jobs:
             "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/ramp" "$GITHUB_WORKSPACE/tested" \
             "$RUNNER_TEMP/firmware.zip" "$DIGEST" "$TRIAL" ${{ matrix.part }} 159
       - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
         if: always()
         with:
           path: ${{ runner.temp }}/series/outputs/
