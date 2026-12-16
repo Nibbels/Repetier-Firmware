@@ -1,0 +1,7 @@
+# Task0032 – Dauer und Häufigkeit des PWM-Interrupts
+
+**Isolierte Simulation, keine Integration oder Hardwareversuche.** Kontrolle ist be693f4d, der Planer entspricht #289. Für den Vergleich bleibt der erste Timer0-B-Vergleich bei 159. Neuer Abstand 128 statt 64 Timertakte bei /64. Freigabe und Fortschrittsprüfung bleiben auf Timer3 und Timer5 mit je 12500 Ticks und vier Ticks Schutzabstand. Keine Änderung der Abschaltpfade oder der zulässigen Datenalter.
+
+Vier ADC-Kanäle mit 32 Proben zu 512 µs benötigen 65,536 ms je Runde. Bei Regleraufrufen 196, 391 und 587 und Kanal 0 mit Veröffentlichungen 32, 160, 288, 416, 544 wäre der zuletzt umgerechnete Wert bei Aufruf 587 schon 153,088 ms alt. Die 150-ms-Grenze in sampleForControl gilt auch **vor** dem Ersetzen. Deshalb 16 Proben und zwei Schiebestellen, maximaler Summenwert 16368 und unveränderter Maximalcode 4092. Die Eingangsfilterung ändert sich.
+
+Temperatur- und Scan-Zähler nehmen zwei alte Zeiteinheiten mit Restübertrag auf. Vier Kompensationsereignisse je 125 Aufrufe. Tastenabfrage alle 512 µs. X24-Start 196 Aufrufe (100,352 ms). Heizrahmen 65,536 ms. Sekundärlüfter, X24-PWM und PDM liegen auf einem anderen Raster. Diese Unterschiede schließen eine direkte Übernahme aus. Keine Übertragung der produktiven PWM-Kostenanalyse. Diagnose mit echten ELF-Dateien, separaten Zeitprüfungen und Rückvergleich gegen die identischen Eingaben aus Lauf 24.

@@ -2,8 +2,8 @@
 #include <stdint.h>
 
 namespace TemperatureAdcDomain {
-constexpr uint8_t SamplesPerBatch = 32;
-constexpr uint8_t SumShift = 3;
+constexpr uint8_t SamplesPerBatch = 16;
+constexpr uint8_t SumShift = 2;
 constexpr uint16_t SampleMax = (1u << 10) - 1;
 constexpr uint32_t SumMax = uint32_t(SamplesPerBatch) * SampleMax;
 static_assert(SumMax <= UINT16_MAX, "ADC sum must fit its accumulator");

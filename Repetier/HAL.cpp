@@ -219,7 +219,7 @@ inline __attribute__((always_inline)) void serviceTemperatureAdc() {
         const uint8_t index = temperatureAdcPosition;
         const uint16_t raw = TemperatureAdcDomain::scale(sum);
         publishHeaterSample(index, raw);
-        // Scale 32 ten-bit samples to the sensor tables' 12-bit range.
+        // Scale 16 ten-bit samples to the sensor tables' 12-bit range.
         temperatureAdcValues[index] = raw;
         temperatureAdcPublishedAt[index] = HAL::timeInMilliseconds();
         temperatureAdcReady[index] = true;
@@ -1167,7 +1167,8 @@ void HAL::setPartFanSpeed(uint8_t speed) {
 }
 
 /**
-This timer is called 3906 times per second. It is used to update pwm values for heater and some other frequent jobs.
+Simulation only. 512 us COMPB with unchanged heater resolution and nominal
+ADC batch time. The fan carriers and ADC filtering differ from production.
 */
 ISR(PWM_TIMER_VECTOR) {
     // Even if PWM wins priority over Timer3, never wait for the next
@@ -1176,17 +1177,15 @@ ISR(PWM_TIMER_VECTOR) {
     static uint8_t pwm_count_heater = 0;
     static uint8_t pwm_count_cooler = 0;
     static uint8_t pwm_pos_set[NUM_EXTRUDER + 2];
-    PWM_OCR += 64;
+    PWM_OCR += 128;
 
-    // Move the legacy nominal 16ms compensation/WDI event away from WDT.
-    // Alternate 62/63 serviced compares: 125 * 256us = 32ms.
-    // Coalescence/overload can delay this event; WDT reset is independent.
-    static uint8_t compensationCountdown=62;
-    static bool longCompensationPeriod=false;
-    if(--compensationCountdown==0) {
-        longCompensationPeriod=!longCompensationPeriod;
-        compensationCountdown=longCompensationPeriod?63:62;
-        compensationTick=true;
+    // Four events in 125 services. Keep the 16 ms mean and the
+    // independent Timer3 and Timer5 progress limits.
+    static uint8_t compensationPhase = 0;
+    compensationPhase += 4;
+    if (compensationPhase >= 125) {
+        compensationPhase -= 125;
+        compensationTick = true;
         pingWatchdog();
     }
 
@@ -1280,31 +1279,26 @@ ISR(PWM_TIMER_VECTOR) {
     END PART FAN SPEED CONTROL
     */
 
-    static int counter100Periodical = 0; // Approximate a 100ms timer :: blocks pingwatchdog s commandloop if not working
-    counter100Periodical++;
-    if (counter100Periodical == 196) // Halbe 100ms Zeit -> Ping 50ms
-    {
+    // Accumulate in the original 256 us units. Carry one tick across
+    // alternate periods instead of rounding every period upwards.
+    static uint16_t counter100Periodical = 0;
+    counter100Periodical += 2;
+    if (counter100Periodical == 196 || counter100Periodical == 197) {
         featureTick = true;
-    } else if (counter100Periodical >= 391) //(int)(F_CPU/40960))
-    {
-        counter100Periodical = 0;
+    } else if (counter100Periodical >= 391) {
+        counter100Periodical -= 391;
         temperatureTick = true;
-        featureTick = true; // Volle 100ms Zeit -> Ping 50ms
+        featureTick = true;
     }
-
-
-    static char counter10Periodical = 0; // Approximate a 10ms timer :: blocks pingwatchdog s commandloop if not working
-    if (++counter10Periodical >= 39) {
-        counter10Periodical = 0;
+    static uint8_t counter10Periodical = 0;
+    counter10Periodical += 2;
+    if (counter10Periodical >= 39) {
+        counter10Periodical -= 39;
         scanTick = true;
-
     }
 
     serviceTemperatureAdc();
-
-    if (pwm_count_heater & 4)
-        uid.fastAction();
-
+    uid.fastAction();
 } // ISR(PWM_TIMER_VECTOR)
 
 namespace {

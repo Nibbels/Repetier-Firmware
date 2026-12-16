@@ -2,9 +2,9 @@
 #include <stdint.h>
 
 namespace PartFanControl {
-// Timer0 COMPB: 256 us nominal per serviced event. A fan start is
+// Timer0 COMPB: 512 us diagnostic per serviced event. A fan start is
 // independent of its steady-state modulation and cannot be renewed by edits.
-constexpr uint16_t KickTicks = 391; // 100.096 ms
+constexpr uint16_t KickTicks = 196; // 100.352 ms
 constexpr bool validCarrier(uint8_t c) {
     return c <= 3 || c == 7;
 }
