@@ -2,6 +2,7 @@ name: Task0032 joint qualification on Canonical 2929
 on:
   push:
     branches: [task/Task0032-joint-closeout]
+    paths: ['tools/task0032/**']
 permissions:
   contents: read
   actions: read
