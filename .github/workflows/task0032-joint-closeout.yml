@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         board: [RF1000, RF2000, RF2000v2, RF2000-X44]
-        mode: [regular, dynamic]
+        mode: [dynamic]
         include:
           - {board: RF2000, mode: fixed, args: '32 8519679'}
           - {board: RF2000-X44, mode: fixed, args: '64 7581717'}

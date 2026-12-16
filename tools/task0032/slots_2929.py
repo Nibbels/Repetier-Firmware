@@ -61,7 +61,12 @@ class Slots:
         length,a,b=self.longest
         peak=max(r,key=lambda x:x['readComplete']-x['complete'])
         chain=describe(peak['complete'],peak['readComplete']-33)
-        return dict(count=self.count,longest=describe(a[0],b[0]),pc=[hex(a[1]),hex(b[1])],
+        # Select a *post-ACK* boundary, far enough from the end of
+        # the reference run to admit the additional full command.
+        ack=row['hostCredit']['acknowledgements'][-1]['receivedAt']
+        p,q=max(((p,q) for p,q in self.gaps if p-615>ack and p+40001<row['elapsedCycles']),
+                key=lambda gap:gap[1]-gap[0])
+        return dict(count=self.count,afterAck=describe(p,q),longest=describe(a[0],b[0]),pc=[hex(a[1]),hex(b[1])],
                     outer=[a[2],b[2]],slowestByte=peak['id'],untilSelection=chain,
                     readDelay=peak['readComplete']-peak['complete'],
                     maxConsecutiveGapPlusRead=length+33)

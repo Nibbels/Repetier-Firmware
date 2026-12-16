@@ -65,19 +65,26 @@ def probe(source,archive,board,n,completed,slack):
                 fifo=r['fifo2Certificate']
                 assert fifo['allOfferedIdsRead'] and fifo['sequenceAndCausalityValid']
                 actual=c['complete']-a['readComplete']
-                assert fifo['minimumObservedPairSlackCycles']==actual
-                assert fifo['sufficient']==(actual>0)
-                assert r['maximumCompletedShiftHoldCycles']==max(0,-actual)
-                if actual<=0:
-                    assert fifo['firstFailedConstraint']['requiredReadId']==18*n
+                # The original delayed command set the minimum. A fixed
+                # candidate can have a smaller positive margin earlier.
+                reads=r['byteReads']
+                margins=[y['complete']-x['readComplete'] for x,y in zip(reads,reads[2:])]
+                minimum=min(margins)
+                assert minimum==fifo['minimumObservedPairSlackCycles']
+                assert actual==margins[n*18]
+                assert fifo['sufficient']==(minimum>0)
+                assert r['maximumCompletedShiftHoldCycles']==max(0,-minimum)
                 if slack is None:
-                    assert actual>0 and fifo['sufficient'],(board,n,completed,actual)
+                    assert all(v>0 for v in margins) and fifo['sufficient'],(board,n,completed,actual,minimum)
                 else:
-                    assert actual==slack,(actual,slack)
+                    if actual<=0:
+                        assert fifo['firstFailedConstraint']['requiredReadId']==18*n
+                    assert actual==slack==minimum,(actual,slack,minimum)
                 raise AtAck(dict(board=board,commands=n+1,creditPeak=self.peak,firstComplete=completed,
                     readComplete=a['readComplete'],lastAck=self.received[-1]['receivedAt'],
                     threeComplete=c['complete'],nextStart=d['start'],slack=actual,shift=r['maximumCompletedShiftHoldCycles'],
                     untilNextStart=d['start']-a['readComplete'],fifo2=fifo['sufficient'],
+                    minimum=minimum,minimumIndex=margins.index(minimum),
                     allConsumed=r['softwareRingConsumedBytes'],lost=r['lostByteIds'],releaseProof=False))
 
         old=stream.CreditHost

@@ -98,14 +98,14 @@ def series(archive,evidence,b,group):
                 # The start is fixed using the previous run alone. Include
                 # only gaps after the last ACK, when an extra line is free
                 # to arrive without changing any prior transmission.
-                gap=row['slope']['rxSlots']['longest']
+                gap=row['slope']['rxSlots']['afterAck']
                 at=gap['start']+1
                 last=row['hostCredit']['acknowledgements'][-1]['receivedAt']
                 print('GAP',b,case,gap['duration'],at,last,flush=True)
                 if at-616>last and at+40000<row['elapsedCycles']:
                     probe(evidence,archive,b,64 if case.endswith('64') else 32,at,None)
-                elif gap['duration']+33>=1280:
-                    raise AssertionError('inspect untested occupied interval')
+                else:
+                    raise AssertionError('untested idle interval')
 
 
 if __name__=='__main__':
