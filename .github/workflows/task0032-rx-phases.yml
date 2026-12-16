@@ -10,13 +10,13 @@ permissions:
   actions: read
 env:
   DIAGNOSIS: 307151ab7bfe356b102001df6e0a09a3b101ed4e
-  TESTED: 86c1135076a2aba013d630f858463ae7c7afc654
-  TRIAL: resendhandoff
+  TESTED: 0810be1a0e886df00ad0fcdee362c19950bb4dd4
+  TRIAL: tapclock
 jobs:
   phases:
     env:
-      ARTIFACT: 16996459131
-      DIGEST: 3bda3b67ed3299328d0d23e8724b634966f6964c587fd70d6a951495cbf9709e
+      ARTIFACT: 16998912467
+      DIGEST: 653018c0e292ec6133e5d7bb87cbe0c810ea9e34787cce8e500f5437c975001f
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
