@@ -1,0 +1,79 @@
+name: Task0032 planner pause counterexamples and exact reference controls
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-planner-faults.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17060214063'
+  TARGET_SHA: 'c8a4762856430d9c0c0c4257225ac11cefad6b9e'
+  ZIP_SHA: 'd87d2bd5032fff0d4c7720a4100b777c8d6f858ad94fc39a839ba5bb3ce0d5f1'
+jobs:
+  replay:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: 'task0032-late-dor', args: 'RF2000 loss'}
+          - {runner: 'task0032-late-dor', args: 'RF2000-X44 loss'}
+          - {runner: 'task0032-v2-49', args: 'frontier'}
+          - {runner: 'task0032-v2-49', args: 'm400'}
+          - {runner: 'task0032-planner-late', args: 'RF1000 64'}
+          - {runner: 'task0032-x44-restart', args: ''}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Run pinned checks with the original credit and hardware model
+        run: |
+          cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/${{ matrix.runner }}.py" evidence firmware.zip ${{ matrix.args }}
+  control:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    env:
+      CANONICAL: '17040371434'
+      TARGET_SHA: '6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880'
+      ZIP_SHA: 'a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: 'task0032-late-dor', args: 'RF2000 fixed'}
+          - {runner: 'task0032-late-dor', args: 'RF2000-X44 fixed'}
+          - {runner: 'task0032-v2-49', args: 'baseline'}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Run pinned checks with the original credit and hardware model
+        run: |
+          cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/${{ matrix.runner }}.py" evidence firmware.zip ${{ matrix.args }}
