@@ -83,7 +83,7 @@ def respond(fd, proc):
         buf = buf[len(frame):]
         print('host', frame.hex(), 'N', n, 'M', m)
         started = True
-        ack = b'ok' + (b' %d' % n if n is not None else b'') + b'\r\n'
+        ack = b'ok' + (b' %d' % n if n is not None and m != 110 else b'') + b'\r\n'
         if last is not None and n == last+1 and frame[0] & 128 and m in (221, 355, 360, 539, 105):
             assert not buf and not read(fd, .12), 'extra data before request'
             request = b'Error:Wrong checksum\r\n\r\nResend:%d\r\nok\r\n' % n

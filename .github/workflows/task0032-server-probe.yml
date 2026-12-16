@@ -23,6 +23,20 @@ jobs:
           echo '3fd242c33ca5a79b2b0f13f531f549806d0b976ff3cc9d4d9b39ea8d714cfb88  server.deb' | sha256sum -c
           dpkg-deb -f server.deb Package Version Architecture
           dpkg-deb -x server.deb unpacked
+      - name: Build a local Python root filesystem without a registry pull
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mkdir -p root/{tmp,etc,var/lib,usr/local}
+          py=$(readlink -f /usr/bin/python3)
+          lib=$("/usr/bin/python3" -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+          cp -a --parents "$py" "$lib" root/
+          ln -s "$py" root/usr/bin/python3
+          ldd "$py" "$lib"/lib-dynload/*.so | awk '/=> \//{print $3} $1 ~ /^\// && $1 !~ /:$/ {print $1}' | sort -u > libraries
+          xargs -a libraries cp -L --parents -t root/
+          printf 'probe:x:1000:1000::/tmp:/bin/false\n' > root/etc/passwd
+          printf 'probe:x:1000:\n' > root/etc/group
+          tar -C root -cf - . | docker import - task0032-probe:local
       - name: Exercise only a fresh PTY in an unprivileged ephemeral container
         run: |
           docker run --rm --network none --read-only --user 1000:1000 \
@@ -32,4 +46,4 @@ jobs:
             --env HOME=/tmp --env LC_ALL=C --workdir /tmp \
             --mount "type=bind,src=$RUNNER_TEMP/unpacked/usr/local/Repetier-Server,dst=/usr/local/Repetier-Server,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/tests/task0032_server_probe.py,dst=/probe.py,readonly" \
-            python:3.12-slim-bookworm python -I -B -u /probe.py
+            task0032-probe:local /usr/bin/python3 -I -B -u /probe.py
