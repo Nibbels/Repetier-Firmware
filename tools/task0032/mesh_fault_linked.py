@@ -14,6 +14,7 @@ from usart_rx import UsartRx
 from usart_tx import replay_store_orders
 
 FAULT_START = 101*16000
+PENDING_POWERED_START = 105*16000
 EARLY_POWERED_START = 106*16000
 POWERED_FAULT_START = 107*16000
 
@@ -46,9 +47,12 @@ def verify_header_program(ee, write_stop, polls, now, require_pending):
     assert polls and all(not p['transmitted'] for p in polls)
     ack=polls[-1]['addressAccepted']
     nacks=polls[:-1] if ack else polls
-    assert nacks and all(not p['addressAccepted'] and p['startWrite']<ready for p in nacks)
+    # ReadyAtAddressStart samples on the first address clock, after
+    # START and software service. Programming may finish in between.
+    assert all(p['startWrite'] < p['addressStart'] <= p['stopComplete']-1440 for p in polls)
+    assert nacks and all(not p['addressAccepted'] and p['addressStart']<ready for p in nacks)
     if ack:
-        assert ready<=polls[-1]['startWrite']
+        assert ready<=polls[-1]['addressStart']
     expected=bytearray(initial_image())
     expected[HEADER_ADDRESS:HEADER_ADDRESS+len(data)]=data
     pending=now<ready
@@ -67,6 +71,31 @@ def verify_header_program(ee, write_stop, polls, now, require_pending):
                 readyCycle=ready,nacks=len(nacks),programPending=pending,
                 finalPollAck=ack,unchangedRam=True,completedCopyVerified=pending,
                 committedImageVerified=not pending,requiredPending=require_pending)
+
+
+def verify_header_readback(bus, frames, loss, now):
+    """FE during the address pointer. Require the whole readBlock pair before terminal."""
+    assert bus.transaction is bus.pending is bus.status_pending is None
+    assert (bus.phase,bus.control,bus.status)==('idle',4,0xf8)
+    ack,pointer,read=bus.transactions[-3:]
+    probe,position,fetch=frames[-3:]
+    assert ack['id']==probe['id'] and ack['addressAccepted'] and not ack['transmitted']
+    assert position['owner']==fetch['owner']!=0
+    data=header(5)
+    previous=probe['completion']
+    for t,f,address,size in ((pointer,position,0xa0,2),(read,fetch,0xa1,len(data))):
+        assert t['id']==f['id'] and t['addressByte']==f['addressByte']==address
+        assert t['addressAccepted'] and f['length']==size
+        assert previous<t['startWrite']==f['startWrite']<t['addressStart']<t['stopWrite']
+        assert t['stopWrite']<t['stopComplete']<=f.get('completion',0)<now
+        previous=f['completion']
+    assert not pointer['received'] and not read['transmitted']
+    assert bytes(b['value'] for b in pointer['transmitted'])==HEADER_ADDRESS.to_bytes(2,'big')
+    assert pointer['startWrite']<loss['byte']['start']==POWERED_FAULT_START
+    assert POWERED_FAULT_START<loss['cycle']<pointer['stopWrite']
+    assert [(b['address'],b['value']) for b in read['received']]==list(enumerate(data,HEADER_ADDRESS))
+    return dict(pointerStart=pointer['startWrite'],readStart=read['startWrite'],
+                readStop=read['stopComplete'],completion=fetch['completion'],verifiedBytes=len(data))
 
 
 def verify_stopped_probe(bus, frame, active, buffer, fields):
@@ -124,7 +153,7 @@ class FaultWitness(MeshLiveWitness):
             self.terminal_owner=transport_terminal_owner(c,clock.instruction_pc,caller='EEPROM::serviceMeshIO(bool)')
             self.finish(clock.instruction_pc)
 
-    def header_before_readback(self, require_pending, stopped_probe=False):
+    def verify_storage_endpoint(self, require_pending, stopped_probe=False):
         """The earlier powered case must still stop during tWR."""
         fg=self.fg;c=fg.c;bus=fg.dms.twi;now=fg.clock.now()
         assert bus.transaction is None and not fg.dms.external_resets
@@ -135,6 +164,16 @@ class FaultWitness(MeshLiveWitness):
         assert not self.stores and not any(c.mem[self.offset:self.offset+14])
         assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==self.mesh_initial
         frames=fg.dms.external_frames
+        readback=None
+        if frames[-1]['addressByte']==0xa1:
+            # ProfileIO::finish visits serviceMeshIO after readBlock, before
+            # the caller can verify or publish the new offset.
+            assert self.mode=='sticky-FE' and self.powered and not require_pending and not stopped_probe
+            assert c.img.board in ('RF2000','RF2000v2')
+            lo,hi=linked_range(c.img,'ProfileIO::read(')
+            assert any(lo<=pc<hi for pc in c.return_stack)
+            readback=verify_header_readback(bus,frames,self.loss,now)
+            frames=frames[:-2]
         write,*polls=[bus.transactions[f['id']-1] for f in frames]
         previous=0
         for frame,t in zip(frames,[write,*polls]):
@@ -148,6 +187,9 @@ class FaultWitness(MeshLiveWitness):
         data=header(5)
         assert write['addressAccepted'] and bytes(b['value'] for b in write['transmitted'])==HEADER_ADDRESS.to_bytes(2,'big')+data
         result=verify_header_program(self.eeprom,write['stopComplete'],polls,now,require_pending)
+        if readback:
+            assert result['finalPollAck'] and result['committedImageVerified']
+            result['completedReadback']=readback
         if stopped_probe:
             result['unretiredProbe']=probe
         return result
@@ -173,16 +215,16 @@ class FaultWitness(MeshLiveWitness):
             assert in_storage,'M112 not admitted inside live storage'
             assert self.loss is None and all(x['status']==0 for x in received)
             assert not self.stores,'new offset published before accepted reset'
-            # The 106 ms X44 input must reach emergencyStop during tWR.
-            # At 107 ms the EEPROM may already have committed while the
-            # foreground still owns the final stopped address probe.
+            # Keep the two original wire inputs. With B159 even the
+            # 106 ms input can enter after program completion while
+            # service still owns the final stopped address probe.
             paired=self.powered and c.img.board=='RF2000-X44'
-            if paired and offered[0]['start']==EARLY_POWERED_START:
+            if paired and offered[0]['start']==PENDING_POWERED_START:
                 program,=self.eeprom.programs
                 assert self.eeprom.pending is program and program['stopCycle']<clock.now()<program['readyCycle']
                 storage['pendingProgramAtAdmission']=dict(stopCycle=program['stopCycle'],readyCycle=program['readyCycle'])
-            if paired and offered[0]['start']==POWERED_FAULT_START and bus.transaction is None and self.eeprom.pending is None:
-                storage['storageAtTerminal']=self.header_before_readback(False,stopped_probe=True)
+            if paired and offered[0]['start'] in (EARLY_POWERED_START,POWERED_FAULT_START) and bus.transaction is None and self.eeprom.pending is None:
+                storage['storageAtTerminal']=self.verify_storage_endpoint(False,stopped_probe='completion' not in ee[-1])
             else:
                 assert bus.transaction is not None or self.eeprom.pending is not None
             endpoint='accepted Commands::emergencyStop entry (outer serial lock already I-clear)'
@@ -191,8 +233,8 @@ class FaultWitness(MeshLiveWitness):
             assert in_storage,'sticky loss not admitted inside live storage'
             assert last['status']==0x10 and len(received)==1
             assert self.loss['cycle']<clock.now()
-            control=self.powered and offered[0]['start']==POWERED_FAULT_START
-            storage['storageAtTerminal']=self.header_before_readback(not control)
+            control=self.powered and offered[0]['start'] in (EARLY_POWERED_START,POWERED_FAULT_START)
+            storage['storageAtTerminal']=self.verify_storage_endpoint(not control)
             endpoint='actual PrintJob::Terminal::Transport publication (before cutoff suffix)'
         power_witness={}
         if self.powered:
@@ -205,7 +247,9 @@ class FaultWitness(MeshLiveWitness):
             assert len(p.watchdog_resets)==1 and power.grants[0]['maskCycle']<p.watchdog_resets[0]['cycle']
             assert all(not c.mem[pin+2]&(1<<bit) for pin,bit in p.off_outputs)
             power.check_live()
-            power_witness=dict(poweredAdmission=dict(grant=power.grants[0],deadline=power.deadlines[0],
+            phase=p.initial['initialHeaterPwmPhase']
+            assert phase==(212 if offered[0]['start']==PENDING_POWERED_START else 204)
+            power_witness=dict(poweredAdmission=dict(initialHeaterPwmPhase=phase,grant=power.grants[0],deadline=power.deadlines[0],
                 outputRise=rise,watchdogPass=p.watchdog_resets[0],dutyAtEndpoint=c.mem[power.duty],
                 heaterPinHighAtEndpoint=True,leaseMaskAtEndpoint=c.mem[0x71],
                 minimumObservedLeaseLeftTicks=power.min_left,
@@ -224,11 +268,12 @@ class FaultWitness(MeshLiveWitness):
 
 
 def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=False):
-    # Keep the original 107 ms input. The first run separately requires
-    # a real pending program even when terminal service at 107 ms is later.
+    # At 105 ms, advance only the warm heater frame by four compares
+    # so the real output is already high during the pending write.
+    # Preserve both 106/107 ms wire inputs and their original heater phase.
     starts=(POWERED_FAULT_START if powered else FAULT_START,)
     if powered and (mode=='sticky-FE' or (img.board=='RF2000-X44' and mode=='M112')):
-        starts=(EARLY_POWERED_START,POWERED_FAULT_START)
+        starts=(PENDING_POWERED_START,EARLY_POWERED_START,POWERED_FAULT_START)
     elif powered and img.board=='RF1000' and mode=='M112':
         starts=(EARLY_POWERED_START,)
     return [row for start in starts for row in _fault_at(
@@ -251,6 +296,7 @@ def _fault_at(mod,img,irq,transport,mode,control_order,powered,fault_start):
             trial(mod,img,MotionPathCharge(irq),((SEGMENT_SLOTS,SEGMENT_SLOTS,1,1310),)*3,MAXIMUM_RATE,0,True,
                 40 if img.board=='RF2000v2' else 36,False,rx=rx,rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,powered_heater=powered,
+                    heater_pwm_phase=212 if fault_start==PENDING_POWERED_START else 204,
                     timer_read_order='early-before-clock',panel_bed_down=PRESS,
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,

@@ -110,7 +110,7 @@ class WarmPeripherals:
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject',
-                 panel_bed_down=None,panel_bed_up=None,powered_heater=False):
+                 panel_bed_down=None,panel_bed_up=None,powered_heater=False,heater_pwm_phase=204):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         self.c = c
@@ -237,10 +237,11 @@ class WarmPeripherals:
             self.initial['timer16ReadOrder']=timer_read_order
         if foreground:
             self.initial['powerScope']='heaters off; actual cooler control allowed'
+        assert powered_heater or heater_pwm_phase == 204
         if powered_heater:
             assert foreground and panel is not None
             from mesh_powered import PoweredLease
-            self.power=PoweredLease(self)
+            self.power=PoweredLease(self,heater_pwm_phase)
 
     def check_case_fan_rise(self, pc, changed, value):
         """Only the warm Auto trace with a fresh, hot E0 sample may raise X45."""

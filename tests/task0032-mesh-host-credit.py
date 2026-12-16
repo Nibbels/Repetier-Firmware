@@ -252,8 +252,8 @@ def fault_program_controls():
     data=HEADER_ADDRESS.to_bytes(2,'big')+header(5)
     device.stop(dict(addressAccepted=True,addressByte=0xa0,
         transmitted=[dict(value=b) for b in data]),100)
-    nack=dict(startWrite=200,stopComplete=1000,addressAccepted=False,transmitted=[])
-    ack=dict(startWrite=80200,stopComplete=81500,addressAccepted=True,transmitted=[])
+    nack=dict(startWrite=200,addressStart=400,stopComplete=2200,addressAccepted=False,transmitted=[])
+    ack=dict(startWrite=79752,addressStart=80200,stopComplete=81900,addressAccepted=True,transmitted=[])
     def verify(ee, probes, at, required=False):
         return verify_header_program(ee,100,probes,at,required)
     assert verify(device,[nack],80099,True)['programPending']
@@ -265,7 +265,11 @@ def fault_program_controls():
     assert verify(device,[nack,ack],82000)['finalPollAck']
     rejected(lambda:verify(device,[nack],82000,True))
     rejected(lambda:verify(device,[ack],82000))
-    rejected(lambda:verify(device,[nack,dict(ack,startWrite=80099)],82000))
+    # START before ready, recognition at or after ready is a real ACK.
+    assert verify(device,[nack,dict(ack,addressStart=80100)],82000)['finalPollAck']
+    rejected(lambda:verify(device,[nack,dict(ack,addressStart=80099)],82000))
+    rejected(lambda:verify(device,[nack,dict(ack,startWrite=80200)],82000))
+    rejected(lambda:verify(device,[dict(ack,addressAccepted=False)],82000))
     rejected(lambda:verify(device,[nack,ack,nack],82000))
     rejected(lambda:verify(device,[dict(nack,transmitted=[1])],82000))
     bad=deepcopy(device)
@@ -276,6 +280,43 @@ def fault_program_controls():
         bad.memory[address]^=1
         rejected(lambda:verify(bad,[nack,ack],82000))
     print('pending header and both committed pre-readback states PASS')
+
+
+def readback_controls():
+    from mesh_fault_linked import verify_header_readback, POWERED_FAULT_START
+    from mesh_live_linked import HEADER_ADDRESS, header
+    start=POWERED_FAULT_START
+    loss=dict(byte=dict(start=start),cycle=start+800)
+    ack=dict(id=12,addressAccepted=True,transmitted=[],startWrite=start-10000,
+             addressStart=start-9800,stopComplete=start-8000)
+    pointer=dict(id=13,addressAccepted=True,addressByte=0xa0,startWrite=start-3000,
+        addressStart=start-2800,stopWrite=start+2200,stopComplete=start+2360,
+        transmitted=[dict(value=b) for b in HEADER_ADDRESS.to_bytes(2,'big')],received=[])
+    read=dict(id=14,addressAccepted=True,addressByte=0xa1,startWrite=start+3000,
+        addressStart=start+3200,stopWrite=start+40000,stopComplete=start+40160,
+        received=[dict(address=a,value=b) for a,b in enumerate(header(5),HEADER_ADDRESS)],transmitted=[])
+    bus=SimpleNamespace(transactions=[ack,pointer,read],transaction=None,pending=None,status_pending=None,
+                        phase='idle',control=4,status=0xf8)
+    frames=[dict(id=t['id'],owner=8100,addressByte=t.get('addressByte',0xa0),length=n,
+                 startWrite=t['startWrite'],completion=t['stopComplete']+60)
+            for t,n in zip(bus.transactions,(0,2,18))]
+    def check():
+        return verify_header_readback(bus,frames,loss,start+41000)
+    assert check()['verifiedBytes']==18
+    for obj,changes in ((vars(bus),dict(transaction=read,pending={},status_pending={},phase='stop-moving')),
+                        (loss['byte'],dict(start=106*16000)),(loss,dict(cycle=pointer['stopWrite'])),
+                        (ack,dict(addressAccepted=False)),(pointer,dict(received=[1],addressAccepted=False)),
+                        (pointer['transmitted'][0],dict(value=0)),
+                        (read,dict(received=read['received'][:-1],transmitted=[1],addressAccepted=False)),
+                        (read['received'][-1],dict(address=0,value=0)),
+                        (frames[1],dict(completion=read['startWrite'])),
+                        (frames[2],dict(id=15,owner=0,length=17,addressByte=0xa0,completion=start+41000))):
+        for key,value in changes.items():
+            before=obj[key]
+            obj[key]=value
+            rejected(check)
+            obj[key]=before
+    print('sticky FE during pointer requires ACK and full header readback before admission PASS')
 
 
 def stopped_probe_controls():
@@ -301,20 +342,99 @@ def stopped_probe_controls():
     rejected(lambda:check(buffer=8005))
     for fields in ((0xa1,0,0,5),(0xa0,1,0,5),(0xa0,0,1,5),(0xa0,0,0,2)):
         rejected(lambda:check(fields=fields))
-    # Require both independent heated inputs in each control ordering.
+    # Require all independent heated inputs in each control ordering.
     from unittest.mock import patch
     import mesh_fault_linked as faults
     img=SimpleNamespace(board='RF2000-X44')
     with patch.object(faults,'_fault_at',side_effect=lambda *args:[args[-3:]]):
         for order in ('early','late'):
-            assert faults.replay_fault_case(None,img,None,None,'M112',order,True)==[
-                (order,True,106*16000),(order,True,107*16000)]
+            for fault in ('M112','sticky-FE'):
+                assert faults.replay_fault_case(None,img,None,None,fault,order,True)==[
+                    (order,True,t*16000) for t in (105,106,107)]
             assert faults.replay_fault_case(None,img,None,None,'M112',order)==[(order,False,101*16000)]
-    print('M112 heated pair and stopped NACK probe with active software owner PASS')
+    print('M112 and FE heated triples and stopped NACK probe with active software owner PASS')
+
+
+def paired_wire_coverage():
+    from unittest.mock import patch
+    import mesh_live_linked as mesh
+    # Only the original tail input may serve as a negative control.
+    # Keep both ADC-independent, fixed host schedules in both TWCR orders.
+    tail=(6,100*16000)
+    def case(*args):
+        return [(args[4],args[5],args[7],args[9],args[10])]
+    with patch.object(mesh,'_mesh_phase',side_effect=case):
+        for board in ('RF1000','RF2000','RF2000v2','RF2000-X44'):
+            paired=board in ('RF1000','RF2000-X44')
+            for order in ('early','late'):
+                rows=mesh.replay_mesh_case(None,SimpleNamespace(board=board),None,None,63,
+                                           order,tail_release=tail)
+                expected=[(63,order,tail,85*16000,paired)]
+                if paired:
+                    expected.append((63,order,tail,85*16000+8000,False))
+                assert rows==expected
+    print('Deferred 63-byte wire controls and mandatory duplex witnesses PASS')
+
+
+def mesh_status_orders():
+    from mesh_live_linked import replay_mesh_orders,verify_mesh_orders
+    from twi_peripheral import SingleShotAds
+    from usart_tx import UsartTx
+    # RF1000, 63-byte credit, original 20-command prefix. Transaction
+    # 24 starts with two old bytes and the conversion ends in SCL bit 1.
+    key=(1,2079854,2081294,2080000)
+    def run(tx,status_order=None):
+        sensor=SingleShotAds(status_order=status_order)
+        received=[sensor.byte(i,start,start+1440)
+                  for i,start in enumerate((2064611,2072307,2079854))]
+        sensor.advance(2081294)
+        busy=received[2]['value']==0x9c
+        twi=dict(sensor=sensor.report(),controlReadOrder='early',
+                 transactions=[dict(id=24,addressByte=0x93,startWrite=2050532,received=received)])
+        def frame(i,phase,data):
+            return dict(id=i,phase=phase,completion=dict(transfer=dict(bytes=data)))
+        first=frame(24,4,[v['value'] for v in received])
+        first['gaugeReturn']=dict(state=dict(sequence=0,historySize=0,phase=4 if busy else 5))
+        fresh=[0xfb,0x2e,0x1c]
+        frames=[first]+([frame(25,4,fresh)] if busy else [])+[frame(26,5,fresh),frame(27,3,[])]
+        # A real empty-buffer TX tie only on the busy branch.
+        if busy:
+            tx.write(1,17)
+            tx.write(704,23)
+            tx.advance(2000)
+        return dict(actualPeripherals=dict(actualTwi=twi),actualTx=tx.report(),
+                    actualDms=dict(frames=frames,publications=[dict(frameId=26)]))
+    rows=replay_mesh_orders(run)
+    assert len(rows)==3
+    verify_mesh_orders(rows,key)
+    for i in range(3):
+        rejected(lambda:verify_mesh_orders(rows[:i]+rows[i+1:],key))
+        rejected(lambda:verify_mesh_orders(rows+[rows[i]],key))
+        for field in ('byteStart','byteComplete','conversionReadyCycle','resultId','value','statusSample'):
+            invalid=deepcopy(rows)
+            byte=invalid[i]['actualPeripherals']['actualTwi']['transactions'][0]['received'][2]
+            if field=='statusSample':
+                del byte[field]
+            else:
+                byte[field]+=1
+            rejected(lambda:verify_mesh_orders(invalid,key))
+        invalid=deepcopy(rows)
+        invalid[i]['actualDms']['frames'][0]['phase']=5
+        rejected(lambda:verify_mesh_orders(invalid,key))
+    invalid=deepcopy(rows)
+    invalid[0]['actualTx']['emptyCompletionStore']['cycle']+=1
+    rejected(lambda:verify_mesh_orders(invalid,key))
+    rejected(lambda:verify_mesh_orders([rows[0],rows[0],rows[2]],key))
+    rejected(lambda:verify_mesh_orders(rows,(1,2079855,2081295,2080000)))
+    assert replay_mesh_orders(lambda tx:tx.report())==[UsartTx().report()]
+    print('RF1000 credit 63 ADS status outcomes and per-branch TX orders PASS')
 
 
 if __name__=='__main__':
+    paired_wire_coverage()
+    mesh_status_orders()
     dms_extension_controls()
     fault_program_controls()
+    readback_controls()
     stopped_probe_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

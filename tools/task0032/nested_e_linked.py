@@ -1323,10 +1323,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlap['rxReadCompletionsInFrames']=[r['readComplete'] for r in result['actualRx']['byteReads'] if transmitting(r['readComplete'])]
                 assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames']
                 if getattr(mesh_service,'wire_phase_control',False):
-                    # Only the original X44 tail is paired with an additional
+                    # Only the original RF1000 or X44 tail is paired with an additional
                     # mandatory full-duplex witness. Never count a gap as one.
                     host=mesh_service.host
-                    assert img.board=='RF2000-X44' and host.credit==63 and host.frame_period==16000
+                    assert img.board in ('RF1000','RF2000-X44') and host.credit==63 and host.frame_period==16000
                     assert host.tail_release==(6,100*16000) and host.scheduled[0]['wireStart']==85*16000
                     overlap['wirePhaseControl']=True
                 elif ascii_pair is not None:
