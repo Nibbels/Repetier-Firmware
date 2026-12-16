@@ -1,0 +1,40 @@
+name: Task0032 V1 G1 planner costs on the four heated AVR images
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['tools/task0032-v1-profile.py', '.github/workflows/task0032-v1-profile.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17040371434'
+  TARGET_SHA: '6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880'
+  ZIP_SHA: 'a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400'
+jobs:
+  server_payload:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+        mode: [short, steady, first]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Check the frozen server bytes, parser, planner, heartbeat and physical step traces
+        run: |
+          cd "$RUNNER_TEMP"
+          PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5" python3 "$GITHUB_WORKSPACE/tools/task0032-v1-profile.py" evidence firmware.zip "${{ matrix.board }}" "${{ matrix.mode }}"
