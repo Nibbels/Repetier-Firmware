@@ -8,9 +8,9 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17060214063'
-  MERGE: 'c8a4762856430d9c0c0c4257225ac11cefad6b9e'
-  DIGEST: 'd87d2bd5032fff0d4c7720a4100b777c8d6f858ad94fc39a839ba5bb3ce0d5f1'
+  CANONICAL: '17062175934'
+  MERGE: 'e96cf4e6cf81e10208fd34a848688f3a6ee61159'
+  DIGEST: 'e8947433ee9f38d0a1084193947c07b10772aecaa92a879ae99561cc434b0b56'
 jobs:
   compare:
     if: github.repository == 'Nibbels/Repetier-Firmware'
