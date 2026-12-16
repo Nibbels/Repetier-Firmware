@@ -1,0 +1,56 @@
+# Task0032 · Repetier-Server 1.4.18 am simulierten Drucker
+
+Die drei [Hostprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408) bestanden. [Messungen mit dem AVR-Druckkern](#durchsatz-auf-den-vier-avr-bildern) folgen unten. Der echte Linux-Server lief ohne externes Netz, reale Geräte oder Nutzerprofil. Sein Gegenstück war ein virtueller serieller Anschluss (PTY) mit modellierten Firmwareantworten und der RF2000v2-Kennung aus #2935. Die beobachteten Fehlerfenster wurden separat mit den Empfangsquellen aus [6c5ca6c2](https://github.com/Nibbels/Repetier-Firmware/commit/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880) geprüft. Jeweils 64 Nullbytes gingen der bytegleichen Wiederholung voraus. Die Zeiten reichen von der Resend-Anforderung bis zur ersten vollständigen Wiederholungszeile.
+
+| Versuch | Beobachtung | Dauer |
+|---|---|---:|
+| [Ein offener Befehl](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408/job/153802933959) | N5 M221 nach N4 M220. Je 120 ms ohne zusätzliche Bytes vor der Anfrage und vor dem regulären ACK. Erst danach kam N6. | 14,050 ms |
+| G1 mit falscher Prüfsumme beim Verbindungsaufbau | N47 wiederholt, 4.947 angebotene und 4.864 eindeutig quittierte Bytes | 13,976 ms |
+| [Fehlender G1 nach Verbindungsaufbau](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408/job/153802933595) | N48 am Gegenstück vollständig verworfen. Alle fünf offenen Zeilen N48 bis N52 in gleicher Reihenfolge wiederholt. 5.023 angebotene und 4.864 eindeutig quittierte Bytes. | 17,134 ms |
+| [Überlauf des 16-Bit-Zählers](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408/job/153802934170) | Anfrage 65536, Antwort und ACK mit N0 | 14,062 ms |
+| Erneute Verwendung von N15 | Der Server lieferte das aktuelle X0,5 statt des früheren X0,25. | 14,221 ms |
+
+Beim Verbindungsaufbau standen die 256 G1 vor der IP-Anzeige im temporären Verbindungsprofil. Sie belegten N15 bis N270. Beim [vollständigen Wegfall von N47 in dieser Phase](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49903666669) erschien bis 750 ms nach dem ersten `wait` kein Nachfolger. Ohne ihn konnte der Empfänger keine Sequenzlücke erkennen.
+
+Im Ereignisskript nach dem Verbindungsaufbau entfiel die IP-Anzeige. Ping-Pong war aus, höchstens sechs parallele Befehle und 127 Byte Kredit waren konfiguriert. Auf N15 M114 folgten N16 bis N271. Der Quelltest stellte die 64 Nullbytes und alle 95 wiederholten Bytes auch gemeinsam in den 255-Byte-Ring. Jede Zeile wurde genau einmal angenommen und zum Dispatch übergeben. Ein zusätzliches Duplikat wurde übersprungen.
+
+**Grenze der Frischeprüfung.** Der Server lieferte im Zählerlauf 65.533 G1 und fünf eingestreute M105. In einer getrennten Gegenprobe erhielt der Empfänger absichtlich die alte, gültige N15 mit X0,25. Er nahm sie an. Im realen Serverlauf wurde diese alte Zeile nie gesendet. Eine passende Nummer und Prüfsumme können die Aktualität der Antwort daher nicht garantieren.
+
+Die G1 kamen als Binary V1 mit 19 Byte je Zeile, M355, M360 und M539 als nummeriertes ASCII. Der nominelle Bedarf für 0,25 mm bei 60 mm/s mit 1/64 mm E beträgt 4.560 B/s. Für 0,0625 mm bei 75 mm/s mit 1/256 mm E sind es 22.800 B/s. Am virtuellen Anschluss gilt keine physische Begrenzung auf 250.000 Baud. Dauerhafte Verarbeitung von 20.000 B/s durch den Druckkern, konkurrierende manuelle Befehle, USB-Puffer und Hardwareabnahme bleiben offen. FE, DOR, UPE und Ringverlust bleiben terminal.
+
+[Reproduktion](https://github.com/Nibbels/Repetier-Firmware/blob/6f314737099d686e5d90033d2a92c1067188949a/.github/workflows/task0032-server-probe.yml) mit der [freien Debian-amd64-Version](https://www.repetier-server.com/download-repetier-server/). SHA-256 des Pakets `3fd242c33ca5a79b2b0f13f531f549806d0b976ff3cc9d4d9b39ea8d714cfb88`, der unveränderten Serverdatei `2e0f5e39e2c2982f75a4c28bb3d8bd2c2dd86c8b63771e24490f3d4aa9649950`.
+
+## Durchsatz auf den vier AVR-Bildern
+
+Für jede Kombination aus Board und Fenster wurden 48 Befehle mit je 19 Byte in das warme AVR-Modell eingespielt. Die SHA-256-Prüfung umfasst jeweils den gesamten G1-Datenstrom mit N15 bis N270 sowie den gewählten Ausschnitt. Die Prüfsummen stimmen mit dem [Verbindungsprofil](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408/job/153802933959) überein. Das Ereignisskript mit N16 als erster G1 ist ein anderer Versuch.
+
+| Fenster | Zeilen | ΔX und ΔE in mm nach dem Einstieg | F in mm/min | Bedarf in B/s |
+|---|---|---|---:|---:|
+| Einstieg | 15–62 | 0,25 und 1/64 | 3.600 | 4.560 |
+| Folge | 54–101 | 0,25 und 1/64 | 3.600 | 4.560 |
+| Kurz | 166–213 | 0,0625 und 1/256 | 4.500 | 22.800 |
+
+Bei 250.000 Baud 8N1 dauert ein Zeichen 640 CPU-Takte. Der simulierte Host beginnt frühestens nach 19 × 800 Takten einen neuen Befehl, sofern der Kredit reicht. Für die ACK-Rückmeldung sind 640 Takte angesetzt. Bei 127 Byte Kredit blieben bis zu sechs Zeilen bzw. 114 Byte offen. Drei vorbereitete X-Fahrten, eine definierte Binärsitzung, die Anfangskoordinaten, ein leerer E-Bruchrest und der Kalibrierzustand gehören zur Vorgeschichte. Messbeginn ist das erste Startbit. Im Einstieg kehrt die erste X-Fahrt die Richtung um. Die übrigen Fenster beginnen am gerundeten Vorgängerpunkt. Jedes Fenster startet eigenständig. Heizung, nicht ebene erste Schicht, Display, DMS, Parser, Planung und Interrupts laufen auf dem verlinkten Code.
+
+Die Raten verwenden jeweils 912 übertragene Bytes einschließlich Rahmung. ACK endet beim Empfang der letzten Quittung im Hostmodell, Dispatch bei Rückkehr des letzten Befehls. Beide Zeitpunkte können vor dem letzten Schritt liegen. Die X-Geschwindigkeit ist der Abstand zwischen erster und letzter steigender Flanke in den Zeilen 2 bis 48 des jeweiligen Fensters, geteilt durch deren Zeitspanne. Die Spalten G1 und IRQ weisen getrennte CPU-Takte bis zum letzten ACK aus. G1 umfasst aufgerufene Hilfen und eventuelle Wartearbeit im Befehl. IRQ umfasst auch verschachtelte Interrupts ohne Doppelzählung.
+
+| Fenster | Board und Lauf | ACK B/s | Dispatch B/s | X mm/s | G1 | IRQ | Queue max. | RX-Reserve in Takten |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Einstieg | [RF1000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997035) | 3.082,54 | 2.852,50 | 33,368 | 1.608.050 | 2.616.862 | 40 | 491 |
+| Einstieg | [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997695) | 3.033,00 | 2.847,19 | 33,292 | 1.620.556 | 2.655.479 | 40 | 495 |
+| Einstieg | [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997435) | 3.098,37 | 3.053,01 | 32,768 | 1.566.141 | 2.611.172 | 31 | 529 |
+| Einstieg | [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997456) | 3.057,57 | 2.849,47 | 33,343 | 1.607.424 | 2.648.619 | 40 | 441 |
+| Folge | [RF1000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997449) | 3.658,24 | 3.580,53 | 33,206 | 1.615.605 | 1.840.444 | 27 | 421 |
+| Folge | [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997431) | 3.564,67 | 3.486,40 | 33,235 | 1.627.451 | 1.910.116 | 26 | 462 |
+| Folge | [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997604) | 3.690,69 | 3.611,12 | 33,326 | 1.576.604 | 1.824.737 | 19 | 452 |
+| Folge | [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997341) | 3.623,07 | 3.543,48 | 33,187 | 1.614.878 | 1.874.649 | 27 | 562 |
+| Kurz | [RF1000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997320) | 4.726,17 | 4.649,60 | 11,529 | 1.635.761 | 943.687 | 31 | 547 |
+| Kurz | [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997781) | 4.713,86 | 4.640,43 | 11,437 | 1.622.984 | 952.825 | 31 | 571 |
+| Kurz | [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997365) | 4.718,84 | 4.642,97 | 11,437 | 1.620.747 | 951.712 | 30 | 506 |
+| Kurz | [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997722) | 4.665,34 | 4.598,81 | 11,555 | 1.638.810 | 975.862 | 31 | 670 |
+
+**Entscheidung zum Durchsatz.** 912 Byte bei 20.000 B/s lassen 45,6 ms bzw. 729.600 CPU-Takte für sämtliche Arbeiten. Schon der Anteil der G1-Aufrufe im kurzen Fenster beträgt 1.620.747 bis 1.638.810 Takte. Auch die Interrupts allein verbrauchen in diesen konkreten Abläufen mehr als das Budget. Eine größere Queue oder schnellere ACK-Rückmeldung allein löst diese beobachtete Last nicht. Bei 20.000 B/s wären auf dem Draht für die kurze Geometrie rechnerisch 65,79 mm/s möglich. Die angeforderten 75 mm/s verlangen 1.200 Befehle/s. Die physische Leitung mit maximal 25.000 B/s lässt das rechnerisch zu. Die konkrete Verarbeitung verfehlt bereits das niedrigere Ziel. Auch beim Folgefenster bleibt die gemessene Rate unter dem Bedarf von 4.560 B/s.
+
+Die [zwölf Prüfjobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302) bestätigen vollständigen Empfang, Quittung, Ausführung und Bewegungsabschluss im jeweiligen Fenster. Der E-Saldo erreicht im Betrag höchstens zwei und endet jeweils mit Vorlauf null und Saldo null. Bei RF2000 im Folgefenster ergaben beide Reihenfolgen eines gleichzeitigen TX-Abschlusses und Registerzugriffs dieselbe Ergebniszeile. Die kleinste RX-Reserve beträgt 421 Takte. Diese Werte betreffen die endlichen Abläufe. Sie belegen weder ein universelles Maximum noch eine Messung mit einem per USB laufend rückgekoppelten Server. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/29416ab659e4785ecbf4eb5e7d0ae326757bf8a0/tools/task0032-v1-bridge.py) führt die Messung vollständig aus und hält `releaseProof=false`. Der Ausgang des 20-kB/s-Vergleichs ist kein Erfolgskriterium des Messjobs.
+
+[Zurück zur Bewertung von Punkt 5](Task0032-point5.md)

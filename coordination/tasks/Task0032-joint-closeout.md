@@ -2,7 +2,7 @@
 
 ## Aktueller Entwicklungsstand vom 16. Dezember 2026
 
-[PR #297](https://github.com/Nibbels/Repetier-Firmware/pull/297) ist in [6c5ca6c2](https://github.com/Nibbels/Repetier-Firmware/commit/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880) enthalten. Der bisherige Byteverlust nach der Sendepause auf X44 ist in der Simulation behoben. **Punkt 4 liefert einen gemeinsamen Messstand auf allen vier Boards. Punkt 5 bleibt offen.** Die zeitlichen Grenzen unten gelten unter den angegebenen Annahmen. Die automatisierte Freigabe `releaseProof` ist weiterhin falsch. Keine Hardwareprüfung, kein Flashen und keine Freigabe zur Verteilung.
+[PR #297](https://github.com/Nibbels/Repetier-Firmware/pull/297) ist in [6c5ca6c2](https://github.com/Nibbels/Repetier-Firmware/commit/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880) enthalten. Der bisherige Byteverlust nach der Sendepause auf X44 ist in der Simulation behoben. **Punkt 4 liefert einen gemeinsamen Messstand auf allen vier Boards. Punkt 5 hat die Freigabeprüfung nicht bestanden.** [Ergebnisse und verbleibende Bedingungen](Task0032-point5.md). Die zeitlichen Grenzen unten gelten unter den angegebenen Annahmen. Die automatisierte Freigabe `releaseProof` ist weiterhin falsch. Keine Hardwareprüfung, kein Flashen und keine Freigabe zur Verteilung.
 
 ### Änderung und Entscheidung
 
@@ -74,7 +74,9 @@ Der RF1000-Prüfer berücksichtigt seit [32ced37f](https://github.com/Nibbels/Re
 
 Auf dem Stand von #297 werden acht fehlerhafte Verzweigungen zurückgewiesen. Die Pfade zur Freigabe benötigen 661/829/829/719 Takte, zu WDI jeweils 41 und bis zum letzten PWM-HIGH 189/227/227/176. Die Grenze bleibt 1.024. Je Board sind 200 Quelldateien, 86 FastIO-Pins, sechs geschützte Aufrufstellen, 115 direkte und zwei frühe Schreibstellen sowie drei Endkontexte geprüft. Die erneut berechneten C27- und C28-Ergebnisse entsprechen den unten dokumentierten Zahlen einschließlich aller 65.536 Teiler je Bild, des übersetzten Wurzeltests und der 14 Einzelprofile. Die Kurzmeldung des Prüfskripts zählt die beiden Richtungen einzeln. Die sieben Ergebniszeilen je Bild sind sieben Beschleunigungs- und Bremsprofilpaare.
 
-### Was für den gemeinsamen Abschluss noch fehlt
+### Prüfauftrag nach Punkt 4
+
+Der folgende Auftrag beschreibt den Stand vor der [Prüfung von Punkt 5](Task0032-point5.md). Der [Serverversuch mit 1.4.18](Task0032-server-host.md) und die [Prüfung der Bestandteile](Task0039-distribution.md) sind inzwischen dokumentiert.
 
 1. **E und Bewegungsplanung.** Zulässige Ankunftsfolgen, bedienbare E-Last, Rückstand und Toleranzen über längere und wechselnde Geometrien begründen. Am gemessenen Maximum lässt sich keine allgemeine mechanische Toleranz ablesen. Die Domänen, Gruppierung und Nachschubentscheidungen in [Task0032, E und F](Task0032.md) bleiben maßgeblich.
 2. **Echtzeit.** Nachweisen, wann die für die obigen Grenzen angenommenen Aufrufzahlen tatsächlich eingehalten werden. Weitere Phasen, bereits anstehende Ereignisse, Empfang und Wiederanlauf unter Last sowie repräsentative 20.000 B/s sind offen. Die [reale Serverhistorie](Task0032-rx-recovery.md) mit Repetier-Server 1.4.18 bleibt separat zu prüfen.

@@ -1,0 +1,170 @@
+# Task0032 · Prüfung von Punkt 5 am 16. Dezember 2026
+
+**Keine Freigabe auf #2935.** Der Entwicklungsstand nach [#297](https://github.com/Nibbels/Repetier-Firmware/pull/297) bleibt erhalten. Der gemessene G1-Durchsatz verfehlt das Ziel und der berechnete P0-Nachweis bleibt negativ. Alle 36 ergänzenden Jobs in den sechs unten verlinkten Abschlussläufen bestanden. Dazu zählen Diagnosen, die ausdrücklich einen Gegenfall verlangen. Die Prüfer verändern weder Firmware noch Freigabekriterien. Die beiden gehaltenen Rückschritte sind reproduzierbare Gegenbeispiele zur Annahme, dass eine leere Bewegungswarteschlange bereits alle E-Pulse garantiert.
+
+| Teil von [Abschnitt H](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) | Was jetzt belegt ist | Was den Abschluss verhindert |
+|---|---|---|
+| H1 · Bewegung und E | Bedingte Salden für beliebig lange Folgen in zwei Dichtebereichen. Expliziter Abschluss beider 33-G1-Fälle. | Dichtere Profile, Kalibrierwechsel, Alter, mechanisch zulässiger Fehler, Domänentabellen, vollständige Profil- und Gruppierungsentscheidung aus E/F |
+| H2 · Echtzeit | Zeitgrenzen für reguläre Queue-Abschnitte, 15 späte V2-Folgen, [echter Server und zwölf V1-Fenster](Task0032-server-host.md) | Übergänge, beliebige RX-Phasen unter konkurrierender Last und Verarbeitung mit 20.000 B/s. Das kurze Fenster erreicht 4.665 bis 4.726 B/s bis zum letzten ACK. |
+| H3 · P0 | Lokale Prüfung der Heizungsfreigabe und ihrer Aufrufer im ELF. Die vier Bildpaare sind auf die gesicherten Archive zurückgeführt. | Gemeinsames Inventar und sieben Kriterien je Board im berechneten Softwarestatus sind falsch. Unabhängige Gesamtabnahme fehlt. |
+| H4 · Werkzeuge und Übergabe | [Bestand, Abhängigkeiten und lokale Regressionen](Task0039-distribution.md) sowie Status von 0032, 0039 und 0044 aktualisiert | Offene Herkunfts- und Verteilungsfragen. Keine Hilfen entfernt. Vor einer Aussonderung noch benötigte Regressionen regulär übernehmen. |
+
+**Folgerung für die nächste Änderung.** Die nachgewiesenen 92 Takte RX-Mindestreserve in den späten V2-Fällen und 47 Takte bedingte PWM-Reserve bleiben zu schützen. Der nächste überprüfbare Durchsatzschritt ist ein Vergleich der Vorbereitung und des Lookaheads mit identischen G1-Fenstern und getrennten IRQ-Kosten. Im kurzen Fenster waren maximal 31 von 40 Queue-Plätzen belegt. Die [Aufteilung des älteren V2-Laufs](Task0032-joint-closeout.md#gemeinsame-belastung-bei-16-mhz) weist die einzelnen Kosten der Planung aus. Heizung, Display, Kredit, Richtungsregel, exakte Arithmetik und Nachschubpolitik bleiben unverändert. Die Blocker für eine Freigabe gelten unabhängig von diesem Vergleich.
+
+Die Messungen sind Softwareprüfungen. Kein Flashen, keine Geräte- oder Verteilungsfreigabe. Die Aufgaben bleiben beim gemeinsamen Integrator. Herkunft, Prüfsummen und Wiederholung stehen [am Ende dieses Berichts](#belege-und-wiederholung).
+
+## Wann die Interruptgrenzen gelten
+
+Der [Prüfer für sich überlagernde Aufrufe](https://github.com/Nibbels/Repetier-Firmware/blob/f170d22c88888537ecaef7626e336e4b255ba410/tools/task0032-arrival-cover.py) liest die exakten A73-Kontrollflussgraphen sowie die verknüpften Zyklus-, Masken- und Timerdaten. Das [Ergebnis](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904193561/job/153799329385) gilt für zusammenhängende Abschnitte regulärer Queue-Bewegung bei 16 MHz, wenn alle folgenden Voraussetzungen auch für die betrachtete Vorgeschichte gelten.
+
+- Jeder das Fenster schneidende Timer1-Aufruf trifft im vollständigen Pfad mindestens eine geprüfte Marke. Das sind die Freigabe nach einem ausgeführten Queue-Slot, Queue-Planung, Start oder Ende des Energieprofils oder die geprüfte CMP-Fortsetzung. Die vier Freigaben nach einem Slot liegen bei `0x2df8a`, `0x16a26`, `0x2ef2a` und `0x31ad4` in Tabellenreihenfolge. Für Leerlauf, Aufwärmplätze, direkte Bewegungen und abgewiesene E- oder Z-Schritte ohne Marke ist diese Voraussetzung offen.
+- Die Quell- und ABI-Annahmen der verknüpften Analyse gelten. Timer1 maskiert sich selbst. Die übrigen betrachteten Vektoren schachteln nicht. Timer0 läuft frei. Es gibt keinen fremden E-Herausgeber, Reset, Abbruch, Wechsel der Kalibrierung oder ausgefallene Heizfreigabe. Die E-Periode beträgt konstant 36 bis 254 Timer-Ticks. Ein anfänglicher Rest ist null oder liegt ebenfalls in 36 bis 254, ohne kurzen Rest einer früheren langen Periode.
+- OVF und COMPB bleiben freigeschaltet. Zu Beginn gibt es kein älteres unbestätigtes OVF. COMPB läuft im Raster von 64 Timer-Ticks aus einer sauberen Anfangsphase oder aus bereits geprüften Vorgängern. Die Zähler von Tasten, ADC, Kompensation und Heizrahmen folgen durchgängig ihren normalen Übergängen. Kein Neustart des ADC oder fremdes Zurücksetzen eines Zählers. Diese Annahmen gelten auch über die vorangegangenen, überlappenden PWM-Aufrufe.
+
+| Board | PWM ohne Vorgänger | Ein Vorgänger | Zwei Vorgänger | OVF bis Bestätigung |
+|---|---:|---:|---:|---:|
+| RF1000 | 3.878 | 3.165 | 1.070 | 14.114 |
+| RF2000 | 3.985 | 3.832 | 1.815 | 14.997 |
+| RF2000v2 | 3.985 | 3.832 | 1.815 | 14.997 |
+| RF2000-X44 | 3.830 | 3.190 | 1.130 | 14.207 |
+
+Alle Werte sind obere Grenzen in CPU-Takten. Für COMPB gelten strikt weniger als 4.032 Takte vom sichtbaren Flag bis zum Neusetzen, für OVF strikt weniger als 16.384 vom Überlauf bis zur Bestätigung. Kleinste Reserven sind 47 und 1.387 Takte. Das ist keine pauschale Reserve für neue Firmwarearbeit.
+
+1. Pro Graphzustand speichert ein Bit den Besuch einer Marke. Rückwärtserreichbarkeit erhält nur Pfade zu einem echten RETI mit gesetztem Bit. Nach Anzahl offener Instruktionen werden Obergrenzen für innere Teilstücke, Endstücke, vollständige Aufrufe und Anfangsstücke gebildet. Jeder vollständige markierte Aufruf braucht mindestens acht solche Instruktionen. Mit anstehendem Interrupt begrenzen Eintritt, Unterbrechungen und die Pflichtinstruktion nach Rückkehr die gemeinsam verfügbaren offenen Stellen. Die Kombination maximiert die Arbeit über alle zulässigen Aufteilungen, ohne eine nominelle Timer1-Periode vorauszusetzen.
+2. Zwischen zwei neu ausgewählten E-Diensten liegen nach STEP oder DIR mindestens 2.304 Takte oder nach Abschalten ein erneutes `startTimer`. Dessen Aufrufe werden auf demselben Graphen nach oben begrenzt. Vor einer hypothetischen ersten Überschreitung dürfen allein frühere Aufrufe neue Fortsetzungsstellen beigetragen haben. Im OVF-Fenster genügen damit höchstens vier Timer1-, elf COMPA- und sechs COMPB-Anteile einschließlich möglicher Überhänge.
+3. Vor dem ersten verspäteten Neusetzen wird die Kette der vorherigen noch überlappenden PWM-Dienste rückwärts betrachtet. Nach zwei Vorgängern ist ein weiterer laufender COMPB zulässig. Die Spalten ziehen je 4.096 Takte für den Abstand der Rasterpunkte ab. Bis zu sechs COMPB enthalten höchstens je einen Heizrahmen, ADC-Abschluss und Kompensationswechsel mit Abständen 128, 32 und mindestens 62. Tastenarbeit folgt einer Rotation von 1100. Bei OVF sind zusätzlich die Sichtbarkeit des Flags und der Eintritt berücksichtigt.
+
+RX und TX können beim Anstehen der höher priorisierten Flags noch laufen. Ihr anfänglicher Rest ist enthalten. Ein beliebiger RX-Zeitpunkt, ein fristgerechter UART-Zugriff unter sämtlichen übrigen Ankünften und die ganze Reaktion bis zum Abschalten eines Heizers folgen daraus nicht.
+
+## Empfang nach einer Pause
+
+Die [V2-Matrix](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352) enthält 15 verschiedene Präfixe mit eingeschalteter Heizung und veränderlicher geometrischer Extrusionskorrektur. Je 18 Byte pro G1, 127 Byte Kredit, 126 maximal offen. Das erste zusätzliche Byte darf ab dem frei gewordenen Kredit und dem nächsten erlaubten Sendebeginn bis zur letzten modellierten Auswahlstelle eintreffen. Das schließt Zeiten vor der letzten Quittung ein.
+
+Für zwei aufeinanderfolgende Auswahlstellen p und q liegt die späteste erste Lesung relativ zum Empfang bei der frühesten erlaubten Fertigstellung c in (p,q]. Die Lesung endet bei q + 33. Bei Gleichzeitigkeit geht die Fertigstellung der Auswahl vor. Der Hardwarepuffer ist anfangs leer. Vor dieser Auswahl kann der neue Wert den Ablauf im Modell nicht beeinflussen. Die Maxima aus allen Lücken ab 80 Takten reichen, weil mindestens eine zulässige Wartezeit von 79 Takten erreicht wird. Zusätzliche Kontrollen prüfen Randpunkte sowie negative, verschwindende und positive Reserven auf künstlichen Lücken.
+
+Insgesamt ergeben sich **100.346.700 mögliche Ankunftszeitpunkte des ersten Bytes**, davon 4.979.378 mögliche Sendestarts bis einschließlich letzter ACK-Ankunft. Je Präfix folgt eine vollständige Wiederholung mit einer zusätzlichen Zeile beim ungünstigsten ersten Byte. Diese 15 Wiederholungen umfassen 631 Befehle und 11.358 Byte. Bei RF2000v2 mit 64 Befehlen wurden beide Reihenfolgen eines gleichzeitigen TX-Zugriffs geprüft und nur einmal gezählt. Auf X44 mit 24 waren noch fünf ACK offen. Mindestreserve bis zur dritten Zeichenankunft 92 Takte bzw. 5,75 µs. Die Reserve der ganzen Zeile kann kleiner als die des ersten Bytes sein.
+
+| Board und Lauf | G1 zuvor | Mögliche Zeitpunkte | Erstes Byte fertig bei Takt | Reserve erstes Byte | Reserve gesamte Folge | E-Spitze | E-Endsaldo |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [RF1000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559309) | 16 | 6.762.525 | 8.781.806 | 170 | 170 | 6 | 0 |
+| [RF1000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559473) | 32 | 5.859.371 | 4.325.058 | 115 | 115 | 6 | 0 |
+| [RF1000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800558964) | 64 | 7.470.879 | 11.665.054 | 226 | 226 | 6 | 0 |
+| [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559127) | 16 | 6.743.609 | 6.291.431 | 154 | 154 | 6 | 0 |
+| [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559315) | 32 | 5.841.509 | 5.898.111 | 150 | 150 | 6 | 0 |
+| [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559149) | 48 | 6.607.982 | 9.568.151 | 206 | 204 | 7 | 0 |
+| [RF2000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559411) | 64 | 7.434.238 | 8.388.608 | 178 | 178 | 6 | 0 |
+| [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800558772) | 16 | 6.757.314 | 3.145.339 | 92 | 92 | 6 | 0 |
+| [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800558967) | 24 | 6.242.654 | 2.621.274 | 150 | 150 | 6 | 0 |
+| [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559284) | 32 | 5.848.345 | 6.422.282 | 210 | 210 | 5 | -1 |
+| [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559190) | 64 | 7.452.577 | 7.864.314 | 149 | 149 | 6 | 0 |
+| [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559157) | 16 | 6.751.684 | 3.276.415 | 93 | 93 | 6 | 0 |
+| [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800558355) | 32 | 5.837.147 | 6.258.575 | 92 | 92 | 6 | -1 |
+| [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559085) | 64 | 7.434.830 | 5.898.018 | 150 | 150 | 5 | 0 |
+| [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800559543) | 96 | 7.302.036 | 12.582.912 | 210 | 210 | 6 | 0 |
+
+Der [erste Lauf mit der erweiterten Suche](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49902920901) scheiterte auch an einer Annahme des Prüfprogramms. Nach vollständigem Leerlauf reserviert der Planer vier Aufwärmplätze vor dem Entwurf der neuen Bewegung. Der [Beobachter](https://github.com/Nibbels/Repetier-Firmware/blob/58f1f5e15b24615dc5bca1b5360e0cd67dbc4df7/tools/task0032-point5/warmup_observer.py) prüft nun Adresse, Reihenfolge, Freigabe und Rücknahme dieser Plätze ohne Änderungen am AVR-Zustand. Die zwei negativen E-Bilanzen sind ein eigener Befund. Der ursprüngliche Test auf Nullsaldo bleibt erhalten. Der [Diagnosetest](https://github.com/Nibbels/Repetier-Firmware/blob/58f1f5e15b24615dc5bca1b5360e0cd67dbc4df7/tools/task0032-point5/held_reverse.py) verlangt für genau diese beiden Zeitpunkte ausdrücklich den negativen Befund.
+
+## Der letzte Rückschritt
+
+Bei 32 + 1 G1 ergibt sich für RF2000v2 116 + 4 = 120 Schritte Soll und 121 ausgegebene Nettoschritte. Beim X44 stehen 115 + 4 = 119 gegen 120. Der letzte Abbau des Vorlaufs um eins fällt auf Takt 7.050.981 bzw. 7.216.002. Bis Takt 10.405.316 bzw. 10.402.169 bleiben der Vorlauf auf null, der Saldo auf −1 und COMPA abgeschaltet. Das entspricht rund 209,65 bzw. 199,14 ms nach der Veröffentlichung. Die Richtungsregel in [ExtrusionOutput.h](../../Repetier/ExtrusionOutput.h) erlaubt das bei aktiviertem Advance. Weder das reguläre Ende eines Queue-Segments noch die Entspannung im Leerlauf erzwingt die Ausgabe eines solchen Gegenimpulses.
+
+Auf einer Kopie des vollständigen Endzustands wurde zusätzlich der [verlinkte explizite Abbau](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905373669) isoliert geprüft. Der erste Aufruf meldet ausstehende Bewegung. Drei COMPA-Dienste richten DIR aus, erzeugen einen einzigen Rückschritt und schalten ab. Ein zweiter Aufruf bestätigt null ohne weiteren Puls. DIR-Vorlauf mindestens 2.799 bzw. 2.801 Takte, STEP-HIGH jeweils 31 Takte. Nur COMPA lief auf der Kopie. Die Zeiten sind keine Obergrenze unter Last.
+
+### Abschluss über das serielle Protokoll
+
+Ein [zweiter Versuch](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49906735477) führt die beiden Originalfolgen bis 650 ms mit konkurrierenden Interrupts aus. Bei 500 ms startet eine nummerierte Binary-V2-Zeile 34 mit dem Wartebefehl M400. Zu diesem Zeitpunkt sind alle vorherigen Befehle quittiert und alle Queue-Segmente beendet. Beim Eintritt in die Befehlsausführung sind Saldo −1, Vorlauf null, Richtung positiv und COMPA abgeschaltet. Parser, FIFO, Befehlsausführung und [Wartepfad](../../Repetier/Commands.cpp) laufen im selben AVR-Modell. Der Beobachter erkennt die Timerfreigabe aus dem Vordergrund anhand der gesperrten Interrupts, des aktiven Abbaus, des Saldos und vier festgelegter Befehlsadressen in `startTimer`. Die Simulation übernimmt die Registerzugriffe und die Zeit unverändert.
+
+| Beobachtung ab erstem Startbit in Takten | [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49906735477/job/153808466806) | [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49906735477/job/153808467462) |
+|---|---:|---:|
+| Eintritt in die Ausführung | 10.204 | 11.214 |
+| Einzige neue steigende E-Flanke, rückwärts | 13.821 | 14.982 |
+| ACK im Hostmodell angekommen | 14.592 | 16.256 |
+| Zweite Abfrage bestätigt leeren Saldo | 44.622 | 40.097 |
+| Rückkehr aus dem Befehl | 45.898 | 40.339 |
+
+In beiden Fällen liefen die Vektoren 17, 21, 22, 23 und 26 während der Ausführung, davon dreimal COMPA. DIR lag mindestens 2.799 bzw. 2.917 Takte vor der Flanke, STEP blieb 31 Takte hoch. Am Ende stimmen die Nettowerte 120 bzw. 119, Vorlauf und Rückstand sind null. Der Empfang des ACK lag in beiden Fällen nach dem Rückschritt und vor der abschließenden Leerprüfung. Aus dem ACK allein folgt somit keine abgeschlossene Befehlsausführung. Diese zwei Abläufe belegen den expliziten Abbau, ohne eine allgemeine Altersgrenze im Leerlauf zu liefern.
+
+## E-Dienst bei beliebig langen Folgen von Warteschlangensegmenten
+
+Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/58f1f5e15b24615dc5bca1b5360e0cd67dbc4df7/tools/task0032-point5/queue_e_bounds.py) liest das unveränderte Canonical-Archiv #2935. Er kombiniert die bedingte Antwortzeit von Timer0 COMPA mit einer Untergrenze der tatsächlich benötigten Timer1-Arbeit. Ein langsamerer Planer, eine spätere Bedienung von Timer1 oder eine Pause vergrößern die Zeit zwischen den Aufträgen. Die Rechnung braucht weder einen angenommenen mittleren Durchsatz noch ein festes Verhältnis der Interruptzahlen.
+
+**Geltungsbereich.** Normalbetrieb ab leerem E-Saldo und Vorlauf null. Vollständige reguläre Segmente mit gültiger Geometrie, höchstens ein Primärschritt je Timer1-Aufruf, stabiles Werkzeug und feste Kalibrierung, keine Überlagerung mit Direktfahrten, Sperre, Abbruch oder Rücksetzung. Die Tabelle gilt nur bei festem E-Intervall von 36 Timer0-Ticks für RF1000, RF2000 und X44 bzw. 40 für RF2000v2. Eine laufende Wartezeit und das alte Vergleichsziel müssen aus derselben Konfiguration stammen, ohne Rest einer längeren früheren Kalibrierung. Die in `advance-service.json` geprüften Bedingungen müssen fortgelten, insbesondere die Interruptquellen, der gesperrte Wiedereintritt von Timer1, die sichtbare aktive E-Anforderung, gültige Speicherzugriffe und die Zuständigkeit für die Timerregister. Der Zeitansatz beginnt mit wirksamer Timeraktivierung nach der atomaren Veröffentlichung. Basis und gleichgerichteter Zusatz werden gemeinsam betrachtet. Alle Zeiten in CPU-Takten.
+
+| Board | Mindestarbeit M je Slot einer Linie mit E | COMPA ab sichtbarem, aktiviertem Flag R | Block B pro Puls | Einmalig F | Ohne Advance, bis zu zwei Pulse |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 549 | 4.765 | 7.197 | 12.603 | 26.997 |
+| RF2000 | 546 | 5.348 | 7.780 | 13.769 | 29.329 |
+| RF2000v2 | 546 | 5.348 | 8.036 | 13.513 | 29.585 |
+| RF2000-X44 | 546 | 4.912 | 7.344 | 12.897 | 27.585 |
+
+**Ohne Advance.** Die Zulassung verlangt vor einem neuen E-Schritt einen leeren Saldo. Ein Schritt und der optionale gleichgerichtete Zusatz ergeben höchstens zwei. Bei Richtungswechsel ist auch ein einzelner Schritt sofort zulässig. Selbst bei voller vorheriger Wartezeit reichen nach Veröffentlichung höchstens 29.585 Takte (1,85 ms) für diese beiden Pulse. Das bleibt bei Wiederholungen und Richtungswechseln erhalten. Die nächste Bewegung kann auf den Abbau warten.
+
+**Mit Advance.** Für jedes Segment sei d das Verhältnis der absoluten ganzzahligen E-Basisschritte zur Zahl der Primärschritte nach allen Faktoren und Rundungen. Unter den obigen Bedingungen genügen jeweils folgende Bereiche für beliebige Wechsel zwischen Linien, Richtungen, E-freien Wegen und Vorlaufwerten.
+
+- d höchstens 1/16, wenn die ECMP-Quote in Einheiten von 2⁻²³ höchstens 419.431 beträgt (5 % nach oben auf das Raster gerundet) und der normalisierte Rest fortgeschrieben wird.
+- d höchstens 1/30 auch bei der vollen ECMP-Spanne bis 100 % Zusatz.
+
+Für den maximalen Vorlauf L in Schritten gilt in beiden Bereichen durchgehend `−L−5 ≤ pending−lead ≤ 5` und `|pending| ≤ L+5`. Der Schutz vor Überlauf kann dabei keine Wiederholung erzwingen, auch bei L = 16.383. Bei höchstens 23.000 Primärschritten/s im Profil und Q16-Verstärkung höchstens 64 ergibt die Aufrundung von 23.000 × 64 / 65.536 höchstens L = 23. Dann reicht der Saldo bis 28 Schritte und ein ausdrücklich angeforderter vollständiger Abbau im Stillstand bei durchgehend gesetztem Drain und ohne weitere Publikation dauert nach Aktivierung höchstens 238.521 Takte (14,91 ms). Diese hinreichenden Bereiche ändern weder den Planer noch die konfigurierten Grenzwerte. Sie liefern keine mechanische Toleranz.
+
+**Herleitung der Ankünfte.** Der kürzeste Weg durch den vereinfachten Kontrollfluss des verknüpften Timer1-Codes bis RETI zählt den Aufruf von `performQueueMove` und den Sprung in `performMove<1>`. Das E-Bit im Bewegungsbyte erzwingt vor dem Abzug eines Primärschritts die E-Phasenbuchung. Alle anderen Verzweigungen bleiben frei. Eintritt und Unterbrechungen kosten in der Untergrenze null, fremde Funktionskörper werden weggelassen. In t Takten können deshalb höchstens 2 + t/M Slots aus E-haltigen Segmenten beitragen, einschließlich zweier Randstücke. Die Phase beginnt je Linie und Wiederholung bei null. Nach k Slots sind genau ⌈k × d⌉ Basisschritte veröffentlicht. Ganze Linien haben keinen Rundungsüberschuss, der Anfang des Fensters kann ihn nur verringern, das letzte Teilstück fügt weniger als einen hinzu. Mit d als Obergrenze aller beteiligten Linien folgt 1 + d × (2 + t/M). Zwischen zwei vollständig verbuchten Veröffentlichungen gilt für die vorzeichenbehafteten Zusatzschritte `Σ extra = Σ (Richtung × Quote) + Rest_am_Anfang − Rest_am_Ende`. Beide Restwerte liegen in [0,1). Deshalb bleibt der Rundungsfehler der Nettosumme auch bei Umkehr unter einem Schritt. Das ist keine Grenze für die Summe der Absolutbeträge aller Zusatzpulse. Für maximalen Anteil r ergibt sich damit die Schranke σ + a × t mit σ = (1 + r)(1 + 2d) + 1 und a = (1 + r)d/M. Bei voller Spanne gilt direkt das Doppelte der Basisschranke ohne zusätzlichen Rundungsschritt.
+
+**Herleitung des Dienstes.** Solange der Saldo ein festes Vorzeichen und mindestens zwei Schritte Betrag hat, bleibt der Timer bedienbar. Höchstens eine neue Richtungsausrichtung ist nötig. Für I kalibrierte Timertakte, K = ⌈I/254⌉ und R einschließlich kompletter ISR gilt B = 64(I + 2K) + KR. Die zwei Takte je Teil decken Schutzabstand und Sichtbarkeit des Flags ab. Für die Richtung gilt D = 42 × 64 + R. Ein eventuell beibehaltenes altes Vergleichsziel, der längere von voriger Sperrzeit und Richtungswartezeit sowie eine neue Ausrichtung liefern F = R + 128 + max(0, D − B) + D + 1 einschließlich eines Randtaktes. Die neun Takte einer möglichen Freischaltung nach dem Flag stehen bereits vor dem Bezugspunkt der Veröffentlichung. Der n-te Puls ist bis F + nB bedient, solange dieselbe Anforderung bestehen bleibt. Im Intervall sind mindestens max(0, (t − F − B)/B) Pulse erledigt.
+
+Unmittelbar vor Überschreiten der Zweischrittgrenze liegt der bisherige Saldo in der neuen Richtung bei höchstens eins. Die Änderungen des Vorlaufs addieren sich zur Differenz der Endwerte. Bei aB ≤ 1 übersteigt daher der Zuwachs aus Basis und ECMP abzüglich Dienst nie σ + a(F + B). Einschließlich des einen Anfangsschritts und Abrundung ergibt das hier höchstens fünf. Der Vorlauf zählt für den positiven Saldo an der Endgrenze, für den negativen Basisrest an der Anfangsgrenze. Bei Vorzeichenwechsel oder Rückkehr zu höchstens einem Schritt beginnt die Betrachtung neu.
+
+**Grenzfall.** Der Hosttest übersetzt die gemeinsamen Originalquellen mit nachgebildeten Registern und Pulsausgabe. Er prüft sämtliche E-Präfixe bis 256 Primärschritte, 100.000 vorzeichenbehaftete ECMP-Übergänge sowie 96 Fälle mit Richtung, Leerlauf und explizitem Abbau. Bei aktivem Advance kann ein einzelner Schritt mit unbekannter oder entgegengesetzter Richtung nach Ablauf der Leerlaufwartezeit unverändert liegen bleiben. Ohne neue Anforderung oder expliziten Abbau gibt es für ihn keine endliche Altersgrenze. Eine garantierte Zeit für jedes einzelne E-Ereignis, dichtere Linien, die tatsächlichen Stop- und Wechselpfade und die mechanische Bewertung bleiben offen.
+
+Die 1/16-Grenze bezieht sich auf Schritte. Im [V1-Folgefenster](Task0032-server-host.md#durchsatz-auf-den-vier-avr-bildern) ergeben 1/64 mm E bei 256 bzw. 280 Schritten/mm vier bis fünf Basisschritte auf 38 oder 39 Primärschritte. Das ist dichter als 1/16. Für diese Geometrie liegt allein die endliche Messung vor. Die Eingabeprüfung bleibt unverändert.
+
+## Heizfreigabe und unabhängige Gegenprüfung
+
+Die [Qualifikation](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352/job/153800557917) enthält zwei zusätzliche Prüfer für #2935. Der [lokale Befehlsnachweis](https://github.com/Nibbels/Repetier-Firmware/blob/58f1f5e15b24615dc5bca1b5360e0cd67dbc4df7/tools/task0032-point5/grant_paths.py) gleicht die besuchten Instruktionen mit den Bytes im ELF ab und verarbeitet die relativen Verzweigungen anhand der Maschinenbytes. Z3 4.13.3 prüft je Funktion zuerst die Erfüllbarkeit der Ausgangsbedingungen. Die Negation der Nachbedingungen ist für den Originalcode unerfüllbar. Bei den vorgesehenen Veränderungen wird sie erfüllbar.
+
+Geprüft sind die lokalen Wege von `HAL::setHeaterDuty` sowie separat `checkHeaterLeases`, `leaseLive` und `watchdogProgressLive`. Dazu gehören die Adressen von Probe, Zustand und Leistung, Reservierung und Verbrauch, Probenalter bis 6.250 Ticks, Restzeit von 5 bis 12.500 Ticks, das Löschen des Vergleichsflags bei vorher inaktivem Kanal, Timer3-Kanal und Termin, Freigabemaske, Kennung, Sperre und Wiederherstellung. Die Prüfung trennt Funktionsresultate und gelesene Zeitpunkte. Sie setzt keinen bestimmten zeitlichen Abstand zwischen zwei Abfragen voraus.
+
+Der [Aufruferprüfer](https://github.com/Nibbels/Repetier-Firmware/blob/58f1f5e15b24615dc5bca1b5360e0cd67dbc4df7/tools/task0032-point5/grant_callers.py) verfolgt alle 42 direkten Aufrufe im Disassembly. In jedem Bild können drei lokale Probenplätze eine positive Leistung anfordern. Das sind Y+103 im Regler und Y+150 bzw. Y+147 bei Start und Schleife des Autotunings. Die anderen Stellen übergeben Leistung null ohne Probe. Die Ablaufprüfung verlangt Konstruktion, Leseversuch, höchstens eine Verwendung und Freigabe auf jedem lokal zurückkehrenden Pfad. Ein Leseversuch belegt keinen gültigen Messwert.
+
+| Board | Geprüfte Instruktionen | Bedingungen | Aufrufstellen | Aufruferzustände | Abgewiesene Änderungen |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 262 | 158 | 10 | 6.648 | 10 + 4 |
+| RF2000 | 288 | 163 | 11 | 6.656 | 10 + 4 |
+| RF2000v2 | 288 | 163 | 11 | 6.656 | 10 + 4 |
+| RF2000-X44 | 267 | 160 | 10 | 6.606 | 10 + 4 |
+
+In Summe 644 lokale Bedingungen und 56 Negativkontrollen. Die Gegenprüfung der Zeitrechnung bestätigte separat die vier Marken nach den Queue-Slots, die Zählerbedingungen der PWM sowie die Vorzeichenrechnung mit dem normalisierten ECMP-Rest. Sie präzisiert die Bedingungen an die Vorgeschichte und an die E-Kalibrierung. Sie deckt keinen vollständigen unabhängigen P0-Audit ab.
+
+**Der berechnete Freigabestatus bleibt falsch.** `a73-linked.json` meldet unter `p0SoftwareGate` gemeinsam `reviewedHostInventory=false`. Auf allen vier Boards stehen die folgenden Prüfungen auf `false`.
+
+| Prüfung | Was der vorliegende Teilnachweis offenlässt |
+|---|---|
+| `exactReviewedSourceElfMmio` | Vollständige Quellen-, Register- und Zeigerzuordnung einschließlich fremder indirekter Schreibzugriffe |
+| `crtAndSwitchTargets` | Bestätigung aller Einstiegspfade und Sprungziele für diese Bilder |
+| `terminalOffDominance` | Vorrang des Abschaltens auf allen terminalen Wegen |
+| `progressCheckToPublication` | Tatsächlicher Zeitablauf von der Fortschrittsprüfung bis zur Freigabe |
+| `physicalGpioCutAndComposedResponse` | Durchgehende Reaktion bis zum Abschalten am Ausgang unter konkurrierenden Ereignissen |
+| `conservativeStackAndSram` | Unabhängig bestätigte Grenzen bei tatsächlichen Lebensdauern, Aufrufrahmen und Schachtelung |
+| `separateThroughputEvidence` | Erreichen der repräsentativen Verarbeitungslast |
+
+Die lokalen Prüfer setzen gültige, nicht überlappende Speicherobjekte, das AVR-Aufrufprotokoll, korrekte Aufrufrahmen und zusammengehörige Registerlesungen voraus. Eine bedingte Stackreserve von 619 Byte ersetzt die fehlenden Prüfungen nicht. Die Vergleichslisten und Freigabebedingungen wurden nicht umgeschrieben.
+
+## Belege und Wiederholung
+
+Die [vorhandenen beiden Sicherungen](Task0032-joint-closeout.md#belege-zum-integrierten-stand) enthalten die exakten Push-Archive einschließlich aller verwendeten Binärdateien. Geprüft wurde der integrierte Stand [6c5ca6c2](https://github.com/Nibbels/Repetier-Firmware/commit/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880) nach [#297](https://github.com/Nibbels/Repetier-Firmware/pull/297). Beide ZIP-Prüfsummen wurden für diese Auswertung erneut bestätigt. Für die neuen Prüfungen entstehen keine zusätzlichen Firmwarearchive. SHA-256 des jeweiligen Archivmitglieds unter `<Board>/build/Repetier.ino.elf` folgt hier.
+
+| Board | Canonical #2935 | Native #1371 |
+|---|---|---|
+| RF1000 | `1a27136d073f91768b38bfb38da45b01352e66243b061a04dd127dd01cfe3fac` | `e5307252b0f267ff1081fd0b0eb7cbc74608a556ee36e249495fe7e385572e1b` |
+| RF2000 | `bdf5da241855e3c753f9a85553d0c17367e41534e58f35578a6963ab1dc024ad` | `3134f77181b46fd3224275e5fe5cd02e4716b625a4191720836e6fab7443a72f` |
+| RF2000v2 | `8bcb7a94f56a8be5c8ba8c3f3e43106ef2008ff26c8f2716055532a2167e1035` | `12f98695c59016cdf1bd90fb11647e7c2c49244f26803ce4787133e4b304994a` |
+| RF2000-X44 | `26b49dcf964589a19848b8f070c5348be8ec7dde934676bc846ac25de0422085` | `4426648c46bf9bdfa736e5990a5c17a2306d2fdced885bd7069eb7657e1976ca` |
+
+Die folgenden Versionen enthalten die vollständigen Aufrufe und Eingabeprüfungen. Nach Ablauf der Actions-Artefakte können dieselben beiden ZIP-Dateien aus der Sicherung verwendet werden. Die Diagnosequellen bleiben auf dem separaten Arbeitszweig. Der dortige Firmwarestand ist kein Integrationskandidat.
+
+| Auswertung | Fixierte Arbeitsanweisung | Ergebnis |
+|---|---|---|
+| Archivvergleich, Verbraucher, P0, E-Dienst und V2 | [58f1f5e1](https://github.com/Nibbels/Repetier-Firmware/blob/58f1f5e15b24615dc5bca1b5360e0cd67dbc4df7/.github/workflows/task0032-point5.yml) | [16 Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904535352), einschließlich zwei erwarteter negativer E-Endsalden |
+| Timer1 und Timer0 | [f170d22c](https://github.com/Nibbels/Repetier-Firmware/blob/f170d22c88888537ecaef7626e336e4b255ba410/.github/workflows/task0032-arrival-cover.yml) | [1 Job](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49904193561), vier bedingte Nachweise |
+| Repetier-Server 1.4.18 | [6f314737](https://github.com/Nibbels/Repetier-Firmware/blob/6f314737099d686e5d90033d2a92c1067188949a/.github/workflows/task0032-server-probe.yml) | [3 Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408), einschließlich separater Gegenprobe mit alter Zeile |
+| V1-Daten auf den AVR-Bildern | [29416ab6](https://github.com/Nibbels/Repetier-Firmware/blob/29416ab659e4785ecbf4eb5e7d0ae326757bf8a0/.github/workflows/task0032-v1-bridge.yml) | [12 Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302), Zielrate verfehlt |
+| Isolierter E-Abbau | [7abf7ac3](https://github.com/Nibbels/Repetier-Firmware/blob/7abf7ac3bafb701e28ce307b0eff193707a0cdfe/.github/workflows/task0032-drain-probe.yml) | [2 Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905373669), beide Rückschritte bestätigt |
+| Serieller Wartebefehl unter Last | [a4c6a91c](https://github.com/Nibbels/Repetier-Firmware/blob/a4c6a91cd7d7d9c87293e980dac1543b4d2d15a2/.github/workflows/task0032-m400-probe.yml) | [2 Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49906735477), beide Befehle vollständig ausgeführt |
