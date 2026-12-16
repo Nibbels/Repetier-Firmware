@@ -28,7 +28,7 @@ ZIPS = ('cdcb186de0a7406c1a24e09b2f6c6dc9284c408a8f402551e1c66753ff7561b1',
 
 
 def verify(a):
-    assert digest(Path(reader.__code__.co_filename)) == "6520be464500bc81dfe428939bc88746ebbfdef3afc41701decdfc430c30242e"
+    assert digest(Path(reader.__code__.co_filename)) == "e6bc681568bc0396e1057d43a7edc52090da2bea11c54d362ea002a30a6456ee"
     paths = {}
     for archive, expected in zip(a.parts, ZIPS, strict=True):
         assert digest(archive) == expected

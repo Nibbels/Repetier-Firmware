@@ -65,9 +65,9 @@ def reader(meter, target, trial=None):
             sys.path.pop(0)
         assert matrix.HERE == src
         check_binding(meter, trial, matrix)
-    # Only after binding the whole slotcurve tree. The owner, executor,
-    # timer, planner and numerical helper are identical to slotaxis.
-    if variant == 'slotcurve':
+    # Bind the entire source tree and archive first. Only the queue
+    # ownership checks are shared. The PWM meter is set by bind_joint.
+    if variant in ('slotcurve', 'pwm159'):
         variant = 'slotaxis'
     if variant == 'slotaxis':
         owner_sha = 'adcfad217459606908b6ec34833c4c36a13070b808ecf55bff9cea2722a1c178'

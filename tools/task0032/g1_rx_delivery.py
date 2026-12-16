@@ -44,8 +44,8 @@ def trial_args(parser):
     args = parser.parse_args()
     if args.plateau is not None:
         args.trial = ['plateau', *args.plateau]
-    if args.trial and args.trial[0] not in ('plateau', 'grant', 'three', 'entry', 'axis', 'fold', 'slotaxis', 'slotcurve'):
-        parser.error('expected plateau, grant, three, entry, axis, fold, slotaxis or slotcurve')
+    if args.trial and args.trial[0] not in ('plateau', 'grant', 'three', 'entry', 'axis', 'fold', 'slotaxis', 'slotcurve', 'pwm159'):
+        parser.error('expected plateau, grant, three, entry, axis, fold, slotaxis, slotcurve or pwm159')
     return args
 
 

@@ -2,7 +2,7 @@
 """Bind a clean fixed AVR meter to the tested paired image, without rebuilding.
 
 Run in a fresh directory with ../paired (the tested merge), ../fixsim (4e6ec3cb)
-and a SHA256-checked Canonical archive. Only the nine sketch witnesses and
+and a SHA256-checked Canonical archive. Only the required sketch witnesses and
 summary are extracted here. The capture runner reads the actual ZIP separately.
 Use --trial plateau only for the reviewed constant-period executor.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 from zipfile import ZipFile
 
-from g1_rx_ring import bind, edit
+from g1_rx_ring import bind, edit, set_ocr
 
 
 def bind_joint(archive, digest, fixed, source, trial='paired'):
@@ -34,10 +34,14 @@ def bind_joint(archive, digest, fixed, source, trial='paired'):
         for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp',
                      'Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
             z.extract('RF2000/build/sketch/' + name, root)
+        if trial == 'pwm159':
+            z.extract('RF2000/build/sketch/FirmwareMain.cpp', root)
         if trial == 'slotcurve':
             for name in ('Extruder.h', 'TemperatureControl.cpp', 'TemperatureSensors.cpp'):
                 z.extract('RF2000/build/sketch/' + name, root)
     bind(fixed, 'meter', 'paired', trial=trial)
+    if trial == 'pwm159':
+        set_ocr(Path('meter'), 159)
     d = Path('meter/tools/task0032')
     edit(d/'g1_ratio_matrix.py', [('the local paired build', 'the paired archive')])
     # Old PR283 required precisely two RX losses. Here no loss is acceptable.
@@ -78,6 +82,6 @@ if __name__ == '__main__':
     arg.add_argument('digest')
     arg.add_argument('fixed', type=Path)
     arg.add_argument('source', type=Path)
-    arg.add_argument('--trial', choices=('paired','plateau','grant','three','entry','axis','fold','slotaxis','slotcurve'), default='paired')
+    arg.add_argument('--trial', choices=('paired','plateau','grant','three','entry','axis','fold','slotaxis','slotcurve','pwm159'), default='paired')
     args = arg.parse_args()
     bind_joint(args.archive, args.digest, args.fixed, args.source, args.trial)
