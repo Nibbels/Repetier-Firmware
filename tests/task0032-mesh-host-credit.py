@@ -166,13 +166,49 @@ def dms_extension_controls():
     from mesh_live_linked import check_dms_extension
     wire=[dict(start=640*i,complete=640*i+616,value=i) for i in range(240)]
     commits=[dict(index=i,value=i,cycle=640*i+720) for i in range(240)]
-    first=dict(start=commits[200]['cycle'],hardwareEnd=commits[201]['cycle'],
+    first=dict(frameId=22,start=commits[200]['cycle'],hardwareEnd=commits[201]['cycle'],
                foregroundRxReads=deepcopy(commits[200:202]))
     prefix=dict(actualRx=dict(byteReads=deepcopy(wire[:200])))
     extra=dict(actualRx=dict(byteReads=wire),actualForeground=dict(rxCommittedReads=commits),
                actualDms=dict(transactionMotionAndRxOverlap=[first]))
-    prefix['actualMeshLiveService']={}
-    extra['actualMeshLiveService']={}
+    def service(credit):
+        host=dict(limit=credit,minimumFrameStartPeriodCycles=16000,fixedTailRelease=None,
+                  commands=[dict(wireStart=85*16000)])
+        return dict(hostCredit=dict(closedLoop=host),storageIngress=dict(positiveIngressCoverage=True))
+    tx=dict(transactionId=22,start=first['start'],end=first['hardwareEnd'],
+            txFrameIds=[1],udreStarts=[first['start']+1])
+    extra['actualCommands']=dict(twiOverlap=dict(transactions=[tx]))
+    prefix['actualMeshLiveService']=service(63)
+    extra['actualMeshLiveService']=service(63)
+    def small():
+        check_dms_extension(prefix,extra,credit=63)
+    small()
+    for field,value in (('txFrameIds',[]),('udreStarts',[]),('transactionId',21),('end',0)):
+        old=tx[field]
+        tx[field]=value
+        rejected(small)
+        tx[field]=old
+    for row in (prefix,extra):
+        host=row['actualMeshLiveService']['hostCredit']['closedLoop']
+        for field,value in (('limit',127),('minimumFrameStartPeriodCycles',16001),
+                            ('fixedTailRelease',dict(afterFrames=6,notBeforeCycle=1600000))):
+            old=host[field]
+            host[field]=value
+            rejected(small)
+            host[field]=old
+        host['commands'][0]['wireStart']+=1
+        rejected(small)
+        host['commands'][0]['wireStart']-=1
+    control=prefix.pop('actualMeshLiveService')
+    control['storageIngress']['positiveIngressCoverage']=False
+    prefix['actualMeshIngressCoverageControl']=dict(verifiedStorageAndMotion=control)
+    small()
+    extra['actualMeshLiveService']['storageIngress']['positiveIngressCoverage']=False
+    rejected(small)
+    del prefix['actualMeshIngressCoverageControl']
+    prefix['actualMeshLiveService']=service(127)
+    extra['actualMeshLiveService']=service(127)
+    rejected(small)
     def check():
         check_dms_extension(prefix,extra)
     check()
@@ -197,7 +233,7 @@ def dms_extension_controls():
                 row['actualMeshLiveService']['profile']=dict(seed,**{key:None})
             rejected(measured)
         for row in (prefix,extra):
-            row['actualMeshLiveService'].clear()
+            del row['actualMeshLiveService']['profile']
     for row,key in ((wire[199],'start'),(wire[199],'value'),(commits[200],'index'),
                     (commits[200],'value'),(first['foregroundRxReads'][0],'cycle')):
         row[key]^=1
@@ -242,7 +278,43 @@ def fault_program_controls():
     print('pending header and both committed pre-readback states PASS')
 
 
+def stopped_probe_controls():
+    from mesh_fault_linked import verify_stopped_probe
+    poll=dict(id=3,addressByte=0xa0,addressAccepted=False,transmitted=[],received=[])
+    bus=SimpleNamespace(transactions=[poll],transaction=None,pending=None,status_pending=None,
+                        phase='idle',control=4,status=0xf8)
+    frame=dict(id=3,owner=8000,addressByte=0xa0,length=0)
+    def check(active=8000,buffer=8004,fields=(0xa0,0,0,5)):
+        return verify_stopped_probe(bus,frame,active,buffer,fields)
+    assert check()['stopAfterAddressNack']
+    for obj,changes in ((vars(bus),dict(transaction=poll,pending={},status_pending={},
+                                       phase='stop-moving',control=20,status=0x20)),
+                        (poll,dict(id=2,addressAccepted=True,transmitted=[1],received=[1])),
+                        (frame,dict(addressByte=0xa1,length=1,completion=1000))):
+        for key,value in changes.items():
+            before=obj.copy()
+            obj[key]=value
+            rejected(check)
+            obj.clear()
+            obj.update(before)
+    rejected(lambda:check(active=0))
+    rejected(lambda:check(buffer=8005))
+    for fields in ((0xa1,0,0,5),(0xa0,1,0,5),(0xa0,0,1,5),(0xa0,0,0,2)):
+        rejected(lambda:check(fields=fields))
+    # Require both independent heated inputs in each control ordering.
+    from unittest.mock import patch
+    import mesh_fault_linked as faults
+    img=SimpleNamespace(board='RF2000-X44')
+    with patch.object(faults,'_fault_at',side_effect=lambda *args:[args[-3:]]):
+        for order in ('early','late'):
+            assert faults.replay_fault_case(None,img,None,None,'M112',order,True)==[
+                (order,True,106*16000),(order,True,107*16000)]
+            assert faults.replay_fault_case(None,img,None,None,'M112',order)==[(order,False,101*16000)]
+    print('M112 heated pair and stopped NACK probe with active software owner PASS')
+
+
 if __name__=='__main__':
     dms_extension_controls()
     fault_program_controls()
+    stopped_probe_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)
