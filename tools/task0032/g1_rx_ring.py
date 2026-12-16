@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'slotcurve': '735d68a441c15927f4130e2b3575b6529d6e90f1',
     'slotaxis': 'ee47e570c43d5ee5585fcf548b7d31baea9d89df',
     'fold': '287bcd533b0f2e3c156512ae9cc60ce3ecc699ab',
     'curve': 'e058368274b230aefb02854371d9239e70a975b3',
@@ -75,6 +76,9 @@ def bind(bench,out,variant,*,trial=None):
         assert tree == '87908b31a4b7300eeef69757b87ac80b3cd14416'
     for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
         assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1]==(Path(variant)/'Repetier'/name).read_bytes()
+    if (trial or variant) == 'slotcurve':
+        for name in ('Extruder.h', 'TemperatureControl.cpp', 'TemperatureSensors.cpp'):
+            assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n', 1)[1] == (Path(variant)/'Repetier'/name).read_bytes()
     d=dest/'tools/task0032'
     edit(d/'g1_ratio_matrix.py',[('2a9faa7748b776846e344bdc8363e7fd20c6e409',meta['sha']),
         ('3ab3f5e7e3be827c7a788e8b85b8e74f9d0e8d4407d33171e7e2e3d682dc4a1f',hashlib.sha256(build.with_suffix('.zip').read_bytes()).hexdigest()),

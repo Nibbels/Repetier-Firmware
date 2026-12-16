@@ -34,6 +34,9 @@ def bind_joint(archive, digest, fixed, source, trial='paired'):
         for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp',
                      'Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
             z.extract('RF2000/build/sketch/' + name, root)
+        if trial == 'slotcurve':
+            for name in ('Extruder.h', 'TemperatureControl.cpp', 'TemperatureSensors.cpp'):
+                z.extract('RF2000/build/sketch/' + name, root)
     bind(fixed, 'meter', 'paired', trial=trial)
     d = Path('meter/tools/task0032')
     edit(d/'g1_ratio_matrix.py', [('the local paired build', 'the paired archive')])
@@ -75,6 +78,6 @@ if __name__ == '__main__':
     arg.add_argument('digest')
     arg.add_argument('fixed', type=Path)
     arg.add_argument('source', type=Path)
-    arg.add_argument('--trial', choices=('paired','plateau','grant','three','entry','axis','fold','slotaxis'), default='paired')
+    arg.add_argument('--trial', choices=('paired','plateau','grant','three','entry','axis','fold','slotaxis','slotcurve'), default='paired')
     args = arg.parse_args()
     bind_joint(args.archive, args.digest, args.fixed, args.source, args.trial)

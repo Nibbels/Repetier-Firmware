@@ -30,7 +30,7 @@ def invoke(script,*args,**kw):
 
 
 def bind(fixed,ramp,tested,archive,digest,trial):
-    assert trial in ('grant','three','axis','entry','fold','curve','slotaxis') and sha256(archive.read_bytes()).hexdigest()==digest
+    assert trial in ('grant','three','axis','entry','fold','curve','slotaxis','slotcurve') and sha256(archive.read_bytes()).hexdigest()==digest
     for folder,src,tree in [('fixsim',fixed,'a242223f9237890a1f42eb9ef754c156981d2eaa'),
                             ('fixramp',ramp,'4e3cfdfb78f8676fbd7735f8c83d1bf9016859bc')]:
         assert sp.check_output(['git','-C',src,'rev-parse','HEAD^{tree}'],text=True).strip()==tree

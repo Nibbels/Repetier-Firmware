@@ -65,6 +65,10 @@ def reader(meter, target, trial=None):
             sys.path.pop(0)
         assert matrix.HERE == src
         check_binding(meter, trial, matrix)
+    # Only after binding the whole slotcurve tree. The owner, executor,
+    # timer, planner and numerical helper are identical to slotaxis.
+    if variant == 'slotcurve':
+        variant = 'slotaxis'
     if variant == 'slotaxis':
         owner_sha = 'adcfad217459606908b6ec34833c4c36a13070b808ecf55bff9cea2722a1c178'
     elif variant == 'fold':
