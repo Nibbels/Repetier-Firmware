@@ -1756,6 +1756,7 @@ void zOffsetHostBarrier() {
 
 #include "serial-emergency-priority.inc"
 #include "serial-emergency-prefix.inc"
+#include "serial-recovery.inc"
 
 // Exercise the real outer dispatch/retirement, UART RX, parser, ACK,
 // FIFO and actual periodic receive prefix. The motion portion of M3912
@@ -1844,7 +1845,8 @@ int main(int argc, char** argv) {
     assert(argc == 2);
     const std::string scenario = argv[1];
     UsbSerial::begin();
-    if(scenario.compare(0,7,"prefix-")==0)emergencyPrefixReplay(scenario);
+    if(scenario.compare(0,3,"rx-")==0) RecoveryReplay::run(scenario.substr(3));
+    else if(scenario.compare(0,7,"prefix-")==0)emergencyPrefixReplay(scenario);
     else if(scenario=="scan-ack" || scenario=="scan-emergency")
         scanReceiveBoundary(scenario=="scan-emergency");
     else if(scenario.compare(0,8,"backlog-")==0) {
