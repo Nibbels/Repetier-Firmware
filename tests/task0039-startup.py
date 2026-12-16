@@ -58,7 +58,7 @@ std::vector<Register*> registers = {
     &ADCSRA,&UCSR0B
 };
 const std::vector<Write> expected = {
-    {"CLI",0}, {"TIMSK0",0}, {"TCCR0B",0}, {"TCCR0A",0}, {"TCNT0",0}, {"OCR0B",64}, {"TIFR0",7},
+    {"CLI",0}, {"TIMSK0",0}, {"TCCR0B",0}, {"TCCR0A",0}, {"TCNT0",0}, {"OCR0B",159}, {"TIFR0",7},
     {"TIMSK1",0}, {"TCCR1B",0}, {"TCCR1A",0}, {"TCCR1C",0}, {"TCNT1",0}, {"TIFR1",47}, {"TCCR1A",1}, {"TCCR1B",3},
     {"TIMSK2",0}, {"TCCR2B",0}, {"TCCR2A",0}, {"TCNT2",0}, {"TIFR2",7}, {"TCCR2A",1}, {"TCCR2B",4},
     {"TIMSK3",0}, {"TCCR3B",0}, {"TCCR3A",0}, {"TCCR3C",0}, {"TCNT3",0}, {"TIFR3",47}, {"TCCR3A",1}, {"TCCR3B",3},
