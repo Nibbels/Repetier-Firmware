@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include "DecimalDigits.h"
 
-// Task-private executable candidate, not linked into shipping firmware.
 // Foreground only; frame validation, committed sequence ownership, ISR
 // quarantine and the terminal actuator transition remain outside this class.
 class ResendPolicy {
@@ -48,7 +47,7 @@ public:
         if (phase_ == Phase::Sending) {
             // Absolute publication-to-handoff deadline independent of
             // receiver readiness or trickling TX progress.
-            if (uint32_t(now-last_) >= txStallMs) fatal(Cause::TxStall);
+            checkHandoffDeadline(now);
             return;
         }
         const uint32_t delta = now - last_;
@@ -83,7 +82,9 @@ public:
     // Start the response window at observation (at most one bounded visit
     // later than actual handoff); do not charge publication delay to host.
     void observeHandoff(uint32_t now, bool ready) {
-        if (phase_ != Phase::Sending) return;
+        // A retired marker has no timestamp. Check its first observation
+        // before opening a fresh response window or parsing buffered input.
+        if (phase_ != Phase::Sending || !checkHandoffDeadline(now)) return;
         phase_ = Phase::Waiting;
         restartClock(now);
         wasReady_ = ready;
@@ -108,6 +109,11 @@ public:
     }
 
 private:
+    bool checkHandoffDeadline(uint32_t now) {
+        if (uint32_t(now - last_) < txStallMs) return true;
+        fatal(Cause::TxStall);
+        return false;
+    }
     void restartClock(uint32_t now) {
         last_ = now;
         elapsed_ = 0;

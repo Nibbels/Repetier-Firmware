@@ -63,6 +63,7 @@ struct UIDisplay {
     bool serviceMaintenanceKeys(int,uint32_t){return false;}
     bool maintenanceOpen()const{return false;}
     int16_t ui_check_keys()const { return physicalKey; }
+    void recordButtonEdge(int16_t, int16_t);
     void fastAction();
     bool needsFastKeyService(millis_t now) const;
     uint8_t menuLevel=0;
@@ -223,7 +224,7 @@ jog_bodies = (
     + section(ui, "static bool isPanelExtrusionKey(", "// Actions are events")
     + end_function("void UIDisplay::executeAction(", "} // executeAction")
     + section(ui, "static int8_t maintenanceDirection(", "void UIDisplay::slowAction()")
-    + slow + end_function("void UIDisplay::fastAction()", "} // fastAction")
+    + slow + end_function("__attribute__((noinline)) void UIDisplay::recordButtonEdge(", "} // fastAction")
 )
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
