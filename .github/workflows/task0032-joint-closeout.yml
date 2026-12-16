@@ -1,0 +1,39 @@
+name: Task0032 joint qualification on Canonical 2929
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17010664263'
+  NATIVE: '17013385393'
+jobs:
+  audit:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require unchanged firmware and both exact push artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD:Repetier)" = 104b875b65536de5a9179ee6563e171f30da6e29
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > "$RUNNER_TEMP/firmware.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE/zip" > "$RUNNER_TEMP/native.zip"
+          echo "85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+          echo "8f9a99b1d83689f4b1278eba11e51cec8ff1de9f974a1fa0c4f1573a07a49443  $RUNNER_TEMP/native.zip" | sha256sum --check
+      - name: Recompute grant, PWM and WDI paths with negative controls
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.4.2
+          "$RUNNER_TEMP/venv/bin/python" tools/task0032/grant_2929.py "$RUNNER_TEMP/firmware.zip"
+      - name: Walk linked stacks and verify the native pair
+        if: success() || failure()
+        run: |
+          python3 tools/task0032/stack_2929.py "$RUNNER_TEMP/firmware.zip"
+          python3 tools/task0032/pair_2929.py "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/native.zip"
