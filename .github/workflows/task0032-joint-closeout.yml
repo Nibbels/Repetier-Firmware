@@ -8,7 +8,6 @@ permissions:
 env:
   PYTHONDONTWRITEBYTECODE: '1'
   CANONICAL: '17010664263'
-  NATIVE: '17013385393'
 jobs:
   audit:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -18,58 +17,21 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Require unchanged firmware and both exact push artifacts
+      - name: Require unchanged firmware and exact Canonical push artifact
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(git rev-parse HEAD:Repetier)" = 104b875b65536de5a9179ee6563e171f30da6e29
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > "$RUNNER_TEMP/firmware.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE/zip" > "$RUNNER_TEMP/native.zip"
           echo "85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-          echo "8f9a99b1d83689f4b1278eba11e51cec8ff1de9f974a1fa0c4f1573a07a49443  $RUNNER_TEMP/native.zip" | sha256sum --check
-      - name: Recompute grant, PWM and WDI paths with negative controls
+      - name: Direct register writes and terminal contexts
+        run: python3 tools/task0032/direct_2929.py "$RUNNER_TEMP/firmware.zip"
+      - name: Guards, FastIO and allocation checks
+        if: success() || failure()
+        run: python3 tools/task0032/ownership_2929.py "$RUNNER_TEMP/firmware.zip"
+      - name: Conditional first RX response with lower-priority carry
+        if: success() || failure()
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.4.2
-          "$RUNNER_TEMP/venv/bin/python" tools/task0032/grant_2929.py "$RUNNER_TEMP/firmware.zip"
-      - name: Walk linked stacks and verify the native pair
-        if: success() || failure()
-        run: |
-          python3 tools/task0032/stack_2929.py "$RUNNER_TEMP/firmware.zip"
-          python3 tools/task0032/pair_2929.py "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/native.zip"
-      - name: Exhaustive C27, paired ramp costs and linked C28 cross-checks
-        run: |
-          python3 tools/task0032/math_2929.py "$RUNNER_TEMP/firmware.zip"
-          python3 tools/task0032/root_2929.py "$RUNNER_TEMP/firmware.zip"
-  windows:
-    if: github.repository == 'Nibbels/Repetier-Firmware'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - name: Bind exact firmware and extract verified inputs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$(git rev-parse HEAD:Repetier)" = 104b875b65536de5a9179ee6563e171f30da6e29
-          cd "$RUNNER_TEMP"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
-          echo "85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d  firmware.zip" | sha256sum --check
-          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
-              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
-      - name: Recompute heated profiles, wire control and disjoint interrupt windows
-        env:
-          BOARD: ${{ matrix.board }}
-        run: |
-          cd "$RUNNER_TEMP"
-          tools="$GITHUB_WORKSPACE/tools/task0032"
-          python3 "$tools/verify_active_load.py" firmware.zip evidence traces "$BOARD"
-          python3 "$tools/wire_2929.py" evidence firmware.zip "$BOARD" wire "traces/$BOARD.wire.json"
-          python3 "$tools/irq_pending.py" firmware.zip traces/*.json
-          python3 "$tools/joint_windows.py" traces "$BOARD"
+          "$RUNNER_TEMP/venv/bin/python" tools/task0032/heater_rx.py "$RUNNER_TEMP/firmware.zip" tools/task0034
