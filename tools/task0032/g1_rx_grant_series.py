@@ -32,7 +32,7 @@ def invoke(script,*args,**kw):
 
 
 def bind(fixed,ramp,tested,archive,digest,trial):
-    assert trial in ('paired','paneledge','grant','three','axis','entry','fold','curve','slotaxis','slotcurve','pwm159','equal','phasebase','space512','keyphase') and sha256(archive.read_bytes()).hexdigest()==digest
+    assert trial in ('paired','paneledge','resendhandoff','grant','three','axis','entry','fold','curve','slotaxis','slotcurve','pwm159','equal','phasebase','space512','keyphase') and sha256(archive.read_bytes()).hexdigest()==digest
     for folder,src,tree in [('fixsim',fixed,'a242223f9237890a1f42eb9ef754c156981d2eaa'),
                             ('fixramp',ramp,'4e3cfdfb78f8676fbd7735f8c83d1bf9016859bc')]:
         assert sp.check_output(['git','-C',src,'rev-parse','HEAD^{tree}'],text=True).strip()==tree
@@ -102,7 +102,7 @@ if __name__=='__main__':
     pwm_start = 64 if len(sys.argv) == 8 else int(sys.argv[8])
     assert len(sys.argv) in (8,9) and pwm_start in (64,159)
     assert trial not in ('pwm159','equal','phasebase','space512','keyphase') or pwm_start == 159
-    if trial in ('paired','paneledge'):
+    if trial in ('paired','paneledge','resendhandoff'):
         assert pwm_start == 64
     jobs=partition(int(part))
     bind(fixed,ramp,tested,archive,digest,trial)
