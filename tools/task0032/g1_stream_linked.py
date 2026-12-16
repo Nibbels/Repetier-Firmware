@@ -253,7 +253,7 @@ def load_inputs(evidence, archive, board):
     return mod, image, summary, irq['boards'][board], transport['boards'][board], provenance
 
 
-def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-old-match'):
+def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-old-match', slope=None):
     from g1_queue_witness import ManifestPlannerForeground
     from g1_energy_witness import QueueEnergyBoundaries
     case = dict(CASES[name])
@@ -301,10 +301,15 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
                       frame_period=size*800)
     # Conversion completes before the declared 120ms status poll. Later
     # fixed 100ms conversions likewise precede the 125ms next-start policy.
-    per = WarmPeripherals(c, foreground=True, adc_start_tie='write-before-edge',
+    if slope:
+        slope.prepare(c, initial, expected)
+    per = WarmPeripherals(c, foreground=True, powered_heater=bool(slope),
+        # All panel keys remain released throughout the slope trace.
+        panel_bed_down=(1000*16000, 1040*16000) if slope else None, adc_start_tie='write-before-edge',
         timer_read_order='early-before-clock', e_old_equality=e_order,
         twi_options=dict(sensor=dict(ready_cycle=80*16000,next_conversion_cycles=100*16000)))
-    per.lcd = PanelLcd(c)
+    if not slope:
+        per.lcd = PanelLcd(c)
     charge = MotionPathCharge(irq)
     clock = NestedE(c, False, charge.cmp_gate, entry_gate=charge.entry_gate, cmp_pre_gate=charge.cmp_pre_gate,
         rx=rx, rx_bounds=receiver_bounds(transport), tx=tx,
@@ -313,6 +318,9 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     # The base constructor retains its original single-G1 oracle. These
     # observers are attached before the first timed foreground instruction.
     fg = Foreground(c, clock, planner_initial=initial)
+    fg.slope = slope
+    if slope:
+        slope.attach(fg)
     fg.scope_ms = case['scopeMs']
     fg.expected_thermal_passes = case['thermalPasses']
     register_calls(fg, CommandForeground.EXTRA_CALLS + PlannerForeground.EXTRA_CALLS
@@ -328,7 +336,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         energy_boundaries.observe_timer_commits()
     # Reuse the maintained external-wire scheduling hook. It changes only
     # the external host's future RX arrivals, never CPU/queue/ACK state.
-    fg.mesh_service = SimpleNamespace(observe_wire=host.observe,store=lambda *args:None)
+    fg.mesh_service = SimpleNamespace(observe_wire=host.observe,store=slope.store if slope else lambda *args:None)
     now = t1_due = 0
     irq_spans = []
     vectors = Counter()
@@ -351,6 +359,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         vector, now = fg.run_until_interrupt(now, t1_due, done)
         if vector is None:
             break
+        if slope:
+            slope.before()
         before = fg.planner.before_vector()
         armed_period = c.symget('StepExecutor::stepIntervalTicks',4)
         energy_before = (energy_boundaries.before_vector(before, now, armed_period)
@@ -502,6 +512,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             result['newGenerationEnergyBoundaries']['scope'] = (
                 'Post-Timer1 SRAM, consumed periods and raw Timer1 observations; '
                 'complete declared heterogeneous X generations, interpreted separately offline')
+    if slope:
+        result['slope'] = slope.report(result)
     return result
 
 

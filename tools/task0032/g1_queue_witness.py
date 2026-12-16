@@ -701,9 +701,10 @@ class ManifestPlannerForeground:
                 continue
             assert self.clock.vector == 17 and self.vector_before is not None
             generation = self.active_generation
-            assert generation is not None
-            state = self.generations[generation]
-            assert state['activationCycle'] is not None
+            if axis != 'Z' or not getattr(self.fg, 'slope', None):
+                assert generation is not None
+                state = self.generations[generation]
+                assert state['activationCycle'] is not None
             direction_port, direction_bit, inverted = self.direction_pins[axis]
             positive = bool(self.c.mem[direction_port] & (1 << direction_bit)) ^ inverted
             edge = dict(cycle=self.clock.now(), generation=generation, axis=axis,
@@ -898,6 +899,10 @@ class ManifestPlannerForeground:
         for axis_index, axis in enumerate(('X', 'Y', 'Z')):
             edges = [edge for edge in self.vector_edges if edge['axis'] == axis]
             assert [edge['value'] for edge in edges] in ([], [1, 0])
+            if axis == 'Z' and getattr(self.fg, 'slope', None):
+                assert delta[2] == 0
+                self.fg.slope.observe(edges)
+                continue
             if edges:
                 assert consumed == 1 and all(edge['generation'] == generation for edge in edges)
                 assert edges[0]['cycle'] < edges[1]['cycle'] and edges[0]['sign'] == edges[1]['sign']
@@ -911,6 +916,8 @@ class ManifestPlannerForeground:
         self.nominal_e += delta[3]
         nominal, motor = self.positions()
         assert nominal == [a+b for a, b in zip(self.initial_nominal, self.nominal_xyz)]
+        if getattr(self.fg, 'slope', None):
+            self.physical_xyz[2] = self.fg.slope.balance
         assert motor == [a+b for a, b in zip(self.initial_motor, self.physical_xyz)]
         for retirement in self.retirements[before['retirementCount']:]:
             state = self.generations[retirement['generation']]
