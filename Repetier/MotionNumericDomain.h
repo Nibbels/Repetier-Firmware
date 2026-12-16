@@ -47,26 +47,21 @@ inline uint16_t floorEnergyRoot(uint32_t energy) {
     return uint16_t(sqrt(double(energy)));
 }
 #endif
-// Both callers have prepared steps 1..INT32_MAX and acceleration
-// below 1024000000. The product fits in 62 bits. Only narrow after
-// checking the bound against the requested primary rate squared.
-inline uint16_t restRateLimit(uint16_t rate,uint32_t acceleration,uint32_t steps) {
-    const uint32_t gap=uint32_t(rate)*rate;
-    const uint32_t drop=acceleration<<1;
-    if(drop>=gap) return rate;
-    const uint64_t wide=uint64_t(drop)*steps;
-    if(wide>=gap) return rate;
-    const uint32_t energy=uint32_t(wide);
-    return floorEnergyRoot(energy);
-}
 // Greatest representable speed <= requested reachable from rest, with
-// its exact quantized rate. Keep the binary32 plateau search for callers
-// that need a common speed for two different projections.
+// its exact quantized rate. All prepared junction callers have anchor 0,
+// steps 1..INT32_MAX and acceleration < 1024000000. The unsigned product
+// 2*a*steps is < 2^62; only narrow after proving it is below rate^2.
+// Retain the two binary32 products, exact root and plateau search.
 inline __attribute__((noinline)) float limitRestProfileSpeed(float requested,float inverse,
                     uint16_t maximum,uint32_t acceleration,uint32_t steps,uint16_t& rate) {
     rate=quantizedProfileRate(requested,inverse,maximum);
-    const uint16_t root=restRateLimit(rate,acceleration,steps);
-    if(root==rate) return requested;
+    const uint32_t gap=uint32_t(rate)*rate;
+    const uint32_t drop=acceleration<<1;
+    if(drop>=gap) return requested;
+    const uint64_t wide=uint64_t(drop)*steps;
+    if(wide>=gap) return requested;
+    const uint32_t energy=uint32_t(wide);
+    const uint16_t root=floorEnergyRoot(energy);
     const float firstRejectedRate=float(root)+1.0f;
     const uint32_t guess=bits(firstRejectedRate/(maximum*inverse));
     uint32_t lo=0,hi=bits(requested);

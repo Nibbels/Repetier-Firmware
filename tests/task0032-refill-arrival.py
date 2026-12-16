@@ -230,11 +230,6 @@ UNIT = 1 << 23
 # Settled CMP still has no retry. A later short TOP cannot advance a
 # nominal slot. No change to ownership, E stores or terminal credit.
 # Linked timing, actual starts and service margins require a fresh run.
-# Equal projections at a prepared junction share a bounded endpoint
-# rate. The two masks, slot lengths, physical E counts, directions,
-# stepProfile.vMax and nominal slot floor are unchanged. The bound
-# uses vMax, not the time taken to plan the junction or the chosen
-# entry rate. This transfer does not certify service or actual timing.
 PINS = {
     'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
@@ -246,8 +241,8 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # Deep-queue pacing only limits new primary rates. No change to
     # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38',
-    'Repetier/MotionNumericDomain.h': '8e12dd3e39261f19f66854ebe63bb96366fa0861291b6d11bc50f7c7eb749f4d',
+    'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
+    'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit

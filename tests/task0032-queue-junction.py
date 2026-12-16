@@ -426,13 +426,3 @@ with tempfile.TemporaryDirectory() as d:
         assert actual.count(before)==1, label
         run(cpp.replace(actual,actual.replace(before,after,1),1),label,assertion)
     print("3 source-level two-guard publication negative controls PASS")
-    for label,condition in (
-        ("missing-maximum", "maximum==next.stepProfile.vMax"),
-        ("missing-inverse", "inv==bits(to.invFullSpeed)"),
-        ("missing-acceleration", "from.accelerationPrim==to.accelerationPrim"),
-        ("missing-length", "previousSteps==uint32_t(next.stepsRemaining)"),
-    ):
-        assert actual.count(condition)==1,label
-        run(cpp.replace(actual,actual.replace(condition,"true")),label,
-            "out==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart")
-    print("4 source-level projection negative controls PASS")
