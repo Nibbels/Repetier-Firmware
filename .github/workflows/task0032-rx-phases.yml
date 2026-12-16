@@ -9,14 +9,64 @@ permissions:
   contents: read
   actions: read
 env:
-  DIAGNOSIS: 257e5018bf0f2e00e47847ccef0d2140c12505f9
-  TESTED: 9642411f778642e7acfd06e1a8ef1dc1085f72c0
-  TRIAL: space512
+  DIAGNOSIS: 3b76125b41e66aea1f6e33b44a1cc0534dcd11a4
+  TESTED: 076782d01084d8cc4945a42041e8105ac04dc697
+  TRIAL: keyphase
 jobs:
+  inputs:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.input.outputs.artifact-id }}
+      digest: ${{ steps.pin.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TESTED }}
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$TESTED"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Produce independent simulation inputs for comparison with the mandatory full build
+        run: |
+          set -euo pipefail
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          out="$RUNNER_TEMP/firmware-evidence"
+          python3 tools/task0003-baseline.py "$out" --avr-only
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 -m venv "$RUNNER_TEMP/a73-venv"
+          "$RUNNER_TEMP/a73-venv/bin/python" -m pip install networkx==3.4.2
+          python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
+          digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
+          mkdir -p "$out/task0032"
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/task0032/irq-cpu.json"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json"
+      - uses: actions/upload-artifact@v7.0.2
+        id: input
+        with:
+          path: ${{ runner.temp }}/firmware-evidence/
+          name: rx-inputs-${{ github.sha }}
+          retention-days: 2
+          if-no-files-found: error
+      - id: pin
+        env:
+          HASH: ${{ steps.input.outputs.artifact-digest }}
+        run: |
+          h="${HASH#sha256:}"
+          [[ "$h" =~ ^[0-9a-f]{64}$ ]]
+          echo "digest=$h" >> "$GITHUB_OUTPUT"
+
   phases:
+    needs: inputs
     env:
-      ARTIFACT: 16988287177
-      DIGEST: fc12613deaf57215935505ebe990b452d69265dcaf2caab273900f572b3ef060
+      ARTIFACT: ${{ needs.inputs.outputs.artifact }}
+      DIGEST: ${{ needs.inputs.outputs.digest }}
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -46,7 +96,7 @@ jobs:
           ref: ${{ env.TESTED }}
           path: tested
           persist-credentials: false
-      - name: Require the pinned 512 us archive from run 25 for the coupled AVR tests
+      - name: Require this run’s pinned simulation artifact for the coupled AVR tests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
