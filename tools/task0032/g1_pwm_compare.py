@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Measure the 61 warm captures from run 24, 26, 28 or 30. No release proof.
+"""Measure the 61 warm captures from a pinned firmware archive. No release proof.
 
 Arguments: run number, firmware ZIP, directory containing all extracted
 parts (after checking their GitHub digests). No rewriting the observations.
 Run 26 explicitly requires the late rise. It cannot certify the powered
 window. Keep its non-overlap distinct from the aligned run.
+For 31-33, compare signal hashes only for the same spec. A 48-command
+credited case starts heating one PWM frame later in all three series.
 """
 from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
@@ -24,6 +26,13 @@ HALF = 'fc12613deaf57215935505ebe990b452d69265dcaf2caab273900f572b3ef060'
 KEYS = 'ae7c20495bb1de8696b4c988a499ec42a109346e'
 KEY_ELF = dict(RF2000='7b4af75cf4b3b0086cfeb30c1176ef3072239d7a81a9ff35ca828e73e2ca8247',
                RF2000v2='a3ef1601f3d7a4ff72813ab94328bf681e5244485e7567dff7bbc9e23ee206a4')
+
+
+NORMAL = {
+    33: ('tapclock','0810be1a0e886df00ad0fcdee362c19950bb4dd4','653018c0e292ec6133e5d7bb87cbe0c810ea9e34787cce8e500f5437c975001f'),
+    32: ('resendhandoff','86c1135076a2aba013d630f858463ae7c7afc654','3bda3b67ed3299328d0d23e8724b634966f6964c587fd70d6a951495cbf9709e'),
+    31: ('paired','68265bd8a3c4cec178757469e59e6638e82453e5','cdd1bfa9f65074da269452d1207c664225ff162d1ce3cbed2830262c92848d97'),
+}
 
 
 def critical_read(row, batch):
@@ -52,14 +61,15 @@ def critical_read(row, batch):
 
 
 def inspect(row, run, mode):
-    step = 4096 if run in (24,30) else 8192
+    normal = run in NORMAL
+    step = 4096 if normal or run in (24,30) else 8192
     batch = 131072 // step
     phase = 102 if run == 28 else 204
     per = row['actualPeripherals']
     start = per['initialState']
-    assert start['timer0Ocr'] == [0,159] and start['initialHeaterPwmPhase'] == phase
+    assert start['timer0Ocr'] == [0,64 if normal else 159] and start['initialHeaterPwmPhase'] == phase
     pwm = per['actualPwmServices']
-    assert [s['due'] for s in pwm] == list(range(10240,row['elapsedCycles']+1,step))
+    assert [s['due'] for s in pwm] == list(range(4160 if normal else 10240,row['elapsedCycles']+1,step))
     assert [(s['start'],s['end']) for s in pwm] == sorted(
         (s['start'],s['end']) for s in row['irqSpans'] if s['vector']==22)
     assert all(0 < s['rearm']-s['due'] < 4032 for s in pwm)
@@ -76,10 +86,17 @@ def inspect(row, run, mode):
     h = per['actualPoweredLease']
     edge, = h['actualOutputEdges']
     assert edge['high'] and h['finalDuty'] == 255 and h['minimumObservedLeaseLeftTicks'] > 4
-    first = pwm[{24:410,26:282,28:205,30:410}[run]]
-    assert first['due'] == (2320384 if run==26 else 1689600)
-    assert first['start'] < edge['cycle'] < first['end']
-    assert (edge['cycle'] < 122*16000) == (run != 26)
+    if normal:
+        # Distinguish a lease arriving one frame later in a credited run.
+        # Both artificial 20 kB/s sweeps must be powered before the burst.
+        first, = [s for s in pwm if s['start'] < edge['cycle'] < s['end']]
+        assert first['due'] in (1683520, 2207808)
+        assert mode == 'credit' or edge['cycle'] < 122*16000
+    else:
+        first = pwm[{24:410,26:282,28:205,30:410}[run]]
+        assert first['due'] == (2320384 if run==26 else 1689600)
+        assert first['start'] < edge['cycle'] < first['end']
+        assert (edge['cycle'] < 122*16000) == (run != 26)
     assert len(h['grants']) == row['inputs']['thermalPasses']
     for g,d,w,q in zip(h['grants'], h['deadlineWrites'], per['timer5DeadlineWrites'],
                        per['watchdogResetInstructions'], strict=True):
@@ -133,17 +150,18 @@ def inspect(row, run, mode):
 def measure(job):
     run, pin, folder, spec = job
     credit = len(spec)==4
+    ocr = 64 if run in NORMAL else 159
     if credit:
         board,n,feed,t = spec
         path = folder / ('-'.join(map(str,spec))+'.z')
-        checked = read(path.with_suffix('.json'), spec, pin, 159)
+        checked = read(path.with_suffix('.json'), spec, pin, ocr)
         mode = 'credit'
     else:
         mode,t = spec
         board = 'RF2000'
         feed = 75 if mode == 'fixed' else 60
-        variant = {24:'phasebase',30:'keyphase'}.get(run,'space512')
-        path = folder / f'{variant}-{mode}-159' / (f'RF2000.sweep.on.{feed}'+(f'.p{t}' if t else '')+'.z')
+        variant = NORMAL[run][0] if run in NORMAL else {24:'phasebase',30:'keyphase'}.get(run,'space512')
+        path = folder / f'{variant}-{mode}-{ocr}' / (f'RF2000.sweep.on.{feed}'+(f'.p{t}' if t else '')+'.z')
     data = path.read_bytes()
     doc = json.loads(zlib.decompress(data))
     assert doc['testedMerge']==pin['testedMerge'] and doc['archiveSha256']==pin['archive']
@@ -154,6 +172,25 @@ def measure(job):
     assert row['board']==board and row['inputs']=={k:v for k,v in doc['work'].items() if k!='transportStart'}
     assert doc['work']['powered'] and (credit or doc['work']['transportStart']==1952000)
     result = inspect(row,run,mode)
+    if run in NORMAL:
+        late = spec == ('RF2000',48,60,0)
+        assert (result['rise'] >= 1952000) == late
+        # The program identity changes. Compare the complete measured edge
+        # sequences separately, preserving order and all timing fields.
+        def digest(items):
+            return sha256(json.dumps(items, separators=(',',':')).encode()).hexdigest()
+        per = row['actualPeripherals']
+        pulses = row['extrusion']['pulses']
+        result['eCount'] = len(pulses)
+        result['signals'] = dict(
+            xyz=digest([(e['axis'],e['value'],e['cycle'])
+                        for e in row['actualPlanner']['physicalXYZEdges']]),
+            e=digest([(p['sign'],p['cycle'],p['fall']) for p in pulses]),
+            rx=digest([(b['id'],b['value'],b['complete'],b['readComplete'])
+                       for b in row['actualRx']['byteReads']]),
+            heater=digest([(e['cycle'],e['high'])
+                           for e in per['actualPoweredLease']['actualOutputEdges']]),
+            pwm=digest([(v['start'],v['end']) for v in per['actualPwmServices']]))
     if run in (24,30):
         charges = profile(row,alternate=run==30)
         assert charges['window']==result['window'] and charges['busy']==result['busy']
@@ -172,9 +209,11 @@ def measure(job):
 
 
 def main(run, archive, folder):
-    assert run in (24,26,28,30)
+    assert run in NORMAL or run in (24,26,28,30)
     pin = candidate_pin(archive)
-    if run==30:
+    if run in NORMAL:
+        assert (pin['testedMerge'],pin['archive']) == NORMAL[run][1:]
+    elif run==30:
         assert pin['testedMerge']==KEYS and pin['elf']==KEY_ELF
     else:
         assert pin['archive']==(ORIGINAL if run==24 else HALF)
@@ -184,7 +223,7 @@ def main(run, archive, folder):
         rows = list(pool.map(measure, [(run,pin,folder,j) for j in jobs]))
     total = sum(v['window'] for v in rows)
     busy = sum(v['busy'] for v in rows)
-    print(json.dumps(dict(run=run, releaseProof=False, riseBefore122ms=run!=26, pin=pin,
+    print(json.dumps(dict(run=run, releaseProof=False, riseBefore122ms=all(v['rise'] < 1952000 for v in rows), pin=pin,
                           window=total, busy=busy, percent=100*busy/total, rows=rows)))
 
 
