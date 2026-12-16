@@ -113,7 +113,7 @@ def bind(bench,out,variant,*,trial=None):
 
 
 def prepare(src,dest,b):
-    assert b in (64,96,128,148,159,160)
+    assert b in (0,31,64,96,128,148,159,160)
     assert not dest.exists()
     shutil.copytree(src,dest,ignore=shutil.ignore_patterns('__pycache__','.git'))
     set_ocr(dest,b)
@@ -203,7 +203,7 @@ def main():
     for parser in (binder, probe):
         parser.add_argument('variant', choices=tuple(BUILDS) + tuple(TRIALS))
         parser.add_argument('profile', choices=('fixed', 'ramp'))
-        parser.add_argument('b', type=int, choices=(64, 96, 128, 148, 159, 160))
+        parser.add_argument('b', type=int, choices=(0, 31, 64, 96, 128, 148, 159, 160))
     binder.add_argument('--extended-offsets', action='store_true')
     probe.add_argument('--verify-only', action='store_true')
     probe.add_argument('mode', choices=('on', 'off'))
