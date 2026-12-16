@@ -1,0 +1,39 @@
+name: Task0032 AVR M400 on the wire after a delayed 33rd G1
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['tools/task0032-m400-probe.py', '.github/workflows/task0032-m400-probe.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17040371434'
+  MERGE: '6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880'
+  DIGEST: 'a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400'
+jobs:
+  wire_drain:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [RF2000v2, RF2000-X44]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$DIGEST  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Require a fully decoded M400 and exactly one reverse pulse under joint load
+        run: |
+          cd "$RUNNER_TEMP"
+          PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5" python3 "$GITHUB_WORKSPACE/tools/task0032-m400-probe.py" evidence firmware.zip "${{ matrix.board }}"
