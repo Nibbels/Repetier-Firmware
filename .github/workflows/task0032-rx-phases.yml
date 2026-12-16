@@ -60,7 +60,6 @@ jobs:
             "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/ramp" "$GITHUB_WORKSPACE/tested" \
             "$RUNNER_TEMP/firmware.zip" "$DIGEST" "$TRIAL" ${{ matrix.part }} 159
       - uses: actions/upload-artifact@v7.0.2
-        if: ${{ !cancelled() }}
         if: always()
         with:
           path: ${{ runner.temp }}/series/outputs/
