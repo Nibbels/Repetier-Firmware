@@ -2,7 +2,7 @@ name: Task0032 V1 G1 planner costs on the four heated AVR images
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['tools/task0032-v1-profile.py', '.github/workflows/task0032-v1-profile.yml']
+    paths: ['.github/workflows/task0032-v1-profile.yml','tools/task0032-v1-profile.py','tools/task0032-rest-bound.py','tools/task0032-linked-projection.py']
 permissions:
   contents: read
   actions: read
@@ -34,6 +34,13 @@ jobs:
           echo "$ZIP_SHA  firmware.zip" | sha256sum --check
           unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
               '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Check projection and plateau against independent integer binary32 operations
+        if: matrix.mode == 'short'
+        run: |
+          cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/task0032-rest-bound.py" evidence firmware.zip "${{ matrix.board }}"
+          python3 "$GITHUB_WORKSPACE/tools/task0032-linked-projection.py" evidence firmware.zip "${{ matrix.board }}"
       - name: Check the frozen server bytes, parser, planner, heartbeat and physical step traces
         run: |
           cd "$RUNNER_TEMP"
