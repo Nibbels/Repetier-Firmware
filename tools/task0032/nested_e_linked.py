@@ -2133,6 +2133,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
     and every material service mask. These finite schedules are not a global
     UART response bound.
     """
+    from itertools import product
     from dms_foreground import replay_fresh_sense_services,observe_driver_event,dirty_footer_revoke,observe_dirty_footer
     from foreground_fixture import Foreground,InterruptReady
     from peripheral_fixture import WarmPeripherals,ram_symbol
@@ -2189,10 +2190,12 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
             c.symput(elapsed,0,4)
             p=WarmPeripherals(c,foreground=True,adc_start_tie='write-before-edge',
                 timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=1,raw=3000)))
-            # Declared warm clock phase: first overflow at4096 cycles and
-            # first PWM compare at8192. Firmware time is an existing130ms
-            # epoch; these are initial inputs, never writes during execution.
-            p.t0=NormalTimer(8,64,0,192,(0,64))
+            # Retain the frozen B64 counterexamples beside the current
+            # start. From TCNT0=192 the overflow is due at 4096 and B
+            # becomes visible at 8256 (old) or 14336 (current).
+            assert p.initial['timer0Ocr'][1] == c.mem[0x48] == p.t0.ocr[1] == 159
+            p.t0=NormalTimer(8,64,0,192,(0,pwm_start))
+            p.initial['timer0Ocr'][1]=c.mem[0x48]=p.t0.ocr[1]
             p.initial['timer0Counter']=192
             p.initial_clock=(initial_ms,0);c.symput(elapsed,initial_ms,4)
             rx=UsartRx(frames,peripheral_first=peripheral_first)
@@ -2279,7 +2282,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
                 dirtyFooterExit=fg.footer_exits[0] if fg.footer_exits else None,
                 consumedDriverEvents=fg.events,actualRx=out,vectors=vectors,primaryPulses=x,extrusionPulses=e,
                 timer0OverflowServices=p.services[23],pwmServices=p.services[22],
-                deferSregRestore=defer_sreg,initialTimer0Counter=192,initialFirmwareClockMs=initial_ms,
+                deferSregRestore=defer_sreg,initialTimer0Counter=192,initialTimer0CompareB=pwm_start,initialFirmwareClockMs=initial_ms,
                 releaseProof=False,scope='one actual hot wrapper and finite frozen RX burst with existing IRQ/peripheral scheduler; no parser consumption, analog or global response bound')
         return replay_fresh_sense_services(mod,img,prepared=execute)
 
@@ -2295,7 +2298,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
         'RF2000-X44':(20259,'dc0e31180dbba029482fcf49b986eb7e249b347e33e639dfc4c6a38c5bd7eebb'),
     }
     rows=[]
-    for defer_sreg in (False,True):
+    for pwm_start,defer_sreg in product((64,159),(False,True)):
         baseline=run([],True,defer_sreg)
         baseline['case']='concurrent-without-rx'
         maximum=max(baseline['serviceIclearIntervals'],key=lambda m:m['cycles'])

@@ -145,7 +145,7 @@ class WarmPeripherals:
         self.timer_read_ties = []
         self.watchdog_resets = []
         self.deadline_writes = []
-        self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 64), old_equality=e_old_equality)
+        self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 159), old_equality=e_old_equality)
         self.t3 = NormalTimer(16, 256, timer_phase, timer3_counter, (0, 0, 0))
         self.t5 = NormalTimer(16, 256, timer_phase, 0, (12500, 0, 0))
         self.adc = WarmAdc(adc_phase, start_tie=adc_start_tie)
@@ -166,7 +166,7 @@ class WarmPeripherals:
         for name in ('watchdogActive', 'watchdogStarted', 'heaterLeaseReady'):
             c.symput(self.names[name], 1)
         # Explicit already-running clocks; hardware OC pins are disconnected.
-        config = {0x44: 0, 0x45: 3, 0x46: 0, 0x47: 0, 0x48: 64, 0x6e: 5,
+        config = {0x44: 0, 0x45: 3, 0x46: 0, 0x47: 0, 0x48: self.t0.ocr[1], 0x6e: 5,
                   0x90: 0, 0x91: 4, 0x92: 0, 0x71: 0,
                   0x120: 0, 0x121: 4, 0x122: 0, 0x73: 0,
                   0x35: 0, 0x38: 0, 0x3a: 0, 0x7a: 0xc7, 0x7b: 8, 0x7c: 0x45}
@@ -227,7 +227,7 @@ class WarmPeripherals:
         assert count == c.img.sizes[self.names['temperatureAdcReady']]
         self.initial = dict(sharedTimerPrescalerPhase=timer_phase, adcPrescalerPhase=adc_phase,
                             timer0Counter=0, timer3Counter=timer3_counter, timer5Counter=0,
-                            timer0Ocr=[0, 64], timer3Ocr=[0, 0, 0], timer5Ocr=[12500, 0, 0],
+                            timer0Ocr=self.t0.ocr.copy(), timer3Ocr=[0, 0, 0], timer5Ocr=[12500, 0, 0],
                             timerFlags=[0, 0, 0], timerMasks=[5, 0, 0],
                             elapsedMs=0, remainder=0, adcChannels=self.channels, adcStartTieOrder=adc_start_tie,
                             channelInput10bit=512, adcState='first useful conversion requested; dummy discarded',
