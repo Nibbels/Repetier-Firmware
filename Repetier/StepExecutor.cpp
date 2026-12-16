@@ -631,10 +631,12 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
     return initializeQueuedEnergy(move,0);
 }
 
-// Timer1 alone owns this latch. Clear it also at every repeat and resume.
-static bool queuedOnRamp;
+// Timer1 alone owns this byte. Only a new segment (including a repeat)
+// or resume can change its reserved exit without first arming a new slot.
+enum class QueuedPhase : uint8_t { Variable, Braking, FlatToExit };
+static QueuedPhase queuedPhase;
 uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
-    queuedOnRamp=false;
+    queuedPhase=QueuedPhase::Variable;
     auto& clock=stepClocks[FOR_QUEUE];
     // ticks already holds the attained energy, including the fraction
     // lost if the previous floor root were squared again.
@@ -690,7 +692,7 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint32_t target
     // Exclude the two flattened profiles and the unbounded ceiling.
     // An unbounded cap cannot equal a legal end (at most 31250²).
     if (end==cap && clock.steps && clock.steps!=UINT32_MAX && cap!=UINT32_MAX)
-        queuedOnRamp=true;
+        queuedPhase=QueuedPhase::Braking;
     return end;
 }
 
@@ -735,7 +737,7 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
     const uint32_t targetEnergy=uint32_t(targetRate)*targetRate;
     uint32_t end;
-    if (queuedOnRamp) {
+    if (queuedPhase==QueuedPhase::Braking) {
         end=clock.ticks-(move.lookahead.accelerationPrim<<1);
     } else if (clock.ticks<=targetEnergy &&
                (targetEnergy<=queuedExitEnergy ||
@@ -757,6 +759,7 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     const uint32_t delay=denom?queuedEnergyPeriod(denom):
         queuedRestPeriod(move,scale);
     if (!delay) return 0;
+    if (queuedPhase==QueuedPhase::FlatToExit) queuedPhase=QueuedPhase::Variable;
     clock.ticks=end;
     clock.peak=nextRoot;
     stepIntervalTicks=delay;
@@ -1240,17 +1243,18 @@ long StepExecutor::performMove(PrintLine* move) {
             clock.epochs=2;
             return 1000;
         }
-        // Only a completed interior slot can reuse its period. Activation
-        // and resume always enter armQueuedEnergy with an invalidated scale.
-        // Match both roots and the exact energy. The stopping cap cannot bind
-        // outside its horizon or at/below the reserved exit. Check the
-        // foreground-owned scale again on the slow path if needed.
-        const bool reuse=completedRate && queuedRate==completedRate
+        // A successful reuse at or below the reserved exit is independent
+        // of the decreasing distance. Both roots, energy and period then
+        // stay unchanged until rearmed. Never cache the scale or brake test.
+        const bool flat=queuedPhase==QueuedPhase::FlatToExit;
+        const bool reuse=(flat || (completedRate && queuedRate==completedRate
             && completedRate==queuedCadencePeriod
-            && (uint32_t(move->stepsRemaining)>clock.steps || clock.ticks<=queuedExitEnergy)
+            && (uint32_t(move->stepsRemaining)>clock.steps || clock.ticks<=queuedExitEnergy)))
             && queuedCadenceScale==(move->primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0)
             && !queuedBrakeRequested()
-            && clock.ticks==uint32_t(completedRate)*completedRate;
+            && (flat || clock.ticks==uint32_t(completedRate)*completedRate);
+        if (reuse && !flat && clock.ticks<=queuedExitEnergy)
+            queuedPhase=QueuedPhase::FlatToExit;
         const uint32_t delay=reuse ? stepIntervalTicks : armQueuedEnergy(*move);
         queuedRate=completedRate;
         if (!delay) {

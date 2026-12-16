@@ -471,15 +471,17 @@ def review_prepared_queue_source(root):
         # Neither flattened horizon satisfies the distance predicate.
         # A cached peak at or below the reserved exit is also exact inside
         # the stopping horizon. A one-unit smaller exit excludes reuse.
-        # Only the completed interior slot checks reuse. Both rates, exact
-        # energy, scale, brake and horizon still gate it. Tag both recompute
+        # Only an interior reuse at or below the reserved exit can latch.
+        # The exact energy, roots and exit then stay fixed until a fresh
+        # arm, reset on repeat or resume. The live scale and brake tests
+        # still apply to every reuse. Tag both recompute
         # and period loads as queueEnergyPlan on the new linked images.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","50f71778c83d2b14de6766eae96e6061f1166a3b42ed1d1941c574cb4bcde597"),
+         "\n// Isolate completion from step scheduling.","7040bcab88f0cbfa51ab66f53cfb6abb6c12e0942688cd2ca33e680e8bbece5c"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","c53b5a54f63e310e47d9275d970818b883bf889bf10b279016afc90238b98093"),
+         "\n    // The remaining path is a fixed-rate scan","e948b7d67ffc74cf92e2e4969523fbeab022fc98f4e9e1722e09a3b5b412696e"),
         # Task0043 observes activation/base slots and revokes learning only.
         # Its new bit32 is disjoint from the existing profile/intent flags;
         # geometry, rate limits, base stores and queue retirement stay owned

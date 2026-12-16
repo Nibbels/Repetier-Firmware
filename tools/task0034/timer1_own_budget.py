@@ -309,10 +309,13 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
             '        cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;',
             'const uint32_t end=PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,',
             'uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {\n'
-            '    queuedOnRamp=false;',
+            '    queuedPhase=QueuedPhase::Variable;',
             'if (end==cap && clock.steps && clock.steps!=UINT32_MAX && cap!=UINT32_MAX)\n'
-            '        queuedOnRamp=true;',
-            'if (queuedOnRamp) {\n        end=clock.ticks-(move.lookahead.accelerationPrim<<1);',
+            '        queuedPhase=QueuedPhase::Braking;',
+            'if (queuedPhase==QueuedPhase::FlatToExit) queuedPhase=QueuedPhase::Variable;',
+            'if (reuse && !flat && clock.ticks<=queuedExitEnergy)\n'
+            '            queuedPhase=QueuedPhase::FlatToExit;',
+            'if (queuedPhase==QueuedPhase::Braking) {\n        end=clock.ticks-(move.lookahead.accelerationPrim<<1);',
             'else if (clock.ticks<=targetEnergy &&\n'
             '               (targetEnergy<=queuedExitEnergy ||\n'
             '                (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {\n'
