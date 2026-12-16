@@ -2,7 +2,7 @@ name: Task0032 Repetier-Server 1.4.18 isolated serial probe
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['tests/task0032_server_probe.py', '.github/workflows/task0032-server-probe.yml']
+    paths: ['tests/task0032_server_probe.py', 'tests/task0032_server_receiver.inc', '.github/workflows/task0032-server-probe.yml']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,9 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tests/task0032_server_probe.py
+          sparse-checkout: |
+            tests/task0032_server_probe.py
+            tests/task0032_server_receiver.inc
           sparse-checkout-cone-mode: false
       - name: Fetch and verify the vendor's free Debian package without installing it
         working-directory: ${{ runner.temp }}
@@ -39,14 +41,27 @@ jobs:
           tar -C root -cf - . | docker import - task0032-probe:local
       - name: Exercise only a fresh PTY in an unprivileged ephemeral container
         run: |
-          set -eu
+          set -euo pipefail
+          python3 -I tests/task0032_server_probe.py prepare "$RUNNER_TEMP"
           for mode in single stream gap; do
+            vendor="$RUNNER_TEMP/unpacked/usr/local/Repetier-Server"
+            if [[ "$mode" != single ]]; then vendor="$RUNNER_TEMP/motion"; fi
             docker run --rm --network none --read-only --user 1000:1000 \
             --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 \
             --tmpfs /var/lib/Repetier-Server:rw,noexec,nosuid,size=128m,uid=1000,gid=1000 \
             --env HOME=/tmp --env LC_ALL=C --workdir /tmp \
-            --mount "type=bind,src=$RUNNER_TEMP/unpacked/usr/local/Repetier-Server,dst=/usr/local/Repetier-Server,readonly" \
+            --mount "type=bind,src=$vendor,dst=/usr/local/Repetier-Server,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/tests/task0032_server_probe.py,dst=/probe.py,readonly" \
             task0032-probe:local /usr/bin/python3 -I -B -u /probe.py "$mode"
-          done
+          done | tee "$RUNNER_TEMP/observations"
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: 6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880
+          path: reference
+          sparse-checkout: |
+            Repetier
+            tests
+      - name: Replay the observed windows against the integrated receiver sources
+        run: python3 -I tests/task0032_server_probe.py receiver "$RUNNER_TEMP/observations"

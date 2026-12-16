@@ -65,28 +65,18 @@ def read(fd, seconds):
     return os.read(fd, 4096) if select.select([fd], [], [], seconds)[0] else b''
 
 
-def settings():
-    """For the second test only, extend connection commands in volatile storage."""
-    site = Path('/tmp/site')
-    site.mkdir()
-    for path in ROOT.iterdir():
-        if path.name != 'firmware':
-            (site / path.name).symlink_to(path)
-    fw = site / 'firmware'
-    fw.mkdir()
-    for path in (ROOT / 'firmware').iterdir():
-        if path.name != 'repetier.xml':
-            (fw / path.name).symlink_to(path)
-            continue
-        xml = path.read_text()
-        assert xml.count('</connectionCommands>') == 1
-        moves = [f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1, 257)]
-        (fw / path.name).write_text(xml.replace('</connectionCommands>',
-                                                '\n'.join(moves) + '\n</connectionCommands>'))
-    src = (ROOT / 'etc/RepetierServer.xml').read_text()
-    cfg = Path('/tmp/fixture.xml')
-    cfg.write_text(src.replace(f'>{ROOT}/<', f'>{site}/<'))
-    return cfg
+def prepare(directory):
+    """Add G1 requests to a disposable copy of the vendor connection profile."""
+    import shutil
+    base = directory / 'unpacked/usr/local/Repetier-Server'
+    assert directory == Path(os.environ["RUNNER_TEMP"])
+    target = directory / 'motion'
+    shutil.copytree(base, target)
+    profile = target / 'firmware/repetier.xml'
+    xml = profile.read_text()
+    assert xml.count('@getip') == 1
+    moves = [f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1, 257)]
+    profile.write_text(xml.replace('@getip', '\n        '.join(moves + ['@getip'])))
 
 
 def g1(frame):
@@ -107,8 +97,12 @@ def stream_moves(fd, frame, n, buf, gap):
     largest = offered = acked = 0
     resends = 0
     previous = None
+    restored = b""
     for i in range(1, 257):
         assert n == first+i-1 and g1(frame) == (i/4, i/64, 3600.), (i, n, frame.hex())
+        if restored:
+            assert restored.startswith(frame)
+            restored = restored[len(frame):]
         largest = max(largest, len(frame)+len(buf))
         offered += len(frame)
         if i == 33 and gap:
@@ -144,6 +138,7 @@ def stream_moves(fd, frame, n, buf, gap):
             assert latency < 2 and zeros >= 31 and answer[zeros:].startswith(frame)
             print('gap captured', n, previous.hex(), sent.hex(), zeros, covered)
             resends += 1
+            restored = sent[len(frame):]
             buf = answer[zeros+len(frame):]
             offered += zeros + len(sent)
         ack = b'ok %d\r\n' % n
@@ -162,12 +157,12 @@ def stream_moves(fd, frame, n, buf, gap):
     print('PTY G1 256', 'first N', first, 'last N', n, 'peak read before ACK', largest,
           'offered', offered, 'unique ACKed', acked, 'seconds', round(elapsed, 6),
           'offered B/s', round(offered/elapsed), 'ACKed B/s', round(acked/elapsed))
-    assert resends == int(gap)
+    assert resends == int(gap) and not restored
     print('PASS 256 unique G1, exact coordinates, gap replays', resends)
 
 
 def respond(fd, proc, mode):
-    due = time.monotonic() + 24
+    due = time.monotonic() + 14
     buf = b''
     started = False
     last = None
@@ -175,7 +170,7 @@ def respond(fd, proc, mode):
     while time.monotonic() < due:
         assert proc.poll() is None, ('host exit', proc.returncode)
         buf += read(fd, .1)
-        if not started and not buf and due-time.monotonic() < 21:
+        if not started and not buf and due-time.monotonic() < 11:
             os.write(fd, b'start\r\n')
             started = True
         buf = buf.lstrip(b'\0\r\n')
@@ -247,7 +242,7 @@ def main():
     assert mode in ('single', 'stream', 'gap')
     config = ROOT/'etc/RepetierServer.xml'
     if mode != 'single':
-        config = settings()
+        assert 'G1 X0.25 E0.015625 F3600' in (ROOT / 'firmware/repetier.xml').read_text()
         printer = printer.replace('<pingPong>true', '<pingPong>false')
     (STORE/'configs').mkdir()
     (STORE/'configs/rfx.xml').write_text(printer)
@@ -273,5 +268,48 @@ def main():
             os.close(master)
 
 
+def check_receiver(observations):
+    """Reuse the frozen C++ harness in a temporary directory, no edits in-tree."""
+    import tempfile
+    fixture = Path(__file__).with_name('task0032_server_receiver.inc')
+    with tempfile.TemporaryDirectory() as area:
+        stage = Path(area)
+        source = Path('reference/tests').resolve()
+        (stage/'Repetier').symlink_to(source.parent/'Repetier')
+        tests = stage/'tests'
+        tests.mkdir()
+        for inc in source.glob('serial-*.inc'):
+            (tests/inc.name).symlink_to(inc)
+        cpp = (source/'serial-protocol.cpp').read_text()
+        entry = 'int main(int argc, char** argv) {'
+        assert cpp.count(entry) == 1
+        hook = '\n    if(argc==6) {UsbSerial::begin(); ServerReplay::check(argv); return 0;}'
+        (tests/'serial-protocol.cpp').write_text(cpp.replace(entry, fixture.read_text()+'\n'+entry+hook))
+        driver = (source/'serial-protocol.py').read_text()
+        mark = '        subprocess.run([str(replay), "m3904-retired-wire"]'
+        assert driver.count(mark) == 1
+        # Run the existing extraction, instrumentation and compiler settings.
+        # The task test invokes only the extra entry point on this separate build.
+        driver = driver.split(mark)[0] + '        import shutil\n        shutil.copy(replay, "peer")\nmain()\n'
+        (tests/'build.py').write_text(driver)
+        subprocess.run([sys.executable, tests/'build.py'], cwd=stage, check=True)
+        for mode in ('single', 'gap'):
+            pattern = rf'^{mode} captured (\d+) ([0-9a-f]+) ([0-9a-f]+) (\d+)(?: (\d+))?$'
+            (line, prev, window, zeros, count), = re.findall(pattern, observations, re.M)
+            assert bool(count) == (mode == 'gap')
+            for packet in (prev, window):
+                batch = bytes.fromhex(packet)
+                while batch:
+                    frame, _, _ = decode(batch)
+                    assert frame[0] & 128
+                    batch = batch[len(frame):]
+            subprocess.run([stage/'peer', line, prev, window, zeros, count or '1'], check=True, timeout=5)
+
+
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == 'receiver':
+        check_receiver(Path(sys.argv[2]).read_text())
+    elif len(sys.argv) == 3 and sys.argv[1] == 'prepare':
+        prepare(Path(sys.argv[2]))
+    else:
+        main()
