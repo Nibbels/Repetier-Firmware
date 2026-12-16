@@ -341,6 +341,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     irq_spans = []
     vectors = Counter()
     nominal_e = physical_e = issued = 0
+    fade = slope if getattr(slope, "dynamic_ratio", False) else None
+    extra_e = 0
     e_pulses, e_publications, e_alignments = [], [], []
     armed_periods = []
     pending_peak = 0
@@ -417,12 +419,15 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             assert lead == before_lead
             # initialize_planner enables Advance for this entire manifest.
             assert not step['primarySlots'] and step['activeGeneration'] == step['generation']
-        check_e_publication(vector,base_delta,step['activeGeneration'] is not None,
+        extra = fade.increment(base_delta) if fade else 0
+        extra_e += extra
+        check_e_publication(vector,base_delta+extra,step['activeGeneration'] is not None,
             step['activeLeadGain'],c.symget('StepExecutor::queuedRate',2),before_lead,
             lead,[delta for _,delta in clock.base_stores],pending=pending_at_lead)
         events=list(clock.base_stores)
         for i,(stamp,delta) in enumerate(clock.base_stores):
-            e_publications.append(dict(cycle=stamp,delta=delta,kind='base' if i<abs(base_delta) else 'lead'))
+            e_publications.append(dict(cycle=stamp,delta=delta,kind='base' if i<abs(base_delta) else (
+                'ecmp' if i<abs(base_delta+extra) else 'lead')))
         for row in clock.records:
             assert row['end']-row['start']<=charge.e_own
             if row['alignment']:
@@ -448,9 +453,9 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             pending_peak=max(pending_peak,abs(pending))
         issued+=sum(delta for _,delta in clock.base_stores)
         assert pending==c.symget(OUTPUT,2,signed=True)==issued-physical_e
-        assert issued==nominal_e+lead
-        assert c.symget('Printer::extrusionCompensation',4,signed=True)==0
-        assert c.symget('Printer::extrusionCompensation',4,4,signed=True)==0
+        assert issued==nominal_e+extra_e+lead
+        assert c.symget('Printer::extrusionCompensation',4,signed=True)==(fade.units if fade else 0)
+        assert c.symget('Printer::extrusionCompensation',4,4,signed=True)==(fade.remainder if fade else 0)
         vectors[vector]+=1
         if time.monotonic()-progress_wall>30:
             print('G1 stream progress',image.board,name,'ms',round(now/16000,1),
@@ -458,7 +463,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             progress_wall=time.monotonic()
     if charge.entry_gate is not None:assert clock.entry_gate_visits>0
     assert nominal_e==sum(row['deltaSigned'][3] for row in expected)
-    assert issued==nominal_e==physical_e and not c.symget(OUTPUT,2,signed=True)
+    assert issued==nominal_e+extra_e==physical_e and not c.symget(OUTPUT,2,signed=True)
     assert not c.symget(OUTPUT,2,2,signed=True)
     prefix_expected = fixed_profile_slots((prefix_slots,)*3,prefix_rate,PREPARED_ACCELERATION,prefix_join)[0]
     assert [row['period'] for row in armed_periods if row['generation'] < 0] == prefix_expected
