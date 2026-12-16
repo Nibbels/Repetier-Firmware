@@ -17,7 +17,7 @@ from mesh_profile_seed import off_seed
 
 
 class PoweredLease:
-    def __init__(self,p):
+    def __init__(self,p,phase=204):
         self.p=p;self.c=c=p.c
         self.set_start=c.img.find('HAL::setHeaterDuty(')
         self.set_end=self.set_start+next(c.img.sizes[n] for n,a in c.img.symbols.items() if a==self.set_start and n.startswith('HAL::setHeaterDuty('))
@@ -33,7 +33,8 @@ class PoweredLease:
         # Already running heater PWM phase, previously all off. First
         # positive frame expected ~105ms, inside this EEPROM operation.
         assert c.mem[self.pwm]==c.mem[self.pos]==0 and c.mem[self.duty]==0
-        c.mem[self.pwm]=204
+        assert phase in (204,212)
+        c.mem[self.pwm]=phase
         p.off_outputs.remove((0x23,4))
         self.thermal=c.img.find('Extruder::manageTemperatures()')
         self.thermal_end=self.thermal+c.img.sizes['Extruder::manageTemperatures()']
@@ -42,7 +43,7 @@ class PoweredLease:
             p.initial['gpio']['0x23']['direction']=c.mem[0x24]
         self.revoke=c.img.find('revokeHeaterLocked(')
         self.revoke_end=self.revoke+next(c.img.sizes[n] for n,a in c.img.symbols.items() if a==self.revoke and n.startswith('revokeHeaterLocked('))
-        p.initial.update(powerScope='conditional calibrated hotend0 demand, all other heat/fan outputs off except allowed cooler',initialHeaterPwmPhase=204)
+        p.initial.update(powerScope='conditional calibrated hotend0 demand, all other heat/fan outputs off except allowed cooler',initialHeaterPwmPhase=phase)
 
     def in_set(self,pc):return pc is not None and self.set_start<=pc<self.set_end
 

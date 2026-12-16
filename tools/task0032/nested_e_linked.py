@@ -1323,10 +1323,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlap['rxReadCompletionsInFrames']=[r['readComplete'] for r in result['actualRx']['byteReads'] if transmitting(r['readComplete'])]
                 assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames']
                 if getattr(mesh_service,'wire_phase_control',False):
-                    # Only the original X44 tail is paired with an additional
+                    # Only the original RF1000 or X44 tail is paired with an additional
                     # mandatory full-duplex witness. Never count a gap as one.
                     host=mesh_service.host
-                    assert img.board=='RF2000-X44' and host.credit==63 and host.frame_period==16000
+                    assert img.board in ('RF1000','RF2000-X44') and host.credit==63 and host.frame_period==16000
                     assert host.tail_release==(6,100*16000) and host.scheduled[0]['wireStart']==85*16000
                     overlap['wirePhaseControl']=True
                 elif ascii_pair is not None:
@@ -1364,7 +1364,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 # caller still has to exercise both TX and RX overlaps.
                 first=result['actualDms']['transactionMotionAndRxOverlap'][0]
                 assert first['allInputBeforeStart'] and img.board in ('RF1000','RF2000-X44')
-                assert mesh_service.host.credit==127 and len(mesh_service.frames)==20
+                assert len(mesh_service.frames)==20
+                if mesh_service.host.credit!=127:
+                    assert img.board=='RF1000' and mesh_service.host.credit==63 and not mesh_service.profile.slot
                 first['lastAckComplete']=out['completedFrames'][-1]['complete']
                 assert first['lastAckComplete']<first['start']
             else:
@@ -2131,6 +2133,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
     and every material service mask. These finite schedules are not a global
     UART response bound.
     """
+    from itertools import product
     from dms_foreground import replay_fresh_sense_services,observe_driver_event,dirty_footer_revoke,observe_dirty_footer
     from foreground_fixture import Foreground,InterruptReady
     from peripheral_fixture import WarmPeripherals,ram_symbol
@@ -2187,10 +2190,12 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
             c.symput(elapsed,0,4)
             p=WarmPeripherals(c,foreground=True,adc_start_tie='write-before-edge',
                 timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=1,raw=3000)))
-            # Declared warm clock phase: first overflow at4096 cycles and
-            # first PWM compare at8192. Firmware time is an existing130ms
-            # epoch; these are initial inputs, never writes during execution.
-            p.t0=NormalTimer(8,64,0,192,(0,64))
+            # Retain the frozen B64 counterexamples beside the current
+            # start. From TCNT0=192 the overflow is due at 4096 and B
+            # becomes visible at 8256 (old) or 14336 (current).
+            assert p.initial['timer0Ocr'][1] == c.mem[0x48] == p.t0.ocr[1] == 159
+            p.t0=NormalTimer(8,64,0,192,(0,pwm_start))
+            p.initial['timer0Ocr'][1]=c.mem[0x48]=p.t0.ocr[1]
             p.initial['timer0Counter']=192
             p.initial_clock=(initial_ms,0);c.symput(elapsed,initial_ms,4)
             rx=UsartRx(frames,peripheral_first=peripheral_first)
@@ -2277,7 +2282,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
                 dirtyFooterExit=fg.footer_exits[0] if fg.footer_exits else None,
                 consumedDriverEvents=fg.events,actualRx=out,vectors=vectors,primaryPulses=x,extrusionPulses=e,
                 timer0OverflowServices=p.services[23],pwmServices=p.services[22],
-                deferSregRestore=defer_sreg,initialTimer0Counter=192,initialFirmwareClockMs=initial_ms,
+                deferSregRestore=defer_sreg,initialTimer0Counter=192,initialTimer0CompareB=pwm_start,initialFirmwareClockMs=initial_ms,
                 releaseProof=False,scope='one actual hot wrapper and finite frozen RX burst with existing IRQ/peripheral scheduler; no parser consumption, analog or global response bound')
         return replay_fresh_sense_services(mod,img,prepared=execute)
 
@@ -2293,7 +2298,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
         'RF2000-X44':(20259,'dc0e31180dbba029482fcf49b986eb7e249b347e33e639dfc4c6a38c5bd7eebb'),
     }
     rows=[]
-    for defer_sreg in (False,True):
+    for pwm_start,defer_sreg in product((64,159),(False,True)):
         baseline=run([],True,defer_sreg)
         baseline['case']='concurrent-without-rx'
         maximum=max(baseline['serviceIclearIntervals'],key=lambda m:m['cycles'])

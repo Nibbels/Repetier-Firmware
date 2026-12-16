@@ -18,7 +18,7 @@ from peripheral_fixture import ram_symbol
 from mesh_profile_seed import ProfileSeed, off_seed, measured_seed
 from nested_e_linked import MotionPathCharge, receiver_bounds, transmitter_bounds, trial
 from printline_layout import QUEUE_METADATA, SLOT_SIZE, REMAINING
-from twi_peripheral import PageEeprom, SCL_CYCLES
+from twi_peripheral import AdsStatusOverlap, PageEeprom, SCL_CYCLES
 from usart_rx import UsartRx, rx_ring_size
 from usart_tx import replay_store_orders
 
@@ -168,6 +168,8 @@ class MeshLiveWitness:
             original=getattr(c,method)
             def observe(*args,_original=original,_method=method):
                 try:return _original(*args)
+                except AdsStatusOverlap:
+                    raise
                 except AssertionError as error:
                     self.diagnose(error,operation=_method,operands=args)
                     raise
@@ -528,25 +530,28 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
-    if img.board in ('RF1000','RF2000-X44') and credit==127:
+    extend63 = img.board=='RF1000' and credit==63 and tail_release is None and profile is None
+    if extend63 or (img.board in ('RF1000','RF2000-X44') and credit==127):
         # A faster receiver can finish all 20 commands before the first
         # DMS START. Retain the full original and extend the same input by
         # four commands. Both use the same start, real ACKs and 1 ms pace.
-        assert tail_release is None and not coverage_control
+        # Only the original 63-byte schedule may be a negative storage
+        # control. Its extension must exercise both storage and DMS ingress.
+        assert tail_release is None and (extend63 or not coverage_control)
         def replay(length):
             return _mesh_phase(mod,img,irq,transport,credit,control_order,profile,None,
-                               False,85*16000,False,dms_length=length)
+                               coverage_control and length==20,85*16000,False,dms_length=length)
         prefix=replay(20)
         extended=replay(24)
         for original in prefix:
             for row in extended:
-                check_dms_extension(original,row,profile)
+                check_dms_extension(original,row,profile,credit)
         return prefix+extended
-    # At exactly 85 ms on X44 the UDR reads can all fall between TX
+    # At exactly 85 ms on RF1000 or X44 the UDR reads can all fall between TX
     # bytes. Retain the full original run and require positive overlap on
     # a second fixed input half a command period later. The 100 ms tail,
     # storage ingress, wire ACKs, credit and movement gates stay identical.
-    paired=(img.board=='RF2000-X44' and credit==63 and tail_release==(6,100*16000))
+    paired=(img.board in ('RF1000','RF2000-X44') and credit==63 and tail_release==(6,100*16000))
     if paired:
         assert profile is None and not coverage_control
     phases=(0,8000) if paired else (0,)
@@ -555,8 +560,19 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
         85*16000+phase,paired and not phase)]
 
 
-def check_dms_extension(prefix,extended,profile=None):
-    before_slot,after_slot=(r['actualMeshLiveService'].get('profile') for r in (prefix,extended))
+def check_dms_extension(prefix,extended,profile=None,credit=127):
+    if 'actualMeshIngressCoverageControl' in prefix:
+        assert credit==63 and profile is None and 'actualMeshLiveService' not in prefix
+        before=prefix['actualMeshIngressCoverageControl']['verifiedStorageAndMotion']
+    else:
+        before=prefix['actualMeshLiveService']
+    after=extended['actualMeshLiveService']
+    assert credit in (63,127) and after['storageIngress']['positiveIngressCoverage']
+    for mesh in (before,after):
+        host=mesh['hostCredit']['closedLoop']
+        assert host['limit']==credit and host['fixedTailRelease'] is None
+        assert host['minimumFrameStartPeriodCycles']==16000 and host['commands'][0]['wireStart']==85*16000
+    before_slot,after_slot=before.get('profile'),after.get('profile')
     assert before_slot==after_slot
     if profile is None:
         assert before_slot is None
@@ -576,6 +592,80 @@ def check_dms_extension(prefix,extended,profile=None):
     during=[r for r in commits if first['start']<=r['cycle']<=first['hardwareEnd']]
     assert first['foregroundRxReads']==during
     assert any(r['index']>=200 for r in during), 'no appended RX byte during first DMS transfer'
+    if credit==63:
+        # The shorter run may also complete its last ACK before START.
+        # Require actual TX traffic on this same first gauge transaction.
+        tx=extended['actualCommands']['twiOverlap']['transactions']
+        matches=[t for t in tx if t['transactionId']==first['frameId']]
+        assert len(matches)==1
+        overlap=matches[0]
+        assert (overlap['start'],overlap['end'])==(first['start'],first['hardwareEnd'])
+        assert overlap['txFrameIds'] and overlap['udreStarts']
+
+
+def verify_mesh_orders(rows,key):
+    """Require both real ADS observations and each branch's own TX witnesses."""
+    conversion,start,end,ready=key
+    assert conversion==1 and ready==2080000 and start<ready<start+160 and end-start==1440
+    groups={'busy':[],'ready':[]}
+    seen=set()
+    for row in rows:
+        # Overcredit terminal reports have no completed gauge history.
+        # Never accept a status ambiguity there without a separate proof.
+        assert 'actualDms' in row and 'actualPeripherals' in row
+        twi=row['actualPeripherals']['actualTwi']
+        assert twi['sensor']['completions']==[dict(id=1,acceptedCycle=0,readyCycle=ready,
+                                                  raw=-1234,prehistory=True)]
+        status=[(t,b) for t in twi['transactions'] for b in t['received'] if 'statusSample' in b]
+        assert len(status)==1
+        t,b=status[0]
+        assert t['addressByte']==0x93 and len(t['received'])==3 and t['received'][2] is b
+        assert (b['index'],b['byteStart'],b['byteComplete'],b['conversionReadyCycle'])==(2,start,end,ready)
+        order=b['statusSample']
+        assert order in groups
+        busy=order=='busy'
+        assert (b['value'],b['resultId'],b['busyConversionId'])==(
+            (0x9c,0,1) if busy else (0x1c,1,None))
+        assert [(v['value'],v['resultId']) for v in t['received'][:2]]==[(0x7f,0),(0xff,0)]
+        seen.add((twi['controlReadOrder'],t['id'],t['startWrite']))
+        # DMS ids are global bus ids. EEPROM frames can intervene.
+        dms=row['actualDms']
+        frames=dms['frames']
+        indices=[i for i,f in enumerate(frames) if f['id']==t['id']]
+        assert len(indices)==1
+        remaining=frames[indices[0]:]
+        assert [f['phase'] for f in remaining]==([4,4,5,3] if busy else [4,5,3])
+        frame=remaining[0]
+        assert frame['completion']['transfer']['bytes']==[0x7f,0xff,b['value']]
+        state=frame['gaugeReturn']['state']
+        assert state['sequence']==state['historySize']==0 and state['phase']==(4 if busy else 5)
+        assert remaining[-3]['completion']['transfer']['bytes'][2]==0x1c
+        result=remaining[-2]
+        assert result['completion']['transfer']['bytes']==[0xfb,0x2e,0x1c]
+        assert len(dms['publications'])==1 and dms['publications'][0]['frameId']==result['id']
+        groups[order].append(row['actualTx'].get('emptyCompletionStore'))
+    assert len(seen)==1
+    for ties in groups.values():
+        if ties==[None]:
+            continue
+        assert len(ties)==2 and all(ties)
+        assert {t['order'] for t in ties}=={'complete-before-store','store-before-complete'}
+        assert {k:v for k,v in ties[0].items() if k!='order'}=={
+                k:v for k,v in ties[1].items() if k!='order'}
+
+
+def replay_mesh_orders(run):
+    """Restart one physical input from scratch for each actual ADS/TX tie."""
+    try:
+        return replay_store_orders(run)
+    except AdsStatusOverlap as tie:
+        key=tie.key
+        print('Mesh ADS status bit, replay both orders',key,flush=True)
+    rows=[]
+    for order in ('busy','ready'):
+        rows.extend(replay_store_orders(lambda tx:run(tx,(key,order))))
+    verify_mesh_orders(rows,key)
+    return rows
 
 
 def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
@@ -599,7 +689,7 @@ def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
         for at, burst in ((96*16000,frames[:12]),(1936000,frames[12:])):
             payload=b''.join(burst)
             wire.extend((at+i*640,at+i*640+616,v) for i,v in enumerate(payload))
-    def run(tx):
+    def run(tx,status_order=None):
         ee=ReadyAtAddressStart(profile.image())
         rx=UsartRx(wire,peripheral_first=True)
         host=None
@@ -617,7 +707,8 @@ def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
                 peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
                     timer_read_order='early-before-clock',panel_bed_down=PRESS if profile.delta>0 else None,
                     panel_bed_up=PRESS if profile.delta<0 else None,
-                    twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
+                    twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000,status_order=status_order),
+                                     control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
             assert credit is not None,'expected overcredit terminal not reached'
@@ -642,11 +733,14 @@ def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
             gap.result['actualMeshIngressCoverageControl']=dict(control,hostStartCycle=host_start,
                 verifiedStorageAndMotion=mesh)
             return gap.result
+        except AdsStatusOverlap:
+            # Signal a fresh paired replay, not an accepted partial row.
+            raise
         except AssertionError as error:
             witness.diagnose(error)
             raise
     try:
-        rows = replay_store_orders(run)
+        rows = replay_mesh_orders(run)
     except AssertionError as error:
         print('Mesh live replay failure',img.board,'credit',credit,'control order',control_order,repr(error),flush=True)
         raise

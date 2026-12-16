@@ -694,16 +694,16 @@ def foreground_ownership():
     rejects('',lambda:p.write(0x129,0x12,1))
 
 
-def pwm_boot_phases():
+def pwm_boot_phases(first_target):
     """Fixed OCR0B before Timer0 runs; no retarget at foreground release.
 
     Model only the compare hardware. The first flag may coincide with W1C
     or arrive while still masked. CPU response to that flag is a separate
     obligation. timer_oracle steps registers independently of next_flag().
     """
-    first_target = 64
+    assert first_target in (64, 159)
     period = 256 * 64
-    next_target = 128
+    next_target = first_target + 64
     flags_after_clear = []
     for counter in range(256):
         # Independent register progression at divider phase zero. Shifting
@@ -746,6 +746,34 @@ def pwm_boot_phases():
         assert timer.counter_at(accepted - 64) == first_target
         assert timer.counter_at(accepted + 4032) == next_target
 
+    return len(flags_after_clear)
+
+
+def pwm_overflow_spacing():
+    # Exact normal-mode register phases. Compare becomes visible one
+    # tick after equality. Test the actual 159, 223, 31, 95 sequence
+    # and the maximum possible separation over all fixed offsets.
+    period = 256 * 64
+    def visible(target):
+        _, flags, _ = timer_oracle(8, 64, 0, 0, (0, target), 256)
+        assert flags[1] == [period]
+        flag, = flags[4]
+        assert flag == 64 * (target + 1)
+        return flag % period
+    points = [visible(k) for k in range(256)]
+    def separation(seed):
+        flags = [points[(seed + 64*i) % 256] for i in range(4)]
+        assert all((b-a) % period == 4096 for a,b in zip(flags, flags[1:]+flags[:1]))
+        return min(min(flag, period-flag) for flag in flags)
+    assert [points[k] for k in (159,223,31,95)] == [10240,14336,2048,6144]
+    margins = [separation(k) for k in range(256)]
+    assert margins[64] == 64 and margins[159] == max(margins) == 2048
+    assert [i for i,v in enumerate(margins) if v == 2048] == [31,95,159,223]
+
+
+def pwm_stale_boot_counterexample():
+    first_target, next_target = 64, 128
+    period = 256 * 64
     # Previous boot wrote OCR0B=64 while a masked historical flag was
     # sticky and then enabled it. With this legal register phase the old
     # event triggers an immediate vector. The write of 128 subsequently
@@ -758,11 +786,13 @@ def pwm_boot_phases():
     timer.clear(4, boot + 12, 'first vector ack')
     timer.write_ocr(1, next_target, boot + 82)
     assert timer.next_flag(4) - boot == 11833
-    return len(flags_after_clear)
 
 
 if __name__ == '__main__':
-    boot_phases = pwm_boot_phases()
+    assert pwm_boot_phases(64) == 16384
+    boot_phases = pwm_boot_phases(159)
+    pwm_overflow_spacing()
+    pwm_stale_boot_counterexample()
     timers = timer_phases()
     timer_registers()
     equalities = timer_old_equality_sensitivity()

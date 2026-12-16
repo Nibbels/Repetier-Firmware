@@ -18,6 +18,8 @@ from irq_response_cover import joint_open_charge, whole_group_work, self_test as
 
 CLOCK = 16_000_000
 WRAP = 16384
+FIRST_PWM_EQUALITY = (159 % 64)*64
+PREVIOUS_PWM_FLAG_AGE = 4096 - FIRST_PWM_EQUALITY - 64
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # Exact reviewed source identity. Changes to these paths require reviewing
@@ -72,10 +74,13 @@ PINS = {
     # PR 283 keeps Timer0 initialization, both vectors, OCR0B ownership
     # and PWM phase intact. The diagnostic age check moves past the
     # foreground reservation lock. Remeasure masks and response on the ELF.
-    # Timer1 rechecks E after one shared IRQ opportunity. OCR0B
+    # Timer1 rechecks E after four shared IRQ opportunities. OCR0B
     # owner, phase, increment and overflow code are unchanged. Recompute
     # IRQ work, masks and nested return bounds on this exact image.
-    "HAL.cpp": "a1c112b9bb06b87aa340453a8f0cb61b754d3e5b",
+    # Consume now retires a post-snapshot reservation in one store.
+    # The four entry instructions now reduce the local wait in registers.
+    # Unchanged Timer0 ownership. Refresh all linked bounds.
+    "HAL.cpp": "40120ed5f45ee19da30b82a9939651b5a8b03dcd",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
@@ -134,7 +139,9 @@ PINS = {
     "SenseOffsetControl.h": "c18f8cc445ba51b623c46ef73dc3a420155a5824",
     "SenseOffsetMinimum.h": "31a5fd3b2b6836281340c49b6d6a278ad691a625",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
-    "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
+    # OCR0B starts at 159. The warm +64 sequence, clock owner and
+    # visible-flag rearm deadline are unchanged. Review wrap carry below.
+    "FirmwareMain.cpp": "a6f938b85744a11987896b53dd06797b921bae9e",
     # The settled pure-E epoch starts with an admitted ordinary move. Queue
     # admission identifies homing explicitly. The new direct-slot rise term
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
@@ -201,7 +208,7 @@ def source_identity(images, board):
                         for line in images.read(path).decode().splitlines()
                         if re.search(r"\b(OCR0B|PWM_OCR)\b", line))
     assert sorted(refs) == [
-        ("FirmwareMain.cpp", "OCR0B = 64; // Keep the first PWM target stable from before the clock starts."),
+        ("FirmwareMain.cpp", "OCR0B = 159; // Keep the first PWM target stable from before the clock starts."),
         ("HAL.cpp", "PWM_OCR += 64;"),
         ("HAL.h", "#define PWM_OCR OCR0B"),
     ], (board, "re-review PWM register ownership", refs)
@@ -214,19 +221,38 @@ def compatible_horizon(window):
     return window // 4096 == (window + 64) // 4096
 
 
-def wrap_phase_pwm_count(window):
-    """Conditional PWM count at physical TCNT0 wrap, including carry.
+def checked_pwm_carry(pwm, entry):
+    """Prove at most one active OR pending COMPB at physical wrap.
 
-    OCR0B starts at 64 and advances by 64 modulo 256, so every
-    equality lies on the 4096-clock grid relative to wrap. If the
-    preceding event rearmed before this wrap, at most one older PWM
-    invocation is still in flight, with no older unselected flag.
-    Include equality at the horizon and ignore flag delay. Future
-    missed rearm cannot add new events to that grid; this does NOT
-    prove the preceding rearm or a future rearm deadline.
+    In the awake, free-running /64 epoch every OCR0B is 31 mod 64.
+    Last possible equality is at -2112, last flag visible at -2048.
+    A nonnested service selected at or before -2048 must have returned
+    strictly before wrap. A later selection consumes the single sticky
+    flag. Even an older request selected this late cannot leave a second
+    request: if its OCR update was still outstanding, it missed that
+    equality. No further flag can appear before wrap. With no active
+    service only the one pending bit can carry. This bounds demand even
+    without rearm by wrap; it does not authorize a missed rearm.
     """
+    assert not pwm["interruptOpenSites"] and not pwm["unresolvedOwnCpuCycles"]
+    assert entry == 10 and pwm["ownCpuBodyCycles"] > 0
+    upper = entry + pwm["ownCpuBodyCycles"]
+    assert upper < PREVIOUS_PWM_FLAG_AGE, ("COMPB selection through return", upper,
+                                           PREVIOUS_PWM_FLAG_AGE)
+    return upper
+
+
+def wrap_phase_pwm_count(window):
+    """One full carry plus inclusive equalities, ignoring flag delay."""
     assert 0 < window < WRAP
-    return 2 + window//4096
+    return 1 + max(0, 1 + (window-FIRST_PWM_EQUALITY)//4096)
+
+
+def pwm_horizon_bands(wrap_phase):
+    """Half-open horizons with constant invocation count, before visibility checks."""
+    first = FIRST_PWM_EQUALITY if wrap_phase else 4096
+    edges = [1, *range(first, WRAP, 4096), WRAP]
+    return enumerate(zip(edges, edges[1:]), 1 if wrap_phase else 3)
 
 
 def period_range(normal_horizon, tail, response, groups):
@@ -341,11 +367,37 @@ def self_test():
     assert period_range(20000, 14800, 15000, 2) == [20129, 45279]
     assert period_range(25000, 35000, 15000, 1) is None
     assert compatible_horizon(10000) and not compatible_horizon(16383)
-    # Independent enumeration of the inclusive equality grid plus one
-    # possible carry-in invocation, including all exact boundaries.
-    for h in range(1, WRAP):
-        assert wrap_phase_pwm_count(h) == 1+sum(
-            equality <= h for equality in range(0, WRAP, 4096))
+    # Reconstruct a complete period directly from the pinned OCR sequence.
+    targets = [(159+64*i) % 256 for i in range(4)]
+    assert targets == [159, 223, 31, 95]
+    equalities = sorted(t*64 for t in targets)
+    assert equalities == [1984, 6080, 10176, 14272]
+    flags = [t+64 for t in equalities]
+    assert WRAP-flags[-1] == PREVIOUS_PWM_FLAG_AGE == 2048
+    # Rearming at +1 is late for wrap but still before the next equality.
+    assert flags[-1]-WRAP < 0 < 1 < equalities[0]
+    assert 1-(flags[-1]-WRAP) < 4032
+    pwm = dict(ownCpuBodyCycles=2037, interruptOpenSites=0, unresolvedOwnCpuCycles=0)
+    assert checked_pwm_carry(pwm, 10) == 2047
+    for change in (dict(ownCpuBodyCycles=2038), dict(ownCpuBodyCycles=2039),
+                   dict(interruptOpenSites=1), dict(unresolvedOwnCpuCycles=1)):
+        try:
+            checked_pwm_carry({**pwm, **change}, 10)
+        except AssertionError:
+            continue
+        raise AssertionError(("unsafe COMPB carry accepted", change))
+    for wrap_phase in (False, True):
+        previous_end = 1
+        for n, (lo, end) in pwm_horizon_bands(wrap_phase):
+            assert lo == previous_end < end
+            for h in range(lo, end):
+                if wrap_phase:
+                    assert n == wrap_phase_pwm_count(h) == 1+sum(t <= h for t in equalities)
+                    assert 1+sum(t <= h for t in flags) <= n <= 2+h//4096
+                else:
+                    assert n == 3+h//4096
+            previous_end = end
+        assert previous_end == WRAP
     # A normalized Q23 accumulator with the regular positive fade
     # bound has at most one extra in two consecutive nominal groups.
     unit, ratio = 1 << 23, 419430
@@ -390,7 +442,7 @@ def board_result(q, e, fg, board, demand):
     assert pwm_phase["compareFlagDelayCycles"] == 64
     assert pwm_phase["visibleFlagToNextEqualityCycles"] == 4032
     assert pwm_phase["rearmMustPrecedeNextEquality"]
-    assert not q["22"]["interruptOpenSites"] and not q["22"]["unresolvedOwnCpuCycles"]
+    pwm_upper = checked_pwm_carry(q["22"], demand["ENTRY"])
     assert fg["unresolvedContexts"] == fg["changedReturnIContexts"] == 0
     assert fg["maskedCalleesAllClosed"] and fg["maxInFlightInstructionCycles"] <= 5
     cumulative = fg["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
@@ -462,14 +514,10 @@ def board_result(q, e, fg, board, demand):
     # count envelopes, WITHOUT assuming that arbitrary G1 profiles satisfy
     # these counts. Search the same visibility-compatible PWM horizons.
     def cumulative_response(n1, ne, blocked, own_upper, *, wrap_phase=False, timer1_paths=None):
-        # Keep the prior arbitrary-phase cover as the default. The
-        # sharper count is a separate conditional diagnostic requiring
-        # the previous PWM rearm before the physical wrap.
-        offset = 2 if wrap_phase else 3
+        # The default remains arbitrary phase. Only physical wrap may
+        # use the separately checked carry and shifted equality grid.
         d = q["17"]["cumulativeAdmission"] if timer1_paths is None else timer1_paths
-        for n in range(offset, offset+4):
-            lo = max(1, (n-offset)*4096)
-            hi = min(WRAP-1, (n-offset+1)*4096-65)
+        for n, (lo, end) in pwm_horizon_bands(wrap_phase):
             shared = joint_open_charge(cumulative,d["maxOwnClocksByOpenInstructionCount"],n1,ne+n,
                                        blocked, own_upper, demand["ENTRY"],
                                        endpoints=d["endpointPathClocks"])
@@ -484,13 +532,16 @@ def board_result(q, e, fg, board, demand):
                            timer1AndForeground=shared["combinedOwnUpperCycles"],
                            resumedInstructions=5*shared["openInstructionsUpper"])
             h = max(lo, sum(charges.values()))
-            if h <= hi:
+            # Shifted bands can straddle a visibility exclusion.
+            if not compatible_horizon(h):
+                h = (h//4096+1)*4096
+            if h < end:
                 assert compatible_horizon(h)
                 assert (wrap_phase_pwm_count(h) if wrap_phase else h//4096+3) == n
                 result = dict(horizon=h, upper=sum(charges.values()),
                               pwmInvocations=n, jointOpenAllocation=shared, charges=charges)
                 if wrap_phase:
-                    result["requiresPrecedingPwmRearmAtWrap"] = True
+                    result["requiresPrecedingPwmRearmAtWrap"] = False
                 return result
         return None
 
@@ -712,13 +763,17 @@ def board_result(q, e, fg, board, demand):
                 generalConditionalCountFrontierInputs=frontier_inputs,
                 generalConditionalCountFrontier=frontier,
                 wrapPhaseConditionalCountFrontier=phase_frontier,
+                wrapPhasePwmCarry=dict(selectionThroughReturnUpperCycles=pwm_upper,
+                    lastPossibleFlagAgeCycles=PREVIOUS_PWM_FLAG_AGE,
+                    firstPossibleEqualityCycles=FIRST_PWM_EQUALITY),
                 wrapPhasePwmPremises=(
-                    "Physical Timer0 wrap; OCR0B congruent to zero modulo 64; "
-                    "steady PWM timer ownership with the preceding comparison rearmed "
-                    "before this equality; no older unselected PWM flag. One in-flight "
-                    "PWM carry charged in full; all later equalities at multiples of "
-                    "4096 clocks including horizon. No proof of prior or future PWM "
-                    "rearm; independent T1/COMPA arrival envelopes still required."),
+                    "Physical Timer0 wrap in an awake free-running /64 epoch. OCR0B "
+                    "starts at 159, sole increment +64, COMPB only from the sticky "
+                    "compare flag. Nonnested selection through return strictly below "
+                    "2048 clocks. One active or pending carry charged in full, then "
+                    "inclusive equalities at 1984 + 4096*k clocks for k >= 0. "
+                    "No proof of prior or future PWM rearm; independent 4032-clock "
+                    "strict rearm and T1/COMPA arrival checks still required."),
                 eInvocationUpper=own(21), pendingSelectionUpper=latency,
                 afterAnchorCycles=tails, response=response, certificates=certificates,
                 releaseProof=False)

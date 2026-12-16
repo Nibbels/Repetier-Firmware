@@ -10,9 +10,18 @@ TWBR, TWSR, TWDR, TWCR = 0xb8, 0xb9, 0xbb, 0xbc
 SCL_CYCLES = 16 + 2 * 72  # TWBR=72, prescaler 1, declared unstretched clock
 
 
+class AdsStatusOverlap(AssertionError):
+    """Only a pending conversion strictly inside the first status bit."""
+    def __init__(self, key):
+        super().__init__('ADS completion overlaps received byte', 2, key[1], key[2])
+        self.key=key
+
+
 class SingleShotAds:
     def __init__(self, *, ready_cycle=2080000, raw=-1234, previous_raw=32767,
-                 next_conversion_cycles=2080000):
+                 next_conversion_cycles=2080000, status_order=None):
+        self.status_order=status_order
+        self.status_seen=False
         assert ready_cycle > 0 and next_conversion_cycles > 0
         assert -32768 <= raw <= 32767 and -32768 <= previous_raw <= 32767
         self.now = 0
@@ -55,6 +64,22 @@ class SingleShotAds:
                 return dict(index=index, value=0x9c, resultId=self.result_id,
                             busyConversionId=conversion['id'], byteStart=start, byteComplete=end,
                             busyBitCompleteBy=first_bit_end, conversionReadyCycle=conversion['readyCycle'])
+            if (index == 2 and self.pending is conversion and end-start == 9*SCL_CYCLES
+                    and start < conversion['readyCycle'] < first_bit_end):
+                key=(conversion['id'],start,end,conversion['readyCycle'])
+                if self.status_order is None:
+                    raise AdsStatusOverlap(key)
+                planned,order=self.status_order
+                assert not self.status_seen and planned==key and order in ('busy','ready')
+                self.status_seen=True
+                # Only ST/BSY differs. Never advance the converter early or
+                # retroactively replace the two already received data bytes.
+                busy=order=='busy'
+                return dict(index=index,value=0x9c if busy else 0x1c,
+                            resultId=self.result_id if busy else conversion['id'],
+                            busyConversionId=conversion['id'] if busy else None,
+                            byteStart=start,byteComplete=end,statusSample=order,
+                            conversionReadyCycle=conversion['readyCycle'])
             assert index < 2 and discarded_status_data is not None, (
                 'ADS completion overlaps received byte', index, start, end)
             witness = discarded_status_data(index, start, end, conversion)
@@ -84,6 +109,7 @@ class SingleShotAds:
             self.conversions.append(self.pending)
 
     def report(self):
+        assert (self.status_order is not None)==self.status_seen, 'unobserved ADS status order'
         return dict(initialState=self.initial, conversions=self.conversions,
                     completions=self.completions, configurationWrites=self.writes,
                     resultId=self.result_id, heldRaw=self.raw,
@@ -389,6 +415,7 @@ class WarmTwi:
             if self.fault == 'address-nack' and len(self.transactions) == 1:
                 status = 0x48 if self.data & 1 else 0x20
             if self._eeprom_transaction():
+                self.transaction['addressStart'] = now
                 self.transaction['addressAccepted'] = status in (0x18, 0x40)
             self._schedule('address', now, self.byte_cycles, status=status)
         elif self._eeprom_transaction() and self.transaction['addressByte'] & 1 and self.phase in ('address', 'receive'):

@@ -110,7 +110,7 @@ class WarmPeripherals:
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject',
-                 panel_bed_down=None,panel_bed_up=None,powered_heater=False):
+                 panel_bed_down=None,panel_bed_up=None,powered_heater=False,heater_pwm_phase=204):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         self.c = c
@@ -145,7 +145,7 @@ class WarmPeripherals:
         self.timer_read_ties = []
         self.watchdog_resets = []
         self.deadline_writes = []
-        self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 64), old_equality=e_old_equality)
+        self.t0 = NormalTimer(8, 64, timer_phase % 64, ocr=(0, 159), old_equality=e_old_equality)
         self.t3 = NormalTimer(16, 256, timer_phase, timer3_counter, (0, 0, 0))
         self.t5 = NormalTimer(16, 256, timer_phase, 0, (12500, 0, 0))
         self.adc = WarmAdc(adc_phase, start_tie=adc_start_tie)
@@ -166,7 +166,7 @@ class WarmPeripherals:
         for name in ('watchdogActive', 'watchdogStarted', 'heaterLeaseReady'):
             c.symput(self.names[name], 1)
         # Explicit already-running clocks; hardware OC pins are disconnected.
-        config = {0x44: 0, 0x45: 3, 0x46: 0, 0x47: 0, 0x48: 64, 0x6e: 5,
+        config = {0x44: 0, 0x45: 3, 0x46: 0, 0x47: 0, 0x48: self.t0.ocr[1], 0x6e: 5,
                   0x90: 0, 0x91: 4, 0x92: 0, 0x71: 0,
                   0x120: 0, 0x121: 4, 0x122: 0, 0x73: 0,
                   0x35: 0, 0x38: 0, 0x3a: 0, 0x7a: 0xc7, 0x7b: 8, 0x7c: 0x45}
@@ -227,7 +227,7 @@ class WarmPeripherals:
         assert count == c.img.sizes[self.names['temperatureAdcReady']]
         self.initial = dict(sharedTimerPrescalerPhase=timer_phase, adcPrescalerPhase=adc_phase,
                             timer0Counter=0, timer3Counter=timer3_counter, timer5Counter=0,
-                            timer0Ocr=[0, 64], timer3Ocr=[0, 0, 0], timer5Ocr=[12500, 0, 0],
+                            timer0Ocr=self.t0.ocr.copy(), timer3Ocr=[0, 0, 0], timer5Ocr=[12500, 0, 0],
                             timerFlags=[0, 0, 0], timerMasks=[5, 0, 0],
                             elapsedMs=0, remainder=0, adcChannels=self.channels, adcStartTieOrder=adc_start_tie,
                             channelInput10bit=512, adcState='first useful conversion requested; dummy discarded',
@@ -237,10 +237,11 @@ class WarmPeripherals:
             self.initial['timer16ReadOrder']=timer_read_order
         if foreground:
             self.initial['powerScope']='heaters off; actual cooler control allowed'
+        assert powered_heater or heater_pwm_phase == 204
         if powered_heater:
             assert foreground and panel is not None
             from mesh_powered import PoweredLease
-            self.power=PoweredLease(self)
+            self.power=PoweredLease(self,heater_pwm_phase)
 
     def check_case_fan_rise(self, pc, changed, value):
         """Only the warm Auto trace with a fresh, hot E0 sample may raise X45."""

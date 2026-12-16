@@ -114,7 +114,7 @@ def audit_timer0_source(z,board):
         assert h.count(stmt)==1,(board,stmt)
     assert h.count("EXTRUDER_TIMSK &= ~_BV(EXTRUDER_OCIE);")==2
     assert h.count("TIFR0 = _BV(OCF0A);")==3
-    assert z.read(prefix+"FirmwareMain.cpp").decode().count("OCR0B = 64;")==1
+    assert z.read(prefix+"FirmwareMain.cpp").decode().count("OCR0B = 159;")==1
     assert h.count("TIFR0 = _BV(OCF0B);")==h.count("PWM_OCR += 64;")==1
     return found
 

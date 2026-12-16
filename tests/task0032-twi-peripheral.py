@@ -154,6 +154,49 @@ def status_bit_boundaries():
         assert sensor.byte(2, end+1, end+1441)['value'] == 0x1c
 
 
+def status_bit_collision():
+    from twi_peripheral import AdsStatusOverlap
+    # RFx000 #2921. First SCL period 2079949..2080109. The preceding
+    # START, address and two received bytes take 4501 clocks in read_frame.
+    start,end,ready = 2079949,2081389,2080000
+    at=start-4501
+    try:
+        read_frame(WarmTwi(),at)
+    except AdsStatusOverlap as collision:
+        key=collision.key
+        assert key==(1,start,end,ready)
+    else:
+        raise AssertionError('ambiguous status did not reject')
+    for mode in ('busy','ready'):
+        sensor=SingleShotAds(status_order=(key,mode))
+        m=WarmTwi(sensor=sensor)
+        now,raw=read_frame(m,at)
+        assert raw==[0x7f,0xff,0x9c if mode=='busy' else 0x1c]
+        assert [b['resultId'] for b in m.transactions[0]['received']]==[0,0,0 if mode=='busy' else 1]
+        assert [c['readyCycle'] for c in sensor.report()['completions']]==[ready]
+        if mode=='busy':
+            now,poll=read_frame(m,now+80000)
+            assert poll==[0xfb,0x2e,0x1c]
+        _,result=read_frame(m,now)
+        assert result==[0xfb,0x2e,0x1c]
+        assert [b['resultId'] for b in m.transactions[-1]['received']]==[1,1,1]
+        def probe():
+            return SingleShotAds(status_order=(key,mode))
+        # Sampling the configuration never changes the converter early.
+        s=probe()
+        s.byte(2,start,end)
+        assert s.pending and s.result_id==0 and s.raw==32767
+        s.advance(ready)
+        assert s.pending is None and s.result_id==1 and s.raw==-1234
+        rejects('unobserved ADS', lambda:probe().report())
+        rejects('',lambda:probe().byte(2,start+1,end+1))
+        for index in (0,1):
+            rejects('ADS completion overlaps',lambda:probe().byte(index,start,end))
+        for when in (start,start+160,end):
+            rejects('ADS completion overlaps',lambda:SingleShotAds(ready_cycle=when,
+                    status_order=((1,start,end,when),mode)).byte(2,start,end))
+
+
 def faults_and_cancellation():
     m = WarmTwi(fault='start-stuck')
     m.write(TWCR, 0xa4, 1);m.advance(50000)
@@ -378,6 +421,6 @@ def eeprom_control_read_endpoints():
 
 
 if __name__ == '__main__':
-    for test in (eeprom_control_read_endpoints,ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
+    for test in (eeprom_control_read_endpoints,ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, status_bit_collision, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; optional EEPROM page programming, busy ACK polling and readback; no hardware timing proof')

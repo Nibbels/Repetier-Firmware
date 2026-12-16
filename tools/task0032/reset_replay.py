@@ -6,7 +6,6 @@ inputs. No prehistory of those seeds or silicon event ordering is implied.
 """
 import struct
 from advance_chain_linked import OUTPUT, prepare_chain
-from avr_peripherals import NormalTimer
 from foreground_fixture import Foreground, prepare_image
 from nested_e_linked import NestedE, initialize_rx
 from peripheral_fixture import WarmPeripherals
@@ -58,7 +57,8 @@ def one_reset_case(mod, img, old_equality, old_ocr, *, anchor_only=False):
     hardware = WarmPeripherals(cpu, timer_phase=phase, foreground=True,
                                adc_start_tie='write-before-edge',
                                timer_read_order='early-before-clock', e_old_equality=old_equality)
-    hardware.t0 = NormalTimer(8, 64, phase, 0, (old_ocr, 64), old_equality=old_equality)
+    # Seed only the old E match. Preserve the warm PWM phase and clock.
+    hardware.t0.ocr[0] = old_ocr
     hardware.initial['timer0Ocr'][0] = old_ocr
     cpu.mem[0x47] = old_ocr
     clock = NestedE(cpu, False, peripherals=hardware, rx=UsartRx(()), rx_bounds={})

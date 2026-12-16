@@ -578,12 +578,14 @@ bool HAL::HeaterSample::consume(uint8_t channel) {
     // Caller holds the IRQ lock through grant publication.
     if(index_!=channel || index_==255) return false;
     uint16_t now;
-    if(!heaterClockSnapshot(now) || !(heaterSampleState[index_]&SampleReserved)) return false;
-    const bool young=heaterAgeLive(now,stamp_,heaterSampleState[index_]&ReservationPrevious);
-    // Consume only the reserved batch. A newer batch retains its eligibility.
-    if(heaterSampleState[index_]&SampleMatch)
-        heaterSampleState[index_] &= uint8_t(~SampleFresh);
-    heaterSampleState[index_] &= uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
+    if(!heaterClockSnapshot(now)) return false;
+    // The snapshot may have retired the reservation on a Timer3 wrap.
+    uint8_t state=heaterSampleState[channel];
+    if(!(state&SampleReserved)) return false;
+    const bool young=heaterAgeLive(now,stamp_,state&ReservationPrevious);
+    // Retire even an old reservation. A newer batch keeps its freshness.
+    if(state&SampleMatch) state &= uint8_t(~SampleFresh);
+    heaterSampleState[channel]=state & uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
     return young;
 }
 
@@ -771,31 +773,35 @@ ISR(TIMER1_COMPA_vect) {
     ZMotion::observeTopWrite();
 
     // Timer1 is self-masked and the temporary TOP is committed.
-    // Before any new motion transaction, offer one pending vector a
-    // slot, even if the previous PWM and overflow services delayed RX.
-    // Advance still wins priority. CLI is the first resumed instruction.
-    asm volatile("sei\n\tnop\n\tcli" ::: "memory");
-
-    // E may become pending during that one lower-priority handler.
-    // Recheck the enabled compare before entering any motion work.
-    // Only the still-pending E vector can win this second opening.
+    // Each of the four single-cycle instructions offers an admission
+    // after SEI or RETI. Fold the already local wait instead of idling.
+    // No shared read or motion decision until the exclusive E recheck.
+    uint8_t waitBits;
     asm volatile(
-        "lds r0, %0\n\t"
-        "sbrs r0, %1\n\t"
+        "sei\n\t"
+        "mov %0, %A1\n\t"
+        "or %0, %B1\n\t"
+        "or %0, %C1\n\t"
+        "or %0, %D1\n\t"
+        "cli\n\t"
+        // E may become pending during the last lower-priority handler.
+        // Only the still-pending E vector can win this second opening.
+        "lds r0, %2\n\t"
+        "sbrs r0, %3\n\t"
         "rjmp 1f\n\t"
-        "sbis %2, %3\n\t"
+        "sbis %4, %5\n\t"
         "rjmp 1f\n\t"
         "sei\n\t"
         "nop\n\t"
         "cli\n\t"
         "1:"
-        :
-        : "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
+        : "=&r" (waitBits)
+        : "r" (remaining), "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
           "I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)
-        : "r0", "memory");
+        : "r0", "cc", "memory");
 
     uint32_t delay = 3000U;
-    if (remaining) {
+    if (waitBits) {
         // A CMP continuation is still between motion transactions. Give
         // pending E/PWM/overflow/RX vectors bounded admission opportunities
         // before the correction, too: an earlier E-only gate can otherwise
@@ -845,7 +851,7 @@ ISR(TIMER1_COMPA_vect) {
         }
     }
     // One final compare commit for all nonterminal owners.
-    setMotionTimer(delay, remaining != 0);
+    setMotionTimer(delay, waitBits != 0);
     sbi(TIMSK1, OCIE1A);
 } // ISR(TIMER1_COMPA_vect)
 
