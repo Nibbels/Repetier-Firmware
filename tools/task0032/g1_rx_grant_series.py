@@ -3,6 +3,8 @@
 
 Use a new working directory. Arguments are the fixed and ramp meter trees,
 tested checkout, archive, expected SHA256, trial and zero-based part.
+Optional final argument 159 selects only the initial warm OCR0B value.
+The standard 64 and actual linked OCR0B+=64 cadence remain unchanged.
 All raw observations and checked receipts are retained in outputs.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -52,19 +54,19 @@ def bind(fixed,ramp,tested,archive,digest,trial):
     Path('pairs').symlink_to('outputs')
 
 
-def run(trial,job):
+def run(trial,job,pwm_start=64):
     if len(job)==2:
         mode,t=job
         feed=75 if mode=='fixed' else 60
-        invoke('g1_rx_ring.py','run',trial,mode,64,'on',feed,t)
+        invoke('g1_rx_ring.py','run',trial,mode,pwm_start,'on',feed,t)
         stem=f'RF2000.sweep.on.{feed}'+(f'.p{t}' if t else '')
-        out=Path('outputs')/(trial+'-'+mode+'-64')/stem
+        out=Path('outputs')/f'{trial}-{mode}-{pwm_start}'/stem
         with Path(str(out)+'.jsonl').open('x') as out_file:
             invoke('g1_rx_mask_phase.py',str(out)+'.stats',stdout=out_file)
         return
     board,n,f,t=job
     out=Path('outputs')/f'{board}-{n}-{f}-{t}.z'
-    meter=trial+'-fixed-64'
+    meter=f'{trial}-fixed-{pwm_start}'
     root=Path('build-'+trial)
     archive=root.with_suffix('.zip')
     args=('--meter',meter,'--archive',archive,'--evidence',root,'--out',out,
@@ -96,9 +98,14 @@ if __name__=='__main__':
             print(i,partition(i))
         sys.exit(0)
     fixed,ramp,tested,archive=map(Path,sys.argv[1:5])
-    digest,trial,part=sys.argv[5:]
+    digest,trial,part=sys.argv[5:8]
+    pwm_start = 64 if len(sys.argv) == 8 else int(sys.argv[8])
+    assert len(sys.argv) in (8,9) and pwm_start in (64,159)
     jobs=partition(int(part))
     bind(fixed,ramp,tested,archive,digest,trial)
+    if pwm_start != 64:
+        for mode in ('fixed', 'ramp'):
+            invoke('g1_rx_ring.py','bind',trial,mode,pwm_start)
     with ThreadPoolExecutor(4) as pool:
-        list(pool.map(lambda job:run(trial,job),jobs))
+        list(pool.map(lambda job:run(trial,job,pwm_start),jobs))
     assert len(list(Path('outputs').rglob('*.z')))==len(jobs)

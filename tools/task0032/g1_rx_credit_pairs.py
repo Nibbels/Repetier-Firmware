@@ -190,7 +190,7 @@ def extrusion(raw, summary, rises, interval):
                 reverseFromNextX=[c-rises[i] if i<len(rises) else None for c,i in zip(reverse,positions)])
 
 
-def observation(raw, obs, work, job, digest):
+def observation(raw, obs, work, job, digest, pwm_start):
     b, kind, advance, feed, finish, offset = job
     n = work['count']
     size = 6144 if n == 256 else 3072
@@ -204,7 +204,9 @@ def observation(raw, obs, work, job, digest):
     assert base['heater']['passes'] == work['thermalPasses'] and base['heater']['watchdogGuardCycles'] > 0
     peripherals = raw['actualPeripherals']
     adc = peripherals['adc']['completions']
-    assert adc and all(v['value'] == 512 for v in adc) and peripherals['initialState']['timer0Ocr'] == [0,64]
+    assert adc and all(v['value'] == 512 for v in adc) and peripherals['initialState']['timer0Ocr'] == [0,pwm_start]
+    assert [v['due'] for v in peripherals['actualPwmServices']] == list(
+        range(64*(pwm_start+1),raw['elapsedCycles']+1,4096))
     initial = raw['initialPlanner']
     assert initial['prefixEndpointXYZ'] == [1144,1000,1000]
     assert initial['stepsPerMm'] == [SCALE,SCALE,1280,256 if b.endswith('v2') else 280]
@@ -244,7 +246,7 @@ def observation(raw, obs, work, job, digest):
                 variation24=sum(abs(a-b) for a,b in zip(v,v[1:])), watchdogGuard=base['heater']['watchdogGuardCycles'])
 
 
-def read(path, key, pin):
+def read(path, key, pin, pwm_start=64):
     b, n, f, t = key
     receipt = json.loads(path.read_bytes())
     finish = 1740 if n == 256 else 940
@@ -270,7 +272,7 @@ def read(path, key, pin):
                         start=65536+t,finishMs=finish,scopeMs=finish+48,thermalPasses=finish//100,
                         eQuantum=1,feed=f,powered=True,moves=[[size//n,0,size//8//n]]*n), path
     assert len(doc['rows']) == len(receipt['observations']) in (1,2)
-    rows = [observation(r,o,work,job,digest) for r,o in zip(doc['rows'],receipt['observations'])]
+    rows = [observation(r,o,work,job,digest,pwm_start) for r,o in zip(doc['rows'],receipt['observations'])]
     ties = [r['txOrder'] for r in rows]
     if len(rows) == 1:
         assert ties == [None]
@@ -343,6 +345,7 @@ def main():
     parser.add_argument('--experiments',type=Path,required=True)
     parser.add_argument('--rxdata',type=Path,required=True)
     parser.add_argument('--long',type=Path,help='separate 256-line JSON receipt, e.g. double/projecteq-320.json')
+    parser.add_argument('--candidate-pwm-start',type=int,choices=(64,159),default=64)
     parser.add_argument('--partial',action='store_true')
     args = parser.parse_args()
     candidate = candidate_pin(args.archive)
@@ -371,10 +374,10 @@ def main():
             if key in pending:
                 continue
             old = pool.submit(read, reference(args,key), key, REFERENCE).result()
-            new = pool.submit(read, ready[key], key, candidate).result()
+            new = pool.submit(read, ready[key], key, candidate, args.candidate_pwm_start).result()
             cases.append(compare(key,old,new))
     groups = [summarize(key,list(seq)) for key,seq in groupby(cases,lambda c:c['key'][:3])]
-    report = dict(reference=REFERENCE,candidate=candidate,releaseProof=False,complete=not pending,
+    report = dict(reference=REFERENCE,candidate=candidate,candidatePwmStart=args.candidate_pwm_start,releaseProof=False,complete=not pending,
                   pending=pending,starts=len(cases),comparisons=sum(len(c['pairs']) for c in cases),
                   groups=groups,cases=cases)
     print(json.dumps(report,allow_nan=False,indent=2))
