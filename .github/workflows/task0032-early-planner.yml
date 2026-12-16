@@ -7,7 +7,7 @@ permissions:
   contents: read
 env:
   TZ: UTC
-  TARGET_SHA: 'a31c38f6bff2aa87e839b5e17a3d46404681d3f1'
+  TARGET_SHA: '5cceaadf9b181a567c60b210bcd4cb5f21aaca25'
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   linked:
@@ -40,6 +40,7 @@ jobs:
           mkdir -p "$out/task0032"
           zip="$RUNNER_TEMP/input.zip"
           digest=$(sha256sum "$zip" | cut -d' ' -f1)
+          "$RUNNER_TEMP/analysis/bin/python" tools/task0034/test-timer1-exclusion.py
           "$RUNNER_TEMP/analysis/bin/python" tools/task0034/irq-mask-cfg.py "$zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/task0032/irq-cpu.json"
           python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json"
       - uses: actions/upload-artifact@v7.0.2
