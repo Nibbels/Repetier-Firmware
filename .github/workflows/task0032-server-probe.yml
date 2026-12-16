@@ -10,6 +10,12 @@ jobs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [recovery, events, wrap]
+    env:
+      EXPERIMENT: ${{ matrix.experiment }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -43,10 +49,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I tests/task0032_server_probe.py prepare "$RUNNER_TEMP"
-          for mode in single stream short damaged gap; do
+          case "$EXPERIMENT" in
+            recovery) modes="single stream short damaged";;
+            events) modes="gap";;
+            wrap) modes="wrap";;
+          esac
+          for mode in $modes; do
             vendor="$RUNNER_TEMP/unpacked/usr/local/Repetier-Server"
             if [[ "$mode" != single && "$mode" != gap ]]; then vendor="$RUNNER_TEMP/motion"; fi
             if [[ "$mode" == short ]]; then vendor="$RUNNER_TEMP/short"; fi
+            if [[ "$mode" == wrap ]]; then vendor="$RUNNER_TEMP/wrap"; fi
+            if [[ "$mode" == gap ]]; then vendor="$RUNNER_TEMP/events"; fi
             docker run --rm --network none --read-only --user 1000:1000 \
             --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 \
@@ -65,4 +78,4 @@ jobs:
             Repetier
             tests
       - name: Replay the observed windows against the integrated receiver sources
-        run: python3 -I tests/task0032_server_probe.py receiver "$RUNNER_TEMP/observations"
+        run: python3 -I tests/task0032_server_probe.py receiver "$RUNNER_TEMP/observations" "$EXPERIMENT"

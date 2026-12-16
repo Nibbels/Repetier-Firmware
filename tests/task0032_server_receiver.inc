@@ -19,7 +19,11 @@ void check(char** argv) {
     const unsigned zeros = std::stoul(argv[4]);
     const unsigned count = std::stoul(argv[5]);
     const bool gap = count > 1;
-    assert(n>=2 && n+count<65536 && zeros>=31 && zeros+outstanding.size()<=255);
+    const std::string mode(argv[7]);
+    const bool stale = mode.size()==38; // alternate response from the earlier cycle
+    const auto answer = stale ? bytes(mode) : outstanding;
+    const unsigned ack = uint16_t(n);
+    assert(n>=2 && n+count<=65537 && zeros>=31 && zeros+outstanding.size()<=255);
     assert(count && !outstanding.empty() && outstanding.size()<=127);
     const auto first = outstanding.substr(0, BinaryFrame::size(
         reinterpret_cast<const uint8_t*>(outstanding.data())));
@@ -64,14 +68,21 @@ void check(char** argv) {
     assert(recovery.phase()==ReplayPhase::Waiting);
     // Worst batching for this observed resend: queue zeros and the whole
     // previously outstanding window at once, then inspect each admission.
-    rxFeed(std::string(zeros, '\0')+outstanding);
+    rxFeed(std::string(zeros, '\0')+answer);
     for(unsigned i=0; i<count; ++i) {
         visitAt(elapsed+100+i);
         assert(recovery.phase()==ReplayPhase::Healthy && !recovery.requests());
-        assert(serialReceive.lastLineNumber==n+i && txDrain()=="ok "+std::to_string(n+i)+"\r\n");
+        assert(serialReceive.lastLineNumber==ack+i && txDrain()=="ok "+std::to_string(ack+i)+"\r\n");
         auto* code = GCodeInput::peekCurrentCommand();
-        assert(code && code->N==n+i);
-        if(gap || first.size()==19) {
+        assert(code && code->N==ack+i);
+        if(stale || mode=="wrap" || mode=="reuse") {
+            assert(code->hasG() && code->G==1 && code->hasX() && code->hasE() && code->hasF());
+            assert(code->X==(mode=="reuse"?.5f:.25f) && code->E==0.f && code->F==3600.f);
+            if(stale) {
+                std::printf("COUNTEREXAMPLE prior N15 X0.25 accepted instead of X0.5 under replay of stale data\n");
+                return; // observation of queue admission only
+            }
+        } else if(mode=="damaged" || gap) {
             assert(code->hasG() && code->G==1 && code->hasX() && code->hasE() && code->hasF());
             assert(code->X==(33+i)/4.f && code->E==(33+i)/64.f && code->F==3600.f);
         } else {
@@ -85,7 +96,7 @@ void check(char** argv) {
     assert(!UsbSerial::available() && !GCodeInput::peekCurrentCommand());
     rxFeed(first);
     canonicalLoop();
-    assert(replies=="skip "+std::to_string(n)+"\r\nok\r\n");
+    assert(replies=="skip "+std::to_string(ack)+"\r\nok\r\n");
     assert(dispatchedCommands==count && !GCodeInput::peekCurrentCommand() && !transportStops);
     std::printf("PASS firmware replay N%u, %u admissions and dispatches, duplicate skipped\n", n, count);
 }

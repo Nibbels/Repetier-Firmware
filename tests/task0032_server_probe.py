@@ -67,10 +67,9 @@ def read(fd, seconds):
 
 def prepare(directory):
     """Add G1 requests to a disposable copy of the vendor connection profile."""
-    import shutil
     base = directory / 'unpacked/usr/local/Repetier-Server'
     assert directory == Path(os.environ["RUNNER_TEMP"])
-    for name in ('motion', 'short'):
+    for name in ('motion', 'short', 'wrap', 'events'):
         insert(base, directory/name, name == 'short')
 
 
@@ -83,6 +82,11 @@ def insert(base, target, short):
     moves = [f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1, 257)]
     if short:
         moves = [f'G1 X{n / 16:.4f} E{n / 256:.8f} F4500' for n in range(1, 257)]
+    if target.name == 'events':
+        profile.write_text(xml.replace('@getip', ''))
+        return
+    if target.name == 'wrap':
+        moves = ['G1 X0.25 E0 F3600']*65536 + ['G1 X0.5 E0 F3600']*2
     profile.write_text(xml.replace('@getip', '\n        '.join(moves + ['@getip'])))
 
 
@@ -193,11 +197,56 @@ def stream_moves(fd, frame, n, buf, mode):
           'offered', offered, 'unique ACKed', acked, 'seconds', round(elapsed, 6),
           'offered B/s', round(offered/elapsed), 'ACKed B/s', round(acked/elapsed))
     assert resends == int(fault) and not restored
-    print('PASS 256 unique G1, exact coordinates, gap replays', resends)
+    print('PASS 256 unique G1, exact coordinates, replays', resends)
+
+
+def wrap_moves(fd, frame, n, buf):
+    """Cross the 16-bit binary sequence once and then repeat N15 with different X."""
+    assert n == 15
+    old = frame
+    previous = None
+    clock = time.monotonic()
+    for pos in range(15, 65553):
+        wire = pos & 65535
+        x = .25 if pos < 65551 else .5
+        assert wire == n and g1(frame) == (x, 0., 3600.), (pos, n, frame.hex())
+        if pos in (65536, 65551):
+            assert not buf and not read(fd, .12)
+            name = 'wrap' if not wire else 'reuse'
+            if wire:
+                assert old != frame and decode(old)[1] == n
+                print('same number, original N15', old.hex())
+            expected = 65536 if not wire else wire
+            request = b'Error:Wrong checksum\r\n\r\nResend:%d\r\nok\r\n' % expected
+            begin = time.monotonic()
+            assert os.write(fd, request) == len(request)
+            answer = b''
+            while time.monotonic()-begin < 2:
+                answer += read(fd, .02)
+                if len(answer.lstrip(b'\0')) >= len(frame):
+                    break
+            latency = time.monotonic()-begin
+            zeros = len(answer)-len(answer.lstrip(b'\0'))
+            print(name, 'request', expected, 'response', answer.hex(), 'seconds', round(latency, 6))
+            assert latency < 2 and zeros >= 31 and answer[zeros:] == frame
+            assert not read(fd, .12)
+            print(name, 'captured', expected, previous.hex(), frame.hex(), zeros)
+        ack = b'ok %d\r\n' % wire
+        assert os.write(fd, ack) == len(ack)
+        previous = frame
+        if pos == 65552:
+            break
+        deadline = time.monotonic()+2
+        while not decode(buf) and time.monotonic() < deadline:
+            buf += read(fd, .05)
+        assert decode(buf), (pos, 'missing successor', buf.hex())
+        frame, n, _ = decode(buf)
+        buf = buf[len(frame):]
+    print('PASS 65538 G1, ACK 0 and replay of the current N15, seconds', round(time.monotonic()-clock, 3))
 
 
 def respond(fd, proc, mode):
-    due = time.monotonic() + 14
+    due = time.monotonic() + (30 if mode == 'gap' else 14)
     buf = b''
     started = False
     last = None
@@ -222,6 +271,8 @@ def respond(fd, proc, mode):
         started = True
         ack = b'ok' + (b' %d' % n if n is not None and m != 110 else b'') + b'\r\n'
         if mode != 'single' and identified and g1(frame):
+            if mode == 'wrap':
+                return wrap_moves(fd, frame, n, buf)
             return stream_moves(fd, frame, n, buf, mode)
         if (mode == 'single' and identified and last is not None and
                 n == last+1 and frame[0] & 128 and m == 221):
@@ -278,14 +329,17 @@ def main():
     assert all(t in printer for t in (device, '<pingPong>true', '<baudrate>250000', '<inputBufferSize>127'))
     mode, = sys.argv[1:]
     print('mode', mode)
-    assert mode in ('single', 'stream', 'short', 'gap', 'damaged')
+    assert mode in ('single', 'stream', 'short', 'gap', 'damaged', 'wrap')
     config = ROOT/'etc/RepetierServer.xml'
     if mode == 'gap':
         # The stock printer event runs after the initialization sequence.
         moves = '\n'.join(f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1,257))
         script = ''.join(f'<script name="{event}">{moves}</script>\n' for event in ('connect', 'connectReset'))
-        printer = printer.replace('</scripts>', script+'</scripts>')
+        printer = printer.replace('<scripts>', '<scripts>'+script)
+        printer = printer.replace('<maxParallelCommands>0', '<maxParallelCommands>6')
         printer = printer.replace('<pingPong>true', '<pingPong>false')
+    elif mode == 'wrap':
+        assert 'G1 X0.5 E0 F3600' in (ROOT / 'firmware/repetier.xml').read_text()
     elif mode != 'single':
         text = (ROOT / 'firmware/repetier.xml').read_text()
         assert ('G1 X0.0625 E0.00390625 F4500' if mode == 'short' else 'G1 X0.25 E0.015625 F3600') in text
@@ -300,7 +354,7 @@ def main():
         except Exception:
             for path in [Path('output'), *STORE.rglob('*.log')]:
                 for line in path.read_text(errors='replace').splitlines()[-70:]:
-                    if re.search('error|fatal|exception|port|serial|rfx|device|pts|printer', line, re.I) and not re.search('key|password|token|secret|license', line, re.I):
+                    if re.search('error|fatal|exception|port|serial|rfx|device|pts|printer|connect|firmware|script', line, re.I) and not re.search('key|password|token|secret|license', line, re.I):
                         print('diagnostic', line[:180])
             raise
         finally:
@@ -314,7 +368,7 @@ def main():
             os.close(master)
 
 
-def check_receiver(observations):
+def check_receiver(observations, experiment):
     """Reuse the frozen C++ harness in a temporary directory, no edits in-tree."""
     import tempfile
     fixture = Path(__file__).with_name('task0032_server_receiver.inc')
@@ -329,7 +383,7 @@ def check_receiver(observations):
         cpp = (source/'serial-protocol.cpp').read_text()
         entry = 'int main(int argc, char** argv) {'
         assert cpp.count(entry) == 1
-        hook = '\n    if(argc==7) {UsbSerial::begin(); ServerReplay::check(argv); return 0;}'
+        hook = '\n    if(argc==8) {UsbSerial::begin(); ServerReplay::check(argv); return 0;}'
         (tests/'serial-protocol.cpp').write_text(cpp.replace(entry, fixture.read_text()+'\n'+entry+hook))
         driver = (source/'serial-protocol.py').read_text()
         mark = '        subprocess.run([str(replay), "m3904-retired-wire"]'
@@ -339,22 +393,28 @@ def check_receiver(observations):
         driver = driver.split(mark)[0] + '        import shutil\n        shutil.copy(replay, "peer")\nmain()\n'
         (tests/'build.py').write_text(driver)
         subprocess.run([sys.executable, tests/'build.py'], cwd=stage, check=True)
-        for mode in ('single', 'damaged', 'gap'):
+        cases = {'recovery': ('single', 'damaged'), 'wrap': ('wrap', 'reuse'), 'events': ('gap',)}
+        for mode in cases[experiment]:
             pattern = rf'^{mode} captured (\d+) ([0-9a-f]+) ([0-9a-f]+) (\d+)(?: (\d+) ([01]))?$'
             (line, prev, window, zeros, count, waited), = re.findall(pattern, observations, re.M)
-            assert bool(count) == (mode != 'single')
+            assert bool(count) == (mode in ('damaged', 'gap'))
             for packet in (prev, window):
                 batch = bytes.fromhex(packet)
                 while batch:
                     frame, _, _ = decode(batch)
                     assert frame[0] & 128
                     batch = batch[len(frame):]
-            subprocess.run([stage/'peer', line, prev, window, zeros, count or '1', waited or '0'], check=True, timeout=5)
+            cmd = [stage/'peer', line, prev, window, zeros, count or '1', waited or '0']
+            subprocess.run(cmd + [mode], check=True, timeout=5)
+            if mode == 'reuse':
+                old, = re.findall(r'^same number, original N15 ([0-9a-f]+)$', observations, re.M)
+                assert old != window and decode(bytes.fromhex(old))[1] == int(line)
+                subprocess.run(cmd + [old], check=True, timeout=5)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == 'receiver':
-        check_receiver(Path(sys.argv[2]).read_text())
+    if len(sys.argv) == 4 and sys.argv[1] == 'receiver':
+        check_receiver(Path(sys.argv[2]).read_text(), sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == 'prepare':
         prepare(Path(sys.argv[2]))
     else:
