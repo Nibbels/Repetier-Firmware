@@ -9,12 +9,17 @@ import re
 import networkx as nx
 
 
+# The private Task0032 alternate-scan image admits a key scan on every
+# heater frame. Its peak bound must include all graph combinations.
+ALTERNATE = "54309a73e382debbd49b7b3dbc30359e868802a7fc47caa23db708272ba6d598"
+
+
 def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
     """Independently checked counter correlation and OCR0B write prefix.
 
-    Keep the unrestricted CFG and all fault paths. A valid private scalar
-    cannot be simultaneously zero at frame admission and have bit 2 set
-    after the unique +2 update. This is not a general alias proof.
+    Keep the unrestricted CFG and all fault paths. Bit 2 is clear after
+    a frame starts at zero and the counter advances by two. Bit 1 is
+    set in that situation. This is not a general alias proof.
     """
     i=hal.index("ISR(PWM_TIMER_VECTOR) {")
     j=hal.index("} // ISR(PWM_TIMER_VECTOR)",i)+len("} // ISR(PWM_TIMER_VECTOR)")
@@ -28,6 +33,7 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
     # Still prove the guards, unique store, dominance, r1 and rearm below
     # on every linked image; never infer timing from this source hash.
     assert digest in {
+        ALTERNATE,
         "1383299696374d42bf2998a26455e850e64e2c9ef5881cc4d706d0b76f5f7dc3",
         "955c805eaed0b97e3b80fa554e89ddcfa2cc5355f8e6898300911721c22ce08e",
         "3b550669233403ca9fe0e4ffefb9664dc86a3dd2e175da6e1d9bb06dbf263413",
@@ -70,7 +76,7 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
         assert ins[p][0]==4 and args(p)[0]=="r24" and ins[p+4][0]==2
         return p
     frame=load_follow("cpse","r1")
-    key=load_follow("sbrs","2")
+    key=load_follow("sbrs","1" if digest==ALTERNATE else "2")
     update=load_follow("subi","0xfe")
     assert store==update+6 and args(store)[1]=="r24"
     assert ins[store][0]==4
@@ -123,7 +129,7 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
     return key_entry, dict(counterSramAddress=hex(addr),counterFrameTest=hex(frame+4),
                 counterUpdate=hex(store),counterKeyTest=hex(key+4),
                 sourceSpanSha256=digest,coolerPwmSourceSha256=cooler_digest,
-                excludedEventCombination=["heaterFrame","keyScan"],
+                excludedEventCombination=[] if digest==ALTERNATE else ["heaterFrame","keyScan"],
                 ocr0bWrite=hex(rearm),bodyThroughOcr0bWriteUpperCycles=max(write),
                 compareSpacingCycles=4096,entryCyclesExcluded=True,
                 compareFlagDelayCycles=64,visibleFlagToNextEqualityCycles=4032,
@@ -142,11 +148,15 @@ def event_costs(z, prefix, graph, root, ins, labels, cost, target):
         assert "constexpr uint8_t SamplesPerBatch = 32;" in domain.splitlines(), (
             prefix, "changed ADC batch contract")
         adc_batch_anchor = "if (count >= TemperatureAdcDomain::SamplesPerBatch)"
+    i=hal.index("ISR(PWM_TIMER_VECTOR) {")
+    j=hal.index("} // ISR(PWM_TIMER_VECTOR)",i)+len("} // ISR(PWM_TIMER_VECTOR)")
+    alternate=hashlib.sha256(hal[i:j].encode()).hexdigest()==ALTERNATE
+    key_guard="if (pwm_count_heater & heaterPwmStep)" if alternate else "if (pwm_count_heater & 4)"
     for anchor in ("constexpr uint8_t heaterPwmStep = 2;",
                    "if (pwm_count_heater == 0)", "pwm_count_heater += heaterPwmStep;",
                    "if(--compensationCountdown==0)", "compensationCountdown=longCompensationPeriod?63:62;",
                    "const uint8_t count = temperatureAdcCount + 1;", adc_batch_anchor,
-                   "temperatureAdcCount = 0;", "if (pwm_count_heater & 4)"):
+                   "temperatureAdcCount = 0;", key_guard):
         assert anchor in hal, (prefix, "changed PWM event contract", anchor)
     assert nx.is_directed_acyclic_graph(graph), (prefix, "cyclic PWM graph")
     # IRQ graph overapproximates normal and fault paths. Classify real
@@ -214,8 +224,14 @@ def event_costs(z, prefix, graph, root, ins, labels, cost, target):
     # subject to final clock/event-owner review. No rare-fault path discarded.
     spacing=(128,62,32,2)
     forbidden=(1<<names.index("heaterFrame")) | (1<<names.index("keyScan"))
-    feasible={m:n for m,n in complete.items() if m&forbidden!=forbidden}
-    assert feasible and len(feasible)<len(complete)
+    if alternate:
+        # Include every combination including the frame and the scan.
+        assert not phase["excludedEventCombination"]
+        assert any(m&forbidden==forbidden for m in complete)
+        feasible=complete
+    else:
+        feasible={m:n for m,n in complete.items() if m&forbidden!=forbidden}
+        assert feasible and len(feasible)<len(complete)
     phase["phaseRestrictedPeakBodyCycles"]=max(feasible.values())
     return {"phaseAndRearmDiagnostic":phase,"eventSites":{k:hex(next(iter(v))) for k,v in markers.items()},
             "pathClasses":[{"events":[k for i,k in enumerate(names) if m&(1<<i)],
