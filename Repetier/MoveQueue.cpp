@@ -129,6 +129,8 @@ bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
         const uint32_t x=uint32_t(uint16_t(a.delta[i]))*uint16_t(m);
         const uint32_t y=uint32_t(uint16_t(b.delta[i]))*uint16_t(n);
         if (x==y) continue;
+        const uint32_t difference=x>y ? x-y : y-x;
+        const uint32_t area=uint32_t(uint16_t(n))*uint16_t(m);
         // A shared primary rate makes its jump zero. On XY chords
         // only the other planar component can change. Test it at the
         // highest transferable rate with the full XY rounding reserve.
@@ -138,7 +140,16 @@ bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
         float budget;
         if (i==E_AXIS) {
             if (mm>pitch) return false;
-            budget=Extruder::motionJerk()-3.0f*mm;
+            // If difference <= area/32 and E pitch <= 1/256 mm,
+            // even 65536 steps/s costs at most 8*float(area).
+            // Monotonic binary32 rounding preserves this bound since
+            // all three power-of-two scalings are exact. A 9 mm/s
+            // budget retains more than 8 after the rounding reserve.
+            using MotionNumericDomain::bits;
+            const float jerk=Extruder::motionJerk();
+            if (difference<=(area>>5) && bits(mm)<=bits(1.0f/256) &&
+                bits(jerk)>=bits(9.0f) && bits(jerk)<0x7f800000UL) continue;
+            budget=jerk-3.0f*mm;
         } else {
             // Equal primary energy across a slope change does not
             // guarantee a smooth pressure target. Retain the checked
@@ -149,7 +160,7 @@ bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
         }
         const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
             ? a.stepProfile.vMax : b.stepProfile.vMax;
-        if (!(float(x>y ? x-y : y-x)*mm*speed <= budget*float(n*m))) return false;
+        if (!(float(difference)*mm*speed <= budget*float(area))) return false;
     }
     return true;
 }

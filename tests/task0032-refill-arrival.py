@@ -230,8 +230,12 @@ UNIT = 1 << 23
 # Settled CMP still has no retry. A later short TOP cannot advance a
 # nominal slot. No change to ownership, E stores or terminal credit.
 # Linked timing, actual starts and service margins require a fresh run.
+# The division guard, projected rate and E slope tests prove the same
+# interval and endpoints for identical inputs. The producer still owns
+# the draft and only commits after validation. The nominal E manifest
+# and terminal-prefix rule transfer, actual queue depth and timing do not.
 PINS = {
-    'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
+    'Repetier/MoveQueue.cpp': '0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     # M360 reports the unchanged 127-byte host credit independently of RX capacity.
     'Repetier/Printer.cpp': 'fb0d485aeb8155b406af0b8b8a3940b0f0b5ca3780f8a8789806d4a8bb17ce0b',
@@ -241,8 +245,8 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # Deep-queue pacing only limits new primary rates. No change to
     # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
-    'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
+    'Repetier/MotionPlanner.cpp': 'edd1fcc08a488682c754a14f5581260f550a4900fae6833f4c46f79f44882857',
+    'Repetier/MotionNumericDomain.h': 'f262251df0288f149374b56d7980dace9e437aad170b288b36e670738937871d',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit

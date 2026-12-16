@@ -245,6 +245,25 @@ static void check(const PrintLine& p,const PrintLine& n,const Geometry& a,const 
     }
 }
 int main(){
+    // Independent former binary32 expression. Check every shortcut
+    // input below unity, both branch boundaries, and all uint16 maxima.
+    using namespace MotionNumericDomain;
+    for(uint32_t m=0;m<=65535;++m){
+        for(uint32_t raw=0x3f7ffeffUL;raw<=0x3f800001UL;++raw){
+            const float factor=floatFromBits(raw);
+            const float rate=m*factor;
+            const uint16_t expected=rate>=m ? m : uint16_t(rate);
+            assert(quantizedProfileRate(factor,1,uint16_t(m))==expected);
+        }
+        for(uint32_t raw:{0,0x3f000000,0x3fffffff,0x40000000,0x7f7fffff,0x7f800000,0x7fc00000}){
+            const float factor=floatFromBits(raw);
+            const float rate=m*factor;
+            const uint16_t expected=!std::isfinite(rate) || rate<=0 ? 0 : rate>=m ? m : uint16_t(rate);
+            assert(quantizedProfileRate(factor,1,uint16_t(m))==expected);
+            assert(!quantizedProfileRate(-factor,1,uint16_t(m)));
+        }
+    }
+    std::puts("65536 projection maxima, all 256 near-unity predecessors, boundaries and nonfinites PASS");
     std::mt19937 rng(3201597);
     unsigned nonzero=0,changedPrimary=0;
     for(unsigned i=0;i<20000;++i){

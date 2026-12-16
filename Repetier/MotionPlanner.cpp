@@ -179,12 +179,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         return false;
     if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))
         return false;
-    for (uint8_t axis=0; axis<4; ++axis) {
-        if (!finite(axisDistanceMM[axis]) || axisDistanceMM[axis] < 0 ||
-            (move.isMoveOfAxis(axis) && (!positive(axisDistanceMM[axis]) ||
-                                       !positive(Printer::axisMaxFeedrate(axis)))))
-            return false;
-    }
     if (!positive(Printer::xyJerkLimit()) || !positive(Printer::zJerkLimit()) ||
         !positive(Extruder::motionJerk()))
         return false;
@@ -196,8 +190,10 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // The host floor is in physical primary steps/s, after geometry and
     // M220, before safety/axis limits. Do not change the modal feedrate.
     // Avoid overflowing the division for a tiny positive host request.
-    const float oneStepPerSecond = lookahead.distance / primarySteps;
-    const bool floorHost = ordinaryHost && feedrate <= oneStepPerSecond;
+    // N >= 1, so even the rounded distance/N cannot exceed distance.
+    // The positive finite operands have the same ordering as their bits.
+    const bool floorHost = ordinaryHost && bits(feedrate) <= bits(lookahead.distance) &&
+        feedrate <= lookahead.distance / primarySteps;
     // A recent estimate replaces the low-fill time penalty only for
     // this short planar run. Around half a ring, match arrival rate.
     // Bias by 1/32 outside the dead band. With <=8 slots free, allow
@@ -235,13 +231,31 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // One-slot energy periods need the sum of the boundary roots to fit.
     // This representational cap is NOT the final sustainable CPU rate.
     int32_t limitInterval = RMath::max(requestedInterval, int32_t(512));
+    // Compare positive products before paying for the axis division.
+    // In exponent units the top half of a normal float is 128*(e+127+x)
+    // rounded down, for value (1+x)*2^e. See the exact bound in the test.
+    const uint16_t intervalHigh = uint16_t(bits(float(limitInterval)) >> 16);
+    const uint16_t ticksHigh = uint16_t(bits(toTicks) >> 16);
     for (uint8_t axis = 0; axis < 4; ++axis) {
-        if (move.isMoveOfAxis(axis)) {
-            int32_t axisInterval;
-            if (!timerTicks(axisDistanceMM[axis] * toTicks / Printer::axisMaxFeedrate(axis), axisInterval))
-                return false;
-            limitInterval = RMath::max(limitInterval, axisInterval);
+        const float distance = axisDistanceMM[axis];
+        const uint32_t raw = bits(distance);
+        if (!move.isMoveOfAxis(axis)) {
+            if (raw >= 0x7f800000UL && raw != 0x80000000UL) return false;
+            continue;
         }
+        const float maxFeed = Printer::axisMaxFeedrate(axis);
+        if (!positive(distance) || !positive(maxFeed)) return false;
+        const uint16_t distanceHigh = uint16_t(raw >> 16);
+        const uint16_t feedHigh = uint16_t(bits(maxFeed) >> 16);
+        // 2^-8 < toTicks < 2^24. Keep exceptional products on the
+        // original path. With a 66-unit gap the quotient before rounding
+        // is at most 25/32 of the initial interval. Both sums fit uint16_t.
+        if (distanceHigh >= 9*128 && distanceHigh < 231*128 && feedHigh >= 128 &&
+            distanceHigh + ticksHigh + 66 <= feedHigh + intervalHigh)
+            continue;
+        int32_t axisInterval;
+        if (!timerTicks(distance * toTicks / maxFeed, axisInterval)) return false;
+        limitInterval = RMath::max(limitInterval, axisInterval);
     }
     // A lower axis limit is not permission to increase speed. Preserve
     // fail-closed admission if the existing integer rate cannot represent it.

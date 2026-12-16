@@ -305,6 +305,47 @@ static void fractionalExtrusion() {
     Printer::ePitch=1.f/160;
 }
 
+// Compare the actual grid publication with the original binary32
+// criterion on both sides of the pitch, jerk and slope cutoffs.
+static void projectedEGrid() {
+    unsigned cases=0, allowed=0, certified=0;
+    const float pitch=1.f/256;
+    for (float mm : {1.f/280, pitch, std::nextafter(pitch,1.f), 1.f/160, 1.f/159})
+    for (float jerk : {2.f, std::nextafter(9.f,0.f), 9.f, 12.f})
+    for (unsigned speed : {1000u, 11429u, 31250u, 65535u})
+    for (unsigned n : {9u, 10u, 31u, 32u, 33u, 38u, 39u, 4097u, 65535u})
+    for (unsigned m : {9u, 10u, 31u, 32u, 33u, 38u, 39u, 4097u, 65535u})
+    for (unsigned x : {0u, 1u, n/8, n-1, n})
+    for (unsigned y : {0u, 1u, m/8, m-1, m}) {
+        q.clear();
+        Printer::ePitch=mm;
+        eJerk=jerk;
+        q.publishTask(QueueTask::Pause);
+        q.publishTask(QueueTask::Pause);
+        auto& first=q.writeSlot();
+        for (bool right : {false,true}) {
+            auto& line=q.writeSlot();
+            line=segment(right?m:n,speed);
+            line.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
+            deposit(line,right?y:x);
+            line.stepProfile.vStart=line.stepProfile.vEnd=100;
+            assert(q.publish(true));
+        }
+        q.extendLookahead();
+        const uint32_t d=x*m>y*n ? x*m-y*n : y*n-x*m;
+        const bool ok=!d || (mm<=Printer::mmPerStep(X_AXIS) &&
+            float(d)*mm*speed<=(jerk-3.f*mm)*float(n*m));
+        assert(bool(first.joinFlags & FLAG_JOIN_GRID)==ok);
+        ++cases;
+        allowed+=ok;
+        certified+=d && d<=(n*m>>5) && mm<=pitch && jerk>=9;
+    }
+    assert(cases==162000 && allowed && allowed<cases && certified);
+    std::printf("E projection %u pairs, %u admitted, %u certified\n",cases,allowed,certified);
+    eJerk=2;
+    Printer::ePitch=1.f/160;
+}
+
 // Two positive E velocities (or two negative ones) can be larger
 // than the available jump budget. Their difference at the slower
 // primary rate is what matters, even when the two vMax values differ.
@@ -850,6 +891,7 @@ int main() {
     straight(true,true);
     barriers();
     fractionalExtrusion();
+    projectedEGrid();
     projectedJump();
     chords();
     creditLimits();

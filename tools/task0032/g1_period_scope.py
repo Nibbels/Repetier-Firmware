@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # Carrying an existing supply limit into a deep queue cannot raise
     # the requested or axis ceiling. Recheck actual periods and timing.
-    queue_witness.LOOKAHEAD_SCHEMA: 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
+    queue_witness.LOOKAHEAD_SCHEMA: 'edd1fcc08a488682c754a14f5581260f550a4900fae6833f4c46f79f44882857',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -176,6 +176,10 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     provenance hook cannot enqueue, postpone relaxation or pump foreground,
     so it preserves the initial empty and relaxed decision. Actual-image caller
     ordering/ABI review remains separate; these pins never infer register PCs.
+    The high-word axis certificate is below the requested interval,
+    and N >= 1 bounds the nominal host floor. The near-unity truncation
+    and the E-grid sufficient test preserve the quantized junctions.
+    No delivery phase or duration is inferred from this review.
     Historical single-lock sources are
     admitted only under their explicit historical protocol, never as current.
     """
@@ -193,10 +197,11 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2' if current else
           '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MoveQueue.cpp', None, None,
-         ('7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793' if current else
+         ('0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8' if current else
           '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
-         ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
+         ('f262251df0288f149374b56d7980dace9e437aad170b288b36e670738937871d' if current else
+          'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,
          ('13a652cc952e0a4de58bd4140bef064d69c7805d0c666875891af480debfffd9',)),
     )

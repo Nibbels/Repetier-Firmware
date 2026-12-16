@@ -30,6 +30,15 @@ inline uint16_t profileRate(float rate, uint16_t maximum) {
 // publication. Keep the intermediate factor rounded before multiplying.
 __attribute__((noinline)) inline uint16_t quantizedProfileRate(float speed,float inverseFullSpeed,uint16_t maximum) {
     const float factor=speed*inverseFullSpeed;
+    // A nearly full projection can be truncated exactly without a
+    // second soft-float multiply. For 1 <= m <= 65535 and
+    // 1 - 2^-16 <= factor < 1, m - 1 < m*factor <= m - m*2^-24.
+    // The upper end is strictly below the midpoint to m's predecessor
+    // (also at powers of two, where the lower spacing halves). Thus
+    // binary32 rounds into [m-1,m). From 1 to 2 the clamp returns m.
+    const uint32_t f=bits(factor);
+    if (f>=0x3f7fff00UL && f<0x40000000UL && maximum)
+        return maximum - (f<0x3f800000UL);
     return profileRate(maximum*factor,maximum);
 }
 inline float floatFromBits(uint32_t raw) {
