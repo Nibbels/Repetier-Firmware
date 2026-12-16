@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure the 61 warm captures from run 24, 26 or 28. No release proof.
+"""Measure the 61 warm captures from run 24, 26, 28 or 30. No release proof.
 
 Arguments: run number, firmware ZIP, directory containing all extracted
 parts (after checking their GitHub digests). No rewriting the observations.
@@ -17,9 +17,13 @@ import zlib
 
 from g1_rx_credit_pairs import JOBS, candidate_pin, read
 from g1_rx_grant_series import PHASES
+from g1_pwm_cost import profile
 
 ORIGINAL = 'ef9b841184078687670e99dc609ae9abd1653886b885f5d490ecc3988c70c3ea'
 HALF = 'fc12613deaf57215935505ebe990b452d69265dcaf2caab273900f572b3ef060'
+KEYS = 'ae7c20495bb1de8696b4c988a499ec42a109346e'
+KEY_ELF = dict(RF2000='7b4af75cf4b3b0086cfeb30c1176ef3072239d7a81a9ff35ca828e73e2ca8247',
+               RF2000v2='a3ef1601f3d7a4ff72813ab94328bf681e5244485e7567dff7bbc9e23ee206a4')
 
 
 def critical_read(row, batch):
@@ -48,7 +52,7 @@ def critical_read(row, batch):
 
 
 def inspect(row, run, mode):
-    step = 4096 if run == 24 else 8192
+    step = 4096 if run in (24,30) else 8192
     batch = 131072 // step
     phase = 102 if run == 28 else 204
     per = row['actualPeripherals']
@@ -72,7 +76,7 @@ def inspect(row, run, mode):
     h = per['actualPoweredLease']
     edge, = h['actualOutputEdges']
     assert edge['high'] and h['finalDuty'] == 255 and h['minimumObservedLeaseLeftTicks'] > 4
-    first = pwm[{24:410,26:282,28:205}[run]]
+    first = pwm[{24:410,26:282,28:205,30:410}[run]]
     assert first['due'] == (2320384 if run==26 else 1689600)
     assert first['start'] < edge['cycle'] < first['end']
     assert (edge['cycle'] < 122*16000) == (run != 26)
@@ -138,7 +142,7 @@ def measure(job):
         mode,t = spec
         board = 'RF2000'
         feed = 75 if mode == 'fixed' else 60
-        variant = 'phasebase' if run==24 else 'space512'
+        variant = {24:'phasebase',30:'keyphase'}.get(run,'space512')
         path = folder / f'{variant}-{mode}-159' / (f'RF2000.sweep.on.{feed}'+(f'.p{t}' if t else '')+'.z')
     data = path.read_bytes()
     doc = json.loads(zlib.decompress(data))
@@ -150,6 +154,11 @@ def measure(job):
     assert row['board']==board and row['inputs']=={k:v for k,v in doc['work'].items() if k!='transportStart'}
     assert doc['work']['powered'] and (credit or doc['work']['transportStart']==1952000)
     result = inspect(row,run,mode)
+    if run in (24,30):
+        charges = profile(row,alternate=run==30)
+        assert charges['window']==result['window'] and charges['busy']==result['busy']
+        result['adcKey'] = charges['adcKey']
+        result['publicationCycles'] = charges['totals']['publication']
     if credit:
         v, = checked['rows']
         assert v['rxMin']==result['rx'] and len(v['reverseAtX'])==result['negative']
@@ -163,9 +172,12 @@ def measure(job):
 
 
 def main(run, archive, folder):
-    assert run in (24,26,28)
+    assert run in (24,26,28,30)
     pin = candidate_pin(archive)
-    assert pin['archive']==(ORIGINAL if run==24 else HALF)
+    if run==30:
+        assert pin['testedMerge']==KEYS and pin['elf']==KEY_ELF
+    else:
+        assert pin['archive']==(ORIGINAL if run==24 else HALF)
     jobs = JOBS + [(m,t) for m in ('fixed','ramp') for t in PHASES]
     assert len(set(jobs))==61
     with ProcessPoolExecutor(4) as pool:

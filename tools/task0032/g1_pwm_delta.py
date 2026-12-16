@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import mean
 import sys
 
-from g1_pwm_compare import ORIGINAL, HALF, JOBS, PHASES
+from g1_pwm_compare import ORIGINAL, HALF, JOBS, PHASES, KEY_ELF, KEYS
 
 
 def summary(rows):
@@ -35,8 +35,11 @@ def pair(before, after):
     assert ('run' in before)==('run' in after)
     result = dict(releaseProof=False,groups=[])
     if 'run' in before:
-        assert before['run']==24 and after['run']==28
-        assert after['pin']['archive']==HALF
+        assert before['run']==24 and after['run'] in (28,30)
+        if after['run']==30:
+            assert after['pin']['testedMerge']==KEYS and after['pin']['elf']==KEY_ELF
+        else:
+            assert after['pin']['archive']==HALF
         assert before['riseBefore122ms'] and after['riseBefore122ms']
         expected = JOBS + [(m,t) for m in ('fixed','ramp') for t in PHASES]
         for doc in (before,after):

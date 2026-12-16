@@ -22,7 +22,7 @@ ELF = dict(RF2000='e76796dcbba130547eb5c34b6849eb7fa55fbe2e9f25fd52aa9dd437fdaad
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
 
-def profile(r):
+def profile(r, *, alternate=False):
     assert r['status'] == 'completed' and not r['releaseProof']
     p = r['actualPeripherals']
     init = p['initialState']
@@ -68,7 +68,8 @@ def profile(r):
             assert f['end']==b and f['phase']==0 and f['frameDuty'] in (0,254)
             duty=f['frameDuty']
             assert f['outputHigh']==bool(duty)
-        key = bool((old+2)&4)
+        # The alternate panel trial changes only SBRS r24,2 to SBRS r24,1.
+        key = bool((old+2)&(2 if alternate else 4))
         # Disassembly addresses for RF2000, RF2000v2 layout shifted.
         # Entry+JMP 8, 124d8..1251c 65, 128d8..12918 incl. RETI 67.
         # Timer3 guard + OCR0B at 1251e..12532. Compensation 12534..12562.
@@ -87,7 +88,7 @@ def profile(r):
         if i%32:
             assert extra==0
         else:
-            assert key and extra in (174,221,224,349), (i,extra)
+            assert key!=alternate and extra in (174,221,224,349), (i,extra)
         z=dict(entryExit=140,guard=7,rearm=3,compensation=wdi,heaters=heater,
                fansOff=13,ticks=ticks,adc=36,publication=extra,keys=keys)
         assert sum(z.values())==b-a
