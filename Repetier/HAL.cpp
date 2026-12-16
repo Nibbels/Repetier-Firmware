@@ -1302,7 +1302,9 @@ ISR(PWM_TIMER_VECTOR) {
 
     serviceTemperatureAdc();
 
-    if (pwm_count_heater & 4)
+    // Poll on alternate services, one scan every 512 us. The old
+    // pair of consecutive scans left a gap of three services.
+    if (pwm_count_heater & heaterPwmStep)
         uid.fastAction();
 
 } // ISR(PWM_TIMER_VECTOR)
