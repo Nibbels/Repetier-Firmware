@@ -218,9 +218,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 
     // Only the interval per primary step must be representable for a
     // host move. The total nominal segment time is not stored.
-    // Compute the axis scale before the interval branches. AVR GCC 7
-    // otherwise emits the same soft-float division twice on short G1s.
-    const float toTicks = float(F_CPU) / primarySteps;
     int32_t requestedInterval;
     if (floorHost) requestedInterval = F_CPU;
     else if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
@@ -235,7 +232,13 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // In exponent units the top half of a normal float is 128*(e+127+x)
     // rounded down, for value (1+x)*2^e. See the exact bound in the test.
     const uint16_t intervalHigh = uint16_t(bits(float(limitInterval)) >> 16);
-    const uint16_t ticksHigh = uint16_t(bits(toTicks) >> 16);
+    // Bound the high word of 16 MHz / N before computing it. For each
+    // high word of float(N), the smallest denominator gives the largest
+    // ratio. The host proof covers all 3,969 bins including N rounding to
+    // 2^31. Only divide when an axis can still tighten the interval.
+    const uint16_t ticksHigh = uint16_t((bits(float(F_CPU)) >> 16) + 127*128 + 1
+                                        - (bits(float(primarySteps)) >> 16));
+    float toTicks = 0.0f;
     for (uint8_t axis = 0; axis < 4; ++axis) {
         const float distance = axisDistanceMM[axis];
         const uint32_t raw = bits(distance);
@@ -253,6 +256,7 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         if (distanceHigh >= 9*128 && distanceHigh < 231*128 && feedHigh >= 128 &&
             distanceHigh + ticksHigh + 66 <= feedHigh + intervalHigh)
             continue;
+        if (!bits(toTicks)) toTicks = float(F_CPU) / primarySteps;
         int32_t axisInterval;
         if (!timerTicks(distance * toTicks / maxFeed, axisInterval)) return false;
         limitInterval = RMath::max(limitInterval, axisInterval);

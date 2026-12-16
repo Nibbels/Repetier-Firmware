@@ -313,8 +313,8 @@ static void projectedEGrid() {
     for (float mm : {1.f/280, pitch, std::nextafter(pitch,1.f), 1.f/160, 1.f/159})
     for (float jerk : {2.f, std::nextafter(9.f,0.f), 9.f, 12.f})
     for (unsigned speed : {1000u, 11429u, 31250u, 65535u})
-    for (unsigned n : {9u, 10u, 31u, 32u, 33u, 38u, 39u, 4097u, 65535u})
-    for (unsigned m : {9u, 10u, 31u, 32u, 33u, 38u, 39u, 4097u, 65535u})
+    for (unsigned n : {9u, 10u, 16u, 31u, 32u, 33u, 38u, 39u, 4097u, 65535u})
+    for (unsigned m : {9u, 10u, 16u, 31u, 32u, 33u, 38u, 39u, 4097u, 65535u})
     for (unsigned x : {0u, 1u, n/8, n-1, n})
     for (unsigned y : {0u, 1u, m/8, m-1, m}) {
         q.clear();
@@ -340,7 +340,7 @@ static void projectedEGrid() {
         allowed+=ok;
         certified+=d && d<=(n*m>>5) && mm<=pitch && jerk>=9;
     }
-    assert(cases==162000 && allowed && allowed<cases && certified);
+    assert(cases==200000 && allowed && allowed<cases && certified);
     std::printf("E projection %u pairs, %u admitted, %u certified\n",cases,allowed,certified);
     eJerk=2;
     Printer::ePitch=1.f/160;

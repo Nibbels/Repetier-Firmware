@@ -26,6 +26,27 @@ def bound(gap):
     return worst
 
 
+def low(high):
+    # Smallest positive normal binary32 in the high-word bin.
+    return (128+high%128)*Fraction(2)**(high//128-127-7)
+
+
+def covers_ticks(bias):
+    # N is converted to binary32 before division. Its whole range is
+    # [1,2^31]. The quotient decreases with N within each high-word bin.
+    # Require even a full-ulp outward error to stay below the NEXT bin.
+    clock=16000000
+    high=19316
+    assert low(high) <= clock < low(high+1)
+    for n in range(127*128,158*128+1):
+        estimate=high+127*128+bias-n
+        assert 0<estimate<(127+24)*128
+        if clock*(1+Fraction(1,2**22)) >= low(estimate+1)*low(n):
+            return False
+    return True
+
+
+assert covers_ticks(1) and not covers_ticks(-1)
 assert 16000000*256 > 2**31 and 16000000 < 2**24
 # toTicks in (2^-8,2^24); distance in [2^-118,2^104) keeps the
 # numerator in the finite normal range, even before rounding.
@@ -50,6 +71,9 @@ start=s.index('    const bool floorHost =',s.index('bool MotionPlanner::prepareC
 floor=s[start:s.index(';',start)+1]
 assert 'distanceHigh >= 9*128 && distanceHigh < 231*128 && feedHigh >= 128' in body
 assert 'distanceHigh + ticksHigh + 66 <= feedHigh + intervalHigh' in body
+assert ('uint16_t((bits(float(F_CPU)) >> 16) + 127*128 + 1 - (bits(float(primarySteps)) >> 16))'
+        in ' '.join(body.split()))
+assert body.count('toTicks = float(F_CPU) / primarySteps;') == 1
 cpp=r'''
 #include "MotionNumericDomain.h"
 #include <algorithm>
@@ -72,7 +96,7 @@ bool actualFloor(bool ordinaryHost, float feedrate, float distance, uint32_t pri
 ''' + floor + r'''
     return floorHost;
 }
-bool actual(Move move, const float axisDistanceMM[4], float toTicks,
+bool actual(Move move, const float axisDistanceMM[4], uint32_t primarySteps,
             int32_t requestedInterval, int32_t& result) {
     using namespace MotionNumericDomain;
 ''' + body + r'''
@@ -98,7 +122,7 @@ unsigned ok=0,bad=0;
 void check(Move m,const float* d,uint32_t n,int32_t request) {
     int32_t x=0,y=0;
     const float t=float(F_CPU)/n;
-    const bool a=actual(m,d,t,request,x);
+    const bool a=actual(m,d,n,request,x);
     const bool b=oracle(m,d,t,request,y);
     assert(a==b && (!a || x==y));
     (a?ok:bad)++;
@@ -154,4 +178,4 @@ with tempfile.TemporaryDirectory() as work:
                     '-fsanitize=undefined,float-cast-overflow','-fno-sanitize-recover=all',
                     '-I',str(fw),'-x','c++','-','-o',str(exe)],input=cpp,text=True,check=True)
     subprocess.run([str(exe)],check=True)
-print('Axis product upper ratio',ratio,'from all 65,025 sums')
+print('Axis product upper ratio',ratio,'from all 65,025 sums and 3,969 divisor bins')

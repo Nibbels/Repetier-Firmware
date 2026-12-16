@@ -245,8 +245,8 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # Deep-queue pacing only limits new primary rates. No change to
     # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': 'edd1fcc08a488682c754a14f5581260f550a4900fae6833f4c46f79f44882857',
-    'Repetier/MotionNumericDomain.h': 'f262251df0288f149374b56d7980dace9e437aad170b288b36e670738937871d',
+    'Repetier/MotionPlanner.cpp': 'b3d7a005c59ee57444212f16010b9d213c641556b28bb2e509777ae01a55ba4e',
+    'Repetier/MotionNumericDomain.h': '82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit

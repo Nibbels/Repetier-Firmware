@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # Carrying an existing supply limit into a deep queue cannot raise
     # the requested or axis ceiling. Recheck actual periods and timing.
-    queue_witness.LOOKAHEAD_SCHEMA: 'edd1fcc08a488682c754a14f5581260f550a4900fae6833f4c46f79f44882857',
+    queue_witness.LOOKAHEAD_SCHEMA: 'b3d7a005c59ee57444212f16010b9d213c641556b28bb2e509777ae01a55ba4e',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -200,7 +200,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8' if current else
           '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
-         ('f262251df0288f149374b56d7980dace9e437aad170b288b36e670738937871d' if current else
+         ('82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119' if current else
           'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,
          ('13a652cc952e0a4de58bd4140bef064d69c7805d0c666875891af480debfffd9',)),
