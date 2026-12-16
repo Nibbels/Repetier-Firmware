@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a private RF2000 RX255/B64 meter with E0 already at 200 C.
+"""Prepare a private RF2000 RX255/B64 or B159 meter with E0 already at 200 C.
 
 Start with a fixed meter bound to this exact build. Use fresh output paths.
 The foreground and PWM/lease checks run on the linked ELF. This fixture
@@ -12,6 +12,8 @@ assumes a steady PID history at the epoch, not a physical warm-up trace.
 
 The first check replays the frozen FIFO2 counterexample. The second requires
 the precise overrun on 9e0b570 or a complete passing trace on other images.
+For the pinned B159 pair use g1_pwm_hold.py to measure every edge, the
+temperature channel order and the actual receive slack at each phase.
 """
 from argparse import ArgumentParser
 from hashlib import sha256
@@ -32,7 +34,21 @@ def prepare(meter, destination, archive):
     assert not destination.exists() and not destination.resolve().is_relative_to(meter.resolve())
     src = meter / 'tools/task0032'
     texts = {k: (src / (k+'.py')).read_text() for k in TEMPLATES}
-    assert sha256(''.join(texts.values()).encode()).hexdigest() == FIXED
+    # The extended offset tuple was also used with spaces after commas
+    # in sparse local reproductions. Normalize only that exact spelling.
+    offsets = '(0, 1, 80, 160, 320, 480, 640, 800, 1280, 2048, 4096, 4800, 8000, 12000, 15360, 15920, 16000, 16080, 16640, 32000)'
+    templates = ''.join(texts.values()).replace(offsets, offsets.replace(' ', ''))
+    fingerprint = sha256(templates.encode()).hexdigest()
+    spacing = {
+        FIXED: (32, None),
+        '23c5e1698f208e1f96c6fe608b9c9f67b0089766eb1999aa22a8364f6d4626f6':
+            (32, 'ef9b841184078687670e99dc609ae9abd1653886b885f5d490ecc3988c70c3ea'),
+        '8332905b4552ef915fcda9c2ae7d916c56ec504141d37c062c8520a19b7ae964':
+            (16, 'fc12613deaf57215935505ebe990b452d69265dcaf2caab273900f572b3ef060'),
+    }
+    batch, expected = spacing[fingerprint]
+    if expected:
+        assert sha256(archive.read_bytes()).hexdigest() == expected
     assert "board='RF2000'" in texts['g1_combined_sweep']
     binding = (src / 'g1_ratio_matrix.py').read_text().splitlines()
     assert f"DIGEST = '{sha256(archive.read_bytes()).hexdigest()}'" in binding
@@ -53,7 +69,7 @@ def prepare(meter, destination, archive):
 
     # Retain the sense results and heater state at the first flagged store.
     change('g1_combined_sweep',
-           ('choices=(0,640,4096,16000)', 'choices=(0,320,640,4096,16000)'),
+           *([('choices=(0,640,4096,16000)', 'choices=(0,320,640,4096,16000)')] if not expected else []),
            ('powered=bool(c.mem[0x25]&16),watchdog=per.watchdog_resets,',
             """powered=bool(c.mem[0x25]&16),watchdog=per.watchdog_resets,
                     duty=c.mem[per.power.duty], mask=c.mem[0x71],heaterEdges=per.power.actual_edges(clock.now()),
@@ -110,8 +126,8 @@ def prepare(meter, destination, archive):
     # Track channel 13 through ADC accumulation, including the partial tail.
     change('peripheral_fixture',
            ("x['value'] == 512", "x['value'] == (90 if x['channel']==13 else 512)"),
-           ('(count % 32) * 512',
-            '(count % 32) * (90 if (count//32)%len(self.channels)==0 else 512)'),
+           (f'(count % {batch}) * 512',
+            f'(count % {batch}) * (90 if (count//{batch})%len(self.channels)==0 else 512)'),
            ('bytes([0,8])*len(self.channels)', 'bytes([104,1])+bytes([0,8])*(len(self.channels)-1)'),
            )
 
