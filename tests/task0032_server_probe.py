@@ -69,6 +69,7 @@ def respond(fd, proc):
     buf = b''
     started = False
     last = None
+    identified = False
     while time.monotonic() < due:
         assert proc.poll() is None, ('host exit', proc.returncode)
         buf += read(fd, .1)
@@ -84,7 +85,7 @@ def respond(fd, proc):
         print('host', frame.hex(), 'N', n, 'M', m)
         started = True
         ack = b'ok' + (b' %d' % n if n is not None and m != 110 else b'') + b'\r\n'
-        if last is not None and n == last+1 and frame[0] & 128 and m in (221, 355, 360, 539, 105):
+        if identified and last is not None and n == last+1 and frame[0] & 128 and m in (355, 360, 539):
             assert not buf and not read(fd, .12), 'extra data before request'
             request = b'Error:Wrong checksum\r\n\r\nResend:%d\r\nok\r\n' % n
             start = time.monotonic()
@@ -111,10 +112,12 @@ def respond(fd, proc):
         os.write(fd, ack)
         if m == 115:
             os.write(fd, M115)
+            identified = True
+        if m == 114:
+            os.write(fd, b'X:0.00 Y:0.00 Z:0.00 E:0.00\r\n')
         if m == 105:
             os.write(fd, b'T:21.0 /0 B:23.0 /0 @:0 B@:0\r\n')
-        if frame[0] & 128:
-            last = n
+        last = n if frame[0] & 128 and m != 110 else None
     raise AssertionError(('no binary replay target', buf[:64].hex()))
 
 
