@@ -4,6 +4,7 @@ The firmware peer is synthetic. Use the private task workflow with no
 network, empty volatile storage and no attached devices. No installation,
 persistent settings, activation, host API, serial hardware or binary uploads.
 """
+import sys
 import hashlib
 import os
 from pathlib import Path
@@ -64,7 +65,108 @@ def read(fd, seconds):
     return os.read(fd, 4096) if select.select([fd], [], [], seconds)[0] else b''
 
 
-def respond(fd, proc):
+def settings():
+    """For the second test only, extend connection commands in volatile storage."""
+    site = Path('/tmp/site')
+    site.mkdir()
+    for path in ROOT.iterdir():
+        if path.name != 'firmware':
+            (site / path.name).symlink_to(path)
+    fw = site / 'firmware'
+    fw.mkdir()
+    for path in (ROOT / 'firmware').iterdir():
+        if path.name != 'repetier.xml':
+            (fw / path.name).symlink_to(path)
+            continue
+        xml = path.read_text()
+        assert xml.count('</connectionCommands>') == 1
+        moves = [f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1, 257)]
+        (fw / path.name).write_text(xml.replace('</connectionCommands>',
+                                                '\n'.join(moves) + '\n</connectionCommands>'))
+    src = (ROOT / 'etc/RepetierServer.xml').read_text()
+    cfg = Path('/tmp/fixture.xml')
+    cfg.write_text(src.replace(f'>{ROOT}/<', f'>{site}/<'))
+    return cfg
+
+
+def g1(frame):
+    """Recognize the fixture's numbered X/E/F motion and verify its fields."""
+    if frame[0] & 128:
+        import struct
+        f = int.from_bytes(frame[:2], 'little')
+        if f == 0x1cd and frame[4] == 1:
+            return struct.unpack('<fff', frame[5:-2])
+        if f == 0x11cd and frame[2:4] == b'\0\0' and frame[6:8] == b'\1\0':
+            return struct.unpack('<fff', frame[8:-2])
+
+
+def stream_moves(fd, frame, n, buf, gap):
+    """ACK immediately on a PTY. No actual 250000 baud wire or AVR delays here."""
+    first = n
+    start = time.monotonic()
+    largest = offered = acked = 0
+    resends = 0
+    previous = None
+    for i in range(1, 257):
+        assert n == first+i-1 and g1(frame) == (i/4, i/64, 3600.), (i, n, frame.hex())
+        largest = max(largest, len(frame)+len(buf))
+        offered += len(frame)
+        if i == 33 and gap:
+            # Drop a complete command at the peer and present the successor.
+            # No USART flags: physical errors have a separate terminal policy.
+            deadline = time.monotonic()+.12
+            while time.monotonic() < deadline:
+                buf += read(fd, .01)
+            sent = frame + buf
+            print('non-ACKed bytes before gap', len(sent))
+            assert 0 < len(buf) and len(sent) <= 127
+            largest = max(largest, len(sent))
+            covered = 0
+            rest = sent
+            while rest:
+                original, number, _ = decode(rest)
+                assert number == n+covered
+                assert g1(original) == ((i+covered)/4, (i+covered)/64, 3600.)
+                rest = rest[len(original):]
+                covered += 1
+            assert covered >= 2
+            ask = b'\r\nResend:%d\r\nok\r\n' % n
+            began = time.monotonic()
+            assert os.write(fd, ask) == len(ask)
+            answer = b''
+            while time.monotonic()-began < 2:
+                answer += read(fd, .02)
+                if len(answer.lstrip(b'\0')) >= len(frame):
+                    break
+            latency = time.monotonic()-began
+            zeros = len(answer)-len(answer.lstrip(b'\0'))
+            print('gap response', answer.hex(), 'seconds', round(latency, 6))
+            assert latency < 2 and zeros >= 31 and answer[zeros:].startswith(frame)
+            print('gap captured', n, previous.hex(), sent.hex(), zeros, covered)
+            resends += 1
+            buf = answer[zeros+len(frame):]
+            offered += zeros + len(sent)
+        ack = b'ok %d\r\n' % n
+        assert os.write(fd, ack) == len(ack)
+        acked += len(frame)
+        previous = frame
+        if i == 256:
+            break
+        deadline = time.monotonic()+2
+        while not decode(buf) and time.monotonic() < deadline:
+            buf += read(fd, .05)
+        assert decode(buf), (i, 'missing successor', buf.hex())
+        frame, n, _ = decode(buf)
+        buf = buf[len(frame):]
+    elapsed = time.monotonic()-start
+    print('PTY G1 256', 'first N', first, 'last N', n, 'peak read before ACK', largest,
+          'offered', offered, 'unique ACKed', acked, 'seconds', round(elapsed, 6),
+          'offered B/s', round(offered/elapsed), 'ACKed B/s', round(acked/elapsed))
+    assert resends == int(gap)
+    print('PASS 256 unique G1, exact coordinates, gap replays', resends)
+
+
+def respond(fd, proc, mode):
     due = time.monotonic() + 24
     buf = b''
     started = False
@@ -85,7 +187,10 @@ def respond(fd, proc):
         print('host', frame.hex(), 'N', n, 'M', m)
         started = True
         ack = b'ok' + (b' %d' % n if n is not None and m != 110 else b'') + b'\r\n'
-        if identified and last is not None and n == last+1 and frame[0] & 128 and m in (355, 360, 539):
+        if mode != 'single' and identified and g1(frame):
+            return stream_moves(fd, frame, n, buf, mode == 'gap')
+        if (mode == 'single' and identified and last is not None and
+                n == last+1 and frame[0] & 128 and m == 221):
             assert not buf and not read(fd, .12), 'extra data before request'
             request = b'Error:Wrong checksum\r\n\r\nResend:%d\r\nok\r\n' % n
             start = time.monotonic()
@@ -107,6 +212,7 @@ def respond(fd, proc):
                 buf += read(fd, .05)
             print('after ACK', buf.hex())
             assert decode(buf) and decode(buf)[1] == n+1
+            print('single captured', n, previous.hex(), frame.hex(), zeros)
             print('PASS one outstanding, byte-identical replay, sync zeros', zeros)
             return
         os.write(fd, ack)
@@ -117,6 +223,7 @@ def respond(fd, proc):
             os.write(fd, b'X:0.00 Y:0.00 Z:0.00 E:0.00\r\n')
         if m == 105:
             os.write(fd, b'T:21.0 /0 B:23.0 /0 @:0 B@:0\r\n')
+        previous = frame
         last = n if frame[0] & 128 and m != 110 else None
     raise AssertionError(('no binary replay target', buf[:64].hex()))
 
@@ -135,13 +242,20 @@ def main():
     printer = printer.replace('project-printer', 'RFX').replace('projectprinter', 'rfx')
     printer = printer.replace('VirtualCartesian', device).replace('>Marlin<', '>Repetier-Firmware<')
     assert all(t in printer for t in (device, '<pingPong>true', '<baudrate>250000', '<inputBufferSize>127'))
+    mode, = sys.argv[1:]
+    print('mode', mode)
+    assert mode in ('single', 'stream', 'gap')
+    config = ROOT/'etc/RepetierServer.xml'
+    if mode != 'single':
+        config = settings()
+        printer = printer.replace('<pingPong>true', '<pingPong>false')
     (STORE/'configs').mkdir()
     (STORE/'configs/rfx.xml').write_text(printer)
     with open('output', 'w') as log:
-        proc = subprocess.Popen([server, '-c', ROOT/'etc/RepetierServer.xml'],
+        proc = subprocess.Popen([server, '-c', config],
                                 stdout=log, stderr=subprocess.STDOUT)
         try:
-            respond(master, proc)
+            respond(master, proc, mode)
         except Exception:
             for path in [Path('output'), *STORE.rglob('*.log')]:
                 for line in path.read_text(errors='replace').splitlines()[-70:]:

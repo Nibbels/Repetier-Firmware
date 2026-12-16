@@ -39,11 +39,14 @@ jobs:
           tar -C root -cf - . | docker import - task0032-probe:local
       - name: Exercise only a fresh PTY in an unprivileged ephemeral container
         run: |
-          docker run --rm --network none --read-only --user 1000:1000 \
+          set -eu
+          for mode in single stream gap; do
+            docker run --rm --network none --read-only --user 1000:1000 \
             --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 \
             --tmpfs /var/lib/Repetier-Server:rw,noexec,nosuid,size=128m,uid=1000,gid=1000 \
             --env HOME=/tmp --env LC_ALL=C --workdir /tmp \
             --mount "type=bind,src=$RUNNER_TEMP/unpacked/usr/local/Repetier-Server,dst=/usr/local/Repetier-Server,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/tests/task0032_server_probe.py,dst=/probe.py,readonly" \
-            task0032-probe:local /usr/bin/python3 -I -B -u /probe.py
+            task0032-probe:local /usr/bin/python3 -I -B -u /probe.py "$mode"
+          done
