@@ -67,7 +67,8 @@ def reader(meter, target, trial=None):
         check_binding(meter, trial, matrix)
     # Bind the entire source tree and archive first. Only the queue
     # ownership checks are shared. The PWM meter is set by bind_joint.
-    if variant in ('slotcurve', 'pwm159'):
+    equal_vector = variant == 'equal'
+    if variant in ('slotcurve', 'pwm159', 'equal'):
         variant = 'slotaxis'
     if variant == 'slotaxis':
         owner_sha = 'adcfad217459606908b6ec34833c4c36a13070b808ecf55bff9cea2722a1c178'
@@ -97,6 +98,9 @@ def reader(meter, target, trial=None):
     if variant in ('axis','fold','slotaxis'):
         pins['MotionPlanner.cpp'] = (JUNCTION['MotionPlanner.cpp'][0],
                                      '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38')
+    if equal_vector:
+        pins['MotionPlanner.cpp'] = (JUNCTION['MotionPlanner.cpp'][0],
+                                     '009e9605e0c839fb469a37457b63e01eb94877149344202cb136a2973fefc99c')
     if variant in ('fold','slotaxis'):
         # Four useful slot instructions, unchanged exclusive E recheck.
         pins['HAL.cpp'] = (pins['HAL.cpp'][0],

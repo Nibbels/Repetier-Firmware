@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'equal': 'f19ec3cd69f769d9e01c074c28be4ef8386e2b3e',
     'pwm159': '688acc4876cc0b1259f8558c55bbbc24eb1d108a',
     'slotcurve': '735d68a441c15927f4130e2b3575b6529d6e90f1',
     'slotaxis': 'ee47e570c43d5ee5585fcf548b7d31baea9d89df',
@@ -77,7 +78,7 @@ def bind(bench,out,variant,*,trial=None):
         assert tree == '87908b31a4b7300eeef69757b87ac80b3cd14416'
     for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
         assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1]==(Path(variant)/'Repetier'/name).read_bytes()
-    if (trial or variant) == 'pwm159':
+    if (trial or variant) in ('pwm159','equal'):
         start = (Path(variant)/'Repetier/FirmwareMain.cpp').read_bytes()
         assert start.count(b'OCR0B = 159;') == 1
         assert (build/'RF2000/build/sketch/FirmwareMain.cpp').read_bytes().split(b'\n',1)[1] == start
