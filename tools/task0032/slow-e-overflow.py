@@ -75,7 +75,11 @@ PINS = {
     # Timer1 rechecks E after one shared IRQ opportunity. OCR0B
     # owner, phase, increment and overflow code are unchanged. Recompute
     # IRQ work, masks and nested return bounds on this exact image.
-    "HAL.cpp": "a1c112b9bb06b87aa340453a8f0cb61b754d3e5b",
+    # The additional two opportunities require !hasActiveQueuedMove().
+    # A settled, active pure-E plateau excludes this branch. Segment
+    # handoff and idle corrections stay outside this induction. Account
+    # for the new linked paths in the whole-vector analysis.
+    "HAL.cpp": "5639ddb62b613c0a6c988d5be0f32ace3dfc795e",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.

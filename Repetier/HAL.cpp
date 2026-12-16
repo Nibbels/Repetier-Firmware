@@ -831,6 +831,13 @@ ISR(TIMER1_COMPA_vect) {
         } else {
             bool cmpWait = false;
             if (!PrintLine::hasActiveQueuedMove()) {
+                // The last queued segment can retire just before a pending
+                // E service and a fresh Timer1 compare. PWM can then take
+                // the entry opening while RX waits through the idle path.
+                // With no active segment, TOP committed and Timer1 still
+                // masked, allow two more selections before any Z pulse.
+                // The resumed NOP covers the instruction after RETI.
+                asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");
                 StepExecutor::stepSlowedZCompensation();
                 cmpWait = StepExecutor::needCmpWait();
             }

@@ -24,7 +24,7 @@ def section(s, start, end):
     return s[a:s.index(end,a+len(start))]
 
 vector = section(hal, 'static inline __attribute__((always_inline)) uint16_t setTimer(', '} // ISR(TIMER1_COMPA_vect)')+'}\n'
-# Translate only the four exact AVR-only admission fragments. The host
+# Translate only the five exact AVR-only admission fragments. The host
 # checks their state boundary; the linked image proves instruction timing.
 entry_gate = r'asm volatile("sei\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(entry_gate)==1
@@ -44,6 +44,10 @@ vector=vector.replace(cmp_pre_gate, 'cmpPreOpportunity();')
 cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_gate) == 1
 vector=vector.replace(cmp_gate, 'cmpOpportunity();')
+idle_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
+assert vector.count(idle_gate) == 1
+assert vector.index('if (!PrintLine::hasActiveQueuedMove())') < vector.index(idle_gate) < vector.index('StepExecutor::stepSlowedZCompensation();')
+vector = vector.replace(idle_gate, 'idleOpportunity();')
 assert 'asm volatile' not in vector
 normal_dispatch = section(vector, '    uint32_t delay = 3000U;', '    // One final compare commit')
 actual = '\n'.join([
@@ -225,6 +229,7 @@ void entryOpportunity(){
         releaseJog=false;
     }
 }
+void idleOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);}
 void cmpPreOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions&&cmpServices==cmpPreAdmissions);++cmpPreAdmissions;}
 void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1&&cmpServices==cmpPreAdmissions);++cmpAdmissions;}
 enum FirmwareState{NotBusy,Processing,WaitHeater,Paused};using millis_t=uint32_t;
@@ -270,6 +275,7 @@ struct StepExecutor {
     static long performDirectMove(){record(5);return 4321;}
     static void serviceCorrectionBetweenSlots(){record(7);}
 };
+static void idleOpportunity(){record(10);}
 static void cmpPreOpportunity(){record(9);}
 static void cmpOpportunity(){record(8);}
 static uint32_t dispatch(uint32_t remaining){
@@ -287,7 +293,7 @@ static void test(){
             if(remaining){expected=0x978;period=remaining-1;}
             else {
                 const bool idleCorrection=!state.active&&!state.direct;
-                if(idleCorrection)expected=0x12;
+                if(idleCorrection)expected=0xa12;
                 if(!(idleCorrection&&state.cmpWait)){
                     if(!state.blocked&&state.active&&state.moving&&
                        (state.braking||state.direct||!state.running)){

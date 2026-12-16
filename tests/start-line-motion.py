@@ -215,6 +215,10 @@ int main(int argc, char** argv) {
                       + '\n    default: assert(false);\n    }\n}\n')
     timer_dispatch = between(source("HAL.cpp"), '        const bool directActive = PrintLine::directMoveActive();',
                              '\n    }\n    // One final compare commit')
+    # One exact idle IRQ window. The host checks motion order only.
+    # task0032-long-wait checks its owner and the AVR CFG checks entry/exit.
+    timer_dispatch = replace(timer_dispatch, r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");', '(void)0;')
+    assert 'asm volatile' not in timer_dispatch
     full_executor = replace(full_executor, 'MotorWake motorWake;\n', '')
     # Compile the real Z owner and actual queue admission / panel predicate.
     full_executor += '\n' + source("ZMotion.cpp").split('\n', 1)[1]
