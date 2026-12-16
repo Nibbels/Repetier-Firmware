@@ -2,8 +2,8 @@
 
 1. **Frage.** Kann die kürzere Freigabe gemeinsam mit der schnelleren Planung die bisherige Empfangsreserve und das Extrusionsverhalten halten?
 2. **Referenz.** [Main 68265bd8 und #289](https://github.com/Nibbels/Repetier-Firmware/blob/b4b14f2928d380cada12c73cc06bf72578991c6c/coordination/tasks/Task0032-rx-g1.md#integration-von-289), Entwicklung, keine Hardwarefreigabe.
-3. **Befunde.** [#291](#nachprüfung-von-291) mit drei grünen Workflows, aber zu wenig RX-Reserve in 17. [18](#gleicher-rohwert-bei-neuer-messung) mit zusätzlicher E-Umkehr ausgeschlossen. [19](#versetzte-pwm-beim-gleichen-programm) verbessert die kleinste gemessene Reserve der 21 Kreditfahrten und der beiden 20er-Reihen.
-4. **Weiter.** [#294](https://github.com/Nibbels/Repetier-Firmware/pull/294) und [20](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49688209076) gegen #289 prüfen. Offen sind insbesondere die frühe EEPROM-Fehlerannahme unter Heizlast, die DMS-Statuskollision, die X8-Nachlaufzeit und die acht Stillstände.
+3. **Befunde.** [#291](#nachprüfung-von-291) verworfen, [18](#gleicher-rohwert-bei-neuer-messung) mit zusätzlicher E-Umkehr ebenfalls. [20](#auswertung-20) auf der Firmware aus [#294](https://github.com/Nibbels/Repetier-Firmware/pull/294) besteht die 108+16+8 Lastfälle. Bei v2 mit 30 mm/s sinkt der Abstand auf 388 Takte. Bei 96 G1 steigt der mittlere Betrag der E-Abweichung vom ungerundeten Soll.
+4. **Weiter.** [21](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49692422667) über je 20 Kabelstarts bei zwei Zählerlagen pro Bild auswerten. Mechanische Folge und gerundetes Advance-Soll separat prüfen. In #294 Pflichtläufe und Bildidentität nach Ergänzung der EEPROM- und DMS-Tests prüfen.
 
 ## Warum viermal dieselbe Diagonale geprüft wurde
 
@@ -135,7 +135,7 @@ Bei Versatz 15.360 im fünften Temperaturdienst fest 18.250 → 11.437 eigene Ta
 
 [Messwerkzeug](https://github.com/Nibbels/Repetier-Firmware/commit/9c1bd447869d9d0edee296be3bd0929ce0618842), [Versuch 19](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49684632273). Eingabe 16946096258 unverändert, nur das Anfangsregister OCR0B des warmen Modells auf 159 statt 64. Der Überlauf bleibt alle 16.384 Takte fällig. Im Modell ist das Compare-Flag einen Timer0-Tick nach dem Vergleich sichtbar. Damit stehen der erste PWM-Termin bei 10.240 statt 4.160 und die weiteren Termine jeweils 4.096 Takte auseinander. Idealer Mindestabstand zum Überlauf 2.048 statt 64 Takte. Keine Änderung der Heiz-, Lüfter-, Tasten- oder ADC-Frequenz. Kein Nachweis über den tatsächlichen Eintritt nach einer laufenden Sperre. [Frühere 127er-Ringtests](https://github.com/Nibbels/Repetier-Firmware/blob/b4b14f2928d380cada12c73cc06bf72578991c6c/coordination/tasks/Task0032-rx-takt.md#startphase-und-frequenz) zeigten trotz dieses Abstands zusätzliche Ringverluste. Die neuen Spuren werden wieder auf beide Kriterien geprüft. Für die Übernahme wären Kaltstart, Overflow, beide PWM-Startlagen und vollständige CI separat nötig.
 
-**Auswertung 19.** [Kredit- und Dauermessungen](https://github.com/Nibbels/Repetier-Firmware/blob/1417f4e50a197a2b9ddadae6fcb09b07dc6a538b/coordination/tasks/Task0032-rx-g1.md#versetzte-pwm-und-heizfreigabe). Strenger E-Vergleich 21/21, 65.348 innere Intervalle und 2.236 Übergänge, die zweite negative Flanke bei v2/96/16.000 wechselt von +304 auf −265 Takte relativ zu X3056. In der langen Diagonale bei 30 auf den vier Boards mindestens 699/607/388/542 Takte Reserve bei sieben Rückpulsen pro Fahrt. Gegen 17 sinkt das mittlere Tempo dort um 0,016 bis 0,036 mm/s.
+**Auswertung 19.** [Kredit- und Dauermessungen](https://github.com/Nibbels/Repetier-Firmware/blob/1417f4e50a197a2b9ddadae6fcb09b07dc6a538b/coordination/tasks/Task0032-rx-g1.md#versetzte-pwm-und-heizfreigabe). Strenger E-Vergleich 21/21, 65.348 innere Intervalle und 2.236 Übergänge, die zweite negative Flanke bei v2/96/16.000 wechselt von +304 auf −265 Takte relativ zu X3056. Auf der langen Geraden mit sechs X/E-Befehlen bei 30 auf den vier Boards mindestens 699/607/388/542 Takte Reserve bei sieben Rückpulsen pro Fahrt. Gegen 17 sinkt das mittlere Tempo dort um 0,016 bis 0,036 mm/s.
 
 **64 × X8/E2 bei 40.** g1_rx_load_pairs.py bindet die Originalarchive, Berichte und vier Spuren jeder Seite. Der Modellstart auf einem B64-Bild muss explizit gekennzeichnet werden. Alle 4.096 Vorhaltberechnungen und Bilanzen nachgerechnet. Gegen #289 auf allen vier Boards +138/−10 statt +137/−9, dieselbe einzige Umkehr bei X504 statt X507, vier letzte Rückschritte ab X512, netto 128. Bei X501 steigt der Vorhalt durch die höhere Rate von elf auf zwölf. Beim gleichen Sollwert bei X503 verbleibt ein zusätzlicher Schritt bis zum Abbau. Im zeitgewichteten Mittel sinkt der absolute Fehler gegenüber Basis plus Rate × 327/65536 auf allen vier Boards, der Höchstwert über die gesamte Strecke bleibt 4,3131 Schritte. Die Zeit über einem Schritt Fehler nimmt bei RF1000, v2 und X44 zu. Nachlauf zwischen letzter X-Steigflanke und letzter E-Fallflanke 8.677/8.837/9.774/8.722 → 8.669/8.904/9.984/8.730 Takte. Kein Modell des Düsendrucks. Das Ergebnis allein genügt nicht zur Integration.
 
@@ -146,3 +146,35 @@ Kopf 30e53d36e7dd388df16f455600e3b7b66437855d, Testmerge 598be186f144accda8489b6
 ## Neue Phase im Firmwarebild
 
 [20](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49688209076), Eingabe 16948364935 auf 1417f4e50a197a2b9ddadae6fcb09b07dc6a538b, SHA-256 662b9b81235c43468575fc65485afdcb0902f49660c88f8e92c93168bfd45a93. Vier Textabbilder gegen #2922 mit genau einer anderen LDI-Instruktion je Board, 0xE480 → 0xE98F. Flash gegenüber #289 +444/+434/+434/+434 Byte, statisches SRAM unverändert. Die separate Prüfung g1_rx_stop_pairs.py verknüpft die 108 Heizläufe mit den acht Stillständen, darunter den alten X44-Sonderfall vor der Timer5-Frist. Für Zähler null und bereits laufende regelmäßige Nachstellung unterstützt g1_rx_ring.py zusätzlich die unmittelbar bevorstehenden Ziele 0 bzw. 31. Diese Startzustände getrennt vom Firmware-Startwert messen.
+
+## Auswertung 20
+
+[26 grüne Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49688209076) auf 7fc95bdaf3bbf92b49c2b42c715f3cbf3b7158dc, Messwerkzeug e6720d050005166d7c7ecf6dfca509c0f70f26f7. RF1000, RF2000, RF2000v2, RF2000-X44 in dieser Reihenfolge. In 768 Freigaben, davon 472 positiv, dieselben Ergebnisse wie #2922. Beim Einschalten von Kanal null 359/370/370/365 → 347/352/352/347 Takte. Über alle geprüften Pfade einschließlich Umlauf maximal 462/518/518/478 Takte beobachtet. Keine allgemeine Obergrenze.
+
+108 gekoppelte Läufe mit Heizfreigabe ohne DOR oder Halt. Minima der RX-Reserve in Takten 432/183/462/259 → 493/215/388/466. Auf RF2000 höchster Rückstand 149 → 132 Byte. 16 gemischte Läufe und acht Hauptprogrammstillstände ebenfalls bestanden. 846 thermische Durchgänge, späteste PWM-Nachstellung 789 → 591 Takte bei Grenze 4.032, späteste Overflow-Annahme 1.506 → 640 bei 16.384. Kleinste Reserve bei Timer3 5.061 → 5.080 Timer-Ticks und bei Timer5 1.038.380 → 1.034.377 CPU-Takte. In den acht Stillständen von OCR5A bis LOW −563…520.908 → 1.164…520.121 bei Grenze 544.000, bisher früher X44-Abbruch eigens berücksichtigt. Vom letzten WDR bis LOW maximal 3.720.819 → 3.719.979 Takte, Timer3-Rest mindestens 4.196 → 4.211 Ticks.
+
+RF2000 mit 20 festen und 20 ansteigenden ADC-Starts reproduziert die Modellmessung von 19. Minima 199 → 345 und 156 → 456, Median 276,5 → 463 und 286 → 515,5, Rückstand maximal 149 → 136 und 104 → 103. In 39 Fällen mehr Reserve. Bei festem ADC und Start 1.280 sinkt sie von 395 auf 345 an Byte 3.901 ohne gleichzeitigen thermischen Durchgang. Lokal getrennt mit Zähler null und nächstem Vergleich bei 0 bzw. 31 für fest/75 zusätzlich Start 640 mit 270 → 564 und Start 15.920 mit 269 → 422. Im X44-Stillstand bei diesen PWM-Lagen von OCR5A bis LOW für 75 und 150 jeweils 4.301 → 7.309 und 4.532 → 1.442 Takte.
+
+### E-Bewegung und Sollverfolgung
+
+[Tempo und Variation](https://github.com/Nibbels/Repetier-Firmware/blob/1417f4e50a197a2b9ddadae6fcb09b07dc6a538b/coordination/tasks/Task0032-rx-g1.md#versetzte-pwm-und-heizfreigabe) wie 19. Bei 21 Kreditfahrten gleiche Basispositionen, Vorzeichenfolgen und Richtungen, 20-mal alle Rückimpulse am gleichen X. Ausnahme v2/96/16.000 wie 19. Pro Bild 65.348 innere Intervalle und 2.236 Übergänge gegen die jeweilige tatsächliche Zielrate geprüft. Größte Differenz der E-Bilanz bei gleichem X zwischen den Bildern 13, nach Abzug des jeweiligen ganzzahligen Vorhalts zwei Schritte.
+
+`g1_rx_credit_pairs.py --require-same-e` und `g1_rx_load_pairs.py` verwenden `g1_rx_tracking.py`. Ab dem ersten Setzen bis zur letzten E-Steigflanke wird die physische Bilanz minus veröffentlichte Basis minus letzte Rate × Verstärkung / 65.536 über CPU-Takte integriert, auch zwischen X-Flanken. Verstärkung 163 im Kreditlauf, 327 bei X8/E2. Betrag über die summierte Dauer gemittelt. Nachlauf vom letzten X-Anstieg bis zum letzten E-Abfall. Die Werte enthalten die gewollte Quantisierung, sind also kein isoliertes Maß der Bedienverzögerung. Kein Druckmodell.
+
+| #289 → 20 | mittlerer Betrag in E-Schritten | Zeitanteil über einem Schritt | längster Nachlauf in Takten |
+|---|---:|---:|---:|
+| RF2000 128 × 75, sechs Starts | 0,572 → 0,476 | 6,15 → 3,16 % | 3.612 → 3.925 |
+| RF2000 96 × 60, sechs Starts | 0,562 → 0,615 | 4,45 → 7,47 % | 4.025 → 3.617 |
+| v2 96 × 60, sechs Starts | 0,578 → 0,651 | 6,48 → 5,98 % | 3.895 → 4.182 |
+| RF2000 12 × 60 | 0,678 → 0,680 | 5,08 → 5,10 % | 3.601 → 3.923 |
+| RF2000 48 × 60 | 0,678 → 0,679 | 4,87 → 4,87 % | 3.565 → 3.567 |
+| RF2000 256 × 75 | 0,537 → 0,456 | 5,36 → 3,82 % | 3.599 → 3.573 |
+
+In allen sechs Gruppen bleibt die absolute Spitze bei 2,681 Schritten. X8/E2 mit 64 Sätzen bei 40 mm/s auf allen Boards 137 vor und neun zurück → 138 vor und zehn zurück. Eine Umkehr bei X504 statt X507, weiter vier Rückimpulse nach X512. Spitze unverändert 4,313. Mittlerer Betrag 0,324/0,454/0,340/0,343 → 0,300/0,356/0,310/0,299. Zeitanteil über einem Schritt auf drei Boards größer. Nachlauf 8.677/8.837/9.774/8.722 → 8.669/8.904/9.984/8.730. Größte Zunahme 210 Takte oder 13,125 µs. Die geänderte Bewegungsfolge außerhalb der Kreditreihe bleibt ausdrücklich sichtbar.
+
+### Archiv 20
+
+Nextcloud `Repetier-Firmware-Archive/new-evidence/Task0032/`, jeweils vollständiger Rücklesevergleich mit SHA-256 bestanden.
+
+- [Eingabebilder](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49692237225), `pwm-20-inputs-1417f4e5-artifact-16948364935.zip`, 37.756.296 Byte, SHA-256 662b9b81235c43468575fc65485afdcb0902f49660c88f8e92c93168bfd45a93. Eindeutige vier Eingaben für 20 und 21.
+- [Prüfdaten](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49692115789), `pwm-20-checks-1417f4e5-artifact-16949784516.zip`, 43.973 Byte, SHA-256 ec9fc73905d79998a2dcc7b34e76d5ca0b1b29199e9ebc256e01e0175920580d. Messwerte und Manifest der 132 Spuren.

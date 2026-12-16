@@ -8,7 +8,9 @@ The compact table goes to stderr. OUTPUTS can contain several unpacked parts.
 Missing or empty receipts are reported as pending only with --partial. Bad data
 always fails. --require-same-e requires all 21 starts, identical base-step
 positions, signed pulse sequence and direction sequence for every order
-combination. Report timing shifts separately. No release qualification.
+combination. Each TX order reports audit.pathError from the first setter to
+the final E rise, in steps and CPU cycles. audit.afterXcycles runs from the
+last X rise to the last E fall. No release qualification.
 """
 import argparse
 from bisect import bisect_left
@@ -23,6 +25,9 @@ import sys
 from zipfile import ZipFile
 import zlib
 
+from g1_rx_tracking import Q, tracking_error
+
+GAIN = 163
 CLOCK = 16_000_000
 SCALE = 152.3800048828125  # binary32 152.38
 STARTS = (0, 320, 2048, 8000, 12000, 16000)
@@ -122,7 +127,7 @@ def verify_advance(raw, rises):
         total[bisect_left(rises,p['cycle'])] += p['sign']
     for i in range(1,len(total)):
         total[i] += total[i-1]
-    leads, changes = [], []
+    leads, changes, times, rates = [], [], [], []
     handoffs = 0
     lead = 0
     for r in raw['newGenerationEnergyBoundaries']['records']:
@@ -132,29 +137,37 @@ def verify_advance(raw, rises):
         t = timers[r['start']]
         (old, pending, new), = t['setters']
         before, after = r['before'], r['after']
-        assert old == lead and before['profile']['leadGain'] == 163
+        assert old == lead and before['profile']['leadGain'] == GAIN
         rate = after['queuedRate']
         if before['profile']['remaining'] == 1:
             handoffs += 1
             if after['profile'] is None:
                 assert rate == 0 and len(leads)+1 == len(rises)
             else:
-                assert after['profile']['leadGain'] == 163
+                assert after['profile']['leadGain'] == GAIN
         else:
             assert rate == before['clock']['peak']
-        floor, rem = divmod(rate * 163, 65536)
+        floor, rem = divmod(rate * GAIN, Q)
         ceiling = floor + int(rem != 0 and pending <= 0)
         lead = min(ceiling, max(floor, old))
         assert lead == new == t['leadAfter']
         if lead != old:
             changes.append(lead - old)
         leads.append(lead)
+        assert r['start'] < t['setterCycle'] < r['end']
+        times.append(t['setterCycle'])
+        rates.append(rate)
         executed = counts[bisect_left(physical, r['end'])]
         assert executed + t['pendingAfter'] == bisect_left(base, r['end']) + lead
     assert len(leads) == len(rises) and lead == 0
     assert changes == [p['delta'] for p in e['publications'] if p['kind'] == 'lead']
     assert len(base) == len(rises)//8
+    error = tracking_error(1, times, rates, base, physical, counts, gain=GAIN)
+    # One scalar summary per trace, shared by every TX order pairing.
+    for k in ('firstSetter', 'beginCycle', 'endCycle', 'absoluteStepCycles'):
+        del error[k]
     return dict(handoffs=handoffs, inner=len(leads)-handoffs, leadVariation=sum(map(abs,changes)),
+                pathError=error, afterXcycles=pulses[-1]['fall']-rises[-1],
                 baseAtX=[bisect_left(rises,b) for b in base], byX=total, leadByX=leads)
 
 
@@ -219,7 +232,7 @@ def observation(raw, obs, work, job, digest, pwm_start):
     assert len(lines) == n
     for i, line in enumerate(lines,1):
         assert line['generation'] == i and line['deltaSigned'] == [size//n,0,0,size//8//n]
-        assert line['leadGain'] == 163 and line['primaryAxis'] == 0
+        assert line['leadGain'] == GAIN and line['primaryAxis'] == 0
     m = base['motion']
     assert not m['stops'] and m['y'] == 0
     edges = [e for e in planner['physicalXYZEdges'] if e['generation'] > 0]

@@ -16,7 +16,7 @@ Advance rule and step accounting. Pulse counts, lag and error distributions
 are measurements for review. This script does not qualify a release.
 """
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from hashlib import sha256
 from itertools import accumulate, groupby
 import json
@@ -24,6 +24,8 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 import zlib
+
+from g1_rx_tracking import Q, tracking_error
 
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
 REFERENCE = ('b9137506e93b537b9f9953c8eebf504b9a688bee',
@@ -42,7 +44,7 @@ WITNESS_METER = '0a48c6af93d78735eedb3cd4a9b1df5a75de0762d4e8d69f15bc406710f4e5a
 WORK = dict(count=64, advanceMs=20, prefixSlots=48, prefixMaximumRate=2000, prefixJoinRate=2000,
             start=65536, finishMs=644, scopeMs=692, thermalPasses=6, eQuantum=1,
             feed=40, powered=True, moves=[[8, 0, 2]] * 64)
-GAIN, Q, CLOCK = 327, 65536, 16_000_000
+GAIN, CLOCK = 327, 16_000_000
 
 
 def digest(path):
@@ -267,25 +269,6 @@ def advance(raw, x, summary, rises, net):
     return base, times, rates, leads, sum(map(abs, changes))
 
 
-def tracking_error(start, times, rates, base, rises, net):
-    """Half-open intervals. Apply all events at the left edge, in Q16 units."""
-    begin, end = times[start-1], rises[-1]
-    assert begin < end and times[-1] < end
-    points = sorted(set(c for c in times + base + rises if begin <= c <= end))
-    area = signed = peak = above = 0
-    for a, b in zip(points, points[1:]):
-        actual = net[bisect_right(rises, a)] - bisect_right(base, a)
-        error = actual * Q - rates[bisect_right(times, a)-1] * GAIN
-        area += abs(error) * (b-a)
-        signed += error * (b-a)
-        peak = max(peak, abs(error))
-        if abs(error) > Q:
-            above += b-a
-    return dict(firstSetter=start, beginCycle=begin, endCycle=end, cycles=end-begin,
-                absoluteStepCycles=area/Q, meanAbsoluteSteps=area/Q/(end-begin),
-                meanSignedSteps=signed/Q/(end-begin), peakAbsoluteSteps=peak/Q, aboveOneCycles=above)
-
-
 def observe(raw, report, board, seed):
     x = check_path(raw, report, board, seed)
     frame, gap = arrivals(raw, report, board)
@@ -306,8 +289,8 @@ def observe(raw, report, board, seed):
         reverseAtX=[bisect_left(x, c) for c in reverse], reverseCycles=reverse,
         lastXrise=x[-1], lastEfall=e['pulses'][-1]['fall'], afterXcycles=e['pulses'][-1]['fall']-x[-1],
         tail=tail, txOrder=raw['actualTx'].get('emptyCompletionStore'),
-        pathError=tracking_error(1, times, rates, base, rises, net),
-        tailError=tracking_error(503, times, rates, base, rises, net))
+        pathError=tracking_error(1, times, rates, base, rises, net, gain=GAIN),
+        tailError=tracking_error(503, times, rates, base, rises, net, gain=GAIN))
     return metrics, by_x, leads
 
 
