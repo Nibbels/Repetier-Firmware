@@ -181,9 +181,19 @@ def verify(ins, labels, target, cost, mask):
     fail=nxt(nxt(pc))
     assert op(fail)=="call" and "failHeaterLease()" in labels[dest(fail)] and nxt(fail)==vc
     pc=nxt(vc)
-    assert (op(pc),arg(pc))==("and","r24, r24") and op(nxt(pc))=="brne"
-    rejected=nxt(nxt(pc))
-    assert op(rejected)=="rjmp" and dest(nxt(pc))==nxt(rejected)
+    assert (op(pc),arg(pc))==("and","r24, r24")
+    branch=nxt(pc)
+    # A short BREQ jumps directly to the zero-duty path. The equivalent
+    # long form skips an RJMP on success. Prove the polarity in both cases.
+    if op(branch)=="breq":
+        failed=dest(branch)
+        accepted=nxt(branch)
+    else:
+        assert op(branch)=="brne"
+        rejected=nxt(branch)
+        assert op(rejected)=="rjmp" and dest(branch)==nxt(rejected)
+        failed=dest(rejected)
+        accepted=dest(branch)
     high=[]
     for site in vg:
         if op(site)=="sbi" and arg(site) in ("0x05, 4","0x0e, 2"):
@@ -194,7 +204,9 @@ def verify(ins, labels, target, cost, mask):
     assert len(high) in (2,3)
     for site in high:
         dominates(vg,pwm,vc,site)
-        assert not nx.has_path(vg,dest(rejected),site)
+        dominates(vg,pwm,branch,site)
+        assert nx.has_path(vg,accepted,site)
+        assert not nx.has_path(vg,failed,site)
     # watchdogActive=false cannot have live demands: startup/stop ownership
     # reviewed on the same source+ELF pin. Active progress failure latches
     # heaterLeaseFailed, making checkHeaterLeases return false.
