@@ -89,7 +89,13 @@ inline __attribute__((noinline)) float limitRestProfileSpeed(float requested,flo
         else hi=mid;
     }
     const float result=floatFromBits(lo);
-    rate=quantizedProfileRate(result,inverse,maximum);
+    // Adjacent normal lo,hi bracket the threshold T=root+1<=65535.
+    // The projected products Q straddle T so both factor products
+    // are normal (T/maximum >= 1/65535). With e=2^-23 and the two
+    // binary32 roundings, Q(hi)/Q(lo) <= (1+e)^3/(1-e)^2 < 1+6e.
+    // Hence T-Q(lo) < 6e*T < 1, so truncation gives root exactly.
+    // Retain the general projection for subnormal speed spacing.
+    rate=lo>=0x00800000UL ? root : quantizedProfileRate(result,inverse,maximum);
     return result;
 }
 

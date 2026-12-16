@@ -264,6 +264,26 @@ int main(){
         }
     }
     std::puts("65536 projection maxima, all 256 near-unity predecessors, boundaries and nonfinites PASS");
+    // Every nonzero representable clipped root. An acceleration of 1
+    // and ceil(root^2/2) slots yields floor(sqrt(2*slots)) == root.
+    unsigned subnormal=0;
+    for(uint32_t root=1;root<65535;++root)
+    for(uint32_t maximum:{root+1,65535u})
+    for(int exponent:{-120,0,120,126,127}){
+        const float requested=std::ldexp(1.f,-exponent);
+        const float inverse=std::ldexp(1.f,exponent);
+        uint16_t rate=0;
+        const float cap=limitRestProfileSpeed(requested,inverse,uint16_t(maximum),
+            1,(root*root+1)/2,rate);
+        assert(cap>0 && cap<requested);
+        const float accepted=maximum*(cap*inverse);
+        const float rejected=maximum*(std::nextafter(cap,requested)*inverse);
+        assert(accepted<root+1 && rejected>=root+1);
+        assert(rate==uint16_t(accepted));
+        if(bits(cap)<0x00800000UL) ++subnormal;
+    }
+    assert(subnormal);
+    std::printf("655340 clipped projections including %u subnormal caps PASS\n",subnormal);
     std::mt19937 rng(3201597);
     unsigned nonzero=0,changedPrimary=0;
     for(unsigned i=0;i<20000;++i){
