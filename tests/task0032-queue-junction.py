@@ -261,6 +261,15 @@ static void projectionCases(){
     n=p; n.lookahead.invFullSpeed=std::nextafter(p.lookahead.invFullSpeed,0.f); compare(p,n);
     n=p; --n.lookahead.accelerationPrim; compare(p,n);
     n=p; --n.stepsRemaining; compare(p,n);
+    // Same geometric projection, different signed component or E demand.
+    // Force every zero-jump guard to matter on the fast single-axis path.
+    n=p; n.lookahead.speedX=-p.lookahead.speedX; compare(p,n);
+    n=p; n.lookahead.speedE=-p.lookahead.speedE; compare(p,n);
+    n=p; n.lookahead.speedE=0; compare(p,n);
+    n=p; n.lookahead.invFullSpeed*=16; compare(p,n);
+    const PrintLine y=make({{0,32,0,4}},8000,1000000);
+    compare(y,y);
+    n=y; n.lookahead.speedY=-y.lookahead.speedY; compare(y,n);
 
     // Same projection and envelope with real changes in direction and
     // material demand. The XY, Z and E budgets must still be applied first.
@@ -277,7 +286,7 @@ static void projectionCases(){
         compare(prev,next);
         ++pairs;
     }
-    std::printf("%u shared projections and five single-boundary cases PASS\n",pairs);
+    std::printf("%u shared projections and eleven single-boundary cases PASS\n",pairs);
 }
 int main(){
     projectionCases();
@@ -427,6 +436,9 @@ with tempfile.TemporaryDirectory() as d:
         run(cpp.replace(actual,actual.replace(before,after,1),1),label,assertion)
     print("3 source-level two-guard publication negative controls PASS")
     for label,condition in (
+        ("unequal-x","bits(from.speedX)==bits(to.speedX)"),
+        ("unequal-y","bits(from.speedY)==bits(to.speedY)"),
+        ("unequal-e","bits(from.speedE)==bits(to.speedE)"),
         ("missing-maximum", "maximum==next.stepProfile.vMax"),
         ("missing-inverse", "inv==bits(to.invFullSpeed)"),
         ("missing-acceleration", "from.accelerationPrim==to.accelerationPrim"),
@@ -435,4 +447,4 @@ with tempfile.TemporaryDirectory() as d:
         assert actual.count(condition)==1,label
         run(cpp.replace(actual,actual.replace(condition,"true")),label,
             "out==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart")
-    print("4 source-level projection negative controls PASS")
+    print("7 source-level projection negative controls PASS")

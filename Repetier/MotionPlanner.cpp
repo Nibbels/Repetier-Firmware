@@ -384,10 +384,23 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
     const auto& to=next.lookahead;
     float join=RMath::min(previous.fullSpeed,next.fullSpeed);
 
+    using namespace MotionNumericDomain;
+    const uint8_t axes=(previous.dir|next.dir)&0x70;
+    const uint32_t inv=bits(from.invFullSpeed);
+    // Identical stored components and reciprocal imply identical rounded
+    // products. Limit both operands to magnitudes below 2^63 so even
+    // artificial profiles cannot overflow and turn inf-inf into zero.
+    // Keep the rounding budgets, demand, direction and stop checks.
+    const bool sameScale=(axes==(16<<X_AXIS) || axes==(16<<Y_AXIS)) && inv==bits(to.invFullSpeed);
+    const bool repeatedVector=sameScale && inv<0x5f000000UL &&
+        bits(from.speedX)==bits(to.speedX) && bits(from.speedY)==bits(to.speedY) &&
+        bits(from.speedE)==bits(to.speedE) && bits(fabs(from.speedX))<0x5f000000UL &&
+        bits(fabs(from.speedY))<0x5f000000UL && bits(fabs(from.speedE))<0x5f000000UL;
+
     // L1 bounds the actual XY velocity-vector change conservatively.
     // Reserve independent endpoint truncation and reduced-rate transfer
     // error (up to three axis steps/s on each component).
-    const float xyJump=fabs(to.speedX*to.invFullSpeed-from.speedX*from.invFullSpeed)
+    const float xyJump=repeatedVector ? 0.0f : fabs(to.speedX*to.invFullSpeed-from.speedX*from.invFullSpeed)
         +fabs(to.speedY*to.invFullSpeed-from.speedY*from.invFullSpeed);
     const float xyBudget=Printer::xyJerkLimit()
         -3.0f*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
@@ -399,7 +412,7 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
         join=limitJump(join,jump,budget);
     }
     if ((previous.dir|next.dir)&(16<<E_AXIS)) {
-        const float jump=fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
+        const float jump=repeatedVector ? 0.0f : fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
         const float budget=Extruder::motionJerk()-3.0f*Printer::mmPerStep(E_AXIS);
         join=limitJump(join,jump,budget);
     }
@@ -413,14 +426,10 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
     // Three binary32 roundings move r+0.5 by <0.023 (max<=31250), so
     // Q(x)=r < Q(join). Monotonicity gives x<=join. The greatest accepted
     // speed also projects to r. Keep all jump checks and the general path.
-    using namespace MotionNumericDomain;
     const uint16_t maximum=previous.stepProfile.vMax;
-    const uint32_t inv=bits(from.invFullSpeed);
     // Keep multi-axis and Z pairs on the original service path. Faster
     // pair admission changes refill timing on short diagonal segments.
-    const uint8_t axes=(previous.dir|next.dir)&0x70;
-    if ((axes==(16<<X_AXIS) || axes==(16<<Y_AXIS)) &&
-        maximum==next.stepProfile.vMax && inv==bits(to.invFullSpeed) &&
+    if (sameScale && maximum==next.stepProfile.vMax &&
         from.accelerationPrim==to.accelerationPrim && previousSteps==uint32_t(next.stepsRemaining) &&
         inv>=0x00800000UL && inv<0x77000000UL && maximum && maximum<=31250 &&
         positive(join) && primaryAccelerationFits(from.accelerationPrim) &&

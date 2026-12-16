@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # Carrying an existing supply limit into a deep queue cannot raise
     # the requested or axis ceiling. Recheck actual periods and timing.
-    queue_witness.LOOKAHEAD_SCHEMA: '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38',
+    queue_witness.LOOKAHEAD_SCHEMA: '009e9605e0c839fb469a37457b63e01eb94877149344202cb136a2973fefc99c',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }

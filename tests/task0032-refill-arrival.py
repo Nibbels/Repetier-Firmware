@@ -205,6 +205,9 @@ UNIT = 1 << 23
 # steps and per-slot ceilings. Re-measure every linked cost separately.
 # The unchanged binary32 scale now precedes the interval branch.
 # primarySteps is positive and unchanged. Recheck all linked timing.
+# For identical finite normalized planar components the difference
+# is zero. This changes no geometry, vMax, base or activation rule.
+# Requalify actual history, linked work, service, lead and E separately.
 # Mixed XY supply changes realized vMax and the subsequent queue history.
 # The same arrival inequality applies per newly admitted immutable vMax.
 # The command/axis ceilings, signed base ledger and slot ownership remain.
@@ -246,7 +249,7 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # Deep-queue pacing only limits new primary rates. No change to
     # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38',
+    'Repetier/MotionPlanner.cpp': '009e9605e0c839fb469a37457b63e01eb94877149344202cb136a2973fefc99c',
     'Repetier/MotionNumericDomain.h': '8e12dd3e39261f19f66854ebe63bb96366fa0861291b6d11bc50f7c7eb749f4d',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
