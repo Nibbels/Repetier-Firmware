@@ -9,9 +9,9 @@ permissions:
   contents: read
   actions: read
 env:
-  DIAGNOSIS: 596c10c22bdb24d37ab49e27abaa3279db7d18cd
-  TESTED: c85a75fa0889f762e56b5e4c800eefcb4153e9f2
-  TRIAL: slotaxis
+  DIAGNOSIS: e44b7fa9f176053c25851fb28928d309301461f9
+  TESTED: 18cb87a247fac7ec1d61fa593e50e5f334db1164
+  TRIAL: slotcurve
 jobs:
   inputs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
