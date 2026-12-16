@@ -314,6 +314,9 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     clock = NestedE(c, False, charge.cmp_gate, entry_gate=charge.entry_gate, cmp_pre_gate=charge.cmp_pre_gate,
         rx=rx, rx_bounds=receiver_bounds(transport), tx=tx,
         tx_bounds=transmitter_bounds(transport), peripherals=per)
+    gate=irq['17']['pendingAdvanceGate'].get('idleCorrectionAdmissionGate')
+    clock.idle_gate=int(gate,16) if gate else None
+    clock.idle_checks=0
     clock.watch_lead()
     # The base constructor retains its original single-G1 oracle. These
     # observers are attached before the first timed foreground instruction.
@@ -517,6 +520,9 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             result['newGenerationEnergyBoundaries']['scope'] = (
                 'Post-Timer1 SRAM, consumed periods and raw Timer1 observations; '
                 'complete declared heterogeneous X generations, interpreted separately offline')
+    if gate:
+        assert clock.idle_checks>0
+        result['idleChecks']=clock.idle_checks
     if slope:
         result['slope'] = slope.report(result)
     return result

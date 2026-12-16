@@ -42,6 +42,7 @@ def probe(source,archive,board,n,completed,slack):
                     a,b,d=self.rx.reads[x:x+3]
                     assert [q['id'] for q in (a,b,d)]==[x,x+1,x+3]
                     assert a['status']==b['status']==0 and d['status']==8
+                    assert slack is not None,('unexpected loss',self.rx.dropped,completed,a['readComplete'])
                     assert completed+1280-a['readComplete']==slack<=-24
                     raise AtAck(dict(board=board,commands=n+1,creditPeak=self.peak,firstComplete=completed,
                         readComplete=a['readComplete'],lastAck=self.received[-1]['receivedAt'],
@@ -69,7 +70,10 @@ def probe(source,archive,board,n,completed,slack):
                 assert r['maximumCompletedShiftHoldCycles']==max(0,-actual)
                 if actual<=0:
                     assert fifo['firstFailedConstraint']['requiredReadId']==18*n
-                assert actual==slack,(actual,slack)
+                if slack is None:
+                    assert actual>0 and fifo['sufficient'],(board,n,completed,actual)
+                else:
+                    assert actual==slack,(actual,slack)
                 raise AtAck(dict(board=board,commands=n+1,creditPeak=self.peak,firstComplete=completed,
                     readComplete=a['readComplete'],lastAck=self.received[-1]['receivedAt'],
                     threeComplete=c['complete'],nextStart=d['start'],slack=actual,shift=r['maximumCompletedShiftHoldCycles'],

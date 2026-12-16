@@ -1,45 +1,48 @@
-name: Task0032 joint qualification on Canonical 2929
+name: Task0032 idle correction comparison
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['tools/task0032/**']
+    paths: ['tools/task0032/**', '.github/workflows/task0032-joint-closeout.yml']
 permissions:
   contents: read
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17010664263'
+  CANONICAL: '17034583899'
+  MERGE: '8bd562a35a52b377ab70505ecf1fa2423234d828'
+  DIGEST: 'df6e25818796269b34ea73964bf0040ab5c3b03b52b5a75766cee496272059e5'
 jobs:
-  delayed:
+  compare:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+        mode: [regular, dynamic]
         include:
-          - {board: RF2000, n: 32, at: 8519679, slack: -8}
-          - {board: RF2000-X44, n: 64, at: 7581717, slack: -136}
-          - {board: RF2000-X44, n: 64, at: 7581829, slack: -24}
-          - {board: RF2000-X44, n: 64, at: 7581830, slack: -23}
-          - {board: RF2000-X44, n: 64, at: 7581853, slack: 0}
-          - {board: RF2000-X44, n: 64, at: 7581854, slack: 1}
+          - {board: RF2000, mode: fixed, args: '32 8519679'}
+          - {board: RF2000-X44, mode: fixed, args: '64 7581717'}
+          - {board: RF2000-X44, mode: fixed, args: '64 7581829'}
+          - {board: RF2000-X44, mode: fixed, args: '64 7581830'}
+          - {board: RF2000-X44, mode: fixed, args: '64 7581853'}
+          - {board: RF2000-X44, mode: fixed, args: '64 7581854'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Bind exact firmware and extract verified inputs
+      - name: Require exact candidate and verify AVR inputs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(git rev-parse HEAD:Repetier)" = 104b875b65536de5a9179ee6563e171f30da6e29
           cd "$RUNNER_TEMP"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
-          echo "85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d  firmware.zip" | sha256sum --check
+          echo "$DIGEST  firmware.zip" | sha256sum --check
           unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
               '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
-      - name: Require predicted loss, held byte or strict margin
+      - name: Verify the original and the newly observed timings
         run: |
           cd "$RUNNER_TEMP"
-          python3 "$GITHUB_WORKSPACE/tools/task0032/late_2929.py" evidence firmware.zip \
-            "${{ matrix.board }}" "${{ matrix.n }}" "${{ matrix.at }}" "${{ matrix.slack }}"
+          python3 "$GITHUB_WORKSPACE/tools/task0032/idle_check.py" evidence firmware.zip \
+            "$MERGE" "$DIGEST" "${{ matrix.board }}" "${{ matrix.mode }}" ${{ matrix.args }}

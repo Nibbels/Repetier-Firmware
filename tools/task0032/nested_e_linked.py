@@ -576,6 +576,13 @@ class NestedE:
         if self.foreground is not None:self.foreground.observe_mask(self.now(),c.flag(7))
         if self.vector is None and self.foreground is not None:
             self.foreground.boundary(pc)
+        if pc is not None and pc==getattr(self,'idle_gate',None):
+            assert self.vector==17 and self.resume is None and not c.flag(7)
+            assert all(x is None for x in (self.active,self.rx_active,self.peripheral_active,self.tx_active))
+            assert not c.mem[0x6f]&2 and c.get(0x88,2)==61000
+            assert not self.partial and self.arm is None and not self.base_stores
+            assert not any(pin in ('X','Y','Z') for pin,_,_ in c.edges)
+            self.idle_checks+=1
         if pc is not None and pc in (self.entry_gate,self.cmp_pre_gate,self.cmp_gate):
             # All three windows must lie between motion transactions, never
             # within an unfinished STEP, torn E publication or TOP write.
