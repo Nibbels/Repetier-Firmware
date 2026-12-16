@@ -70,12 +70,19 @@ def prepare(directory):
     import shutil
     base = directory / 'unpacked/usr/local/Repetier-Server'
     assert directory == Path(os.environ["RUNNER_TEMP"])
-    target = directory / 'motion'
+    for name in ('motion', 'short'):
+        insert(base, directory/name, name == 'short')
+
+
+def insert(base, target, short):
+    import shutil
     shutil.copytree(base, target)
     profile = target / 'firmware/repetier.xml'
     xml = profile.read_text()
     assert xml.count('@getip') == 1
     moves = [f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1, 257)]
+    if short:
+        moves = [f'G1 X{n / 16:.4f} E{n / 256:.8f} F4500' for n in range(1, 257)]
     profile.write_text(xml.replace('@getip', '\n        '.join(moves + ['@getip'])))
 
 
@@ -90,16 +97,21 @@ def g1(frame):
             return struct.unpack('<fff', frame[8:-2])
 
 
-def stream_moves(fd, frame, n, buf, gap):
+def stream_moves(fd, frame, n, buf, mode):
     """ACK immediately on a PTY. No actual 250000 baud wire or AVR delays here."""
     first = n
     start = time.monotonic()
+    short = mode == 'short'
+    gap = mode == 'gap'
+    packets = []
     largest = offered = acked = 0
     resends = 0
     previous = None
     restored = b""
     for i in range(1, 257):
-        assert n == first+i-1 and g1(frame) == (i/4, i/64, 3600.), (i, n, frame.hex())
+        expected = (i/16, i/256, 4500.) if short else (i/4, i/64, 3600.)
+        assert n == first+i-1 and g1(frame) == expected, (i, n, frame.hex())
+        packets.append(frame)
         if restored:
             assert restored.startswith(frame)
             restored = restored[len(frame):]
@@ -111,6 +123,16 @@ def stream_moves(fd, frame, n, buf, gap):
             deadline = time.monotonic()+.12
             while time.monotonic() < deadline:
                 buf += read(fd, .01)
+            waited = 0
+            if not buf:
+                # A line can disappear completely while the receiver is idle.
+                # GCodeInput::readFrame emits wait after >1000 ms, no partial.
+                buf += read(fd, 1.01)
+                if not buf:
+                    assert os.write(fd, b'wait\r\n') == 6
+                    waited = 1
+                    buf += read(fd, .75)
+                    print('successor after idle wait', buf.hex())
             sent = frame + buf
             print('non-ACKed bytes before gap', len(sent))
             assert 0 < len(buf) and len(sent) <= 127
@@ -136,7 +158,7 @@ def stream_moves(fd, frame, n, buf, gap):
             zeros = len(answer)-len(answer.lstrip(b'\0'))
             print('gap response', answer.hex(), 'seconds', round(latency, 6))
             assert latency < 2 and zeros >= 31 and answer[zeros:].startswith(frame)
-            print('gap captured', n, previous.hex(), sent.hex(), zeros, covered)
+            print('gap captured', n, previous.hex(), sent.hex(), zeros, covered, waited)
             resends += 1
             restored = sent[len(frame):]
             buf = answer[zeros+len(frame):]
@@ -154,6 +176,13 @@ def stream_moves(fd, frame, n, buf, gap):
         frame, n, _ = decode(buf)
         buf = buf[len(frame):]
     elapsed = time.monotonic()-start
+    digest = hashlib.sha256(b''.join(packets)).hexdigest()
+    print('G1 full SHA256', digest)
+    for i in ((152,) if short else (1,39)):
+        print('G1', i, 'to', i+47, hashlib.sha256(b''.join(packets[i-1:i+47])).hexdigest())
+    assert digest == ('5099457754f6dcf076016d4302b2875794c3ed37436b1a0df6ba0bcb56ecbff7'
+                      if short else
+                      '9d072a33053b7c2fe8f17deab1badb2fe18c2944cf847e1f47ecc596a6f81fd2')
     print('PTY G1 256', 'first N', first, 'last N', n, 'peak read before ACK', largest,
           'offered', offered, 'unique ACKed', acked, 'seconds', round(elapsed, 6),
           'offered B/s', round(offered/elapsed), 'ACKed B/s', round(acked/elapsed))
@@ -183,7 +212,7 @@ def respond(fd, proc, mode):
         started = True
         ack = b'ok' + (b' %d' % n if n is not None and m != 110 else b'') + b'\r\n'
         if mode != 'single' and identified and g1(frame):
-            return stream_moves(fd, frame, n, buf, mode == 'gap')
+            return stream_moves(fd, frame, n, buf, mode)
         if (mode == 'single' and identified and last is not None and
                 n == last+1 and frame[0] & 128 and m == 221):
             assert not buf and not read(fd, .12), 'extra data before request'
@@ -239,10 +268,11 @@ def main():
     assert all(t in printer for t in (device, '<pingPong>true', '<baudrate>250000', '<inputBufferSize>127'))
     mode, = sys.argv[1:]
     print('mode', mode)
-    assert mode in ('single', 'stream', 'gap')
+    assert mode in ('single', 'stream', 'short', 'gap')
     config = ROOT/'etc/RepetierServer.xml'
     if mode != 'single':
-        assert 'G1 X0.25 E0.015625 F3600' in (ROOT / 'firmware/repetier.xml').read_text()
+        text = (ROOT / 'firmware/repetier.xml').read_text()
+        assert ('G1 X0.0625 E0.00390625 F4500' if mode == 'short' else 'G1 X0.25 E0.015625 F3600') in text
         printer = printer.replace('<pingPong>true', '<pingPong>false')
     (STORE/'configs').mkdir()
     (STORE/'configs/rfx.xml').write_text(printer)
@@ -283,7 +313,7 @@ def check_receiver(observations):
         cpp = (source/'serial-protocol.cpp').read_text()
         entry = 'int main(int argc, char** argv) {'
         assert cpp.count(entry) == 1
-        hook = '\n    if(argc==6) {UsbSerial::begin(); ServerReplay::check(argv); return 0;}'
+        hook = '\n    if(argc==7) {UsbSerial::begin(); ServerReplay::check(argv); return 0;}'
         (tests/'serial-protocol.cpp').write_text(cpp.replace(entry, fixture.read_text()+'\n'+entry+hook))
         driver = (source/'serial-protocol.py').read_text()
         mark = '        subprocess.run([str(replay), "m3904-retired-wire"]'
@@ -294,8 +324,8 @@ def check_receiver(observations):
         (tests/'build.py').write_text(driver)
         subprocess.run([sys.executable, tests/'build.py'], cwd=stage, check=True)
         for mode in ('single', 'gap'):
-            pattern = rf'^{mode} captured (\d+) ([0-9a-f]+) ([0-9a-f]+) (\d+)(?: (\d+))?$'
-            (line, prev, window, zeros, count), = re.findall(pattern, observations, re.M)
+            pattern = rf'^{mode} captured (\d+) ([0-9a-f]+) ([0-9a-f]+) (\d+)(?: (\d+) ([01]))?$'
+            (line, prev, window, zeros, count, waited), = re.findall(pattern, observations, re.M)
             assert bool(count) == (mode == 'gap')
             for packet in (prev, window):
                 batch = bytes.fromhex(packet)
@@ -303,7 +333,7 @@ def check_receiver(observations):
                     frame, _, _ = decode(batch)
                     assert frame[0] & 128
                     batch = batch[len(frame):]
-            subprocess.run([stage/'peer', line, prev, window, zeros, count or '1'], check=True, timeout=5)
+            subprocess.run([stage/'peer', line, prev, window, zeros, count or '1', waited or '0'], check=True, timeout=5)
 
 
 if __name__ == '__main__':

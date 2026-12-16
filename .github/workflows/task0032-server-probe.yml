@@ -43,9 +43,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I tests/task0032_server_probe.py prepare "$RUNNER_TEMP"
-          for mode in single stream gap; do
+          for mode in single stream short gap; do
             vendor="$RUNNER_TEMP/unpacked/usr/local/Repetier-Server"
             if [[ "$mode" != single ]]; then vendor="$RUNNER_TEMP/motion"; fi
+            if [[ "$mode" == short ]]; then vendor="$RUNNER_TEMP/short"; fi
             docker run --rm --network none --read-only --user 1000:1000 \
             --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 \

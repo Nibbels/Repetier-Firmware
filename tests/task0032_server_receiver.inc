@@ -33,6 +33,17 @@ void check(char** argv) {
     assert(txDrain()=="ok "+std::to_string(n-1)+"\r\n" && replies.empty());
     expectN(n-1);
     assert(checkedStream==ReplayMode::Binary);
+    unsigned elapsed = 0;
+    if(std::stoul(argv[6])) {
+        assert(gap);
+        visitAt(1000);
+        assert(txDrain().empty() && replies.empty());
+        elapsed = 1100;
+        visitAt(elapsed);
+        drainCanonicalTx();
+        assert(replies=="wait\r\n");
+        replies.clear();
+    }
     // Either a wrong checksum or the complete disappearance of a line,
     // with its valid successor already present. No physical loss flag.
     if(gap) {
@@ -42,20 +53,20 @@ void check(char** argv) {
         damaged.back() ^= 1;
         rxFeed(damaged);
     }
-    visitAt(1);
+    visitAt(elapsed+1);
     drainCanonicalTx();
     const auto prefix = gap ? "" : "Error:Wrong checksum\r\n";
     assert(replies==std::string(prefix)+"\r\nResend:"+std::to_string(n)+"\r\nok\r\n");
     replies.clear();
     assert(recovery.phase()==ReplayPhase::Sending && recovery.requests()==1);
     assert(!GCodeInput::peekCurrentCommand() && !dispatchedCommands && !UsbSerial::available());
-    visitAt(2);
+    visitAt(elapsed+2);
     assert(recovery.phase()==ReplayPhase::Waiting);
     // Worst batching for this observed resend: queue zeros and the whole
     // previously outstanding window at once, then inspect each admission.
     rxFeed(std::string(zeros, '\0')+outstanding);
     for(unsigned i=0; i<count; ++i) {
-        visitAt(100+i);
+        visitAt(elapsed+100+i);
         assert(recovery.phase()==ReplayPhase::Healthy && !recovery.requests());
         assert(serialReceive.lastLineNumber==n+i && txDrain()=="ok "+std::to_string(n+i)+"\r\n");
         auto* code = GCodeInput::peekCurrentCommand();
