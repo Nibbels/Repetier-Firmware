@@ -1320,10 +1320,10 @@ void UIDisplay::fastAction() {
     InterruptProtectedBlock noInts;
     const int16_t nextAction = ui_check_keys();
 
-    if (lastButtonAction != nextAction) {
+    const int16_t previous = lastButtonAction;
+    if (previous != nextAction) {
         const millis_t now = HAL::timeInMilliseconds();
-        if (jogKeys_.watching())
-            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, keyDebounceMs);
+        jogKeys_.edge(previous, nextAction, now, lastButtonStart, keyDebounceMs);
         lastButtonStart = now;
         lastButtonAction = nextAction;
     }

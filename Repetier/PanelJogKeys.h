@@ -10,7 +10,6 @@ public:
     static constexpr uint16_t HoldMs = 250;
 
     bool active() const { return state_ >= State::WaitNeutral; }
-    bool watching() const { return state_ != State::Off; }
     bool leaving() const { return state_ == State::Leaving; }
     bool braking() const { return brake_; }
     void acknowledgeBrake() { brake_ = false; }
@@ -25,15 +24,19 @@ public:
         state_ = raw ? State::WaitNeutral : State::Ready;
     }
 
-    void edge(int previous, int next, uint32_t elapsed, uint8_t debounceMs) {
+    void edge(int previous, int next, uint32_t now, const volatile uint32_t& started, uint8_t debounceMs) {
         const State state = state_;
         if (state == State::Leaving) {
             if (!next) state_ = State::Off;
         } else if (state >= State::WaitNeutral) {
             if (state == State::Hold) brake_ = true;
             if (!next) {
-                if (state == State::Press && !tap_ && elapsed > debounceMs && elapsed < HoldMs)
-                    tap_ = previous;
+                // Only a possible tap needs the old timestamp. In particular,
+                // releasing a held key must request the brake without this work.
+                if (state == State::Press && !tap_) {
+                    const uint32_t elapsed = now - started;
+                    if (elapsed > debounceMs && elapsed < HoldMs) tap_ = previous;
+                }
                 state_ = State::Ready;
             } else if (!previous && state == State::Ready) {
                 state_ = State::Press;

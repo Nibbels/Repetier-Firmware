@@ -42,6 +42,24 @@ def prefix_mutations(receiver):
     )
 
 
+def recovery_cases():
+    yield "rx-full"
+    yield "rx-text"
+    for mode, size in (("ascii", 12), ("v1", 7), ("v2", 10)):
+        for delay in (1999, 2000, 2001):
+            for case in ("handoff", "rollover", "buffered"):
+                yield f"rx-{mode}-{case}-{delay}"
+        yield f"rx-{mode}-stalled-2000"
+        for cut in range(1, size):
+            for case in ("idle", "rest", "retry", "exhaust"):
+                yield f"rx-{mode}-{case}-{cut}"
+        for index in range(3 * size):  # FE, DOR and UPE at each byte
+            for case in ("wire", "replaywire"):
+                yield f"rx-{mode}-{case}-{index}"
+        for case in ("ring", "replayring", "ordered", "wrap", "before", "after"):
+            yield f"rx-{mode}-{case}-0"
+
+
 def main():
     tests = Path(__file__).resolve().parent
     firmware = tests.parent / "Repetier"
@@ -162,6 +180,11 @@ def main():
                          "id-m117-alias", "id-t-alias", "id-t-param-alias", "id-m206-t-alias",
                          "id-m112-alias", "id-oversized"):
             subprocess.run([str(replay),scenario],check=True,timeout=10)
+        cases = tuple(recovery_cases())
+        assert len(cases) == len(set(cases)) == 328
+        for case in cases:
+            subprocess.run([replay, case], check=True, timeout=10, stdout=subprocess.DEVNULL)
+        print("Serial recovery partial frames, repeated faults, ACK order, wrap and handoff: 328 PASS", flush=True)
         uart_replay=build/"uart-replay"
         subprocess.run(compiler+[str(tests/"usb-serial.cpp"),"-o",str(uart_replay)],check=True)
         subprocess.run([str(uart_replay)],check=True,timeout=10)
