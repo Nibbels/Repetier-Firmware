@@ -12,6 +12,7 @@ import sys
 from zipfile import ZipFile
 
 import g1_stream_linked as stream
+from held_reverse import EXPECTED, negative_trial
 from fade_2929 import Fade, UNIT
 from joint_windows import BOARDS, analyze
 from mesh_host_credit import CreditHost
@@ -90,7 +91,7 @@ class TailFade(Fade):
         extra,rem=divmod(sum(u for _,u,_ in self.steps),UNIT)
         assert extra==sum(q for _,_,q in self.steps)>0 and rem==self.remainder
         assert extra==sum(1 for x in e['publications'] if x['kind']=='ecmp')
-        assert sum(p['sign'] for p in e['pulses'])==e['signedPhysicalSteps']==expected+extra
+        assert sum(p['sign'] for p in e['pulses'])==e['signedPhysicalSteps']==expected+extra-e['finalPending']
         data.update(extra=extra,remainder=rem)
         return data
 
@@ -121,7 +122,11 @@ def run(evidence,archive,board,n):
         try:
             if tail:
                 stream.CreditHost=Late
-            row=stream.trial(mod,img,irq,transport,name,tx,slope=fade)
+            from warmup_observer import observe_warmups
+            key=board,n,at
+            trial=negative_trial(key) if key in EXPECTED else stream.trial
+            with observe_warmups():
+                row=trial(mod,img,irq,transport,name,tx,slope=fade)
         finally:
             stream.CreditHost=CreditHost
         # The joint witness consumes the serialized trace (lists, string keys).
@@ -131,12 +136,15 @@ def run(evidence,archive,board,n):
         p,e,s=row['actualPlanner'],row['extrusion'],row['slope']
         assert len(host['acknowledgements'])==len(row['actualCommands']['executions'])==len(p['publications'])==count
         assert host['peakReservedBytes']==126 and heat['rx']==18*count and heat['grants']==grants
-        assert e['finalLead']==e['finalPending']==p['countEvents'][-1]['count']==0
+        assert e['finalLead']==p['countEvents'][-1]['count']==0
+        assert e['finalPending']==(-1 if key in EXPECTED else 0)
+        if tail and (board,n) in {k[:2] for k in EXPECTED}:
+            assert key in EXPECTED
         assert p['signedNominalXYZ']==[688+round(256/n)*int(tail),0,0]
         assert p['signedPhysicalXYZ']==[p['signedNominalXYZ'][0],0,s['finalTarget']-s['initialTarget']]
         report=dict(board=board,n=n,bytes=heat['rx'],fifoSlack=stats['fifoSlack'],udr=stats['udr'],
             ovf=stats['ovfAck'],pwm=stats['pwmRearm'],peak=e['maximumObservedPending'],
-            net=e['signedPhysicalSteps'],extra=s['extra'],xyz=p['signedPhysicalXYZ'],
+            net=e['signedPhysicalSteps'],pending=e['finalPending'],extra=s['extra'],xyz=p['signedPhysicalXYZ'],
             ackRate=round(row['actualCreditPacedBytesPerSecondThroughLastAck'],2),
             lastAck=host['acknowledgements'][-1]['receivedAt'],
             retired=p['generations'][-1]['retirementCycle'],releaseProof=False)
@@ -153,7 +161,7 @@ def run(evidence,archive,board,n):
         report.update(complete=at,read=first['readComplete'],earlierAcksOpen=earlier,
                       queuedAt=host['commands'][n]['queued'],prefixHash=sha256(bytes(
             x['value'] for x in reads[:n*18])).hexdigest())
-        print('DRAIN',json.dumps(report,sort_keys=True),flush=True)
+        print('HELD_TAIL' if key in EXPECTED else 'DRAIN',json.dumps(report,sort_keys=True),flush=True)
         return report
 
     refs=replay_store_orders(replay)
