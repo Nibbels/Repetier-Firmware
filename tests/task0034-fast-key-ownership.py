@@ -17,7 +17,7 @@ for path in (root/"Repetier").iterdir():
 assert callers==[("HAL.cpp","uid.fastAction();")],callers
 assert "ISR(PWM_TIMER_VECTOR)" in hal
 assert "UI_FLAG_KEY_TEST_RUNNING" not in src
-body=src[src.index("__attribute__((noinline)) void UIDisplay::recordButtonEdge("):src.index("} // fastAction")]+ "}\n"
+body=src[src.index("void UIDisplay::fastAction()"):src.index("} // fastAction")]+ "}\n"
 timing=src[src.index("// Panel input and status-page timing."):src.index("bool UIMenuEntry::showEntry()")]
 harness=r'''
 #include <cassert>
@@ -46,9 +46,8 @@ namespace PrintLine {
 struct UIDisplay {
     uint8_t flags;
     int16_t lastButtonAction; PanelJogKeys jogKeys_;
-    uint32_t lastButtonStart;
+    volatile uint32_t lastButtonStart;
     int16_t ui_check_keys()const{assert(!irq);++reads;return rawKey;}
-    void recordButtonEdge(int16_t, int16_t);
     void fastAction();
 };
 ''' + body + r'''
@@ -65,9 +64,10 @@ int main(){
                             UIDisplay u{uint8_t(flags),old,{},0x12345678u};
                             if (jog) {
                                 u.jogKeys_.enter(0);
-                                u.jogKeys_.edge(0,jog,0,keyDebounceMs);
+                                const uint32_t start=0;
+                                u.jogKeys_.edge(0,jog,0,start,keyDebounceMs);
                                 bool held=false;assert(u.jogKeys_.take(jog,250,held)==jog && held);
-                                if(old!=jog)u.jogKeys_.edge(jog,old,300,keyDebounceMs);
+                                if(old!=jog)u.jogKeys_.edge(jog,old,300,start,keyDebounceMs);
                             }
                             u.fastAction();
                             assert(irq==enabled && reads==1 && u.flags==flags);
@@ -107,4 +107,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                     "-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
-print("Task0034 fast key ownership: 49152 state combinations, both entry I states PASS")
+print("Task0034 fast key ownership: 49152 state combinations, 14 wrap cases, both entry I states PASS")

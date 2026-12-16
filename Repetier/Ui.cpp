@@ -1313,16 +1313,6 @@ bool UIDisplay::needsFastKeyService(millis_t now) const {
     return now - lastEdge < 20000;
 }
 
-// Keep the clock and 32-bit jog timing off the common PWM interrupt path.
-// The caller holds the same interrupt lock through the direct-stop check.
-__attribute__((noinline)) void UIDisplay::recordButtonEdge(int16_t previous, int16_t next) {
-    const millis_t now = HAL::timeInMilliseconds();
-    if (jogKeys_.watching())
-        jogKeys_.edge(previous, next, now - lastButtonStart, keyDebounceMs);
-    lastButtonStart = now;
-    lastButtonAction = next;
-}
-
 void UIDisplay::fastAction() {
     // The PWM ISR is the sole production caller and does not nest itself.
     // Keep an interrupt lock for the key snapshot and direct-stop operation,
@@ -1331,8 +1321,12 @@ void UIDisplay::fastAction() {
     const int16_t nextAction = ui_check_keys();
 
     const int16_t previous = lastButtonAction;
-    if (previous != nextAction)
-        recordButtonEdge(previous, nextAction);
+    if (previous != nextAction) {
+        const millis_t now = HAL::timeInMilliseconds();
+        jogKeys_.edge(previous, nextAction, now, lastButtonStart, keyDebounceMs);
+        lastButtonStart = now;
+        lastButtonAction = nextAction;
+    }
 
     if (jogKeys_.braking() && PrintLine::hasStoppableDirectMove())
         PrintLine::stopDirectMove();

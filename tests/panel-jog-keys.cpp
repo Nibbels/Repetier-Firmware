@@ -72,7 +72,6 @@ public:
     std::vector<int> actions;
     bool maintenanceOpen()const{return jogKeys_.active();}
     bool maintenanceHoldCurrentLocked()const{return jogKeys_.holding(lastButtonAction);}
-    void recordButtonEdge(int16_t, int16_t);
     int16_t ui_check_keys() const;void slowAction();void fastAction();void executeAction(int);
     void closeMaintenance();void leaveMaintenanceForHost();void captureJogOrigin();
     bool serviceMaintenanceKeys(int,millis_t);float maintenanceMM(uint8_t)const;

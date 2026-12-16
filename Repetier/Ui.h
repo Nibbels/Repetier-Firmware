@@ -309,7 +309,6 @@ private:
     int32_t jogOrigin_[4];
     int pendingMaintenanceAction_ = 0;
     bool maintenanceFromPause_ = false;
-    void recordButtonEdge(int16_t previous, int16_t next);
     bool serviceMaintenanceKeys(int raw, millis_t started);
     void closeMaintenance();
     void captureJogOrigin();
