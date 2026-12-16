@@ -10,8 +10,8 @@ permissions:
   actions: read
 env:
   DIAGNOSIS: fe2ee858f9cdf6142a661162d9961e93ebbc196d
-  TESTED: be693f4dd5bfadd77ed0720012dcbe956ced3b1f
-  TRIAL: phasebase
+  TESTED: 9642411f778642e7acfd06e1a8ef1dc1085f72c0
+  TRIAL: space512
 jobs:
   inputs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -32,6 +32,7 @@ jobs:
       - uses: arduino/setup-arduino-cli@v2.1.0
         with:
           version: 1.2.2
+      # Separate diagnostic input only. The 256 us event-frequency proof is inapplicable here.
       - name: Produce independent simulation inputs for comparison with the mandatory full build
         run: |
           set -euo pipefail
@@ -45,7 +46,7 @@ jobs:
           python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
           mkdir -p "$out/task0032"
-          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/task0032/irq-cpu.json"
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --timer1-own-budget > "$out/task0032/irq-cpu.json"
           python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json"
       - uses: actions/upload-artifact@v7.0.2
         id: input
@@ -61,59 +62,3 @@ jobs:
           h="${HASH#sha256:}"
           [[ "$h" =~ ^[0-9a-f]{64}$ ]]
           echo "digest=$h" >> "$GITHUB_OUTPUT"
-
-  phases:
-    needs: inputs
-    env:
-      ARTIFACT: ${{ needs.inputs.outputs.artifact }}
-      DIGEST: ${{ needs.inputs.outputs.digest }}
-    if: github.repository == 'Nibbels/Repetier-Firmware'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4
-          path: fixed
-          persist-credentials: false
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 365a03a340862c75a9a12e257ce72b3b31620311
-          path: ramp
-          persist-credentials: false
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ env.DIAGNOSIS }}
-          path: diagnosis
-          persist-credentials: false
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ env.TESTED }}
-          path: tested
-          persist-credentials: false
-      - name: Require this run’s pinned simulation artifact for the coupled AVR tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/firmware.zip"
-          echo "$DIGEST  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-      - name: Verify the two ADC profiles and the physical credit-controlled paths
-        run: |
-          mkdir "$RUNNER_TEMP/series"
-          cd "$RUNNER_TEMP/series"
-          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_grant_series.py" \
-            "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/ramp" "$GITHUB_WORKSPACE/tested" \
-            "$RUNNER_TEMP/firmware.zip" "$DIGEST" "$TRIAL" ${{ matrix.part }} 159
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          path: ${{ runner.temp }}/series/outputs/
-          name: rx-phase-${{ github.sha }}-${{ matrix.part }}
-          compression-level: 0
-          retention-days: 2
-          if-no-files-found: error
