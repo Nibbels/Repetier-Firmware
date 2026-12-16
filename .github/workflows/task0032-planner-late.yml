@@ -8,9 +8,9 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17060214063'
-  TARGET_SHA: 'c8a4762856430d9c0c0c4257225ac11cefad6b9e'
-  ZIP_SHA: 'd87d2bd5032fff0d4c7720a4100b777c8d6f858ad94fc39a839ba5bb3ce0d5f1'
+  CANONICAL: '17060283465'
+  TARGET_SHA: '5cceaadf9b181a567c60b210bcd4cb5f21aaca25'
+  ZIP_SHA: '8b6b13f20127d7f486b192eceea35ad022b0c7a3099a7510371f6de7cbde4159'
 jobs:
   frontier:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -41,7 +41,7 @@ jobs:
       - name: Bound the first read, replay the full command and check retirement
         run: |
           cd "$RUNNER_TEMP"
-          PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5" python3 "$GITHUB_WORKSPACE/tools/task0032-planner-late.py" evidence firmware.zip "${{ matrix.board }}" "${{ matrix.n }}"
+          PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5" python3 "$GITHUB_WORKSPACE/tools/task0032-planner-late.py" evidence firmware.zip "${{ matrix.board }}" "${{ matrix.n }}"
 
   fixed:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -68,4 +68,4 @@ jobs:
       - name: Reproduce held reverse controls on the identical wire
         run: |
           cd "$RUNNER_TEMP"
-          PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5" python3 "$GITHUB_WORKSPACE/tools/task0032-v2-fixed.py" evidence firmware.zip "${{ matrix.board }}" "${{ matrix.mode }}"
+          PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5" python3 "$GITHUB_WORKSPACE/tools/task0032-v2-fixed.py" evidence firmware.zip "${{ matrix.board }}" "${{ matrix.mode }}"
