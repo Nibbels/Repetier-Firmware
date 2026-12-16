@@ -87,13 +87,17 @@ class PairedAdmissionTest(unittest.TestCase):
 
     def check(self, *, change=None, omit=None, gap=False, extra=None):
         # Both disabled/not-pending exits converge on a long closed tail
-        # or on the two ordinary CMP openings. A terminal bypass stays closed.
+        # or on CMP service or an idle correction. The two-cycle idle
+        # branch replaces two closed NOPs. The terminal bypass stays closed.
         ops = [
             ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"), ("first_cli", "cli"),
             ("enable", "lds r0, 0x006e"), ("mask", "sbrs r0, 1"), ("disabled", "rjmp dispatch"),
             ("flag", "sbis 0x15, 1"), ("absent", "rjmp dispatch"),
             ("e", "sei"), ("e_nop", "nop"), ("e_cli", "cli"), ("dispatch", "breq pre"),
-            *[(f"tail{i}", "nop") for i in range(12)], ("done", "reti"),
+            ("idle_test", "breq idle"),
+            *[(f"tail{i}", "nop") for i in range(10)], ("done", "reti"),
+            ("idle", "sei"), ("idle_a", "nop"), ("idle_b", "nop"), ("idle_cli", "cli"),
+            ("idle_ret", "reti"),
             ("pre", "sei"), *[(f"pre{i}", "nop") for i in range(4)], ("pre_cli", "cli"),
             ("post", "sei"), *[(f"post{i}", "nop") for i in range(3)], ("post_cli", "cli"),
             ("resume", "nop"), ("end", "reti"),
@@ -138,7 +142,9 @@ class PairedAdmissionTest(unittest.TestCase):
         # With later visibility the unrestricted closed tail remains possible.
         for context in ("afterGate", "afterE"):
             self.assertEqual(paths[context]["toReti"], 30)
-            self.assertEqual(paths[context]["toOpen"], 15)
+            # The path to idle traverses one extra two-cycle branch.
+            self.assertEqual(paths[context]["toOpen"], 15+2)
+        self.assertNotEqual(report["idleCorrectionAdmissionGate"], report["gateEntry"])
 
     def test_invalid_pair_rejected(self):
         for mutation in (
@@ -150,6 +156,8 @@ class PairedAdmissionTest(unittest.TestCase):
             dict(extra=("post_cli", "enable")), dict(extra=("post_cli", "e")),
             dict(extra=("post_cli", "first_cli")), dict(extra=("post_cli", "e_cli")),
             dict(extra=("first_cli", "dispatch")),
+            dict(omit="idle_a"), dict(omit="idle_cli"),
+            dict(extra=("dispatch", "idle_b")),
         ):
             with self.subTest(mutation=mutation), self.assertRaises((AssertionError, ValueError)):
                 self.check(**mutation)
