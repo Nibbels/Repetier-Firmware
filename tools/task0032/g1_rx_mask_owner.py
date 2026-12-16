@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Recover foreground PCs at two minimum UART reserves, with no injected delay.
+"""Recover foreground PCs at three minimum UART reserves, with no injected delay.
 
 Arguments: bound meter directory, build ZIP, extracted build and checked capture
-RF2000.sweep.on.{60,75}.p12000.z. Use separate processes for paired-ramp-64
-and projecteq-fixed-64. The .z file must reproduce in full after decompression.
+RF2000.sweep.on.{60,75}.p12000.z for paired-ramp-64 and projecteq-fixed-64,
+or RF2000.sweep.on.60.p320.z for slotaxis-ramp-64. Use separate processes.
+The .z file must reproduce in full after decompression.
 """
 from hashlib import sha256
 import json
@@ -18,7 +19,9 @@ import zlib
 # feed, minimum, byte, offset of byte completion from start of mask, CLI byte PC,
 # exclusive cycles up to read: masked foreground, other foreground, PWM,
 # Timer1 (without nested handlers), timer overflow, UART through UDR read.
+SLOTAXIS = '949a4ab4e3ae30b2b8be4ef63a379987542de58d054a3e61903a892fd3fb4d5e'
 CASES = {
+    SLOTAXIS: (60, 192, 3729, 81, 0x1207c, (271, 0, 561, 143, 80, 33)),
     'e098e179ff6fc84a9a110c4af1be0eebbbaee2e9bc2917718de649c94cb461de':
         (75, 143, 5757, 2, 0x13582, (368, 2, 340, 314, 80, 33)),
     'ed79912e1d5a9ed095d3d64c27aeaa9f41153a4e99ccd745b11a70e8121794a2':
@@ -55,7 +58,9 @@ def measure(meter, archive, evidence, source):
     raw = source.read_bytes()
     doc = json.loads(zlib.decompress(raw))
     observed = json.dumps([doc['work'], doc['rows']], sort_keys=True, separators=(',', ':'))
-    feed, minimum, byte, displacement, cli, costs = CASES[sha256(observed.encode()).hexdigest()]
+    key = sha256(observed.encode()).hexdigest()
+    feed, minimum, byte, displacement, cli, costs = CASES[key]
+    offset, length, count = (320, 352, 213) if key == SLOTAXIS else (12000, 370, 223)
     assert doc['testedMerge'] == sweep.SHA and doc['board'] == 'RF2000'
     assert sha256((evidence / 'RF2000/build/Repetier.ino.elf').read_bytes()).hexdigest() == doc['elf']
     assert doc['archiveSha256'] == sha256(archive.read_bytes()).hexdigest() == sweep.DIGEST
@@ -67,9 +72,10 @@ def measure(meter, archive, evidence, source):
     a, b = reads[index]['complete'], reads[index]['readComplete']
     masks = row['actualForeground']['observedIclearIntervals']
     (start, end), = [(t, u) for t, u in masks if t <= a < u]
-    assert start == a - displacement and end - start == 370
+    assert start == a - displacement and end - start == length
     assert account(row, a, b, start, end) == costs
     assert sum(costs) + gap == reads[index + 2]['complete'] - a == 1280
+    del observed, doc, row, reads, masks
     setup = sweep.Sweep.setup
     events = []
 
@@ -89,14 +95,14 @@ def measure(meter, archive, evidence, source):
     with TemporaryDirectory() as temp:
         out = Path(temp) / 'sweep.z'
         sys.argv = [sweep.__file__, '--archive', str(archive), '--evidence', str(evidence),
-                    '--advance', 'on', '--feed', str(feed), '--offset', '12000', '--out', str(out)]
+                    '--advance', 'on', '--feed', str(feed), '--offset', str(offset), '--out', str(out)]
         sweep.main()
         assert zlib.decompress(out.read_bytes()) == zlib.decompress(raw)
     assert events[0] == (start - 1, cli, 'cli', True)
     assert events[1] == (start, cli + 2, 'call', False)
     assert events[-2] == (end - 1, cli + 28, 'out', False)
     assert events[-1] == (end, cli + 30, 'rjmp', True)
-    assert len(events[1:-1]) == 223 and all(not e[3] for e in events[1:-1])
+    assert len(events[1:-1]) == count and all(not e[3] for e in events[1:-1])
     print(json.dumps(dict(sha256=sha256(raw).hexdigest(), cli=hex(cli), restore=hex(cli + 28),
                           start=start, end=end, complete=a, read=b, cycles=costs, gap=gap,
                           instructions=len(events[1:-1]), releaseProof=False)))
