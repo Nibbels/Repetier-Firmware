@@ -839,6 +839,13 @@ ISR(TIMER1_COMPA_vect) {
                 // The resumed NOP covers the instruction after RETI.
                 asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");
                 StepExecutor::stepSlowedZCompensation();
+                // A byte can finish immediately after the opening above.
+                // Do not join the complete Z transaction and compare tail
+                // behind a simultaneous PWM match and Timer0 overflow.
+                // The Z pulse is low, Timer1 is still self-masked and TOP
+                // is temporary. Allow up to five selections (E, PWM, OVF
+                // and two RX), then close before the next owner decision.
+                asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
                 cmpWait = StepExecutor::needCmpWait();
             }
             if (!cmpWait) {
