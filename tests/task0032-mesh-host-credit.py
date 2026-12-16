@@ -166,13 +166,49 @@ def dms_extension_controls():
     from mesh_live_linked import check_dms_extension
     wire=[dict(start=640*i,complete=640*i+616,value=i) for i in range(240)]
     commits=[dict(index=i,value=i,cycle=640*i+720) for i in range(240)]
-    first=dict(start=commits[200]['cycle'],hardwareEnd=commits[201]['cycle'],
+    first=dict(frameId=22,start=commits[200]['cycle'],hardwareEnd=commits[201]['cycle'],
                foregroundRxReads=deepcopy(commits[200:202]))
     prefix=dict(actualRx=dict(byteReads=deepcopy(wire[:200])))
     extra=dict(actualRx=dict(byteReads=wire),actualForeground=dict(rxCommittedReads=commits),
                actualDms=dict(transactionMotionAndRxOverlap=[first]))
-    prefix['actualMeshLiveService']={}
-    extra['actualMeshLiveService']={}
+    def service(credit):
+        host=dict(limit=credit,minimumFrameStartPeriodCycles=16000,fixedTailRelease=None,
+                  commands=[dict(wireStart=85*16000)])
+        return dict(hostCredit=dict(closedLoop=host),storageIngress=dict(positiveIngressCoverage=True))
+    tx=dict(transactionId=22,start=first['start'],end=first['hardwareEnd'],
+            txFrameIds=[1],udreStarts=[first['start']+1])
+    extra['actualCommands']=dict(twiOverlap=dict(transactions=[tx]))
+    prefix['actualMeshLiveService']=service(63)
+    extra['actualMeshLiveService']=service(63)
+    def small():
+        check_dms_extension(prefix,extra,credit=63)
+    small()
+    for field,value in (('txFrameIds',[]),('udreStarts',[]),('transactionId',21),('end',0)):
+        old=tx[field]
+        tx[field]=value
+        rejected(small)
+        tx[field]=old
+    for row in (prefix,extra):
+        host=row['actualMeshLiveService']['hostCredit']['closedLoop']
+        for field,value in (('limit',127),('minimumFrameStartPeriodCycles',16001),
+                            ('fixedTailRelease',dict(afterFrames=6,notBeforeCycle=1600000))):
+            old=host[field]
+            host[field]=value
+            rejected(small)
+            host[field]=old
+        host['commands'][0]['wireStart']+=1
+        rejected(small)
+        host['commands'][0]['wireStart']-=1
+    control=prefix.pop('actualMeshLiveService')
+    control['storageIngress']['positiveIngressCoverage']=False
+    prefix['actualMeshIngressCoverageControl']=dict(verifiedStorageAndMotion=control)
+    small()
+    extra['actualMeshLiveService']['storageIngress']['positiveIngressCoverage']=False
+    rejected(small)
+    del prefix['actualMeshIngressCoverageControl']
+    prefix['actualMeshLiveService']=service(127)
+    extra['actualMeshLiveService']=service(127)
+    rejected(small)
     def check():
         check_dms_extension(prefix,extra)
     check()
@@ -197,7 +233,7 @@ def dms_extension_controls():
                 row['actualMeshLiveService']['profile']=dict(seed,**{key:None})
             rejected(measured)
         for row in (prefix,extra):
-            row['actualMeshLiveService'].clear()
+            del row['actualMeshLiveService']['profile']
     for row,key in ((wire[199],'start'),(wire[199],'value'),(commits[200],'index'),
                     (commits[200],'value'),(first['foregroundRxReads'][0],'cycle')):
         row[key]^=1

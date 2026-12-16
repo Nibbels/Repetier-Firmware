@@ -1364,7 +1364,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 # caller still has to exercise both TX and RX overlaps.
                 first=result['actualDms']['transactionMotionAndRxOverlap'][0]
                 assert first['allInputBeforeStart'] and img.board in ('RF1000','RF2000-X44')
-                assert mesh_service.host.credit==127 and len(mesh_service.frames)==20
+                assert len(mesh_service.frames)==20
+                if mesh_service.host.credit!=127:
+                    assert img.board=='RF1000' and mesh_service.host.credit==63 and not mesh_service.profile.slot
                 first['lastAckComplete']=out['completedFrames'][-1]['complete']
                 assert first['lastAckComplete']<first['start']
             else:
