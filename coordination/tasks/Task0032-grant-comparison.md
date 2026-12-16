@@ -222,3 +222,28 @@ Spitze jeweils zwei Schritte. In X8 bei vier Boards geringerer mittlerer Betrag 
 [0f8ac32c](https://github.com/Nibbels/Repetier-Firmware/commit/0f8ac32cd52b52998bd0e13bfa983a2b27639865) basiert direkt auf 253f7106. Nur X oder Y mit optionalem E. Bei identischen gespeicherten X-, Y- und E-Komponenten und identischem Kehrwert mit Beträgen unter 2^63 sind die gerundeten Produkte jeweils endlich und gleich. Beide Differenzen sind null. Die bisherige Prüfung der positiven Rundungsbudgets bleibt auch dann erhalten. Hostreferenz mit 20.000 Paaren, 1.440 gemeinsamen Projektionen, elf Grenzfällen, drei Veröffentlichungs- und sieben Projektionsfehlern sowie der bisherige Nachschubnachweis bestanden. Die Rechenzeit und ihre Auswirkungen auf die Stichproben brauchen eigene gelinkte Läufe.
 
 [Getrennte Kontrolle be693f4d](https://github.com/Nibbels/Repetier-Firmware/commit/be693f4dd5bfadd77ed0720012dcbe956ced3b1f) enthält gegenüber Main nur Produktionsänderungen in FirmwareMain.cpp und HAL.cpp. Der Planer und die numerischen Hilfsfunktionen sind bytegleich mit #289. Damit lässt sich die Kombination aus kürzerer Freigabe, vier Eintrittsmöglichkeiten und neuem PWM-Termin ohne geänderte Übergangsrechnung beurteilen. Vergleiche die 21 Kreditfahrten und 40 Dauereingaben getrennt. Keine Übertragung der 108+16+8 oder der Pflichtprüfungen.
+
+## Lauf 23 und 24 am 16. Dezember
+
+[23](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49695702083), 0f8ac32cd52b52998bd0e13bfa983a2b27639865, bleibt rot. [24](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49696391819), be693f4dd5bfadd77ed0720012dcbe956ced3b1f, 11/11 Jobs grün, ohne die Stillstandsreihe. Eingabearchive und je zehn Phasenarchive jeweils gegen GitHub-SHA-256 geprüft. Alle 21 Kreditfahrten je Stand mit `g1_rx_credit_pairs.read` und dem zugehörigen Eingabearchiv, Start 159, erneut geprüft. Alle beobachteten X-Schritte und E-Nettomengen stimmen. Über je sechs Startzeiten Mittel über die ganze Fahrt in mm/s und Summe der Geschwindigkeitsänderungen über alle 24 Ausrichtungen. Die lange Fahrt hat nur einen Start.
+
+| Folge | Tempo 23 / 24 | Variation 23 / 24 | kleinste RX-Reserve 23 / 24 |
+|---|---:|---:|---:|
+| RF2000 128 | 27,135 / 26,101 | 87,40 / 154,27 | 505 / 501 |
+| RF2000 96 | 33,784 / 30,657 | 177,72 / 136,03 | 482 / 334 |
+| RF2000v2 96 | 33,227 / 31,791 | 166,29 / 165,19 | 483 / 521 |
+| RF2000 256 | 26,910 / 26,110 | 265,70 / 266,78 | 496 / 592 |
+
+23 behält sieben Rückpulse je Fahrt. Die RF2000-Variation der 96er übersteigt den Referenzwert von 131,56 weiterhin deutlich. Bei 24, RF2000 128 × 75 mit Versatz 16000, kommen Rückschritte an X2200 und X2206 hinzu. Die physische Folge lautet +286, −2, +107, −7. Der 127-Byte-Kredit und die Nettomenge 384 allein decken diesen Wechsel nicht auf. **Keine der beiden Varianten integrieren.**
+
+### X44 bei 150 in Lauf 23
+
+Die zwei roten Jobs betreffen dieselbe Aufnahme. Lokale Nachprüfung von `stall-RF2000-X44-150.z` aus 16953597734, komprimierte SHA-256 38aabfb472151a615d228da9cf3607e9064d21a0693275be2d9b573aec3bf7e6. `g1_rx_guard_cut.py` reproduziert diese Aufnahme bytegleich und trennt die Timer1-Verschachtelung vom Abstand zur Timer5-Gleichheit. Der festgehaltene frühere Fall mit Gleichheit ohne Timer1 bleibt eigenständig.
+
+- Vergleich bei 4835328, gelesener TCNT5 = OCR5A = 18888 bei 4835445, PB4 LOW bei 4835476. Die Abschaltung liegt 148 CPU-Takte nach Gleichheit und 108 vor Sichtbarkeit des Flags. Die 20 Gegenproben umfassen geänderte Verschachtelung, eine fehlende Timer1-Elternebene und die falsche Vektornummer.
+- Derselbe ELF, um 640 Takte versetzter Eingang. OCR5A = 18883, Flagbyte 14 statt 12, PB4 LOW bei 4835476. Die unveränderte Flag-Prüfung mit sieben Gegenproben und die fünf Zusatzprüfungen bestehen. Die Originalprüfung ist weiterhin Voraussetzung für den zweiten Start. Kontrollbericht SHA-256 d9a9f37f8fdefac2c740098328027a41e95bda158ac7ab6dbb44dd185cbdff2c. Lokaler Befund am simulierten GPIO. Keine Freigabe und keine Aussage über den Leistungsschalter.
+
+Die beiden exakten Eingaben sind für die gehashten X44-Spuren und die Kostenaufteilung von COMPB nötig. Nextcloud `Repetier-Firmware-Archive/new-evidence/Task0032/`, jeweils mit überprüftem Rücklesen.
+
+- [pwm-23-inputs-0f8ac32c-artifact-16951948269.zip](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49778593552), 37776566 Byte, SHA-256 `1b1532cba8ddfe4c213a7f2939004dffdfbbcb4d24264f7a1c039a5a779face3`.
+- [pwm-24-inputs-be693f4d-artifact-16953191436.zip](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/49778269817), 37721392 Byte, SHA-256 `ef9b841184078687670e99dc609ae9abd1653886b885f5d490ecc3988c70c3ea`.

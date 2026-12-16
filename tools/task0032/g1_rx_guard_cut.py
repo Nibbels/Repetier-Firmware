@@ -2,7 +2,7 @@
 """RF2000-X44. Require the pinned guard cut AND a separate expiry cut.
 
 Run with the meter from g1_rx_joint.py, the original ZIP and a fresh work
-directory. Reassemble runs 8, 11 or 14 with --original pointing at its stall trace.
+directory. Reassemble runs 8, 11, 14 or 23 with --original pointing at its stall trace.
 The historical sticky-flag check is unchanged. The second input starts
 exactly one character later and must pass it, with all seven controls.
 """
@@ -30,6 +30,7 @@ class Witness:
     first: int
     left: int
     pin: int
+    nested: bool
 
 
 CASES = {
@@ -37,17 +38,24 @@ CASES = {
         '62115e89f74edacb18c2c168c252a8ee9bed7c9c',
         '813826c0d66b136d7ff518e56584484cb7cfef606f9a4e5fd2a560ebcfc76185',
         'eb743cf97be073be6f03b8e3ec646a3e3b977986bb3cadb448978ef439b110b9',
-        150, 0xc0d2, 4829355, 3, 4829390),
+        150, 0xc0d2, 4829355, 3, 4829390, True),
     '518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c': Witness(
         'b9137506e93b537b9f9953c8eebf504b9a688bee',
         '683d19d1b17faefb3184c2e609307cd07a053c37470368d279770cc1c2c759cf',
         'fb13adfd6c5c636016a2ecb5e4c2a5e6c012b512c4d49cb8cd9aa387f2575e97',
-        150, 0x13e7e, 4829354, 3, 4829389),
+        150, 0x13e7e, 4829354, 3, 4829389, True),
     'e8c7656184bd803b5251983ee5704b4b8ea49f931e200daebd09f767b061bc3f': Witness(
         'd0c32793471d2a6393b3570d657b9ae65271dae9',
         '85e1b00a99d4490df20c3eaa45907f0e841c8518d7d60c9d233e93382b210159',
         'fcaae80e99ea9a0742558172f264876af2a665a2bb0779cda7f90a7e4ee8525f',
-        75, 0x24d60, 4829353, 0, 4829388),
+        75, 0x24d60, 4829353, 0, 4829388, False),
+    # Run 23, RF2000-X44. COMPB is nested in Timer1 at Timer5
+    # equality. Nesting does not imply a positive number of ticks left.
+    '1b1532cba8ddfe4c213a7f2939004dffdfbbcb4d24264f7a1c039a5a779face3': Witness(
+        '0f8ac32cd52b52998bd0e13bfa983a2b27639865',
+        '9291f6f8d3d723bacfb9a9cb32bd84d7689b9c19c2361a588ef0034157d71c03',
+        'c7934da38359040b84fad6be53352053fd9e28f4835244562c4a7f2accf6340b',
+        150, 0x2400e, 4835441, 0, 4835476, True),
 }
 
 
@@ -90,7 +98,7 @@ def guarded(p, stall, reads, case, edge):
     start=(deadline-12500)*256
     spans=p['irqSpans']
     live=[v for v in spans if v.get('partial')]
-    shape=[(17,False),(22,True)] if case.left else [(22,False)]
+    shape=[(17,False),(22,True)] if case.nested else [(22,False)]
     assert [(v['vector'],v['nested']) for v in live]==shape
     assert live[0]['start']==p['foreground'][-1][1]
     if len(live)>1:assert live[0]['start']<live[1]['start']
@@ -161,6 +169,12 @@ def replay(meter, archive, evidence, work, original=None):
     if not case.left:
         mutants.extend([(edges,0,edges[0]-256),(p,'clock',edges[0]),
                         (p['heaterEdges'][1],0,case.pin+1),(p,'timer5',p['timer5']-1)])
+    if case.nested and not case.left:
+        # The zero-ticks-left branch alone cannot tell whether Timer1
+        # was interrupted. Require both the parent and child vector.
+        spans=p['irqSpans']
+        mutants.extend([(spans[-1],'nested',False),(spans[-2],'nested',True),
+                        (p,'irqSpans',spans[:-2]+[dict(spans[-2],vector=22),spans[-1]])])
     assert sum(st.reject(check,*x) for x in mutants)==len(mutants) and check()==result
     source=Path(st.__file__).read_text()
     assert source.count('start=65536, finish')==1
