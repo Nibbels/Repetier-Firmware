@@ -75,6 +75,6 @@ if __name__ == '__main__':
     arg.add_argument('digest')
     arg.add_argument('fixed', type=Path)
     arg.add_argument('source', type=Path)
-    arg.add_argument('--trial', choices=('paired','plateau','grant','three','entry','axis','fold'), default='paired')
+    arg.add_argument('--trial', choices=('paired','plateau','grant','three','entry','axis','fold','slotaxis'), default='paired')
     args = arg.parse_args()
     bind_joint(args.archive, args.digest, args.fixed, args.source, args.trial)

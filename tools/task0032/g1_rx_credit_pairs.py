@@ -14,7 +14,7 @@ from hashlib import sha256
 from itertools import groupby, product
 import json
 from math import isclose
-from multiprocessing import Pool
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from statistics import mean
 import sys
@@ -364,12 +364,14 @@ def main():
     print(f'{len(JOBS)-len(pending)}/21 starts, #289/candidate {candidate["testedMerge"]}',file=sys.stderr)
     print('board       G1 feed start TX   ACK G1/s    whole     middle     low24      high24    variation24  RXmin peak E',file=sys.stderr)
     cases = []
-    with Pool(processes=1,maxtasksperchild=1) as pool:
+    # A worker terminated while decoding a large capture must fail this
+    # comparison instead of leaving an unclaimed Pool result pending.
+    with ProcessPoolExecutor(max_workers=1, max_tasks_per_child=1) as pool:
         for key in JOBS:
             if key in pending:
                 continue
-            old = pool.apply(read,(reference(args,key),key,REFERENCE))
-            new = pool.apply(read,(ready[key],key,candidate))
+            old = pool.submit(read, reference(args,key), key, REFERENCE).result()
+            new = pool.submit(read, ready[key], key, candidate).result()
             cases.append(compare(key,old,new))
     groups = [summarize(key,list(seq)) for key,seq in groupby(cases,lambda c:c['key'][:3])]
     report = dict(reference=REFERENCE,candidate=candidate,releaseProof=False,complete=not pending,

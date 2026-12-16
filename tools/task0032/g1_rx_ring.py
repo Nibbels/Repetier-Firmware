@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'slotaxis': 'ee47e570c43d5ee5585fcf548b7d31baea9d89df',
     'fold': '287bcd533b0f2e3c156512ae9cc60ce3ecc699ab',
     'curve': 'e058368274b230aefb02854371d9239e70a975b3',
     'axis': '3b8187123c5851084856e3159c45cb94dc803743',
