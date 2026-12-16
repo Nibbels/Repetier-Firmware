@@ -221,7 +221,7 @@ def motion_variation(x, width=24):
                 mean=sum(totals)/len(totals))
 
 
-def observation(raw, obs, work, job, digest, pwm_start):
+def observation(raw, obs, work, job, digest, pwm_start, spacing=4096):
     b, kind, advance, feed, finish, offset = job
     n = work['count']
     size = 6144 if n == 256 else 3072
@@ -237,7 +237,7 @@ def observation(raw, obs, work, job, digest, pwm_start):
     adc = peripherals['adc']['completions']
     assert adc and all(v['value'] == 512 for v in adc) and peripherals['initialState']['timer0Ocr'] == [0,pwm_start]
     assert [v['due'] for v in peripherals['actualPwmServices']] == list(
-        range(64*(pwm_start+1),raw['elapsedCycles']+1,4096))
+        range(64*(pwm_start+1),raw['elapsedCycles']+1,spacing))
     initial = raw['initialPlanner']
     assert initial['prefixEndpointXYZ'] == [1144,1000,1000]
     assert initial['stepsPerMm'] == [SCALE,SCALE,1280,256 if b.endswith('v2') else 280]
@@ -316,6 +316,7 @@ def read(path, key, pin, pwm_start=64):
     assert work == dict(count=n,advanceMs=20,prefixSlots=48,prefixMaximumRate=2000,prefixJoinRate=2000,
                         start=65536+t,finishMs=finish,scopeMs=finish+48,thermalPasses=finish//100,
                         eQuantum=1,feed=f,powered=True,moves=[[size//n,0,size//8//n]]*n), path
+    spacing = 8192 if pin['testedMerge'] == '9642411f778642e7acfd06e1a8ef1dc1085f72c0' else 4096
     rows = []
     for i, obs in enumerate(receipt['observations']):
         if count == 2:
@@ -325,7 +326,7 @@ def read(path, key, pin, pwm_start=64):
             raw, cursor = json.JSONDecoder().raw_decode(payload,cursor)
         else:
             raw = doc['rows'][0]
-        rows.append(observation(raw,obs,work,job,digest,pwm_start))
+        rows.append(observation(raw,obs,work,job,digest,pwm_start,spacing))
         del raw
     if count == 2:
         assert payload[cursor:] == ']}'

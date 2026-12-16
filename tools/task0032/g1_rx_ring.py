@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'space512': '9a99237c5a94c85dfbf8a30b86d34cfcd800cec1',
     'phasebase': 'd68bba1bfddab7edc9f885734546dd471e0f372b',
     'equal': 'f19ec3cd69f769d9e01c074c28be4ef8386e2b3e',
     'pwm159': '688acc4876cc0b1259f8558c55bbbc24eb1d108a',
@@ -79,7 +80,7 @@ def bind(bench,out,variant,*,trial=None):
         assert tree == '87908b31a4b7300eeef69757b87ac80b3cd14416'
     for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp','Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
         assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1]==(Path(variant)/'Repetier'/name).read_bytes()
-    if (trial or variant) in ('pwm159','equal','phasebase'):
+    if (trial or variant) in ('pwm159','equal','phasebase','space512'):
         start = (Path(variant)/'Repetier/FirmwareMain.cpp').read_bytes()
         assert start.count(b'OCR0B = 159;') == 1
         assert (build/'RF2000/build/sketch/FirmwareMain.cpp').read_bytes().split(b'\n',1)[1] == start
@@ -180,7 +181,8 @@ def run(kind,b,mode,feed,d,archive,evidence,verify_only=False,*,board='RF2000'):
             p=raw['actualPeripherals']
             pwm=p['actualPwmServices']
             assert p['initialState']['timer0Ocr']==[0,b]
-            assert [x['due'] for x in pwm]==list(range(64*(b+1),raw['elapsedCycles']+1,4096))
+            spacing = 8192 if kind in ('space512-fixed','space512-ramp') else 4096
+            assert [x['due'] for x in pwm]==list(range(64*(b+1),raw['elapsedCycles']+1,spacing))
             assert not raw['actualRx']['dorEvents']
             assert r['motion']['x']==3072 and r['motion']['e']['net']==384 and not r['motion']['stops']
             assert all(c['value']==512-(0 if kind.endswith('fixed') else (c['cycle']+800000)//1600000) for c in p['adc']['completions'])
@@ -231,6 +233,10 @@ def main():
                     'choices=(0,1,80,160,320,480,640,800,1280,2048,4096,4800,8000,12000,15360,15920,16000,16080,16640,32000)')])
         else:
             prepare(base, Path(f'{kind}-{a.b}'), a.b)
+            if a.variant == 'space512':
+                assert a.b == 159
+                from g1_pwm_spacing import configure
+                configure(Path(f'{kind}-{a.b}/tools/task0032'))
     else:
         folder = Path('build-' + a.variant)
         run(kind, a.b, a.mode, a.feed, a.offset, folder.with_suffix('.zip'), folder, a.verify_only)

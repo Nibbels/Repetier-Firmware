@@ -4,7 +4,7 @@
 Use a new working directory. Arguments are the fixed and ramp meter trees,
 tested checkout, archive, expected SHA256, trial and zero-based part.
 Optional final argument 159 selects only the initial warm OCR0B value.
-The standard 64 and actual linked OCR0B+=64 cadence remain unchanged.
+Only the pinned space512 trial uses OCR0B+=128 with a 16-sample ADC.
 All raw observations and checked receipts are retained in outputs.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -32,7 +32,7 @@ def invoke(script,*args,**kw):
 
 
 def bind(fixed,ramp,tested,archive,digest,trial):
-    assert trial in ('grant','three','axis','entry','fold','curve','slotaxis','slotcurve','pwm159','equal','phasebase') and sha256(archive.read_bytes()).hexdigest()==digest
+    assert trial in ('grant','three','axis','entry','fold','curve','slotaxis','slotcurve','pwm159','equal','phasebase','space512') and sha256(archive.read_bytes()).hexdigest()==digest
     for folder,src,tree in [('fixsim',fixed,'a242223f9237890a1f42eb9ef754c156981d2eaa'),
                             ('fixramp',ramp,'4e3cfdfb78f8676fbd7735f8c83d1bf9016859bc')]:
         assert sp.check_output(['git','-C',src,'rev-parse','HEAD^{tree}'],text=True).strip()==tree
@@ -101,7 +101,7 @@ if __name__=='__main__':
     digest,trial,part=sys.argv[5:8]
     pwm_start = 64 if len(sys.argv) == 8 else int(sys.argv[8])
     assert len(sys.argv) in (8,9) and pwm_start in (64,159)
-    assert trial not in ('pwm159','equal','phasebase') or pwm_start == 159
+    assert trial not in ('pwm159','equal','phasebase','space512') or pwm_start == 159
     jobs=partition(int(part))
     bind(fixed,ramp,tested,archive,digest,trial)
     if pwm_start != 64:
