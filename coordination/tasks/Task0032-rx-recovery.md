@@ -1,6 +1,8 @@
 # Task0032 · RX-Recovery
 
-**Offen, 15.12.2026.** [Auftrag](https://github.com/Nibbels/Repetier-Firmware/pull/283#issuecomment-7734058291) und [Empfangsvertrag](../../docs/communication.md). Die verlustfreien Lastprüfungen für #283 und der getrennte DMS-Versuch #284 bleiben unverändert. Die −38 Takte in #2899 waren eine verfehlte FIFO2-Frist bei vollständigen Daten ohne DOR.
+**Aktualisierung, 16.12.2026.** Die nachstehenden 298 Fälle sind in der regulären Empfangsprüfung enthalten. [Weitere 30 Fälle und Korrektur der Sendefrist](Task0032-handoff-panel.md#zwei-verschiedene-fristen). Frische der Hostantwort und Hardwareabnahme bleiben offen.
+
+**Ausgangslage, 15.12.2026.** [Auftrag](https://github.com/Nibbels/Repetier-Firmware/pull/283#issuecomment-7734058291) und [Empfangsvertrag](../../docs/communication.md). Die verlustfreien Lastprüfungen für #283 und der getrennte DMS-Versuch #284 bleiben unverändert. Die −38 Takte in #2899 waren eine verfehlte FIFO2-Frist bei vollständigen Daten ohne DOR.
 
 ## Lokaler Nachweis
 
