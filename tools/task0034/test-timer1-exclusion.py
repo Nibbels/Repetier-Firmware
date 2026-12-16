@@ -97,6 +97,8 @@ class PairedAdmissionTest(unittest.TestCase):
             ("idle_test", "breq idle"),
             *[(f"tail{i}", "nop") for i in range(10)], ("done", "reti"),
             ("idle", "sei"), ("idle_a", "nop"), ("idle_b", "nop"), ("idle_cli", "cli"),
+            ("correction", "nop"), ("idle_done", "sei"),
+            *[(f"idle_done{i}", "nop") for i in range(5)], ("idle_done_cli", "cli"),
             ("idle_ret", "reti"),
             ("pre", "sei"), *[(f"pre{i}", "nop") for i in range(4)], ("pre_cli", "cli"),
             ("post", "sei"), *[(f"post{i}", "nop") for i in range(3)], ("post_cli", "cli"),
@@ -145,6 +147,7 @@ class PairedAdmissionTest(unittest.TestCase):
             # The path to idle traverses one extra two-cycle branch.
             self.assertEqual(paths[context]["toOpen"], 15+2)
         self.assertNotEqual(report["idleCorrectionAdmissionGate"], report["gateEntry"])
+        self.assertNotEqual(report["idleCorrectionReturnGate"], report["idleCorrectionAdmissionGate"])
 
     def test_invalid_pair_rejected(self):
         for mutation in (
@@ -158,6 +161,8 @@ class PairedAdmissionTest(unittest.TestCase):
             dict(extra=("first_cli", "dispatch")),
             dict(omit="idle_a"), dict(omit="idle_cli"),
             dict(extra=("dispatch", "idle_b")),
+            dict(omit="idle_done2"), dict(omit="idle_done_cli"),
+            dict(extra=("dispatch", "idle_done4")),
         ):
             with self.subTest(mutation=mutation), self.assertRaises((AssertionError, ValueError)):
                 self.check(**mutation)

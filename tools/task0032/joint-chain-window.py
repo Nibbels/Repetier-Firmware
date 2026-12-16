@@ -509,9 +509,11 @@ def review_prepared_queue_source(root):
         # E may now become pending inside a lower vector admitted here.
         # The immediate second opening is E-exclusive. Include the
         # first CLI and the recheck path for a visible pending E.
-        # Also bind the two openings before idle Z correction.
+        # Bind both idle windows bracketing the completed Z transaction.
+        # Neither changes a queue selection, correction or compare owner.
+        # Costs are recomputed from each linked image.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("c6ba467ee0ab892ff3832fd80f5bd73de189016851ddc6acfe21578eba89e7e2")),
+         "\n// Heater and secondary fan PWM",("e819511cb5472acce1a9e1c73b3cad15ef4f0b29584ff85c75143e8d94e55495")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
