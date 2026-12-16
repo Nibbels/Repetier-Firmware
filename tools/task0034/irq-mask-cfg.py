@@ -138,32 +138,25 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     hal = z.read(prefix + "build/sketch/HAL.cpp").decode()
     timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
         "} // ISR(TIMER1_COMPA_vect)", 1)[0]
-    assert timer.count("asm volatile(") == 4
+    assert timer.count("asm volatile(") == 3
     cmp_pre_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
-    assert timer.count(cmp_pre_gate_source)==1 and timer.count(cmp_gate_source)==2
-    assert timer.index(cmp_gate_source)==timer.index("asm volatile(")
-    assert timer.index("if (remaining)") < timer.index(cmp_pre_gate_source) < timer.index(
+    assert timer.count(cmp_pre_gate_source)==1 and timer.count(cmp_gate_source)==1
+    assert ': "=&r" (waitBits)' in timer and ': "r" (remaining),' in timer
+    assert 'setMotionTimer(delay, waitBits != 0);' in timer
+    assert timer.index("if (waitBits)") < timer.index(cmp_pre_gate_source) < timer.index(
         "StepExecutor::serviceCorrectionBetweenSlots();") < timer.rindex(
         cmp_gate_source) < timer.index("delay = remaining - 1U;")
     assert timer.index("if(Printer::printJob.emergencyLocked())") < timer.index(
         "if (Printer::printJob.machineFaulted() && !(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive()))")
     assert timer.index("cbi(TIMSK1, OCIE1A); // prevent retrigger") < timer.index(
         "OCR1A = 61000;") < timer.index("asm volatile(") < timer.index(
-        "uint32_t delay = 3000U;") < timer.index("if (remaining)")
+        "uint32_t delay = 3000U;") < timer.index("if (waitBits)")
     reached = {s[0] for s in graph}
-    def check_gate(nops, first=False):
-        cmp_ops = ("sei",) + ("nop",)*nops + ("cli",)
+    def check_gate(body):
+        cmp_ops = ("sei",) + body + ("cli",)
         cmp_sites=[pc for pc in reached if all(pc+2*i in reached for i in range(len(cmp_ops)))
                    and tuple(ins[pc+2*i][1] for i in range(len(cmp_ops)))==cmp_ops]
-        if nops == 3:
-            # Entry and post-CMP windows have identical instructions.
-            # Identify the first opening using the closed prefix.
-            closed=graph.subgraph({s for s in graph if not s[-1]})
-            before={root} | nx.descendants(closed,root)
-            entry={s[0] for s in before if any(n[-1] for n in graph.successors(s))}
-            assert len(entry)==1
-            cmp_sites=[pc for pc in cmp_sites if (pc in entry)==first]
         cmp_site,=cmp_sites
         assert all(ins[cmp_site+2*i][0]==2 for i in range(len(cmp_ops)))
         cmp_states={s for s in graph if s[0]==cmp_site}
@@ -181,11 +174,14 @@ def pending_advance_gate(z, prefix, graph, root, ins):
                 assert bool(state[-1])==(i<len(cmp_ops))
         return cmp_site
 
-    cmp_pre_site=check_gate(4)
-    cmp_site=check_gate(3)
+    cmp_pre_site=check_gate(("nop",)*4)
+    cmp_site=check_gate(("nop",)*3)
     # Same single-entry and closed-return proof as both CMP windows.
-    site=check_gate(3, first=True)
-    seq=[site+2*i for i in range(5)]
+    site=check_gate(("mov","or","or","or"))
+    closed=graph.subgraph({s for s in graph if not s[-1]})
+    before={root} | nx.descendants(closed,root)
+    assert {s[0] for s in before if any(n[-1] for n in graph.successors(s))} == {site}
+    seq=[site+2*i for i in range(6)]
     gates = {s for s in graph if s[0] == site}
 
     assert '"n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE)' in timer
@@ -216,6 +212,21 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         matches.append((e_seq, after))
     assert len(matches) == 1, matches
     e_seq, after = matches[0]
+    # All four wait bytes are reduced in registers. Each instruction
+    # takes one cycle. E paths converge on the same test after the fold,
+    # so no live condition code is required across a nested handler.
+    regs = [operands(q) for q in seq[1:-1]]
+    dest, low = regs[0]
+    assert all(re.fullmatch(r"r(?:[2-9]|[12][0-9]|3[01])", r) for pair in regs for r in pair)
+    assert regs == [(dest, "r"+str(int(low[1:])+i)) for i in range(4)]
+    assert all(src != dest for _,src in regs)
+    assert {p[0] for s in graph if s[0]==after for p in graph.predecessors(s)} == {
+        e_seq[2], e_seq[4], e_seq[-1]}
+    assert ins[after][1]=="and" and operands(after)==(dest,dest)
+    assert ins[after+2][1]=="brne" and target(ins[after+2][2])==cmp_pre_site
+    assert ins[after+4][1]=="rjmp" and target(ins[after+4][2])>cmp_site+8
+    for pc in (after+2, after+4):
+        assert {p[0] for s in graph if s[0]==pc for p in graph.predecessors(s)} == {pc-2}
     # Rule out alternate entrances to the E-only operand/gate tail.
     for previous, current in ((0, 1), (1, 3), (3, 5), (5, 6), (6, 7)):
         parents = {p[0] for s in graph if s[0] == e_seq[current] for p in graph.predecessors(s)}
@@ -272,7 +283,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
             "normalDispatchSuccessor":hex(after),
             "exclusiveRecheckInstructions":[hex(q) for q in e_seq],
             "entryBeforeGateUpperCycles":prefix_cycles,
-            "pendingGateThroughNopUpperCycles":pending_gate_cycles,
+            "pendingGateThroughMovUpperCycles":pending_gate_cycles,
             "bodyToPendingAdmissionUpperCycles":prefix_cycles+pending_gate_cycles,
             "resumePaths":pending_e_resume_paths(graph, ins, gates, seq[-1], (e_seq[-1],recheck_cycles)),
             "prefixStates":len(pre), "gateStates":len(gates),

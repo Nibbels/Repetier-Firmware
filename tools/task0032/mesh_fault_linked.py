@@ -14,6 +14,7 @@ from usart_rx import UsartRx
 from usart_tx import replay_store_orders
 
 FAULT_START = 101*16000
+EARLY_POWERED_START = 106*16000
 POWERED_FAULT_START = 107*16000
 
 class AdmissionReached(Exception):
@@ -68,6 +69,21 @@ def verify_header_program(ee, write_stop, polls, now, require_pending):
                 committedImageVerified=not pending,requiredPending=require_pending)
 
 
+def verify_stopped_probe(bus, frame, active, buffer, fields):
+    """STOP completed on the bus, but service() has yet to retire this NACK."""
+    poll=bus.transactions[-1]
+    assert bus.transaction is bus.pending is bus.status_pending is None
+    assert (bus.phase,bus.control,bus.status)==('idle',4,0xf8)
+    assert frame['id']==poll['id'] and 'completion' not in frame
+    assert frame['addressByte']==poll['addressByte']==0xa0 and not frame['length']
+    assert not poll['addressAccepted'] and not poll['transmitted'] and not poll['received']
+    # Foreground fixture checks the TwiTransfer layout against linked DWARF.
+    # probe() borrows bytes_ and stop(State::StopAfterAddressNack) leaves 5.
+    assert active==frame['owner']!=0 and buffer==active+4
+    assert bytes(fields)==bytes((0xa0,0,0,5))
+    return dict(frameId=frame['id'],owner=active,buffer=buffer,stopAfterAddressNack=True)
+
+
 class FaultWitness(MeshLiveWitness):
     def __init__(self,ee,frames,wire,mode,first_fault_id,powered=False):
         super().__init__(ee,frames,wire)
@@ -108,11 +124,14 @@ class FaultWitness(MeshLiveWitness):
             self.terminal_owner=transport_terminal_owner(c,clock.instruction_pc,caller='EEPROM::serviceMeshIO(bool)')
             self.finish(clock.instruction_pc)
 
-    def header_before_readback(self, require_pending):
+    def header_before_readback(self, require_pending, stopped_probe=False):
         """The earlier powered case must still stop during tWR."""
         fg=self.fg;c=fg.c;bus=fg.dms.twi;now=fg.clock.now()
         assert bus.transaction is None and not fg.dms.external_resets
-        assert not c.symget('TwiTransfer::active_',2) and not c.symget('TwiTransfer::activeBuffer_',2)
+        active=c.symget('TwiTransfer::active_',2)
+        buffer=c.symget('TwiTransfer::activeBuffer_',2)
+        if not stopped_probe:
+            assert not active and not buffer
         assert not self.stores and not any(c.mem[self.offset:self.offset+14])
         assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==self.mesh_initial
         frames=fg.dms.external_frames
@@ -120,11 +139,18 @@ class FaultWitness(MeshLiveWitness):
         previous=0
         for frame,t in zip(frames,[write,*polls]):
             assert t['id']==frame['id'] and t['addressByte']==0xa0 and not t['received']
-            assert previous<t['startWrite']==frame['startWrite']<t['stopWrite']<t['stopComplete']<=frame['completion']<now
-            previous=frame['completion']
+            assert previous<t['startWrite']==frame['startWrite']<t['stopWrite']<t['stopComplete']<now
+            if stopped_probe and frame is frames[-1]:
+                probe=verify_stopped_probe(bus,frame,active,buffer,c.mem[active+7:active+11])
+            else:
+                assert t['stopComplete']<=frame['completion']<now
+                previous=frame['completion']
         data=header(5)
         assert write['addressAccepted'] and bytes(b['value'] for b in write['transmitted'])==HEADER_ADDRESS.to_bytes(2,'big')+data
-        return verify_header_program(self.eeprom,write['stopComplete'],polls,now,require_pending)
+        result=verify_header_program(self.eeprom,write['stopComplete'],polls,now,require_pending)
+        if stopped_probe:
+            result['unretiredProbe']=probe
+        return result
 
     def finish(self,pc):
         fg=self.fg;c=fg.c;clock=fg.clock;bus=fg.dms.twi;rx=clock.rx
@@ -147,7 +173,18 @@ class FaultWitness(MeshLiveWitness):
             assert in_storage,'M112 not admitted inside live storage'
             assert self.loss is None and all(x['status']==0 for x in received)
             assert not self.stores,'new offset published before accepted reset'
-            assert bus.transaction is not None or self.eeprom.pending is not None
+            # The 106 ms X44 input must reach emergencyStop during tWR.
+            # At 107 ms the EEPROM may already have committed while the
+            # foreground still owns the final stopped address probe.
+            paired=self.powered and c.img.board=='RF2000-X44'
+            if paired and offered[0]['start']==EARLY_POWERED_START:
+                program,=self.eeprom.programs
+                assert self.eeprom.pending is program and program['stopCycle']<clock.now()<program['readyCycle']
+                storage['pendingProgramAtAdmission']=dict(stopCycle=program['stopCycle'],readyCycle=program['readyCycle'])
+            if paired and offered[0]['start']==POWERED_FAULT_START and bus.transaction is None and self.eeprom.pending is None:
+                storage['storageAtTerminal']=self.header_before_readback(False,stopped_probe=True)
+            else:
+                assert bus.transaction is not None or self.eeprom.pending is not None
             endpoint='accepted Commands::emergencyStop entry (outer serial lock already I-clear)'
         else:
             assert self.loss is not None and c.mem[self.terminal_addr]==3 and c.mem[self.loss_addr]==0x10
@@ -190,10 +227,10 @@ def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=F
     # Keep the original 107 ms input. The first run separately requires
     # a real pending program even when terminal service at 107 ms is later.
     starts=(POWERED_FAULT_START if powered else FAULT_START,)
-    if powered and mode=='sticky-FE':
-        starts=(106*16000,POWERED_FAULT_START)
+    if powered and (mode=='sticky-FE' or (img.board=='RF2000-X44' and mode=='M112')):
+        starts=(EARLY_POWERED_START,POWERED_FAULT_START)
     elif powered and img.board=='RF1000' and mode=='M112':
-        starts=(106*16000,)
+        starts=(EARLY_POWERED_START,)
     return [row for start in starts for row in _fault_at(
         mod,img,irq,transport,mode,control_order,powered,start)]
 
@@ -220,9 +257,11 @@ def _fault_at(mod,img,irq,transport,mode,control_order,powered,fault_start):
                 command_mode='binary-v2',mesh_service=witness)
         except AdmissionReached as result:return result.row
         except AssertionError as error:
-            witness.diagnose(error);raise
+            witness.diagnose(error,mode=mode,powered=powered,faultWireStart=fault_start,controlOrder=control_order)
+            raise
         raise AssertionError(('expected terminal admission not reached',mode))
     rows=replay_store_orders(run)
     for row in rows:
-        print('Mesh fault admission',img.board,mode,control_order,row['wireCompleteToAdmissionCycles'],flush=True)
+        print('Mesh fault admission',img.board,mode,control_order,row['wireCompleteToAdmissionCycles'],
+              'powered',powered,'wire start',fault_start,flush=True)
     return rows

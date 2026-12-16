@@ -528,19 +528,22 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
-    if img.board in ('RF1000','RF2000-X44') and credit==127:
+    extend63 = img.board=='RF1000' and credit==63 and tail_release is None and profile is None
+    if extend63 or (img.board in ('RF1000','RF2000-X44') and credit==127):
         # A faster receiver can finish all 20 commands before the first
         # DMS START. Retain the full original and extend the same input by
         # four commands. Both use the same start, real ACKs and 1 ms pace.
-        assert tail_release is None and not coverage_control
+        # Only the original 63-byte schedule may be a negative storage
+        # control. Its extension must exercise both storage and DMS ingress.
+        assert tail_release is None and (extend63 or not coverage_control)
         def replay(length):
             return _mesh_phase(mod,img,irq,transport,credit,control_order,profile,None,
-                               False,85*16000,False,dms_length=length)
+                               coverage_control and length==20,85*16000,False,dms_length=length)
         prefix=replay(20)
         extended=replay(24)
         for original in prefix:
             for row in extended:
-                check_dms_extension(original,row,profile)
+                check_dms_extension(original,row,profile,credit)
         return prefix+extended
     # At exactly 85 ms on X44 the UDR reads can all fall between TX
     # bytes. Retain the full original run and require positive overlap on
@@ -555,8 +558,19 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
         85*16000+phase,paired and not phase)]
 
 
-def check_dms_extension(prefix,extended,profile=None):
-    before_slot,after_slot=(r['actualMeshLiveService'].get('profile') for r in (prefix,extended))
+def check_dms_extension(prefix,extended,profile=None,credit=127):
+    if 'actualMeshIngressCoverageControl' in prefix:
+        assert credit==63 and profile is None and 'actualMeshLiveService' not in prefix
+        before=prefix['actualMeshIngressCoverageControl']['verifiedStorageAndMotion']
+    else:
+        before=prefix['actualMeshLiveService']
+    after=extended['actualMeshLiveService']
+    assert credit in (63,127) and after['storageIngress']['positiveIngressCoverage']
+    for mesh in (before,after):
+        host=mesh['hostCredit']['closedLoop']
+        assert host['limit']==credit and host['fixedTailRelease'] is None
+        assert host['minimumFrameStartPeriodCycles']==16000 and host['commands'][0]['wireStart']==85*16000
+    before_slot,after_slot=before.get('profile'),after.get('profile')
     assert before_slot==after_slot
     if profile is None:
         assert before_slot is None
@@ -576,6 +590,15 @@ def check_dms_extension(prefix,extended,profile=None):
     during=[r for r in commits if first['start']<=r['cycle']<=first['hardwareEnd']]
     assert first['foregroundRxReads']==during
     assert any(r['index']>=200 for r in during), 'no appended RX byte during first DMS transfer'
+    if credit==63:
+        # The shorter run may also complete its last ACK before START.
+        # Require actual TX traffic on this same first gauge transaction.
+        tx=extended['actualCommands']['twiOverlap']['transactions']
+        matches=[t for t in tx if t['transactionId']==first['frameId']]
+        assert len(matches)==1
+        overlap=matches[0]
+        assert (overlap['start'],overlap['end'])==(first['start'],first['hardwareEnd'])
+        assert overlap['txFrameIds'] and overlap['udreStarts']
 
 
 def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
