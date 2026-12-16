@@ -9,14 +9,20 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
   CANONICAL: '17010664263'
 jobs:
-  windows:
+  delayed:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+        include:
+          - {board: RF2000, n: 32, at: 8519679, slack: -8}
+          - {board: RF2000-X44, n: 64, at: 7581717, slack: -136}
+          - {board: RF2000-X44, n: 64, at: 7581829, slack: -24}
+          - {board: RF2000-X44, n: 64, at: 7581830, slack: -23}
+          - {board: RF2000-X44, n: 64, at: 7581853, slack: 0}
+          - {board: RF2000-X44, n: 64, at: 7581854, slack: 1}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -31,16 +37,8 @@ jobs:
           echo "85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d  firmware.zip" | sha256sum --check
           unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
               '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
-      - name: Test variable compensation, powered heater, Advance and signed tracking
-        env:
-          BOARD: ${{ matrix.board }}
+      - name: Require predicted loss, held byte or strict margin
         run: |
           cd "$RUNNER_TEMP"
-          tools="$GITHUB_WORKSPACE/tools/task0032"
-          mkdir traces
-          for test in fade fade64
-          do
-            python3 "$tools/fade_2929.py" evidence firmware.zip "$BOARD" "$test" "traces/$BOARD.$test.json"
-          done
-          python3 "$tools/tracking_2929.py" traces/*.json
-          python3 "$tools/ack_cost_2929.py" traces/*.json
+          python3 "$GITHUB_WORKSPACE/tools/task0032/late_2929.py" evidence firmware.zip \
+            "${{ matrix.board }}" "${{ matrix.n }}" "${{ matrix.at }}" "${{ matrix.slack }}"
