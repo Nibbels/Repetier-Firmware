@@ -40,6 +40,7 @@ TRIALS = {
     'grant': 'a7a5e0d36936950c5225d1b1bc46a794f60db101',
     'projecteq': '44ec982d1c1118740583c9126498abdbb5194d09',
     'plateau': '22fdf1cb5c082b9042cf2db0d98429421b867354',
+    'paneledge': '7ae5c447ab87e919f91c7aa789c3b7959baf6483',
     'paired': '1de495b61a629bef56d3779cf75572a3a48600de',
     'gate': '38d27a69897b629afbb3697b6fe17e1cc77aeacf',
     'lean': 'ead27a8f9e987f7db23bef6cb49dcd14177988f2',
@@ -85,6 +86,9 @@ def bind(bench,out,variant,*,trial=None):
         start = (Path(variant)/'Repetier/FirmwareMain.cpp').read_bytes()
         assert start.count(b'OCR0B = 159;') == 1
         assert (build/'RF2000/build/sketch/FirmwareMain.cpp').read_bytes().split(b'\n',1)[1] == start
+    if (trial or variant) in ('paired','paneledge'):
+        for name in ('Ui.cpp','Ui.h','FirmwareMain.cpp'):
+            assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n',1)[1] == (Path(variant)/'Repetier'/name).read_bytes()
     if (trial or variant) == 'slotcurve':
         for name in ('Extruder.h', 'TemperatureControl.cpp', 'TemperatureSensors.cpp'):
             assert (build/'RF2000/build/sketch'/name).read_bytes().split(b'\n', 1)[1] == (Path(variant)/'Repetier'/name).read_bytes()
