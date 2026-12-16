@@ -103,6 +103,7 @@ def stream_moves(fd, frame, n, buf, mode):
     start = time.monotonic()
     short = mode == 'short'
     gap = mode == 'gap'
+    fault = gap or mode == 'damaged'
     packets = []
     largest = offered = acked = 0
     resends = 0
@@ -117,14 +118,14 @@ def stream_moves(fd, frame, n, buf, mode):
             restored = restored[len(frame):]
         largest = max(largest, len(frame)+len(buf))
         offered += len(frame)
-        if i == 33 and gap:
+        if i == 33 and fault:
             # Drop a complete command at the peer and present the successor.
             # No USART flags: physical errors have a separate terminal policy.
             deadline = time.monotonic()+.12
             while time.monotonic() < deadline:
                 buf += read(fd, .01)
             waited = 0
-            if not buf:
+            if gap and not buf:
                 # A line can disappear completely while the receiver is idle.
                 # GCodeInput::readFrame emits wait after >1000 ms, no partial.
                 buf += read(fd, 1.01)
@@ -135,7 +136,7 @@ def stream_moves(fd, frame, n, buf, mode):
                     print('successor after idle wait', buf.hex())
             sent = frame + buf
             print('non-ACKed bytes before gap', len(sent))
-            assert 0 < len(buf) and len(sent) <= 127
+            assert len(sent) <= 127 and bool(buf) == gap
             largest = max(largest, len(sent))
             covered = 0
             rest = sent
@@ -145,8 +146,10 @@ def stream_moves(fd, frame, n, buf, mode):
                 assert g1(original) == ((i+covered)/4, (i+covered)/64, 3600.)
                 rest = rest[len(original):]
                 covered += 1
-            assert covered >= 2
+            assert covered >= 2 if gap else covered == 1
             ask = b'\r\nResend:%d\r\nok\r\n' % n
+            if not gap:
+                ask = b'Error:Wrong checksum\r\n' + ask
             began = time.monotonic()
             assert os.write(fd, ask) == len(ask)
             answer = b''
@@ -156,9 +159,9 @@ def stream_moves(fd, frame, n, buf, mode):
                     break
             latency = time.monotonic()-began
             zeros = len(answer)-len(answer.lstrip(b'\0'))
-            print('gap response', answer.hex(), 'seconds', round(latency, 6))
+            print(mode, 'response', answer.hex(), 'seconds', round(latency, 6))
             assert latency < 2 and zeros >= 31 and answer[zeros:].startswith(frame)
-            print('gap captured', n, previous.hex(), sent.hex(), zeros, covered, waited)
+            print(mode, 'captured', n, previous.hex(), sent.hex(), zeros, covered, waited)
             resends += 1
             restored = sent[len(frame):]
             buf = answer[zeros+len(frame):]
@@ -180,13 +183,16 @@ def stream_moves(fd, frame, n, buf, mode):
     print('G1 full SHA256', digest)
     for i in ((152,) if short else (1,39)):
         print('G1', i, 'to', i+47, hashlib.sha256(b''.join(packets[i-1:i+47])).hexdigest())
-    assert digest == ('5099457754f6dcf076016d4302b2875794c3ed37436b1a0df6ba0bcb56ecbff7'
+    if gap:
+        assert 1 <= first < 65000
+    else:
+        assert digest == ('5099457754f6dcf076016d4302b2875794c3ed37436b1a0df6ba0bcb56ecbff7'
                       if short else
                       '9d072a33053b7c2fe8f17deab1badb2fe18c2944cf847e1f47ecc596a6f81fd2')
     print('PTY G1 256', 'first N', first, 'last N', n, 'peak read before ACK', largest,
           'offered', offered, 'unique ACKed', acked, 'seconds', round(elapsed, 6),
           'offered B/s', round(offered/elapsed), 'ACKed B/s', round(acked/elapsed))
-    assert resends == int(gap) and not restored
+    assert resends == int(fault) and not restored
     print('PASS 256 unique G1, exact coordinates, gap replays', resends)
 
 
@@ -205,7 +211,11 @@ def respond(fd, proc, mode):
         buf = buf.lstrip(b'\0\r\n')
         message = decode(buf)
         if message is None:
+            if mode == 'gap' and identified and not buf and time.monotonic() - idle > 1.05:
+                os.write(fd, b'wait\r\n')
+                idle = time.monotonic()
             continue
+        idle = time.monotonic()
         frame, n, m = message
         buf = buf[len(frame):]
         print('host', frame.hex(), 'N', n, 'M', m)
@@ -268,9 +278,15 @@ def main():
     assert all(t in printer for t in (device, '<pingPong>true', '<baudrate>250000', '<inputBufferSize>127'))
     mode, = sys.argv[1:]
     print('mode', mode)
-    assert mode in ('single', 'stream', 'short', 'gap')
+    assert mode in ('single', 'stream', 'short', 'gap', 'damaged')
     config = ROOT/'etc/RepetierServer.xml'
-    if mode != 'single':
+    if mode == 'gap':
+        # The stock printer event runs after the initialization sequence.
+        moves = '\n'.join(f'G1 X{n / 4:.2f} E{n / 64:.6f} F3600' for n in range(1,257))
+        script = ''.join(f'<script name="{event}">{moves}</script>\n' for event in ('connect', 'connectReset'))
+        printer = printer.replace('</scripts>', script+'</scripts>')
+        printer = printer.replace('<pingPong>true', '<pingPong>false')
+    elif mode != 'single':
         text = (ROOT / 'firmware/repetier.xml').read_text()
         assert ('G1 X0.0625 E0.00390625 F4500' if mode == 'short' else 'G1 X0.25 E0.015625 F3600') in text
         printer = printer.replace('<pingPong>true', '<pingPong>false')
@@ -323,10 +339,10 @@ def check_receiver(observations):
         driver = driver.split(mark)[0] + '        import shutil\n        shutil.copy(replay, "peer")\nmain()\n'
         (tests/'build.py').write_text(driver)
         subprocess.run([sys.executable, tests/'build.py'], cwd=stage, check=True)
-        for mode in ('single', 'gap'):
+        for mode in ('single', 'damaged', 'gap'):
             pattern = rf'^{mode} captured (\d+) ([0-9a-f]+) ([0-9a-f]+) (\d+)(?: (\d+) ([01]))?$'
             (line, prev, window, zeros, count, waited), = re.findall(pattern, observations, re.M)
-            assert bool(count) == (mode == 'gap')
+            assert bool(count) == (mode != 'single')
             for packet in (prev, window):
                 batch = bytes.fromhex(packet)
                 while batch:

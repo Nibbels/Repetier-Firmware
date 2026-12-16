@@ -71,7 +71,7 @@ void check(char** argv) {
         assert(serialReceive.lastLineNumber==n+i && txDrain()=="ok "+std::to_string(n+i)+"\r\n");
         auto* code = GCodeInput::peekCurrentCommand();
         assert(code && code->N==n+i);
-        if(gap) {
+        if(gap || first.size()==19) {
             assert(code->hasG() && code->G==1 && code->hasX() && code->hasE() && code->hasF());
             assert(code->X==(33+i)/4.f && code->E==(33+i)/64.f && code->F==3600.f);
         } else {
