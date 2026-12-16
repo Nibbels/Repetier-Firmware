@@ -41,3 +41,13 @@ def configure(directory):
     edit('foreground_stamp_order', batch)
     # Keep the older, tighter <4032 rearm requirement for the comparison.
     edit('g1_ratio_services', [('range(10240,end+1,4096)', 'range(10240,end+1,8192)')])
+    # Match the first powered frame in wall time. At phase 204 the
+    # original 256 us run starts it on service 411. With 512 us it
+    # would start on 283 (145 ms), after the 122 ms wire window.
+    # A *fresh* 102 start at 512 us puts it on service 206, exactly
+    # the same scheduled cycle as before. Keep the 204 counterexample
+    # and keep the original strict overlap assertion in both meters.
+    edit('mesh_powered', [
+        ('c.mem[self.pwm]=204', 'c.mem[self.pwm]=102'),
+        ('initialHeaterPwmPhase=204', 'initialHeaterPwmPhase=102')
+    ])
