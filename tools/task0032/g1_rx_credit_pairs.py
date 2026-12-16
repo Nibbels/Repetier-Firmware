@@ -6,7 +6,9 @@ and double directories, and --rxdata with density, density75 and ab2909.
 See reference() for the historical file names. Redirect stdout to JSON.
 The compact table goes to stderr. OUTPUTS can contain several unpacked parts.
 Missing or empty receipts are reported as pending only with --partial. Bad data
-always fails. Timing and pulse changes are measurements, not release decisions.
+always fails. --require-same-e requires all 21 starts, identical base-step
+positions, signed pulse sequence and direction sequence for every order
+combination. Report timing shifts separately. No release qualification.
 """
 import argparse
 from bisect import bisect_left
@@ -259,7 +261,21 @@ def read(path, key, pin, pwm_start=64):
     data = path.with_suffix('.z').read_bytes()
     digest = sha256(data).hexdigest()
     assert digest == receipt['captureSha256'], path
-    doc = json.loads(zlib.decompress(data))
+    # Both TX orders of a 256-line case can exceed 100 MiB of compact
+    # JSON. Keep the authenticated bytes, decode only one trace at a time.
+    # The pinned producer serializes the rows array as its last member.
+    count = len(receipt['observations'])
+    assert count in (1,2)
+    if count == 2:
+        payload = zlib.decompress(data).decode('utf-8')
+        marker = ',"rows":['
+        start = payload.index(marker)
+        doc = json.loads(payload[:start] + '}')
+        assert 'rows' not in doc
+        cursor = start + len(marker)
+    else:
+        doc = json.loads(zlib.decompress(data))
+        assert len(doc['rows']) == 1
     assert doc['releaseProof'] is receipt['releaseProof'] is False
     assert doc['sources']['g1_rx_credit.py'] == receipt['producer']
     assert doc['archiveSha256'] == receipt['archive'] == pin['archive'], path
@@ -271,8 +287,19 @@ def read(path, key, pin, pwm_start=64):
     assert work == dict(count=n,advanceMs=20,prefixSlots=48,prefixMaximumRate=2000,prefixJoinRate=2000,
                         start=65536+t,finishMs=finish,scopeMs=finish+48,thermalPasses=finish//100,
                         eQuantum=1,feed=f,powered=True,moves=[[size//n,0,size//8//n]]*n), path
-    assert len(doc['rows']) == len(receipt['observations']) in (1,2)
-    rows = [observation(r,o,work,job,digest,pwm_start) for r,o in zip(doc['rows'],receipt['observations'])]
+    rows = []
+    for i, obs in enumerate(receipt['observations']):
+        if count == 2:
+            if i:
+                assert payload[cursor] == ','
+                cursor += 1
+            raw, cursor = json.JSONDecoder().raw_decode(payload,cursor)
+        else:
+            raw = doc['rows'][0]
+        rows.append(observation(raw,obs,work,job,digest,pwm_start))
+        del raw
+    if count == 2:
+        assert payload[cursor:] == ']}'
     ties = [r['txOrder'] for r in rows]
     if len(rows) == 1:
         assert ties == [None]
@@ -347,7 +374,10 @@ def main():
     parser.add_argument('--long',type=Path,help='separate 256-line JSON receipt, e.g. double/projecteq-320.json')
     parser.add_argument('--candidate-pwm-start',type=int,choices=(64,159),default=64)
     parser.add_argument('--partial',action='store_true')
+    parser.add_argument('--require-same-e',action='store_true')
     args = parser.parse_args()
+    if args.partial and args.require_same_e:
+        parser.error('The E check requires all starts')
     candidate = candidate_pin(args.archive)
     names = {f'{b}-{n}-{f}-{t}.json':(b,n,f,t) for b,n,f,t in JOBS}
     ready = {}
@@ -380,7 +410,13 @@ def main():
     report = dict(reference=REFERENCE,candidate=candidate,candidatePwmStart=args.candidate_pwm_start,releaseProof=False,complete=not pending,
                   pending=pending,starts=len(cases),comparisons=sum(len(c['pairs']) for c in cases),
                   groups=groups,cases=cases)
-    print(json.dumps(report,allow_nan=False,indent=2))
+    changed = [dict(key=c['key'], reference=p['reference'], candidate=p['candidate'])
+               for c in cases for p in c['pairs']
+               if not (p['sameDirectionsAndPulses'] and p['sameBasePositions'])]
+    report['eChanges'] = changed
+    print(json.dumps(report,allow_nan=False,indent=2),flush=True)
+    if args.require_same_e and changed:
+        raise SystemExit(f'E baseline mismatch: {changed}')
 
 
 if __name__ == '__main__':
