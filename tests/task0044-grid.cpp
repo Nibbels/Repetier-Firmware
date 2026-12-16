@@ -684,6 +684,39 @@ static void supplyWindows() {
         HAL::nowMs=now;
         MotionPlanner::recordSupply(move);
     };
+    // RF2000, 96 G1. A single complete window before a gap used
+    // to drop the ceiling by 4488 for as little as one admission.
+    auto first=[](unsigned depth, unsigned maximum, unsigned duration) {
+        q.clear();
+        for(unsigned i=0;i<depth;++i) q.publishTask(QueueTask::Pause);
+        supply.count=0;
+        for(unsigned i=0;i<=8;++i) {
+            auto line=segment(32,maximum);
+            line.joinFlags=FLAG_JOIN_HOST;
+            line.primaryAxis=X_AXIS;
+            HAL::nowMs=235+i*duration/8;
+            MotionPlanner::recordSupply(line);
+        }
+        assert(supply.count==1);
+        return supply.rate;
+    };
+    assert(first(9,9142,55)==4654);
+    assert(first(10,9142,55)==8020);
+    assert(first(26,9142,55)==8020);
+    assert(first(27,9142,55)==4654);
+    assert(first(15,9142,48)==5333);
+    assert(first(15,9142,49)==8163);
+    assert(first(15,9310,55)==4654);
+    assert(first(15,9309,55)==8146);
+    assert(first(15,4000,55)==4654);
+    assert(first(15,9142,55)==8020);
+    for(unsigned i=1;i<=8;++i) record(32,290+i*55/8);
+    assert(supply.rate==7179);
+    record(32,354);
+    assert(supply.count==1 && !supply.rate);
+    q.clear();
+    q.publishTask(QueueTask::Pause);
+    supply.count=0;
     // Two 38-step moves cross the previous single-command cutoff.
     // The total over eight intervals including six 8-step moves is 124.
     record(8,UINT32_MAX-3);

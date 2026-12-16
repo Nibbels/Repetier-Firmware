@@ -93,6 +93,16 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
             // have insufficient timer resolution. Keep the feed ceiling.
             uint16_t sample=supply.elapsed>=4 ? uint32_t(supply.steps)*1000/supply.elapsed : 0;
             if (sample>31250) sample=31250;
+            // A slow first window near the 8 ms cutoff can be retired
+            // again after one segment. In the normal-fill band, approach
+            // a moderate deficit from the current ceiling. Leave severe
+            // shortages, low fill and high fill on immediate response.
+            // 49..64 ms for 16..256 steps gives 250..5224 steps/s.
+            // The half-rate test then bounds the seed by 10449.
+            if (!supply.rate && supply.elapsed>48 && queued>=MOVE_CACHE_LOW && queued<=26) {
+                const uint16_t current=move.stepProfile.vMax;
+                if (sample<current && sample>=current/2) supply.rate=current;
+            }
             // Both rates <=31250. Move 1/4 of the signed difference
             // toward the sample. No 32-bit filter product on AVR.
             if (sample && supply.rate) supply.rate+=int16_t(int16_t(sample)-int16_t(supply.rate))/4;

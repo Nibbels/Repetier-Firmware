@@ -24,6 +24,7 @@ with TemporaryDirectory(prefix="rfx-grid-") as tmp:
     # Model one admitted logical slot. Reuse production completion,
     # including when to suspend instead of arming a new step from rest.
     (build / "motion.inc").write_text("\n".join((
+        next(line for line in (fw / "RFx000Defaults.h").read_text().splitlines() if line.startswith("#define MOVE_CACHE_LOW ")),
         moves[moves.index("bool MoveQueue::storeRepeat("):],
         plan[plan.index("namespace {\nstruct ShortRun"):plan.index("static float paceShortMove(")],
         plan[plan.index("void MotionPlanner::unfittedRampSteps("):],
