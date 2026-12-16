@@ -242,7 +242,43 @@ def fault_program_controls():
     print('pending header and both committed pre-readback states PASS')
 
 
+def stopped_probe_controls():
+    from mesh_fault_linked import verify_stopped_probe
+    poll=dict(id=3,addressByte=0xa0,addressAccepted=False,transmitted=[],received=[])
+    bus=SimpleNamespace(transactions=[poll],transaction=None,pending=None,status_pending=None,
+                        phase='idle',control=4,status=0xf8)
+    frame=dict(id=3,owner=8000,addressByte=0xa0,length=0)
+    def check(active=8000,buffer=8004,fields=(0xa0,0,0,5)):
+        return verify_stopped_probe(bus,frame,active,buffer,fields)
+    assert check()['stopAfterAddressNack']
+    for obj,changes in ((vars(bus),dict(transaction=poll,pending={},status_pending={},
+                                       phase='stop-moving',control=20,status=0x20)),
+                        (poll,dict(id=2,addressAccepted=True,transmitted=[1],received=[1])),
+                        (frame,dict(addressByte=0xa1,length=1,completion=1000))):
+        for key,value in changes.items():
+            before=obj.copy()
+            obj[key]=value
+            rejected(check)
+            obj.clear()
+            obj.update(before)
+    rejected(lambda:check(active=0))
+    rejected(lambda:check(buffer=8005))
+    for fields in ((0xa1,0,0,5),(0xa0,1,0,5),(0xa0,0,1,5),(0xa0,0,0,2)):
+        rejected(lambda:check(fields=fields))
+    # Require both independent heated inputs in each control ordering.
+    from unittest.mock import patch
+    import mesh_fault_linked as faults
+    img=SimpleNamespace(board='RF2000-X44')
+    with patch.object(faults,'_fault_at',side_effect=lambda *args:[args[-3:]]):
+        for order in ('early','late'):
+            assert faults.replay_fault_case(None,img,None,None,'M112',order,True)==[
+                (order,True,106*16000),(order,True,107*16000)]
+            assert faults.replay_fault_case(None,img,None,None,'M112',order)==[(order,False,101*16000)]
+    print('M112 heated pair and stopped NACK probe with active software owner PASS')
+
+
 if __name__=='__main__':
     dms_extension_controls()
     fault_program_controls()
+    stopped_probe_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)
