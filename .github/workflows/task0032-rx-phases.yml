@@ -8,61 +8,47 @@ on:
 permissions:
   contents: read
   actions: read
-env:
-  DIAGNOSIS: 4d956f61242a5b643412b2d9a27eb7c8c32835d8
-  REFERENCE: b9137506e93b537b9f9953c8eebf504b9a688bee
-  TESTED: 1417f4e50a197a2b9ddadae6fcb09b07dc6a538b
 jobs:
-  phases:
+  verify:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4
-          path: fixed
+          ref: 6acd6cfe5270a9581c3ebdf64a94623c542de7d1
           persist-credentials: false
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ env.REFERENCE }}
-          path: reference
-          persist-credentials: false
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ env.DIAGNOSIS }}
-          path: diagnosis
-          persist-credentials: false
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ env.TESTED }}
-          path: tested
-          persist-credentials: false
-      - name: Require the verified PR 289 and PWM archives
+      - name: Recheck 80 captures from run 49692422667 and preserve the compact receipts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16912227920/zip" > "$RUNNER_TEMP/old.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16948364935/zip" > "$RUNNER_TEMP/new.zip"
-          echo "518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c  $RUNNER_TEMP/old.zip" | sha256sum --check
-          echo "662b9b81235c43468575fc65485afdcb0902f49660c88f8e92c93168bfd45a93  $RUNNER_TEMP/new.zip" | sha256sum --check
-      - name: Compare the v2 warm RX tails with original and steady B targets
-        run: |
-          mkdir "$RUNNER_TEMP/series"
-          cd "$RUNNER_TEMP/series"
-          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_v2_phase.py" \
-            "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/reference" "$GITHUB_WORKSPACE/tested" \
-            "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/new.zip" ${{ matrix.part }}
+          set -euo pipefail
+          mkdir -p checks/parts
+          fetch() {
+            local file="v2part$1.zip"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$2/zip" > "$file"
+            echo "$3  $file" | sha256sum --check
+            echo "$1 $2 $3" >> checks/inputs.txt
+          }
+          fetch 0 16951981864 299be7bcd1e938d2a0c1bb9d822a595d16073fb70e4a354d894b8b6a0f479444
+          fetch 1 16950233278 7c53e5981a496b348968429609ea31ca3378e84d57000bbb2a81d4f99b7074e5
+          fetch 2 16951162655 c5b62e7ddfa39310f5943476ace9f98e86b5df7ad96258c6ec6f6f74a690df6f
+          fetch 3 16950144847 834f53da1f74c34b981546c5b4a76bf4fb5b2f8314a981dcaed6b34b90310672
+          fetch 4 16950837670 a6573517fc1666982cedd69fe1e6799848da5aad9ad1d14182b268e945fac787
+          fetch 5 16951347956 dfc13366b837a833bab7da35e75db2961baccb8b2b12f31504164a00e2933200
+          fetch 6 16951517763 ef981571f6d8e3c06ce4b39e87d1e81ede9571732cf310a2a69e6ca55748b35f
+          fetch 7 16952525672 58ce8f04225dc224b32bd9c8b9218585d72999c6b3f0612f0275ce6736dc2fb6
+          fetch 8 16952750294 74b1026d7b2783c88f13b2a65f10e940d19542612aaa045c7c45f604a470fd22
+          fetch 9 16951398282 08029b7219f862081a864b43677e2f87e39db7c30b89e59bcf41aa8a0c9fa1ac
+          python3 -B tools/task0032/g1_rx_v2_windows.py v2part{0..9}.zip > checks/report.json
+          echo "4dacb5c4df0e90ea3b496142568663296ca8883cc95067b6c3ab7fb424abe0fa  checks/report.json" | sha256sum --check
+          for file in v2part{0..9}.zip; do
+            unzip -nq "$file" '*.stats' -d checks/parts
+          done
+          test "$(find checks/parts -name '*.stats' | wc -l)" -eq 80
       - uses: actions/upload-artifact@v7.0.2
-        if: always()
         with:
-          path: ${{ runner.temp }}/series/pairs/
-          name: v2-phase-${{ github.sha }}-${{ matrix.part }}
-          compression-level: 0
-          retention-days: 2
+          path: checks/
+          name: checked-v2-windows-${{ github.sha }}
+          retention-days: 7
           if-no-files-found: error
