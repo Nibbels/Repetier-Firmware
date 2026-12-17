@@ -1,0 +1,41 @@
+name: Task0032 linked first heater grant and Timer0 startup
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-timer-boot.yml', 'tools/task0032-boot-phase.py', 'tools/task0032-timer-start.py']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17075476178'
+  TARGET_SHA: '32aaa27be99367a2d2836580fc2b2e042d80c9e8'
+  ZIP_SHA: 'e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870'
+jobs:
+  replay:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Check timer geometry, linked setup and output latches
+        run: |
+          cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/task0032-timer-start.py"
+          python3 "$GITHUB_WORKSPACE/tools/task0032-boot-phase.py" evidence firmware.zip ${{ matrix.board }}
