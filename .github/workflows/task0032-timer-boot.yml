@@ -24,6 +24,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: accepted
+          persist-credentials: false
       - name: Require exact candidate and verify AVR inputs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,4 +44,5 @@ jobs:
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
           python3 "$GITHUB_WORKSPACE/tools/task0032-timer-start.py"
           python3 "$GITHUB_WORKSPACE/tools/task0032-boot-phase.py" evidence firmware.zip ${{ matrix.board }}
+          export PYTHONPATH="$GITHUB_WORKSPACE/accepted/tools/task0032"
           python3 "$GITHUB_WORKSPACE/tools/task0032-timer-carry.py" firmware.zip ${{ matrix.board }}

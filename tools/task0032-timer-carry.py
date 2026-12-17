@@ -14,7 +14,11 @@ import runpy
 import sys
 from zipfile import ZipFile
 
+import irq_response_cover
 from irq_response_cover import joint_open_charge, whole_group_work
+
+# Resolve all costs and source pins from the accepted checkout on PYTHONPATH.
+ANALYSIS=Path(irq_response_cover.__file__).parent
 from avr_peripherals import NormalTimer
 
 
@@ -71,7 +75,7 @@ def response(z,board,q):
     assert stored['countsAreIndependentPremises'] and stored['maxGroup']==1
     assert total==stored['fullOwnUpperIncludingEntry']
     assert blocked==stored['totalAdmissionBlockedOwnUpperIncludingEntry']
-    demand=runpy.run_path(str(Path(__file__).with_name('task0032')/'finite-window-demand.py'))
+    demand=runpy.run_path(str(ANALYSIS/'finite-window-demand.py'))
     assert demand['ENTRY']==10
     def cost(key):
         v=q[str(key)]
@@ -136,7 +140,7 @@ def response(z,board,q):
 
 
 def check(z,board):
-    reference=runpy.run_path(str(Path(__file__).with_name('task0032')/'slow-e-overflow.py'))
+    reference=runpy.run_path(str(ANALYSIS/'slow-e-overflow.py'))
     reference['source_identity'](z,board)
     irq=json.loads(z.read('task0032/irq-cpu.json'))
     assert irq['testedMerge']==os.environ['TARGET_SHA']
