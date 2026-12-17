@@ -20,7 +20,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: 'task0032-tight-unit', args: 'RF2000v2'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 16 64'}
+          - {runner: 'task0032-phase', args: 'RF1000 16 95'}
+          - {runner: 'task0032-phase', args: 'RF1000 32 95'}
+          - {runner: 'task0032-phase', args: 'RF1000 64 95'}
+          - {runner: 'task0032-phase', args: 'RF2000 16 95'}
+          - {runner: 'task0032-phase', args: 'RF2000 32 95'}
+          - {runner: 'task0032-phase', args: 'RF2000 48 95'}
+          - {runner: 'task0032-phase', args: 'RF2000 64 95'}
+          - {runner: 'task0032-phase', args: 'RF2000-X44 16 95'}
+          - {runner: 'task0032-phase', args: 'RF2000-X44 24 95'}
+          - {runner: 'task0032-phase', args: 'RF2000-X44 32 95'}
+          - {runner: 'task0032-phase', args: 'RF2000-X44 64 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 16 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 32 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 64 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 96 95'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
