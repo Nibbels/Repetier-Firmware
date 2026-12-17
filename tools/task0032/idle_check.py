@@ -105,6 +105,8 @@ def series(archive,evidence,b,group):
                 if at-616>last and at+40000<row['elapsedCycles']:
                     # On RF1000 the queue may be empty before the late frame.
                     # Require the four exact wait records when this occurs.
+                    if str(Path(__file__).resolve().parents[1]/'task0032-point5') not in sys.path:
+                        sys.path.append(str(Path(__file__).resolve().parents[1]/'task0032-point5'))
                     from warmup_observer import observe_warmups
                     with observe_warmups():
                         probe(evidence,archive,b,64 if case.endswith('64') else 32,at,None)
