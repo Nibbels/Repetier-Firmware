@@ -15,6 +15,25 @@ import late_frontier as lf
 import g1_stream_linked as stream
 
 
+# Compare both PWM seeds at the same line n+1 completion. Each adaptive
+# search already ran its own maximum wait. Replay the opposite corner.
+# Times and credit grants are ordered (64, 95), followed by prefix SHA.
+CROSS = {
+    ('RF2000',48): ((6143605,4589416), (3657728,3654720),
+        '9be8eca493f4ddbceb5114508c1d62e85130691633ce81b036ba39f1a667fa8e'),
+    ('RF2000v2',16): ((6422386,4851514), (1989824,1992576),
+        'fe135f00390bcccace58ebdfc65460dcc6a2dc2ccd286a24d2ac0c41b44ce41c'),
+    ('RF2000v2',32): ((2883449,8390609), (2858369,2859904),
+        'd83afa4b5366cd75604811c92918b0bbb9b27c734340d3cd7748729f3a031797'),
+    ('RF1000',32): ((6143673,4830842), (2843265,2838657),
+        'cbc6a907597eae6ebd22e27bb7da1d8490788b204288418f11c0f46fd6b0ceaa'),
+    ('RF2000v2',64): ((5373888,7243692), (4331712,4329921),
+        '1c6da1b0970e7e10c4acbd54f198ab15b72b636ef89bf6a49e8b518fa977e742'),
+    ('RF2000v2',96): ((9568251,6817764), (6032769,6029441),
+        'fad9acde2677ada3fe62807228ca281223bac8027369b4b74b4bc123d4902e2b'),
+}
+
+
 def exercise(source, archive, board, n, seed):
     assert seed in (64, 95)
     class Phase(stream.WarmPeripherals):
@@ -42,11 +61,20 @@ def exercise(source, archive, board, n, seed):
             assert board == 'RF2000v2' and seed == 95
             test = runpy.run_path(str(Path(__file__).with_name('task0032-tight-unit.py')))
             return test['check'](Path(source),Path(archive),board,centered=True)
-        lf.run(Path(source),Path(archive),board,n)
+        if isinstance(n,str) and n.startswith('cross-'):
+            count=int(n[6:])
+            arrivals,credits,digest=CROSS[board,count]
+            index=(64,95).index(seed)
+            at=arrivals[1-index]
+            rows=lf.run(Path(source),Path(archive),board,count,fixed=at)
+            assert rows and all(r['prefixHash']==digest and r['complete']==at for r in rows)
+            assert all(r['queuedAt']==credits[index] and r['fifoSlack']>0 for r in rows)
+            return
+        lf.run(Path(source),Path(archive),board,int(n))
 
 
 if __name__=='__main__':
     if not __debug__:
         raise SystemExit('Python assertions required')
     source,archive,board,n,seed=sys.argv[1:]
-    exercise(source,archive,board,n if n=='tight' else int(n),int(seed))
+    exercise(source,archive,board,n,int(seed))

@@ -96,7 +96,7 @@ class TailFade(Fade):
         return data
 
 
-def run(evidence,archive,board,n):
+def run(evidence,archive,board,n,*,fixed=None):
     assert board in BOARDS and n in GRANTS and sha256(archive.read_bytes()).hexdigest()==DIGEST
     with ZipFile(archive) as z:
         for path in ('summary.json','task0032/irq-cpu.json','task0032/linked-transport.json',
@@ -164,6 +164,11 @@ def run(evidence,archive,board,n):
         print('HELD_TAIL' if key in EXPECTED else 'DRAIN',json.dumps(report,sort_keys=True),flush=True)
         return report
 
+    if fixed is not None:
+        # Fixed-time comparisons use an independently measured arrival.
+        # All full-tail checks above still apply, including wire start.
+        assert type(fixed) is int and fixed>OFFSET
+        return replay_store_orders(lambda tx:replay(tx,fixed))
     refs=replay_store_orders(replay)
     for at in sorted(set(r['complete'] for r in refs)):
         rows=replay_store_orders(lambda tx:replay(tx,at))
