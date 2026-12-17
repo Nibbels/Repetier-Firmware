@@ -29,11 +29,11 @@ def count(z,board,src,graph,root,ins,t1):
     closed=[x in blocked for x in index]
     charges=[int(x[0]==arm) for x in index]
     assert sum(charges)>0
-    # Immediately before a hypothetical 12th intersecting A, only the
-    # earlier eleven can have purchased open T1 instructions. Add five B,
+    # Immediately before a hypothetical 13th intersecting A, only the
+    # earlier twelve can have purchased open T1 instructions. Add five B,
     # an initial interrupted instruction and a lower carry as in the
     # existing joint admission bound. No T1 can return into another T1.
-    limit=11+5+2
+    limit=12+5+2
     anypart,prefix=path_bounds(edges,closed,charges,limit,root=index[root])
     suffix,full=path_bounds(edges,closed,charges,limit,root=index[root],return_only=True)
     by_count=[endpoint_path_budget(*map(tuple,(anypart,prefix,suffix,full)),n,limit,0)[-1]
@@ -41,6 +41,41 @@ def count(z,board,src,graph,root,ins,t1):
     print('ARMS',board,hex(arm),'at',limit,'opens',by_count,
           'any,prefix,suffix,whole',[x[-1] for x in (anypart,prefix,suffix,full)],
           'releaseProof=False',flush=True)
+    # A short gap between fresh A selections needs a new Timer1 start.
+    # Require fixed 36..254 tick E period and no inherited short chunk.
+    # After STEP/DIR or a long cooldown the +1 offset and next-edge
+    # compare leave at least 36*64 clocks. Otherwise COMPA disarms.
+    # Count one carry and the first fresh A separately. Between fresh
+    # selections even a disarm costs at least a complete A body.
+    advance=json.loads(z.read('task0032/advance-service.json'))['boards'][board]
+    assert advance['elapsedArrivalSourceReview']['reviewed']
+    assert advance['flagToRearmOrDisarmUpperCycles']<advance['flagToNextUnchangedEqualityCycles']
+    assert max(r['readThroughClearUpperCycles'] for r in advance['linkedComparePaths'])<64
+    short=advance['minimumOwnBodyCycles']
+    assert short==97 and 7*2304+3*short>16383
+    def required(e):
+        gaps=e-2
+        return min(r for r in range(gaps+1) if r*short+(gaps-r)*2304<=16383)
+    assert (required(12),required(13))==(4,5)
+    assert by_count[-1]<=4  # excludes the first 13th selection
+
+    # For 12 A, every feasible T1 history must include >=4 starts. Add
+    # a bonus B per attempted start in the graph and subtract 4*B AFTER
+    # maximizing over paths and shared open-instruction allocations.
+    # This upper-bounds every eligible path even if some starts fail.
+    ref=runpy.run_path(str(Path(__file__).with_name('task0032-timer-carry.py')))
+    peak,(fixed,shared,fg)=ref['check'](z,board)
+    assert shared['timer1OpenInstructionsUpper']==limit and shared['openInstructionsUpper']==limit+4
+    bonus=20000
+    weights=[src['cost'](ins[x[0]][1])+bonus*int(x[0]==arm) for x in index]
+    anypart,prefix=path_bounds(edges,closed,weights,limit,root=index[root])
+    suffix,full=path_bounds(edges,closed,weights,limit,root=index[root],return_only=True)
+    t1work=endpoint_path_budget(*map(tuple,(anypart,prefix,suffix,full)),4,limit,10)
+    combined=max(t1work[i]+fg[limit+4-i] for i in range(limit+1))-4*bonus
+    twelve=fixed+min(combined,shared['combinedOwnUpperCycles'])
+    print('DERIVED',board,'A<=12','12th charge',twelve,'max',max(peak,twelve),
+          'releaseProof=False',flush=True)
+    assert max(peak,twelve)<16384
     return by_count
 
 

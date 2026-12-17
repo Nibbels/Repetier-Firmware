@@ -110,7 +110,7 @@ def response(z,board,q):
         assert lower<before and carry(before,cost(22))==1
         assert all(1+(h-after)//4096<=4 for h in range(16384))
     assert all(periodic(p)<=periodic(p+1) for p in range(1,5))
-    def charge(n,e,p,split=False):
+    def charge(n,e,p,split=False,*,separate=False):
         shared=joint_open_charge(fg['cumulativeForeground']['maxForegroundClocksByOpenInstructionCount'],
             graph['maxOwnClocksByOpenInstructionCount'],n,e+p,n*blocked,n*total,10,
             endpoints=graph['endpointPathClocks'])
@@ -119,8 +119,10 @@ def response(z,board,q):
         if split:
             assert p==5
             price=max(periodic(5),periodic(4)+lower)
-        return 64+10+price+e*cost(21)+(
-            shared['combinedOwnUpperCycles']+5*shared['openInstructionsUpper'])
+        fixed=64+10+price+e*cost(21)+5*shared['openInstructionsUpper']
+        if separate:
+            return fixed,shared,fg['cumulativeForeground']['maxForegroundClocksByOpenInstructionCount']
+        return fixed+shared['combinedOwnUpperCycles']
     for name in ('generalConditionalCountFrontier','wrapPhaseConditionalCountFrontier'):
         entries=row[name]
         assert len(entries)==77
@@ -137,6 +139,7 @@ def response(z,board,q):
         assert charge(4,11,5)>=16384 and charge(4,12,5,True)>=16384
     print('CONDITIONAL',board,'T1<=4 A<=11',peak,'margin',16384-peak,
           'A=12 diagnostic',charge(4,12,5,True),'releaseProof=False')
+    return peak,charge(4,12,5,True,separate=True)
 
 
 def check(z,board):
@@ -159,7 +162,7 @@ def check(z,board):
         assert len(range(after,16384,4096))==4
         print('WRAP',board,seed,'B own',own,'quiet minus own',before-own,
               'carry<=1 new<=4 releaseProof=False')
-    response(z,board,q)
+    return response(z,board,q)
 
 
 if __name__=='__main__':
