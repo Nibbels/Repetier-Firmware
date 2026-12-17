@@ -100,7 +100,8 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
     # a duration field or a signed total-time limit in the firmware slot.
     # This is diagnostic only: the production step profile is untouched.
     planner_body = planner.split('#include "MotionPlanner.h"\n', 1)[1]
-    marker = "    stepProfile.vMax = F_CPU / limitInterval;"
+    # Both the short divider and the full quotient need this observation.
+    marker = "    if (uint32_t(limitInterval) <= UINT16_MAX) {"
     assert planner_body.count(marker) == 1
     planner_body = planner_body.replace(marker,
         "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
