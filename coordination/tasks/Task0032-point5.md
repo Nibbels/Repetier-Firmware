@@ -1,4 +1,24 @@
-# Task0032 · Prüfung von Punkt 5 am 16. Dezember 2026
+# Task0032 · Entscheidung zu Punkt 5
+
+## Teilabschluss am 17. Dezember 2026
+
+**Abgeschlossen sind die Startprüfungen und die bedingte Überlaufrechnung für den Entwicklungsstand [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Punkt 5 bleibt insgesamt offen. Der Entwicklungszweig verwendet [#298](https://github.com/Nibbels/Repetier-Firmware/pull/298) mit dem Startwert 64 für OCR0B und einer PWM-Periode von 4.096 CPU-Takten.
+
+| Teilprüfung | Ergebnis auf RF1000, RF2000, RF2000v2 und RF2000-X44 | Grenze der Aussage |
+|---|---|---|
+| [Heizungsstart und Watchdog](Task0032-timer-startup.md) | Bei 4.096 PWM-Aufrufen ohne Freigabe blieben die Heizpins aus. Alle 20 erwarteten Einschaltflanken traten auf. 80 Gegenproben unterdrückten die Flanke. | Getrennte Abschnitte des verknüpften AVR-Codes mit vorgegebenen ADC- und Timerzuständen. Keine elektrische Prüfung. |
+| [Überlauf bis Bestätigung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) | Höchstens 16.316 von 16.384 Takten im erweiterten Bereich. Die Rechnung umfasst den zwölften E-Dienst. | Die Grundannahmen des Berichts gelten. Es dürfen höchstens vier Timer1-Aufrufe überlappen oder je drei ganze innere Aufrufe müssen zusammen mindestens 20 offene Instruktionen enthalten. |
+| [Empfang nach Sendepause](Task0032-timer-phase.md) | Kleinste Reserve für das erste Byte auf #2943 weiterhin acht Takte. Im Versuch mit Startwert 95 waren es 175. | Bei RF2000v2 mit 64 Befehlen fällt die Reserve von 296 auf 214 Takte. Die erste PWM-Anforderung kann beim Start früher eintreffen. Der Versuch bleibt separat. |
+
+Die 68 Takte bis zum nächsten Überlauf und die acht Takte bis zur Empfangsgrenze betreffen verschiedene Fristen. Die bisherige Grenze von 14.422 Takten gilt weiterhin für den engeren Bereich der regulären Bewegungspfade. Die höhere Grenze folgt aus der Erweiterung auf zusätzliche Pfade bei unveränderter Firmware. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
+
+**Nächste Prüfung für H2.** Zulässige Dreierfolgen von Timer1-Aufrufen bei blockierten Einträgen, Wiederholungen und Anlauf der Bewegungsqueue ermitteln. Die geprüften Bewegungs- und Leerlaufpfade liefern jeweils mindestens acht offene Instruktionen. Zwei davon zusammen mit einem dritten Pfad mit mindestens vier offenen Instruktionen erfüllen die Bedingung. Bei kürzeren Kombinationen muss die Erreichbarkeit ausgeschlossen oder die Laufzeit gesondert begrenzt werden. PWM-Neuprogrammierung und UART-Zugriff über dieselben Übergänge bleiben eigenständige Nachweise.
+
+Für H1 fehlen weiterhin die dauerhafte E-Bedienung und zulässige Rückstände. Für H2 fehlen auch die zugesicherten 20.000 B/s und die Hostprüfung unter Last. H3 und H4 bleiben bis zur P0-Auswertung, unabhängigen Abnahme und Klärung der Werkzeugverteilung offen. Keine Freigabe zum Flashen.
+
+**Nachweise zum Wiederaufnehmen.** [Startprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007328726), [vollständige Timer1-Graphen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007783566) und [feste Empfangszeitpunkte](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50000728880) sind getrennt überprüfbar. Die [Prüfprogramme](https://github.com/Nibbels/Repetier-Firmware/tree/f60387718fbcad8b0b137a77ddc4c7c056a9f688/tools) bleiben an den Diagnose-Commit gebunden. Artefakt und Prüfsumme stehen im [Startbericht](Task0032-timer-startup.md).
+
+## Historische Prüfung vom 16. Dezember 2026 auf #2935
 
 **Keine Freigabe auf #2935.** Der Entwicklungsstand nach [#297](https://github.com/Nibbels/Repetier-Firmware/pull/297) bleibt erhalten. Der gemessene G1-Durchsatz verfehlt das Ziel und der berechnete P0-Nachweis bleibt negativ. Alle 36 ergänzenden Jobs in den sechs unten verlinkten Abschlussläufen bestanden. Dazu zählen Diagnosen, die ausdrücklich einen Gegenfall verlangen. Die Prüfer verändern weder Firmware noch Freigabekriterien. Die beiden gehaltenen Rückschritte sind reproduzierbare Gegenbeispiele zur Annahme, dass eine leere Bewegungswarteschlange bereits alle E-Pulse garantiert.
 
