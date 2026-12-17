@@ -46,6 +46,7 @@ jobs:
       - name: Verify the original and the newly observed timings
         run: |
           cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-point5"
           python3 "$GITHUB_WORKSPACE/tools/task0032/idle_check.py" evidence firmware.zip \
             "$MERGE" "$DIGEST" "${{ matrix.board }}" "${{ matrix.mode }}" ${{ matrix.args }}
 
