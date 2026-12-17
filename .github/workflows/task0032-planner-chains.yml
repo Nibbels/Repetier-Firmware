@@ -1,0 +1,27 @@
+name: Task0032 exact Z and E chain comparison with the integrated reference
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-planner-chains.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bind the two Canonical archives and check all 400 matching rows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: '89618dd71560252616ab79eb79d4cd55cd055523'
+          ZIP_SHA: '1eac156e42e073d44a5ed84e629cbf1986f042c58578e69ce6f4056cab45cca9'
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17040371434/zip" > reference.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17070409062/zip" > candidate.zip
+          python3 "$GITHUB_WORKSPACE/tools/task0032-planner-chains.py" reference.zip candidate.zip
