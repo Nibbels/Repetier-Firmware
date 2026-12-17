@@ -1,0 +1,46 @@
+name: Task0032 full Timer1 graph and advance restart count
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-timer-arms.yml', 'tools/task0032-timer-arms.py']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17075476178'
+  TARGET_SHA: '32aaa27be99367a2d2836580fc2b2e042d80c9e8'
+  ZIP_SHA: 'e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870'
+jobs:
+  replay:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: accepted
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+      - name: Check overflow allowance and unrestricted Timer1 arrivals
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -m venv "$RUNNER_TEMP/analysis"
+          "$RUNNER_TEMP/analysis/bin/python" -m pip install networkx==3.4.2
+          export PYTHONPATH="$GITHUB_WORKSPACE/accepted/tools/task0032"
+          "$RUNNER_TEMP/analysis/bin/python" "$GITHUB_WORKSPACE/tools/task0032-timer-carry.py" firmware.zip ${{ matrix.board }}
+          "$RUNNER_TEMP/analysis/bin/python" "$GITHUB_WORKSPACE/tools/task0032-timer-arms.py" firmware.zip "$GITHUB_WORKSPACE/accepted" ${{ matrix.board }}
