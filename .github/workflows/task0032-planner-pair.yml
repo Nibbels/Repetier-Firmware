@@ -90,6 +90,7 @@ jobs:
             diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
           echo "$NATIVE_DIGEST  native.zip" | sha256sum --check
           cp diagnostics/tools/task0032/{stack_2929,direct_2929,ownership_2929,math_2929,root_2929,pair_2929,grant_idle,irq_pending}.py accepted/tools/task0032/
+          cp diagnostics/tools/task0032-grant-planner.py accepted/tools/task0032/grant_idle.py
           # Only replace the immutable input IDs in the historical diagnostics.
           sed -i -e "s/5d4b3a188efc128fde2696e277eb536787b5f308/$MERGE/g" \
             -e "s/85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d/$DIGEST/g" \
