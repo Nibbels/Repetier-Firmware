@@ -9,6 +9,7 @@ from unittest.mock import patch
 import struct
 from hashlib import sha256
 import sys
+import os
 import json
 from types import MappingProxyType
 from dataclasses import dataclass
@@ -30,20 +31,23 @@ from verify_active_load import common
 # begin at the rounded X of the previous wire point, with declared logical
 # E, no fractional carry, no outstanding credit and no pending command.
 MODE=sys.argv[-1]
-SHORT=MODE=='short'
-OFFSET={'first':0,'steady':39,'short':151}[MODE]
-PREFIX={'first':144,'steady':162,'short':146}[MODE]
+FULL=MODE in ('all60','all75')
+SHORT=MODE in ('short','all75')
+if FULL:
+    SHA,ARCHIVE=os.environ['TARGET_SHA'],os.environ['ZIP_SHA']
+OFFSET=0 if FULL else {'first':0,'steady':39,'short':151}[MODE]
+PREFIX=144 if FULL else {'first':144,'steady':162,'short':146}[MODE]
 FIRST=15+OFFSET
 WIRE_FEED=4500 if SHORT else 3600
 DEN=16 if SHORT else 4
 TRACE=('5099457754f6dcf076016d4302b2875794c3ed37436b1a0df6ba0bcb56ecbff7' if SHORT
     else '9d072a33053b7c2fe8f17deab1badb2fe18c2944cf847e1f47ecc596a6f81fd2')
-DIGEST={
+DIGEST=TRACE if FULL else {
     'first':'45e73ab8196e33dde0e5ccb5036f3a17318a0c92cad40ef9c293106fdd37f733',
     'steady':'1fc7025dfcfb2b36602b1f18daef44db47b119a3534094d78756ad1cf75b46ee',
     'short':'a03163be31afbd4469a8920d487386328d2c4c8e4ee8c030d7331a491cc8f4ed',
 }[MODE]
-COUNT=48
+COUNT=256 if FULL else 48
 MASK=0x1cd
 
 
@@ -177,7 +181,7 @@ def run(evidence,archive,board):
     mod,img,summary,irq,transport,_=stream.load_inputs(evidence,archive,board)
     assert summary['sha']==SHA and irq['17']['pendingAdvanceGate']['idleCorrectionAdmissionGate']
     name='server-xef'
-    grants=6 if SHORT else 8
+    grants=(23 if SHORT else 29) if FULL else (6 if SHORT else 8)
     stream.CASES[name]=dict(count=COUNT,eQuantum=1,prefixSlots=PREFIX,start=85*16000,
         finishMs=100*grants+50,scopeMs=100*grants+90,thermalPasses=grants)
 
@@ -219,6 +223,16 @@ def run(evidence,archive,board):
             fifoSlack=stats['fifoSlack'],udr=stats['udr'],pwm=stats['pwmRearm'],
             ovf=stats['ovfAck'],lastAck=h['acknowledgements'][-1]['receivedAt'],
             retired=g[-1]['retirementCycle'],releaseProof=False)
+        if FULL:
+            assert FIRST==15 and COUNT==256 and len(edges)==(2438-10 if SHORT else 9752-38)
+            signs=bytes(v['sign'] & 255 for v in e['pulses'])
+            assert set(signs)<={255,1} and signs.count(1)-signs.count(255)==e['nominalSteps']
+            assert all(f['cycle']<s['cycle'] for f,s in zip(e['pulses'],e['pulses'][1:]))
+            out.update(sha=SHA, grants=grants, reverse=signs.count(255), forward=signs.count(1),
+                directionChanges=sum(a!=b for a,b in zip(signs,signs[1:])), directions=sha256(signs).hexdigest(),
+                xEdgesLines2To256=out.pop('xEdgesLines2To48'),
+                xMmPerSecondLines2To256=out.pop('xMmPerSecondLines2To48'),
+                lastPulse=e['pulses'][-1]['cycle'], xStart=edges[0]['cycle'], xEnd=edges[-1]['cycle'])
         print('V1',json.dumps(out,sort_keys=True),flush=True)
         return out
 
