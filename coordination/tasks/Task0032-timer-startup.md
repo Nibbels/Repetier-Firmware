@@ -1,0 +1,17 @@
+# Task0032 · Start der Heizung und Timer0-Überlauf
+
+**17.12.2026 · Entwicklungsstand [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Die Firmware startet weiterhin mit OCR0B = 64. Der alternative Startwert 95 bleibt ein [Versuch im Modell](Task0032-timer-phase.md). Punkt 5 bleibt offen.
+
+## Vom Start zur ersten Heizflanke
+
+Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/c826848ebecdcca5a509326b9ca4d5c58a3ed4c2/tools/task0032-boot-phase.py) führt getrennte Ausschnitte von `main` sowie die verknüpften PWM-, Messwert- und Freigabepfade auf allen vier Boards aus. Die Zwischenstücke der Initialisierung und konkurrierende Interrupts fehlen. Vorausgesetzt sind ein gültiger Stack, die initialisierten Daten, r1 = 0, ein regulärer Start ohne Wiederanlauf nach Fehler und anfangs ausgeschaltete Heizpins. Die Prüfung kontrolliert die Registerschreibvorgänge am Port, auch ein kurzes Einschalten vor einem späteren Ausschalten.
+
+- Vor der PWM-Freigabe werden die angeforderten Leistungen gelöscht. Timer3 ist bereit. Das Löschen des alten COMPB-Flags und die Freigabe erfolgen unter Interruptsperre. Beide anderen Timer0-Flags bleiben im Test gesetzt.
+- Der Startcode programmiert den Fortschrittsvergleich von Timer5 auf 12.500 und startet den Zähler, bevor er den Watchdog als aktiv markiert. Die beiden WDTCSR-Schreibvorgänge liegen drei CPU-Takte auseinander. Erst anschließend lässt der Code Interrupts zu.
+- Für beide Startwerte laufen je Board 256 PWM-Aufrufe vor und getrennt davon 256 nach Watchdog-Aktivierung. Alle 4.096 Aufrufe ohne Freigabe bleiben an sämtlichen Heizpins aus. Pro Aufruf ist eine abgeschlossene ADC-Wandlung mit Rohwert 512 vorgegeben. Die Firmware wählt die Kanäle, bildet die 32er-Blöcke und veröffentlicht die Werte. Timerstände sind Eingaben. Die Zeit bis zur Wandlung und der restliche Bootablauf werden nicht nachgebildet.
+- Zehn Heizkanäle über die vier Boards, zwei Startwerte und sieben Bedingungen ergeben 140 erste Anforderungen. Die Firmware reserviert den Messwert selbst. Mit gültiger Freigabe entstehen alle 20 erwarteten Einschaltflanken am richtigen Ausgang. Ohne aktiven Watchdog, bei gesperrten Einstellungen, fehlendem oder zu altem Messwert, gesetztem Timer5-Flag oder nur vier verbleibenden Timer5-Ticks bleibt die Flanke aus. Eine verbrauchte Reservierung erneuert die Freigabe nicht.
+- Aus jedem gültigen Zustand vor der ersten Flanke werden vier Gegenproben abgezweigt. Ein anstehendes Vergleichsflag oder vier Restticks an Timer3 oder Timer5 verhindern in allen 80 Fällen die Flanke und löschen die Leistung.
+
+[Alle vier CI-Jobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007328726) verwenden das unveränderte Artefakt `17075476178` zu [32aaa27b](https://github.com/Nibbels/Repetier-Firmware/commit/32aaa27be99367a2d2836580fc2b2e042d80c9e8). SHA-256 `e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870`. Der Prüfablauf lädt die Eingabeprüfungen und Kostentabellen aus genau diesem Quellstand. Ein voriger Lauf mit älteren Prüfsummen vom Diagnosezweig brach beim Quellvergleich ab.
+
+Die 256 Vorab-Aufrufe sind eine Belastungsprobe für den ausgeschalteten Zustand. Sie geben keine gemessene Startdauer wieder. Bei 95 wird OCR0B im Modell nach dem Einrichtungsausschnitt und vor dem ersten simulierten PWM-Dienst gesetzt. Es gibt keinen kompilierten 95er-Build. Die Lage des ersten Flags wurde [getrennt untersucht](Task0032-timer-phase.md). Aussagen über Stromfluss am Drucker sind damit ausgeschlossen.
