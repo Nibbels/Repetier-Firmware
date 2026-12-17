@@ -78,12 +78,44 @@ def response(z,board,q):
         assert not v['interruptOpenSites'] and not v['unresolvedOwnCpuCycles']
         return 10+v['ownCpuBodyCycles']
     lower=max(cost(v) for v in (23,25,26,32))
-    def charge(n,e,p):
+    event=q['22']['eventCostDiagnostic']
+    assert event['candidateMinAverageSpacingInvocations']==dict(
+        heaterFrame=128,compensation=62,adcPublication=32,keyScan=2)
+    extra=event['eventSurchargeCycles']
+    base=10+event['baseBodyCycles']
+    for path in event['pathClasses']:
+        assert path['bodyCycles']<=base-10+sum(extra[k] for k in path['events'])
+    def periodic(p):
+        # Heater counter advances by 2 modulo 256, then tests bit 2.
+        # All rotations including odd initial states. No skipped updates.
+        assert 1<=p<=6
+        keys=max(sum(bool((start+2*i)&4) for i in range(1,p+1)) for start in range(256))
+        assert keys==2*(p//4)+min(2,p%4)
+        return min(p*cost(22),p*base+sum(extra.values())+(keys-1)*extra['keyScan'])
+    # W is the physical wrap, t in [W,W+64] the visibility instant.
+    # A previous OVF must already have been acknowledged at W. Its tail
+    # is a lower carry. Assume continuously enabled B, fixed AVR priority,
+    # no preemption of any lower service and no stalls outside its budget.
+    # A pre-W B still unselected at t has waited since <= W-before.
+    # No lower can win in that time and a prior lower has finished. An
+    # executing B excludes a concurrent lower. If the old B completed
+    # by t, its tail is in visibility, leaving <=4 new B plus a lower.
+    # A B at W+64 is new even if it is already pending at t.
+    for seed in (64,95):
+        before,after=geometry(seed)
+        assert lower<before and carry(before,cost(22))==1
+        assert all(1+(h-after)//4096<=4 for h in range(16384))
+    assert all(periodic(p)<=periodic(p+1) for p in range(1,5))
+    def charge(n,e,p,split=False):
         shared=joint_open_charge(fg['cumulativeForeground']['maxForegroundClocksByOpenInstructionCount'],
             graph['maxOwnClocksByOpenInstructionCount'],n,e+p,n*blocked,n*total,10,
             endpoints=graph['endpointPathClocks'])
         assert shared['available']
-        return 64+10+lower+e*cost(21)+demand['pwm_own_upper'](q['22'],p)+(
+        price=lower+demand['pwm_own_upper'](q['22'],p)
+        if split:
+            assert p==5
+            price=max(periodic(5),periodic(4)+lower)
+        return 64+10+price+e*cost(21)+(
             shared['combinedOwnUpperCycles']+5*shared['openInstructionsUpper'])
     for name in ('generalConditionalCountFrontier','wrapPhaseConditionalCountFrontier'):
         entries=row[name]
@@ -94,8 +126,13 @@ def response(z,board,q):
                 n,e=item['timer1Count'],item['timer0aCount']
                 assert charge(n,e,witness['pwmInvocations'])==witness['upper']
     assert charge(4,10,5)<16384
-    for e in (9,10,11):
-        print('CHARGE',board,'T1=4 E',e,'B=6/5',charge(4,e,6),charge(4,e,5))
+    expected={'RF1000':15470,'RF2000':16316,'RF2000v2':16316,'RF2000-X44':15635}
+    peak=max(charge(n,e,5,True) for n in range(5) for e in range(12))
+    assert peak==charge(4,11,5,True)==expected[board]<16384
+    if board in ('RF2000','RF2000v2'):
+        assert charge(4,11,5)>=16384 and charge(4,12,5,True)>=16384
+    print('CONDITIONAL',board,'T1<=4 A<=11',peak,'margin',16384-peak,
+          'A=12 diagnostic',charge(4,12,5,True),'releaseProof=False')
 
 
 def check(z,board):
