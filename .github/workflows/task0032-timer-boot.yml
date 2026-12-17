@@ -1,8 +1,8 @@
-name: Task0032 linked first heater grant and Timer0 startup
+name: Task0032 linked first heater grant and Timer0 overflow cover
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-timer-boot.yml', 'tools/task0032-boot-phase.py', 'tools/task0032-timer-start.py']
+    paths: ['.github/workflows/task0032-timer-boot.yml', 'tools/task0032-boot-phase.py', 'tools/task0032-timer-start.py', 'tools/task0032-timer-carry.py']
 permissions:
   contents: read
   actions: read
@@ -39,3 +39,4 @@ jobs:
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
           python3 "$GITHUB_WORKSPACE/tools/task0032-timer-start.py"
           python3 "$GITHUB_WORKSPACE/tools/task0032-boot-phase.py" evidence firmware.zip ${{ matrix.board }}
+          python3 "$GITHUB_WORKSPACE/tools/task0032-timer-carry.py" firmware.zip ${{ matrix.board }}
