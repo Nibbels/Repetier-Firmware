@@ -566,7 +566,9 @@ class DmsForeground:
             # Only the RF1000/X44 mesh prefix, always accompanied by a longer
             # positive run. Require all 200 actual commits before START.
             host=self.fg.mesh_service.host
-            assert c.img.board in ('RF1000','RF2000-X44') and host.credit==127 and host.frame_period==16000
+            assert host.frame_period==16000
+            assert ((c.img.board in ('RF1000','RF2000-X44') and host.credit==127) or
+                    (c.img.board=='RF1000' and host.credit==63))
             assert host.scheduled[0]['wireStart']==85*16000 and host.tail_release is None
             assert len(host.frames)==20 and len(self.fg.rx_reads)==200
             assert bytes(r['value'] for r in self.fg.rx_reads)==b''.join(host.frames)

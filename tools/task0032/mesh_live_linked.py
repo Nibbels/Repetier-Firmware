@@ -528,11 +528,16 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
-    if img.board in ('RF1000','RF2000-X44') and credit==127:
+    # On RF1000 the original 63-byte stream can also empty before
+    # the first DMS START. Require the same 20+24 pair, retaining the
+    # frozen launch and credit. The separate 100 ms tail stays strict.
+    early63 = (img.board=='RF1000' and credit==63 and tail_release is None and coverage_control)
+    if early63 or (img.board in ('RF1000','RF2000-X44') and credit==127):
         # A faster receiver can finish all 20 commands before the first
         # DMS START. Retain the full original and extend the same input by
         # four commands. Both use the same start, real ACKs and 1 ms pace.
-        assert tail_release is None and not coverage_control
+        assert tail_release is None and coverage_control==early63
+        assert not early63 or profile is None
         def replay(length):
             return _mesh_phase(mod,img,irq,transport,credit,control_order,profile,None,
                                False,85*16000,False,dms_length=length)
