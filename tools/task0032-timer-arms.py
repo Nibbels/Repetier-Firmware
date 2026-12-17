@@ -1,7 +1,7 @@
 """Count E timer restart attempts on unrestricted linked T1 paths.
 
 No queue landmark filter. Assume continuously pending enabled overflow,
-no outside E writers, at most four intersecting T1 invocations, normal
+no outside E writers, bounded T1 count or the triple condition, normal
 clock/ABI/control flow and the timer-carry check's five B allowance.
 The diagnostic counts even unsuccessful startTimer calls.
 """
@@ -14,6 +14,31 @@ import sys
 from zipfile import ZipFile
 
 from irq_response_cover import endpoint_path_budget
+
+
+def transitions(z,board,src,graph,root,ins,t1,blocked,arm,limit):
+    # Classify complete T1 calls on the full graph, not by whether the
+    # marker happens to lie inside the part visible to the target IRQ.
+    old=runpy.run_path(str(Path(__file__).with_name('task0032-arrival-cover.py')))
+    moving,_=old['curves'](z,board,graph,root,ins,src,t1)
+    gate=t1['pendingAdvanceGate']
+    enter=int(gate['idleCorrectionAdmissionGate'],16)
+    leave=int(gate['idleCorrectionReturnGate'],16)
+    assert enter<leave and ins[enter][1]==ins[leave][1]=='sei'
+    def minimum(t):
+        return next(i for i,v in enumerate(t[3]) if v is not None)
+    idle,_=old['paths'](graph,root,ins,blocked,{enter},arm,src['cost'])
+    moving_min,idle_min=minimum(moving),minimum(idle)
+    # First crossing: before either a 5th T1 or 13th A, <=12 A and
+    # <=5 B allow <=19 T1 opens. A 5th T1 would require three COMPLETE
+    # interior invocations by self-exclusion. The first and last may
+    # have any owner, as may a single invocation spanning the window.
+    # It suffices that every three consecutive complete interior paths
+    # spend >=20 opens in total. This is a sufficient condition only.
+    print('TRANSITION',board,'queue/idle minimum opens',moving_min,idle_min,
+          'triple required',limit+1,'releaseProof=False',flush=True)
+    assert 3*min(moving_min,idle_min)>limit
+    assert t1['cumulativeAdmission']['endpointPathClocks']['completeInvocation'][0] is not None
 
 
 def count(z,board,src,graph,root,ins,t1):
@@ -76,6 +101,7 @@ def count(z,board,src,graph,root,ins,t1):
     print('DERIVED',board,'A<=12','12th charge',twelve,'max',max(peak,twelve),
           'releaseProof=False',flush=True)
     assert max(peak,twelve)<16384
+    transitions(z,board,src,graph,root,ins,t1,blocked,arm,limit)
     return by_count
 
 
