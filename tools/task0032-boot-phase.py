@@ -1,0 +1,143 @@
+"""Linked setup slices on #2943. No timing inference across omitted code.
+
+Start with zero-filled BSS, valid stack and zero r1. Run the actual
+peripheral initialization, duty clearing, lease/COMPB enable and watchdog
+start separately. The intervening owner setup and other interrupts are
+not simulated. Timer snapshots below are register inputs, not wall time.
+"""
+from hashlib import sha256
+import os
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+import g1_stream_linked as stream
+from peripheral_fixture import ram_symbol
+
+
+class StopSlice(Exception):
+    pass
+
+
+def observer(mod):
+    class CPU(mod.CPU):
+        stop = None
+
+        def __init__(self,img):
+            super().__init__(img)
+            self.writes=[]
+            self.resets=[]
+
+        def boundary(self,pc):
+            if pc==self.stop:
+                raise StopSlice
+            self.site=pc
+            if self.stop is not None:
+                self.irq_states.append(self.flag(7))
+
+        def watchdog_reset(self):
+            assert not self.flag(7)
+            self.resets.append(self.cy)
+
+        def write(self,a,v):
+            self.writes.append((a,v,self.cy,self.flag(7),self.site))
+            if a in (0x35,0x38,0x3a):
+                self.mem[a]&=~v  # W1C, no coincident edge injected
+            elif a==0x46:
+                # The isolated motion interpreter normally rejects this.
+                # Only a single zero reset with a stopped clock is allowed.
+                assert v==self.mem[0x45]==0 and not self.flag(7)
+                assert sum(w[0]==a for w in self.writes)==1
+                self.mem[a]=0
+            else:
+                super().write(a,v)
+
+        def section(self,start,end):
+            self.stop=end
+            self.irq_states=[]
+            sp,returns=self.sp,self.return_stack[:]
+            self.writes=[]
+            try:
+                self.run(start,limit=500,resume=True)
+            except StopSlice:
+                assert self.sp==sp and self.return_stack==returns
+                self.stop=None
+                return
+            raise AssertionError('missing setup boundary')
+
+        def addr(self,key):
+            return self.img.addr(ram_symbol(self.img,key))
+
+        def values(self,a):
+            return [w[1] for w in self.writes if w[0]==a]
+
+    return CPU
+
+
+def setup(c):
+    img=c.img
+    first=img.symbols['main']
+    body=[p for p in sorted(img.code) if first<=p<first+img.sizes['main']]
+    def sites(op,arg):
+        return [p for p in body if img.code[p][1]==op and int(img.code[p][2][0],0)==arg]
+    seed,=sites('out',0x28)
+    sei=next(p for p in body if img.code[p][1]=='sei')
+    masks=sites('sts',0x6e)
+    init3,lease=sites('sts',0x71)
+    init5,progress=sites('sts',0x73)
+    unlock,enable=sites('sts',0x60)
+    pwm=max(p for p in masks if p<progress)
+    assert seed<init3<init5<sei<lease<pwm<progress<unlock<enable
+    duty=c.addr('requestedDuty')
+    count=img.sizes[ram_symbol(img,'requestedDuty')]
+    assert count in (4,5) and not c.mem[c.addr('watchdogStarted')]
+    assert img.code[seed-14][1]=='cli'
+    c.section(seed-14,sei+2)
+    assert c.flag(7) and c.values(0x46)==[0] and c.values(0x48)==[64]
+    assert c.values(0x45)==[0,3] and c.values(0x6e)==[0,1]
+    assert all(c.values(duty+i)==[0] for i in range(count))
+    assert c.values(c.addr('watchdogActive'))==[0]
+    # Before admission there may already be a stale masked COMPB flag.
+    c.mem[0x35]=7
+    c.section(lease-4,pwm+6)
+    assert not c.resets and c.flag(7) and c.mem[0x35]==3 and c.mem[0x91]==4
+    assert c.values(0x71)==[0] and c.values(0x6e)==[1,5]
+    assert c.values(c.addr('heaterLeaseReady'))==[1]
+    assert [(a,v,i) for a,v,_,i,_ in c.writes if a==0x35 or a==0x6e and v==5]==[(0x35,4,0),(0x6e,5,0)]
+    assert not c.mem[c.addr('watchdogActive')]
+    return progress-8,enable+6
+
+
+def watchdog(c,section):
+    c.section(*section)
+    active=c.addr('watchdogActive')
+    watched=(0x129,0x128,0x3a,0x121,c.addr('watchdogStarted'),active,0x60)
+    assert [(a,v,i) for a,v,_,i,_ in c.writes if a in watched]==[
+        (0x121,0,0),(0x129,48,0),(0x128,212,0),(0x3a,2,0),(0x121,4,0),
+        (c.addr('watchdogStarted'),1,0),(active,1,0),(0x60,24,0),(0x60,14,0)]
+    start,finish=[t for a,v,t,i,pc in c.writes if a==0x60]
+    assert c.flag(7) and len(c.resets)==1 and c.resets[0]<start<finish<=start+4
+    assert c.irq_states[:2]==[1,1] and not any(c.irq_states[2:])
+    assert c.get(0x128,2)==12500 and c.mem[0x73]==0
+    return finish-start
+
+
+def check(source,archive,board):
+    assert sha256(archive.read_bytes()).hexdigest()==os.environ['ZIP_SHA']
+    with ZipFile(archive) as z:
+        for path in ('summary.json','task0032/irq-cpu.json','task0032/linked-transport.json',
+                     board+'/symbols.txt',board+'/disassembly.txt'):
+            assert (source/path).read_bytes()==z.read(path)
+    mod,img,summary,*_=stream.load_inputs(source,archive,board)
+    assert summary['sha']==os.environ['TARGET_SHA']
+    c=observer(mod)(img)
+    section=setup(c)
+    delta=watchdog(c,section)
+    print('SETUP',board,'WDT pair clocks',delta, 'releaseProof=False')
+
+
+if __name__=='__main__':
+    if not __debug__:
+        raise SystemExit('Python assertions required')
+    source,archive,board=sys.argv[1:]
+    check(Path(source),Path(archive),board)
