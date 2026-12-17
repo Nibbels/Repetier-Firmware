@@ -8,9 +8,9 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17062175934'
-  TARGET_SHA: 'e96cf4e6cf81e10208fd34a848688f3a6ee61159'
-  ZIP_SHA: 'e8947433ee9f38d0a1084193947c07b10772aecaa92a879ae99561cc434b0b56'
+  CANONICAL: '17062814595'
+  TARGET_SHA: 'e5edd896e6c1b229b50b55cc0772b17dd9397ed8'
+  ZIP_SHA: 'cca9d5a9ec0ee3772889ed40d3c6ca11a5645e4249d9cd566f46256a8a7637b0'
 jobs:
   server_payload:
     if: github.repository == 'Nibbels/Repetier-Firmware'
