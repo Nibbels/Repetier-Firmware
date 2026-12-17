@@ -5,6 +5,7 @@ peripheral initialization, duty clearing, lease/COMPB enable and watchdog
 start separately. The intervening owner setup and other interrupts are
 not simulated. Timer snapshots below are register inputs, not wall time.
 """
+from copy import deepcopy
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -182,6 +183,76 @@ def cold(c,seed):
         assert c.mem[c.addr('heaterSampleState')+j]==3
 
 
+def reserve(c,k):
+    # SRAM scratch for the sample and observation, below stack and above
+    # all statics. Let the linked reservation code obtain the actual ticket.
+    ticket=0x1d00
+    assert max(a+c.img.sizes.get(n,0)-0x800000 for n,a in c.img.symbols.items()
+               if 0x800200<=a<0x802000)<ticket
+    control=c.get(c.img.addr('tempController')+2*k,2)
+    assert c.mem[control]==k and c.mem[control+1]!=0
+    c.mem[ticket]=255
+    c.setpair(24,control)
+    c.setpair(22,ticket)
+    c.setpair(20,ticket+16)
+    entry,=[pc for name,pc in c.img.symbols.items() if name.startswith('TemperatureController::sampleForControl(')]
+    c.run(entry)
+    assert c.r[24]==1 and c.mem[ticket]==k and c.flag(7)
+    assert c.get(ticket+1,2)==c.get(c.addr('heaterSampleStamp')+2*k,2)
+    assert c.mem[c.addr('heaterSampleState')+k]==31 and c.minsp>ticket+64
+    return ticket
+
+
+def grant(c,k,ticket):
+    c.setpair(20,ticket)
+    c.r[24]=k
+    c.r[22]=128
+    c.writes=[]
+    c.run(c.img.symbols['HAL::setHeaterDuty(unsigned char, unsigned char, HAL::HeaterSample*)'])
+    assert c.flag(7) and c.minsp>0x1d40
+    assert not any(v&mask for a,v,_,_,_ in c.writes for port,mask in PINS[c.img.board] if a==port)
+
+
+def first_request(c,k,mode):
+    duty=c.addr('requestedDuty')+k
+    progress=c.addr('heaterGrantProgress')
+    failed=c.addr('heaterLeaseFailed')
+    # Isolate output admission from the rest of EEPROM setup.
+    c.mem[c.addr('outputsAdmitted')]=int(mode!='blocked')
+    ticket=reserve(c,k)
+    if mode=='expired':
+        c.mem[0x3a]=2
+    if mode=='guard':
+        c.put(0x124,12500-4,2)
+    if mode=='stale':
+        c.put(0x94,c.get(ticket+1,2)+6251,2)
+    grant(c,k,0 if mode=='absent' else ticket)
+    if mode!='live':
+        assert not any(c.values(duty))
+        assert not c.mem[duty] and not c.mem[progress] and not c.mem[0x71]
+        assert c.mem[failed]==(mode in ('inactive','expired','guard')),mode
+        pwm_service(c)
+        return
+    bit=2<<k
+    assert c.get(0x98+2*k,2)==c.get(0x94,2)+12500
+    assert c.mem[c.addr('heaterSampleState')+k]==5
+    assert [(a,v,i) for a,v,_,i,_ in c.writes if a in (0x38,progress,duty,0x71)]==[
+        (0x38,bit,0),(progress,1<<k,0),(duty,128,0),(0x71,bit,0)]
+    assert not c.mem[failed]
+    reused=deepcopy(c,{id(c.img):c.img})
+    grant(reused,k,ticket)
+    assert not reused.values(duty) and not reused.values(0x71) and not reused.values(0x98+2*k)
+    # From the same live state expire each independent timer before
+    # the very first PWM edge. Catch any transient high as well.
+    for register,value in ((0x38,bit),(0x3a,2),(0x94,c.get(0x98+2*k,2)-4),(0x124,12500-4)):
+        trial=deepcopy(c,{id(c.img):c.img})
+        trial.put(register,value,2 if register in (0x94,0x124) else 1)
+        pwm_service(trial)
+        assert trial.mem[failed] and not trial.mem[duty] and not trial.mem[0x71]
+    pwm_service(c,(k,))
+    assert not c.mem[failed] and c.mem[duty]==128
+
+
 def check(source,archive,board):
     assert sha256(archive.read_bytes()).hexdigest()==os.environ['ZIP_SHA']
     with ZipFile(archive) as z:
@@ -200,7 +271,12 @@ def check(source,archive,board):
             cold(c,seed)
             assert c.mem[c.addr('watchdogActive')]==active
             assert len(c.resets)==int(active)
-    print('COLD',board,'services=1024 releaseProof=False')
+            modes=('live','absent','blocked','guard','expired','stale') if active else ('inactive',)
+            for k in range(len(PINS[board])):
+                for mode in modes:
+                    first_request(deepcopy(c,{id(img):img}),k,mode)
+    print('STARTUP',board,'coldServices=1024','requests',14*len(PINS[board]),
+          'blockedEdges',8*len(PINS[board]),'liveEdges',2*len(PINS[board]),'releaseProof=False')
 
 
 if __name__=='__main__':
