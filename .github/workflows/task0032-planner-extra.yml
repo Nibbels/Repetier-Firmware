@@ -1,4 +1,4 @@
-name: Task0032 fixed G1 phases and exact plateau rate
+name: Task0032 old phases with standard division
 on:
   push:
     branches: [task/Task0032-joint-closeout]
@@ -8,9 +8,9 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17062175934'
-  TARGET_SHA: 'e96cf4e6cf81e10208fd34a848688f3a6ee61159'
-  ZIP_SHA: 'e8947433ee9f38d0a1084193947c07b10772aecaa92a879ae99561cc434b0b56'
+  CANONICAL: '17062814595'
+  TARGET_SHA: 'e5edd896e6c1b229b50b55cc0772b17dd9397ed8'
+  ZIP_SHA: 'cca9d5a9ec0ee3772889ed40d3c6ca11a5645e4249d9cd566f46256a8a7637b0'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -23,22 +23,16 @@ jobs:
           - {runner: 'task0032-old-positive', args: 'RF1000 16'}
           - {runner: 'task0032-old-positive', args: 'RF1000 32'}
           - {runner: 'task0032-old-positive', args: 'RF1000 64'}
-          - {runner: 'task0032-rate', args: 'RF1000'}
           - {runner: 'task0032-old-positive', args: 'RF2000 16'}
           - {runner: 'task0032-old-positive', args: 'RF2000 32'}
           - {runner: 'task0032-old-positive', args: 'RF2000 48'}
           - {runner: 'task0032-old-positive', args: 'RF2000 64'}
-          - {runner: 'task0032-rate', args: 'RF2000'}
           - {runner: 'task0032-old-positive', args: 'RF2000-X44 16'}
           - {runner: 'task0032-old-positive', args: 'RF2000-X44 24'}
           - {runner: 'task0032-old-positive', args: 'RF2000-X44 64'}
-          - {runner: 'task0032-rate', args: 'RF2000-X44'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 16'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 64'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 96'}
-          - {runner: 'task0032-rate', args: 'RF2000v2'}
-          - {runner: 'task0032-fixed-49', args: 'fast-held'}
-          - {runner: 'task0032-fixed-49', args: 'fast-m400'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
