@@ -36,11 +36,13 @@ def busy(spans, end, size):
     return max(peak,integral(end)-integral(end-size))
 
 
-def analyze(row, board, case):
+def analyze(row, board, case, *, pwm_target=64):
     fg=row['actualForeground']
     per=row['actualPeripherals']
     rx=row['actualRx']
     t0=per['timer0']
+    assert pwm_target in (64, 95)
+    assert per['initialState']['timer0Ocr']==[0, pwm_target]
     end=row['elapsedCycles']
     spans=fg['jointSpans']
     if 'irqSpans' in row:
@@ -98,7 +100,7 @@ def analyze(row, board, case):
         assert row['receiveSchedule']['nominalOfferedBytesPerSecond']==20000
         assert row['receiveSchedule']['commentBytes']==1600 and rx['udrReads']==1728
     for bit,vec,label,first,spacing in ((1,23,'actualOverflowServices',16384,16384),
-                                         (4,22,'actualPwmServices',4160,4096)):
+                                         (4,22,'actualPwmServices',64*(pwm_target+1),4096)):
         z=str(bit)
         calls=per[label]
         assert len(calls)==count[vec]==t0['occurrences'][z]
