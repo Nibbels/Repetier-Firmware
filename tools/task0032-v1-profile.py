@@ -77,7 +77,29 @@ def main():
     source,zipname,board,mode=sys.argv[1:]
     trial=stream.trial
     def measured(*args,**kw):
-        row=trial(*args,**kw)
+        if (board,mode)==('RF2000v2','short') and bridge.SHA=='c5f5557511e0f4df8b2e9f44a3cc1340b9c95ef5':
+            baseline=stream.make_manifest
+            def exact_one(initial,case):
+                manifest,specs=baseline(initial,case)
+                f32=stream.f32
+                assert len(specs)==48 and initial['stepsPerMm'][3]==256
+                x=initial['moveTargetFloats'][0]
+                assert x==f32(1438/f32(152.38))
+                for i,spec in enumerate(specs):
+                    assert spec['line']==166+i and spec['requestedESteps']==1
+                    end=(152+i)/16
+                    raw=f32(f32(end-x)*f32(152.38))
+                    dist=spec['primarySteps']
+                    assert dist in (9,10) and spec['leadGain']==(145 if dist==9 else 131)
+                    assert .01*raw<abs(dist-raw)<1 and abs(dist-raw)<=.125*raw
+                    spec['leadGain']=int(f32(f32(1/raw)*f32(20*f32(65.536))))
+                    assert spec['leadGain']==(136 if i==0 else 137)
+                    x=end
+                return manifest,specs
+            with patch.object(stream,'make_manifest',exact_one):
+                row=trial(*args,**kw)
+        else:
+            row=trial(*args,**kw)
         print('PROFILE',json.dumps(profile(row,mode,bridge.SHA),sort_keys=True),flush=True)
         return row
     with patch.multiple(stream,Foreground=Passive,trial=measured):

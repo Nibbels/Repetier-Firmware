@@ -2,7 +2,7 @@
 
 This observes a held step and its subsequent explicit serial drain.
 It is not a proof of general liveness. Preserve separate exact outcomes
-for the three post-Z candidates. An ACK is only admission evidence.
+for the four post-Z candidates. An ACK is only admission evidence.
 """
 from hashlib import sha256
 import importlib.util
@@ -28,6 +28,7 @@ spec.loader.exec_module(control)
 # align, rise, ACK received, drain confirmation and whole FIFO margin.
 CASES={
     'post': (6684529,6632946,6732284,7640214,7640342,8011537,8014357,8014400,8045418,498),
+    'unit': (6684486,6583967,6730965,7638634,7638762,8018701,8021650,8021632,8050091,573),
     'simple': (6684486,6620242,6735267,7645322,7645450,8014477,8017425,8018048,8048767,477),
     'fast': (6684490,6583961,6730922,7638645,7638773,8018702,8021505,8021568,8049946,642),
 }
@@ -85,7 +86,10 @@ def check(evidence,archive,variant,mode):
             assert irqs.count(21)==3 and set(irqs)=={17,21,22,23,26}
             received=h['acknowledgements'][-1]
             assert received['receivedAt']==ack and received['wireComplete']==ack-640
-            assert align<ack-640<rise<pulse['fall']<ack<last['start']<confirmation<m['end']
+            if variant=='unit':
+                assert align<ack-640<ack<rise<pulse['fall']<last['start']<confirmation<m['end']
+            else:
+                assert align<ack-640<rise<pulse['fall']<ack<last['start']<confirmation<m['end']
             assert last['end']==confirmation
             result.update(rise=rise,fall=rise+31,setup=rise-align,ack=ack,ackAfterRise=ack-rise,
                 confirmed=confirmation,done=m['end'],drainCalls=2)
@@ -97,8 +101,8 @@ def check(evidence,archive,variant,mode):
 
     if mode=='m400':
         # Reuse the original host, timer, command and wire verifiers.
-        # The prior candidate checked ACK-before-STEP. These exact
-        # schedules require the opposite observed timing.
+        # Check the observed ordering for each image. ACK by itself
+        # cannot be used to assert that an E pulse was emitted.
         with patch.object(lf,'SHA',sha),patch.object(control,'verify',validate):
             control.check(evidence,archive,board,mode)
         return

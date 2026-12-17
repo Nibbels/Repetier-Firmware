@@ -1,4 +1,4 @@
-name: Task0032 old phases with standard division
+name: Task0032 fixed G1 phases and exact plateau rate
 on:
   push:
     branches: [task/Task0032-joint-closeout]
@@ -8,9 +8,9 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17062814595'
-  TARGET_SHA: 'e5edd896e6c1b229b50b55cc0772b17dd9397ed8'
-  ZIP_SHA: 'cca9d5a9ec0ee3772889ed40d3c6ca11a5645e4249d9cd566f46256a8a7637b0'
+  CANONICAL: '17066575098'
+  TARGET_SHA: 'c5f5557511e0f4df8b2e9f44a3cc1340b9c95ef5'
+  ZIP_SHA: '26b67dfb46e71018810b29921f1513384266d77ffdde495630c44296c9c5b9ef'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -20,19 +20,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {runner: 'task0032-tight-unit', args: 'RF2000v2'}
+          - {runner: 'task0032-near', args: 'RF2000v2 16'}
+          - {runner: 'task0032-near', args: 'RF2000 48'}
           - {runner: 'task0032-old-positive', args: 'RF1000 16'}
           - {runner: 'task0032-old-positive', args: 'RF1000 32'}
           - {runner: 'task0032-old-positive', args: 'RF1000 64'}
+          - {runner: 'task0032-rate', args: 'RF1000'}
           - {runner: 'task0032-old-positive', args: 'RF2000 16'}
           - {runner: 'task0032-old-positive', args: 'RF2000 32'}
           - {runner: 'task0032-old-positive', args: 'RF2000 48'}
           - {runner: 'task0032-old-positive', args: 'RF2000 64'}
+          - {runner: 'task0032-rate', args: 'RF2000'}
           - {runner: 'task0032-old-positive', args: 'RF2000-X44 16'}
           - {runner: 'task0032-old-positive', args: 'RF2000-X44 24'}
           - {runner: 'task0032-old-positive', args: 'RF2000-X44 64'}
+          - {runner: 'task0032-rate', args: 'RF2000-X44'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 16'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 64'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 96'}
+          - {runner: 'task0032-rate', args: 'RF2000v2'}
+          - {runner: 'task0032-fixed-49', args: 'unit-held'}
+          - {runner: 'task0032-fixed-49', args: 'unit-m400'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -1,0 +1,47 @@
+name: Task0032 whole server traces with the guarded one-step projection
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-planner-whole.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17066575098'
+  TARGET_SHA: 'c5f5557511e0f4df8b2e9f44a3cc1340b9c95ef5'
+  ZIP_SHA: '26b67dfb46e71018810b29921f1513384266d77ffdde495630c44296c9c5b9ef'
+jobs:
+  replay:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: 'task0032-v1-series', args: 'RF1000 all60'}
+          - {runner: 'task0032-v1-series', args: 'RF1000 all75'}
+          - {runner: 'task0032-v1-series', args: 'RF2000 all60'}
+          - {runner: 'task0032-v1-series', args: 'RF2000 all75'}
+          - {runner: 'task0032-v1-series', args: 'RF2000-X44 all60'}
+          - {runner: 'task0032-v1-series', args: 'RF2000-X44 all75'}
+          - {runner: 'task0032-v1-series', args: 'RF2000v2 all60'}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Run pinned checks with the original credit and hardware model
+        run: |
+          cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/${{ matrix.runner }}.py" evidence firmware.zip ${{ matrix.args }}
