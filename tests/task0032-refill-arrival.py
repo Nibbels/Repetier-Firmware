@@ -243,9 +243,9 @@ PINS = {
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
-    # Deep-queue pacing only limits new primary rates. No change to
-    # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': '95bf8ea0f44f4a7e37d6aa242f84a7d132c90b6b5854281093dd7fdd4bf9499b',
+    # The exact one-step projection can change lead, not the rounded
+    # base E or publication order. No timing or lead transfer here.
+    'Repetier/MotionPlanner.cpp': '7301513e36fbd398ebc521391c0f7b6ce82d8375fc73c0a5a6ce7151841cc163',
     'Repetier/MotionNumericDomain.h': '82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat

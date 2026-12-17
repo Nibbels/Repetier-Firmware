@@ -47,9 +47,9 @@ LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 PLANNER_SOURCE_BY_SCHEMA = {
-    # Carrying an existing supply limit into a deep queue cannot raise
-    # the requested or axis ceiling. Recheck actual periods and timing.
-    queue_witness.LOOKAHEAD_SCHEMA: '95bf8ea0f44f4a7e37d6aa242f84a7d132c90b6b5854281093dd7fdd4bf9499b',
+    # The change at one requested E step excludes this quarter-step
+    # witness. Check the current planner and recompute actual periods.
+    queue_witness.LOOKAHEAD_SCHEMA: '7301513e36fbd398ebc521391c0f7b6ce82d8375fc73c0a5a6ce7151841cc163',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
