@@ -1,4 +1,4 @@
-name: Task0032 additional paired server streams on each board
+name: Task0032 check status lines separately from numbered acknowledgements
 on:
   push:
     branches: [task/Task0032-joint-closeout]
@@ -20,18 +20,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: 'task0032-v1-bridge', args: 'RF1000 all60'}
-          - {runner: 'task0032-v1-bridge', args: 'RF1000 all60', base: '2935'}
-          - {runner: 'task0032-v1-bridge', args: 'RF1000 all75'}
-          - {runner: 'task0032-v1-bridge', args: 'RF1000 all75', base: '2935'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000 all75'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000 all75', base: '2935'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000-X44 all60'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000-X44 all60', base: '2935'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000-X44 all75'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000-X44 all75', base: '2935'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000v2 all60'}
-          - {runner: 'task0032-v1-bridge', args: 'RF2000v2 all60', base: '2935'}
+          - {runner: 'task0032-v1-series', args: 'RF2000 all60', base: '2935'}
+          - {runner: 'task0032-v1-series', args: 'RF2000v2 all75'}
+          - {runner: 'task0032-v1-series', args: 'RF2000 all60'}
+          - {runner: 'task0032-v1-series', args: 'RF1000 all60'}
+          - {runner: 'task0032-v1-series', args: 'RF1000 all75'}
+          - {runner: 'task0032-v1-series', args: 'RF2000v2 all60'}
+          - {runner: 'task0032-v1-series', args: 'RF1000 all60', base: '2935'}
+          - {runner: 'task0032-v1-series', args: 'RF2000-X44 all60', base: '2935'}
+          - {runner: 'task0032-v1-series', args: 'RF2000-X44 all75'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
