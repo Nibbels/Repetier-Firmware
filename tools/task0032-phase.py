@@ -7,6 +7,7 @@ ADC, the CPU, wire and acceptance criteria remain on their original clocks.
 from functools import partial
 from pathlib import Path
 import os
+import runpy
 import sys
 from unittest.mock import patch
 
@@ -37,6 +38,10 @@ def exercise(source, archive, board, n, seed):
     with patch.object(stream,'WarmPeripherals',Phase), patch.multiple(
             lf, SHA=os.environ['TARGET_SHA'], DIGEST=os.environ['ZIP_SHA'],
             EXPECTED={}, analyze=partial(lf.analyze,pwm_target=seed)):
+        if n == 'tight':
+            assert board == 'RF2000v2' and seed == 95
+            test = runpy.run_path(str(Path(__file__).with_name('task0032-tight-unit.py')))
+            return test['check'](Path(source),Path(archive),board,centered=True)
         lf.run(Path(source),Path(archive),board,n)
 
 
@@ -44,4 +49,4 @@ if __name__=='__main__':
     if not __debug__:
         raise SystemExit('Python assertions required')
     source,archive,board,n,seed=sys.argv[1:]
-    exercise(source,archive,board,int(n),int(seed))
+    exercise(source,archive,board,n if n=='tight' else int(n),int(seed))

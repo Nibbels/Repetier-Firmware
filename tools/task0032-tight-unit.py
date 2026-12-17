@@ -3,6 +3,8 @@
 In each *specific* maximum first-read gap, try every integer arrival
 that leaves less than the reference's 92 clocks of FIFO2 slack. These
 are isolated schedules, not a universal latency or hardware certificate.
+The optional centered control keeps the absolute arrival times from
+RF2000v2 at OCR0B=64 and checks the new reads and credits separately.
 Use one POSIX child at a time to replay the shared AVR prefix without
 copying or synthesizing CPU state. A failure or missing result is fatal.
 """
@@ -36,8 +38,11 @@ class SweepDone(Exception):
     pass
 
 
-def check(evidence, archive, board):
+def check(evidence, archive, board, *, centered=False):
     n, first, read, queued, earlier, ack, frame_hash = CASES[board]
+    if centered:
+        assert board == 'RF2000v2'
+        queued = 1992576
     base_slack = first + 1280 - read
     assert 0 < base_slack < 92
     phases = 92 - base_slack
@@ -121,7 +126,11 @@ def check(evidence, archive, board):
             command = self.report()['commands'][n]
             assert command['wireStart'] == at-616 and command['lastFrameComplete'] == at+17*640
             assert sum(r['receivedAt'] > at-616 for r in self.received[:n]) == earlier
-            assert self.received[-1]['receivedAt'] == ack and not self.outstanding and self.peak == 126
+            observed_ack = self.received[-1]['receivedAt']
+            assert not self.outstanding and self.peak == 126
+            assert observed_ack > command['lastFrameComplete']
+            if not centered:
+                assert observed_ack == ack
             info = receiver_result(fade.c, fade.clock)
             assert info['udrReads'] == info['softwareRingConsumedBytes'] == offset+18
             assert not info['lostByteIds'] and not info['dorEvents'] and not info['firmwareLossFlags']
@@ -130,12 +139,15 @@ def check(evidence, archive, board):
             assert bytes(x['value'] for x in info['byteReads']) == b''.join(self.frames)
             tail = info['byteReads'][offset:]
             assert [x['complete'] for x in tail] == [at+640*i for i in range(18)]
-            assert tail[0]['readComplete'] == read
             slacks = [b['complete']-a['readComplete'] for a,b in zip(tail, tail[2:])]
-            assert fifo['minimumObservedPairSlackCycles'] == min(slacks) == slacks[0] == base_slack+self.phase
+            assert 0 < fifo['minimumObservedPairSlackCycles'] <= min(slacks)
+            if not centered:
+                assert tail[0]['readComplete'] == read
+                assert fifo['minimumObservedPairSlackCycles'] == min(slacks) == slacks[0] == base_slack+self.phase
             assert min(slacks[1:]) > 0
             with os.fdopen(self.pipe, 'w') as pipe:
-                json.dump(dict(phase=self.phase, slack=slacks[0], later=min(slacks[1:])), pipe)
+                json.dump(dict(phase=self.phase, slack=slacks[0], later=min(slacks[1:]),
+                               ack=observed_ack, fifo=fifo['minimumObservedPairSlackCycles']), pipe)
             os._exit(0)
 
     # A TX tie is unexpected for these schedules and fails the test.
@@ -143,6 +155,20 @@ def check(evidence, archive, board):
         try:
             stream.trial(mod, img, irq, transport, name, UsartTx(), slope=fade)
         except SweepDone:
+            if centered:
+                assert len(results) == phases == 84
+                for i, row in enumerate(results):
+                    assert row['phase'] == i and row['ack'] == 6454016
+                    assert base_slack+i < 1243 <= row['slack'] <= 1247
+                    assert row['later'] == 854+i and row['fifo'] == 622
+                digest = sha256(json.dumps(results,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+                assert digest == 'cfa51b12b953622a8f13d7352242aa30aa207967d1c7a656ffbd25315fcedac5'
+                print('CENTERED', json.dumps(dict(board=board, n=n, phases=len(results), first=first,
+                    last=first+phases-1, minSlack=min(r['slack'] for r in results),
+                    maxSlack=max(r['slack'] for r in results), laterMin=results[0]['later'],
+                    fifoSlack=results[0]['fifo'], ack=results[0]['ack'], credit=126, queued=queued,
+                    bytesPerTrial=offset+18, prefixHash=frame_hash, releaseProof=False), sort_keys=True))
+                return
             assert [r['slack'] for r in results] == list(range(base_slack, 92))
             print('TIGHT', json.dumps(dict(board=board, n=n, phases=len(results), first=first,
                 last=first+phases-1, read=read, minSlack=base_slack, maxSlack=91,
