@@ -103,7 +103,11 @@ def series(archive,evidence,b,group):
                 last=row['hostCredit']['acknowledgements'][-1]['receivedAt']
                 print('GAP',b,case,gap['duration'],at,last,flush=True)
                 if at-616>last and at+40000<row['elapsedCycles']:
-                    probe(evidence,archive,b,64 if case.endswith('64') else 32,at,None)
+                    # On RF1000 the queue may be empty before the late frame.
+                    # Require the four exact wait records when this occurs.
+                    from warmup_observer import observe_warmups
+                    with observe_warmups():
+                        probe(evidence,archive,b,64 if case.endswith('64') else 32,at,None)
                 else:
                     raise AssertionError('untested idle interval')
 
