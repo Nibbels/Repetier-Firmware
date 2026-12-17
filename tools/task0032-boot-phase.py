@@ -41,7 +41,10 @@ def observer(mod):
 
         def write(self,a,v):
             self.writes.append((a,v,self.cy,self.flag(7),self.site))
-            if a in (0x35,0x38,0x3a):
+            if a==0x7a:
+                assert v==(0xd7 if self.stop is None else 0x97)
+                self.mem[a]=v&~0x10  # ADIF acknowledged
+            elif a in (0x35,0x38,0x3a):
                 self.mem[a]&=~v  # W1C, no coincident edge injected
             elif a==0x46:
                 # The isolated motion interpreter normally rejects this.
@@ -94,6 +97,7 @@ def setup(c):
     assert img.code[seed-14][1]=='cli'
     c.section(seed-14,sei+2)
     assert c.flag(7) and c.values(0x46)==[0] and c.values(0x48)==[64]
+    assert c.values(0x7a)==[0x97]
     assert c.values(0x45)==[0,3] and c.values(0x6e)==[0,1]
     assert all(c.values(duty+i)==[0] for i in range(count))
     assert c.values(c.addr('watchdogActive'))==[0]
@@ -122,6 +126,62 @@ def watchdog(c,section):
     return finish-start
 
 
+# Actual heater PORT latch addresses and bit masks in ADC/PWM order.
+ONE=(0x25,16)
+BED=(0x2e,4)
+PINS={'RF1000':(ONE,(0x102,32)), 'RF2000-X44':(ONE,BED),
+      'RF2000':(ONE,(0x102,64),BED), 'RF2000v2':(ONE,(0x102,64),BED)}
+
+
+def pwm_service(c,expected=()):
+    pins=PINS[c.img.board]
+    old=c.mem[0x48]
+    c.writes=[]
+    c.setflag(7,0)
+    c.run(4*22)
+    assert c.flag(7) and c.values(0x48)==[(old+64)%256]
+    # Check every write. A later low must not conceal a transient high.
+    high=[k for a,v,_,i,_ in c.writes for k,(port,mask) in enumerate(pins)
+          if a==port and v&mask]
+    assert high==list(expected)
+    assert all(bool(c.mem[a]&mask)==(k in expected) for k,(a,mask) in enumerate(pins))
+
+
+def cold(c,seed):
+    # Two full heater periods, no foreground grant. Supply individual
+    # completed conversions at the vector input. Timer3/5 snapshots are
+    # spaced by 16 ticks per service. There is no ADC latency model here.
+    pins=PINS[c.img.board]
+    assert len(pins)*2==c.img.sizes['tempController']
+    assert all(not c.mem[a]&mask for a,mask in pins)
+    name,=[k for k in c.img.symbols if 'temperatureAdcChannels' in k]
+    base=c.img.symbols[name]
+    channels=c.img.flash[base:base+c.img.sizes[name]]
+    assert channels[0]==13 and len(channels)>=len(pins)
+    assert c.mem[0x48]==64 and seed in (64,95)
+    c.mem[0x48]=seed
+    c.mem[0x7b],c.mem[0x7c]=8,0x45
+    duty=c.addr('requestedDuty')
+    for i in range(256):
+        pos=i//32%len(channels)
+        assert c.mem[c.addr('temperatureAdcPosition')]==pos
+        assert (c.mem[0x7b]&8 | c.mem[0x7c]&7)==channels[pos]
+        assert c.mem[c.addr('pwm_count_heater')]==2*i%256
+        c.put(0x94,16*i,2)
+        if c.mem[c.addr('watchdogActive')]:
+            c.put(0x124,16*i,2)
+        c.mem[0x7a]=0x97
+        c.put(0x78,512,2)
+        pwm_service(c)
+        assert c.mem[0x7a]==0xc7 and c.mem[c.addr('temperatureAdcCount')]==(i+1)%32
+        assert not c.mem[0x71] and not any(c.mem[duty:duty+len(pins)])
+        assert not c.mem[c.addr('heaterLeaseFailed')]
+    assert c.mem[c.addr('pwm_count_heater')]==0 and c.mem[0x48]==seed
+    for j in range(len(pins)):
+        assert c.get(c.addr('temperatureAdcValues')+2*j,2)==2048
+        assert c.mem[c.addr('heaterSampleState')+j]==3
+
+
 def check(source,archive,board):
     assert sha256(archive.read_bytes()).hexdigest()==os.environ['ZIP_SHA']
     with ZipFile(archive) as z:
@@ -130,10 +190,17 @@ def check(source,archive,board):
             assert (source/path).read_bytes()==z.read(path)
     mod,img,summary,*_=stream.load_inputs(source,archive,board)
     assert summary['sha']==os.environ['TARGET_SHA']
-    c=observer(mod)(img)
-    section=setup(c)
-    delta=watchdog(c,section)
-    print('SETUP',board,'WDT pair clocks',delta, 'releaseProof=False')
+    cpu=observer(mod)
+    for seed in (64,95):
+        for active in (False,True):
+            c=cpu(img)
+            section=setup(c)
+            if active:
+                assert watchdog(c,section)==3
+            cold(c,seed)
+            assert c.mem[c.addr('watchdogActive')]==active
+            assert len(c.resets)==int(active)
+    print('COLD',board,'services=1024 releaseProof=False')
 
 
 if __name__=='__main__':
