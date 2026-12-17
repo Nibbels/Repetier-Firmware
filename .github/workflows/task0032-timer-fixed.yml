@@ -22,6 +22,18 @@ jobs:
         include:
           - {runner: 'task0032-tight-unit', args: 'RF2000v2'}
           - {runner: 'task0032-phase', args: 'RF2000v2 tight 95'}
+          - {runner: 'task0032-phase', args: 'RF2000 pair-48 64'}
+          - {runner: 'task0032-phase', args: 'RF2000 pair-48 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-16 64'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-16 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-32 64'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-32 95'}
+          - {runner: 'task0032-phase', args: 'RF1000 pair-32 64'}
+          - {runner: 'task0032-phase', args: 'RF1000 pair-32 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-64 64'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-64 95'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-96 64'}
+          - {runner: 'task0032-phase', args: 'RF2000v2 pair-96 95'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -39,4 +51,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          if [ "${{ matrix.args }}" = 'RF2000v2 tight 95' ]; then
+            python3 "$GITHUB_WORKSPACE/tools/task0032-timer-start.py"
+          fi
           python3 "$GITHUB_WORKSPACE/tools/${{ matrix.runner }}.py" evidence firmware.zip ${{ matrix.args }}
