@@ -1,0 +1,149 @@
+name: Task0032 planner paired firmware and release assertions
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-planner-pair.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17070409062'
+  MERGE: '89618dd71560252616ab79eb79d4cd55cd055523'
+  DIGEST: '1eac156e42e073d44a5ed84e629cbf1986f042c58578e69ce6f4056cab45cca9'
+  NATIVE: '17072141525'
+  NATIVE_DIGEST: '38bc70442e1fadea1ba80297a4a6cba1803c86453d064f75971453f4ae5b0307'
+jobs:
+  qualification:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: diagnostics
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: accepted
+          ref: ${{ env.MERGE }}
+      - name: Require exact sources and digests for the chosen Canonical and Native pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git -C accepted rev-parse HEAD)" = "$MERGE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE/zip" > native.zip
+          echo "$DIGEST  firmware.zip" | sha256sum --check
+          echo "$NATIVE_DIGEST  native.zip" | sha256sum --check
+          cp diagnostics/tools/task0032-consumers-planner.py diagnostics/tools/task0032-point5/candidate_consumers.py
+          # Rebind only the three input identities in this disposable checkout.
+          # The data, source comparisons and negative controls are unchanged.
+          sed -i -e "s/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880/$MERGE/g" \
+            -e "s/a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400/$DIGEST/g" \
+            -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
+            diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
+      - name: Check bootloader, application, input and library identities
+        run: python3 diagnostics/tools/task0032-point5/distribution_inputs.py firmware.zip native.zip
+      - name: Locate live fixture users and check build dependencies
+        run: python3 diagnostics/tools/task0032-point5/candidate_consumers.py accepted firmware.zip native.zip
+      - name: Install analysis tools in an isolated environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/analysis"
+          "$RUNNER_TEMP/analysis/bin/python" -m pip install z3-solver==4.13.3.0 networkx==3.4.2
+          echo "$RUNNER_TEMP/analysis/bin" >> "$GITHUB_PATH"
+      - name: Prove linked grant path properties and reject altered operations
+        run: python3 diagnostics/tools/task0032-point5/grant_paths.py firmware.zip
+      - name: Track live sample slots and single-use grants across linked callers
+        run: python3 diagnostics/tools/task0032-point5/grant_callers.py firmware.zip
+      - name: Check queue slot costs, E demand and the idle singleton control
+        run: python3 diagnostics/tools/task0032-point5/queue_e_bounds.py firmware.zip
+
+  linked:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: diagnostics
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: accepted
+          ref: ${{ env.MERGE }}
+      - name: Verify the accepted source and inputs, stage the diagnostic scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git -C accepted rev-parse HEAD)" = "$MERGE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE/zip" > native.zip
+          echo "$DIGEST  firmware.zip" | sha256sum --check
+          # Rebind only the three input identities in this disposable checkout.
+          # The data, source comparisons and negative controls are unchanged.
+          sed -i -e "s/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880/$MERGE/g" \
+            -e "s/a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400/$DIGEST/g" \
+            -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
+            diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
+          echo "$NATIVE_DIGEST  native.zip" | sha256sum --check
+          cp diagnostics/tools/task0032/{stack_2929,direct_2929,ownership_2929,math_2929,root_2929,pair_2929,grant_idle,irq_pending}.py accepted/tools/task0032/
+          # Only replace the immutable input IDs in the historical diagnostics.
+          sed -i -e "s/5d4b3a188efc128fde2696e277eb536787b5f308/$MERGE/g" \
+            -e "s/85b8cc3121fd1de2ff056c4d02f50a2dd28fee605f3cd1bd96bf03055c4e209d/$DIGEST/g" \
+            -e "s/8f9a99b1d83689f4b1278eba11e51cec8ff1de9f974a1fa0c4f1573a07a49443/$NATIVE_DIGEST/g" \
+            accepted/tools/task0032/{stack_2929,ownership_2929,math_2929,pair_2929,irq_pending}.py
+      - name: Compare Canonical and native assets, interrupt timing and direct writes
+        run: |
+          python3 accepted/tools/task0032/pair_2929.py firmware.zip native.zip
+          python3 accepted/tools/task0032/irq_pending.py firmware.zip
+          python3 accepted/tools/task0032/direct_2929.py firmware.zip
+      - name: Recompute both PWM branch encodings and negative controls
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.4.2
+          "$RUNNER_TEMP/venv/bin/python" accepted/tools/task0032/grant_idle.py firmware.zip
+      - name: Inspect source, register ownership, stack and terminal paths
+        working-directory: accepted
+        run: |
+          python3 tools/task0032/ownership_2929.py ../firmware.zip
+          python3 tools/task0032/stack_2929.py ../firmware.zip
+      - name: Recompute exact periods, roots and profile costs
+        run: |
+          python3 accepted/tools/task0032/math_2929.py firmware.zip
+          python3 accepted/tools/task0032/root_2929.py firmware.zip
+
+  arrival:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: diagnostics
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: accepted
+          ref: ${{ env.MERGE }}
+      - name: Require exact sources and digests for this new exact pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git -C accepted rev-parse HEAD)" = "$MERGE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$DIGEST  firmware.zip" | sha256sum --check
+          # Rebind only the three input identities in this disposable checkout.
+          # The data, source comparisons and negative controls are unchanged.
+          sed -i -e "s/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880/$MERGE/g" \
+            -e "s/a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400/$DIGEST/g" \
+            -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
+            diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
+      - name: Test every queue prefix, suffix and full path under the declared assumptions
+        run: |
+          python3 -m venv "$RUNNER_TEMP/analysis"
+          "$RUNNER_TEMP/analysis/bin/python" -m pip install networkx==3.4.2
+          "$RUNNER_TEMP/analysis/bin/python" -u diagnostics/tools/task0032-arrival-cover.py firmware.zip accepted
