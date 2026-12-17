@@ -230,8 +230,12 @@ UNIT = 1 << 23
 # Settled CMP still has no retry. A later short TOP cannot advance a
 # nominal slot. No change to ownership, E stores or terminal credit.
 # Linked timing, actual starts and service margins require a fresh run.
+# The division guard, projected rate and E slope tests prove the same
+# interval and endpoints for identical inputs. The producer still owns
+# the draft and only commits after validation. The nominal E manifest
+# and terminal-prefix rule transfer, actual queue depth and timing do not.
 PINS = {
-    'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
+    'Repetier/MoveQueue.cpp': '0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     # M360 reports the unchanged 127-byte host credit independently of RX capacity.
     'Repetier/Printer.cpp': 'fb0d485aeb8155b406af0b8b8a3940b0f0b5ca3780f8a8789806d4a8bb17ce0b',
@@ -239,10 +243,10 @@ PINS = {
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
-    # Deep-queue pacing only limits new primary rates. No change to
-    # published ownership, rounded base E or the terminal-prefix rule.
-    'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
-    'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
+    # The exact one-step projection can change lead, not the rounded
+    # base E or publication order. No timing or lead transfer here.
+    'Repetier/MotionPlanner.cpp': '7301513e36fbd398ebc521391c0f7b6ce82d8375fc73c0a5a6ce7151841cc163',
+    'Repetier/MotionNumericDomain.h': '82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit

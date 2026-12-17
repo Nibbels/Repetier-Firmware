@@ -65,7 +65,7 @@ def profile_costs(img, candidate, full, hinted, *, candidate_cache=None, fast_mi
 def unified_period_details(img, *, exhaustive_high=False):
     """Actual shared dispatcher; no synthetic standalone division reference.
 
-    The legacy separate leaf is inlined on these images. All low/fallback
+    The shared dispatcher tail-jumps to the full divider below 512. All low/fallback
     denominators are executed, and the final fastroot gate executes the
     entire uint16 input domain plus the original full ramp profiles.
     The high-table acyclic bound is still a static linked CFG bound;
@@ -90,11 +90,26 @@ def unified_period_details(img, *, exhaustive_high=False):
     # unsigned comparison against 0x2000. All high inputs take BRCC.
     # No low-domain loop or libgcc call is reachable on that branch.
     start=img.symbols[owner]
-    prefix=(('push',('r14',)),('push',('r15',)),('push',('r16',)),('push',('r17',)),
-            ('cp',('r24','r1')),('ldi',('r16','0x20')),('cpc',('r25','r16')),('brcc',('.+2',)))
+    # The shared divider is now outlined. The linked compare uses the
+    # call-clobbered r18 with no register saves before the high branch.
+    prefix=(('cp',('r24','r1')),('ldi',('r18','0x20')),('cpc',('r25','r18')),
+            ('brcc',('.+2',)),('rjmp',('.+96',)),('ldi',('r30','0xE0')),
+            ('add',('r30','r25')),('ldi',('r31','0x00')))
     actual=tuple(img.code[start+2*i][1:3] for i in range(len(prefix)))
     assert all(img.code[start+2*i][0]==2 for i in range(len(prefix))) and actual==prefix,(img.board,actual)
-    upper=acyclic_bounds(img,owner,required_branches={start+14:True})
+    # The other branch must enter the unsigned comparison against 512,
+    # then reach the full divider for smaller inputs by a direct tail jump.
+    low_entry=start+10+96
+    low_prefix=(('cp',('r24','r1')),('ldi',('r20','0x02')),('cpc',('r25','r20')),
+                ('brcc',('.+2',)),('rjmp',('.+222',)))
+    assert tuple(img.code[low_entry+2*i][:3] for i in range(len(low_prefix)))==tuple(
+        (2,op,args) for op,args in low_prefix),img.board
+    # LTO gives this single entry two aliases on the production images.
+    fallback,={img.symbols[n] for n in img.symbols
+               if n.startswith('PreparedDirectProfile::ceilEnergyPeriod(') and img.sizes[n]}
+    width,op,args=img.code[low_entry+10+222][:3]
+    assert (width,op)==(4,'jmp') and len(args)==1 and int(args[0],0)==fallback,img.board
+    upper=acyclic_bounds(img,owner,required_branches={start+6:True})
     assert set(upper)=={'fast'},(img.board,upper)
 
     rng=random.Random(0x320025)
@@ -140,7 +155,7 @@ def unified_period_details(img, *, exhaustive_high=False):
     if exhaustive_high:
         assert len(cache)==65536
         result['profiles']=profile_costs(img,owner,None,False,candidate_cache=cache,fast_min=512)
-        result['historicalFullComparison']='Separate full-division symbol retired; retain pinned prior-image reports, do not fabricate equal-image deltas.'
+        result['historicalFullComparison']='The fallback shares the production divider. Retain historical comparisons separately.'
     return result
 
 

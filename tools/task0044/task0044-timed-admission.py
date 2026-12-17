@@ -322,7 +322,26 @@ class G1Input:
         assert c.flag(7) and not c.get(self.fifo + QUEUE_COUNT_OFFSET)
 
 
+def check_binding_scale(img):
+    # The normal 60 mm/s X/E fixtures can skip F_CPU / primarySteps.
+    # Prove that the live call finder still identifies exactly one scale
+    # division on a separate first G1 where the X ceiling must bind.
+    c, x0 = admission["warm"](img, 20, AdmissionCPU)
+    c.timer = MotionTimer(c, run_clock=True, hold_motion=True)
+    limits = img.addr("Printer::maxFeedrate_")
+    c.mem[limits:limits+4] = struct.pack("<f", 1.0)
+    g1 = G1Input(img)
+    g1.decode(c, 1, x0 + 0.05, 0.002, True)
+    c.run(g1.execute, limit=1_000_000)
+    g1.pop(c)
+    assert c.publication is not None and c.estimate["steps"] == 8
+    assert c.estimate["maximum"] == 152 and not c.estimate["applied"], c.estimate
+    assert len(c.ticks_costs) == 1 and c.ticks_costs[0][1] > 0, c.ticks_costs
+
+
 def trial(img, args, *, cpu_type=AdmissionCPU):
+    if args.expect_single_scale:
+        check_binding_scale(img)
     c, x0 = admission["warm"](img, args.advance, cpu_type)
     timer = c.timer = MotionTimer(c, run_clock=args.mode != "frozen", hold_motion=bool(args.prefill))
     c.diagonal = args.case == "diagonal"
@@ -368,9 +387,8 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
         phases.update(costs)
         subcalls.update(children)
         if args.expect_single_scale:
-            # Positive witness as well as no duplicates. Missing call-site
-            # recognition must not turn a code-generation change into a pass.
-            assert len(c.ticks_costs) == 1, (line, c.ticks_costs)
+            # For this fixture all axis bounds are provably inactive.
+            assert not c.ticks_costs, (line, c.ticks_costs)
         for pc, ticks in c.ticks_costs:
             ticks_sites[hex(pc)] += ticks
         if len(c.ticks_costs) > 1:
@@ -462,7 +480,7 @@ def main():
     p.add_argument("--advance", type=int, choices=(0, 20, *range(24, 33), 40), default=20)
     p.add_argument("--mode", choices=("normal", "uncapped", "frozen"), default="normal")
     p.add_argument("--expect-single-scale", action="store_true",
-                   help="Require one linked F_CPU / primarySteps call per admitted G1")
+                   help="Require one linked scale on binding X and none on the nominal X/E fixture")
     p.add_argument("--max-reverse", type=int, help="Fixture-specific regression ceiling on reverse E pulses")
     p.add_argument("--moves", type=int, default=1000)
     p.add_argument("--prefill", type=int, default=0, help="Admit this many G1 with Timer1 held at startup")

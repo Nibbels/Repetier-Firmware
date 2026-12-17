@@ -48,6 +48,10 @@ idle_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(idle_gate) == 1
 assert vector.index('if (!PrintLine::hasActiveQueuedMove())') < vector.index(idle_gate) < vector.index('StepExecutor::stepSlowedZCompensation();')
 vector = vector.replace(idle_gate, 'idleOpportunity();')
+idle_return_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
+assert vector.count(idle_return_gate) == 1
+assert vector.index('StepExecutor::stepSlowedZCompensation();') < vector.index(idle_return_gate) < vector.index('cmpWait = StepExecutor::needCmpWait();')
+vector = vector.replace(idle_return_gate, 'idleReturnOpportunity();')
 assert 'asm volatile' not in vector
 normal_dispatch = section(vector, '    uint32_t delay = 3000U;', '    // One final compare commit')
 actual = '\n'.join([
@@ -229,6 +233,7 @@ void entryOpportunity(){
         releaseJog=false;
     }
 }
+void idleReturnOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);}
 void idleOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);}
 void cmpPreOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions&&cmpServices==cmpPreAdmissions);++cmpPreAdmissions;}
 void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1&&cmpServices==cmpPreAdmissions);++cmpAdmissions;}
@@ -276,6 +281,7 @@ struct StepExecutor {
     static void serviceCorrectionBetweenSlots(){record(7);}
 };
 static void idleOpportunity(){record(10);}
+static void idleReturnOpportunity(){record(11);}
 static void cmpPreOpportunity(){record(9);}
 static void cmpOpportunity(){record(8);}
 static uint32_t dispatch(uint32_t remaining){
@@ -293,7 +299,7 @@ static void test(){
             if(remaining){expected=0x978;period=remaining-1;}
             else {
                 const bool idleCorrection=!state.active&&!state.direct;
-                if(idleCorrection)expected=0xa12;
+                if(idleCorrection)expected=0xa1b2;
                 if(!(idleCorrection&&state.cmpWait)){
                     if(!state.blocked&&state.active&&state.moving&&
                        (state.braking||state.direct||!state.running)){

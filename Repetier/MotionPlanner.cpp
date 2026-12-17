@@ -179,12 +179,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         return false;
     if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))
         return false;
-    for (uint8_t axis=0; axis<4; ++axis) {
-        if (!finite(axisDistanceMM[axis]) || axisDistanceMM[axis] < 0 ||
-            (move.isMoveOfAxis(axis) && (!positive(axisDistanceMM[axis]) ||
-                                       !positive(Printer::axisMaxFeedrate(axis)))))
-            return false;
-    }
     if (!positive(Printer::xyJerkLimit()) || !positive(Printer::zJerkLimit()) ||
         !positive(Extruder::motionJerk()))
         return false;
@@ -196,8 +190,10 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // The host floor is in physical primary steps/s, after geometry and
     // M220, before safety/axis limits. Do not change the modal feedrate.
     // Avoid overflowing the division for a tiny positive host request.
-    const float oneStepPerSecond = lookahead.distance / primarySteps;
-    const bool floorHost = ordinaryHost && feedrate <= oneStepPerSecond;
+    // N >= 1, so even the rounded distance/N cannot exceed distance.
+    // The positive finite operands have the same ordering as their bits.
+    const bool floorHost = ordinaryHost && bits(feedrate) <= bits(lookahead.distance) &&
+        feedrate <= lookahead.distance / primarySteps;
     // A recent estimate replaces the low-fill time penalty only for
     // this short planar run. Around half a ring, match arrival rate.
     // Bias by 1/32 outside the dead band. With <=8 slots free, allow
@@ -222,9 +218,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 
     // Only the interval per primary step must be representable for a
     // host move. The total nominal segment time is not stored.
-    // Compute the axis scale before the interval branches. AVR GCC 7
-    // otherwise emits the same soft-float division twice on short G1s.
-    const float toTicks = float(F_CPU) / primarySteps;
     int32_t requestedInterval;
     if (floorHost) requestedInterval = F_CPU;
     else if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
@@ -235,13 +228,38 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // One-slot energy periods need the sum of the boundary roots to fit.
     // This representational cap is NOT the final sustainable CPU rate.
     int32_t limitInterval = RMath::max(requestedInterval, int32_t(512));
+    // Compare positive products before paying for the axis division.
+    // In exponent units the top half of a normal float is 128*(e+127+x)
+    // rounded down, for value (1+x)*2^e. See the exact bound in the test.
+    const uint16_t intervalHigh = uint16_t(bits(float(limitInterval)) >> 16);
+    // Bound the high word of 16 MHz / N before computing it. For each
+    // high word of float(N), the smallest denominator gives the largest
+    // ratio. The host proof covers all 3,969 bins including N rounding to
+    // 2^31. Only divide when an axis can still tighten the interval.
+    const uint16_t ticksHigh = uint16_t((bits(float(F_CPU)) >> 16) + 127*128 + 1
+                                        - (bits(float(primarySteps)) >> 16));
+    float toTicks = 0.0f;
     for (uint8_t axis = 0; axis < 4; ++axis) {
-        if (move.isMoveOfAxis(axis)) {
-            int32_t axisInterval;
-            if (!timerTicks(axisDistanceMM[axis] * toTicks / Printer::axisMaxFeedrate(axis), axisInterval))
-                return false;
-            limitInterval = RMath::max(limitInterval, axisInterval);
+        const float distance = axisDistanceMM[axis];
+        const uint32_t raw = bits(distance);
+        if (!move.isMoveOfAxis(axis)) {
+            if (raw >= 0x7f800000UL && raw != 0x80000000UL) return false;
+            continue;
         }
+        const float maxFeed = Printer::axisMaxFeedrate(axis);
+        if (!positive(distance) || !positive(maxFeed)) return false;
+        const uint16_t distanceHigh = uint16_t(raw >> 16);
+        const uint16_t feedHigh = uint16_t(bits(maxFeed) >> 16);
+        // 2^-8 < toTicks < 2^24. Keep exceptional products on the
+        // original path. With a 66-unit gap the quotient before rounding
+        // is at most 25/32 of the initial interval. Both sums fit uint16_t.
+        if (distanceHigh >= 9*128 && distanceHigh < 231*128 && feedHigh >= 128 &&
+            distanceHigh + ticksHigh + 66 <= feedHigh + intervalHigh)
+            continue;
+        if (!bits(toTicks)) toTicks = float(F_CPU) / primarySteps;
+        int32_t axisInterval;
+        if (!timerTicks(distance * toTicks / maxFeed, axisInterval)) return false;
+        limitInterval = RMath::max(limitInterval, axisInterval);
     }
     // A lower axis limit is not permission to increase speed. Preserve
     // fail-closed admission if the existing integer rate cannot represent it.
@@ -254,7 +272,17 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         if (primarySteps > uint32_t(INT32_MAX) / interval) return false;
         directTime = float(interval * primarySteps);
     }
-    stepProfile.vMax = F_CPU / limitInterval;
+    if (uint32_t(limitInterval) <= UINT16_MAX) {
+        // d>=512, so q=ceil(2*F_CPU/d) fits 16 bits. Halving q
+        // overstates floor(F_CPU/d) exactly for even, inexact q.
+        // 0 <= q*d-2*F_CPU < d makes low-word equality sufficient.
+        const uint16_t d = uint16_t(limitInterval);
+        const uint16_t q = uint16_t(PreparedDirectProfile::ceilEnergyPeriod(d));
+        const bool extra = !(q & 1) && uint16_t(uint32_t(q) * d) != uint16_t(2UL * F_CPU);
+        stepProfile.vMax = uint16_t((q >> 1) - extra);
+    } else {
+        stepProfile.vMax = F_CPU / limitInterval;
+    }
     // Apply before projecting speeds and Advance. Never raise the
     // commanded rate, any axis ceiling or the primary rate limit.
     if (refill && refill<stepProfile.vMax) stepProfile.vMax=refill;
@@ -324,14 +352,14 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         const float scale = Extruder::current->advanceL * 65.536f;
         if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
         // A straight 50 um command alternates 7/8 physical steps at
-        // 152.38 steps/mm. Project fractional E onto the requested axis
+        // 152.38 steps/mm. Project at most one E step onto the requested axis
         // increment before both are rounded. Keep all physical geometry,
         // limits, direction flags and the E carry on their original basis.
         float advanceSteps = float(primarySteps);
         const uint8_t axis = move.primaryAxis;
         const uint8_t other = axis == X_AXIS ? Y_AXIS : X_AXIS;
         const auto& from = Printer::moveTarget;
-        if (ordinaryHost && draft && scale && eSteps < 1.0f && axis <= Y_AXIS &&
+        if (ordinaryHost && draft && scale && eSteps <= 1.0f && axis <= Y_AXIS &&
             !move.isZMove() && !move.isMoveOfAxis(other) &&
             draft->machineMM(other) == from.machineMM(other) && draft->remainderMM(other) == from.remainderMM(other) &&
             draft->machineMM(Z_AXIS) == from.machineMM(Z_AXIS) && draft->remainderMM(Z_AXIS) == from.remainderMM(Z_AXIS)) {

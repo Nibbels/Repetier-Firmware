@@ -138,11 +138,15 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     hal = z.read(prefix + "build/sketch/HAL.cpp").decode()
     timer = hal.split("ISR(TIMER1_COMPA_vect) {", 1)[1].split(
         "} // ISR(TIMER1_COMPA_vect)", 1)[0]
-    assert timer.count("asm volatile(") == 5
+    assert timer.count("asm volatile(") == 6
     idle_source = r'asm volatile("sei\n\tnop\n\tnop\n\tcli" ::: "memory");'
     assert timer.count(idle_source) == 1
     assert timer.index("if (!PrintLine::hasActiveQueuedMove())") < timer.index(
         idle_source) < timer.index("StepExecutor::stepSlowedZCompensation();")
+    idle_return_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
+    assert timer.count(idle_return_source) == 1
+    assert timer.index("StepExecutor::stepSlowedZCompensation();") < timer.index(
+        idle_return_source) < timer.index("cmpWait = StepExecutor::needCmpWait();")
     cmp_pre_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     cmp_gate_source = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
     assert timer.count(cmp_pre_gate_source)==timer.count(cmp_gate_source)==1
@@ -187,6 +191,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         return cmp_site
 
     idle_site=check_gate(2)
+    idle_return_site=check_gate(5)
     cmp_pre_site=check_gate(4)
     cmp_site=check_gate(3)
     # Same single-entry and closed-return proof as both CMP windows.
@@ -275,6 +280,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
     pending_gate_cycles = sum(cost(ins[seq[i]][1]) for i in (0, 1))
     return {"gateEntry":hex(seq[0]), "gateInstructions":[hex(q) for q in seq],
             "idleCorrectionAdmissionGate":hex(idle_site),
+            "idleCorrectionReturnGate":hex(idle_return_site),
             "cmpPreServiceAdmissionGate":hex(cmp_pre_site),
             "cmpServiceAdmissionGate":hex(cmp_site),
             "normalDispatchSuccessor":hex(after),

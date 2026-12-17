@@ -238,6 +238,40 @@ for (unsigned advance : {0u,35u}) {
 }
 assert(!metric(50,false,256,0.04,0,60,6));
 
+// RF2000v2 server trace N15..270. After the initial X reversal each
+// 1/16 mm segment has one E step. The rounded X delta alternates between
+// 9 and 10. L20 gives floor(65536 * 0.020 / (152.38 / 16)) = 137.
+{
+    resetPath();
+    Printer::extrusionOutput.postponeRelaxation();
+    Printer::extrusionOutput.setAdvanceEnabled(true);
+    Extruder::current->advanceL=20;
+    assert(Printer::stepsPerMm(X_AXIS)==152.38f && Printer::stepsPerMm(E_AXIS)==256.f);
+    Printer::moveTarget.setMachineMM(X_AXIS,1432.f/152.38f);
+    Printer::cartesianPlanner.setAxisSteps(X_AXIS,1432);
+    unsigned nine=0,ten=0;
+    for (unsigned i=1;i<=256;++i) {
+        GCode c;
+        c.X=float(i)/16;
+        c.E=float(i)/256;
+        c.F=4500;
+        assert(Printer::queueGCodeCoordinates(&c));
+        auto& m=*ring.activateFront();
+        assert(m.isEPositiveMove() && m.delta[E_AXIS]==1);
+        assert(Printer::extrusionPlanner.stepRemainder()==0);
+        if (i==1) {
+            assert(m.isXNegativeMove() && m.delta[X_AXIS]==1422 && m.stepProfile.advanceL==0);
+        } else {
+            assert(m.isPositiveMoveOfAxis(X_AXIS) && m.stepProfile.advanceL==137);
+            nine+=m.delta[X_AXIS]==9;
+            ten+=m.delta[X_AXIS]==10;
+        }
+        ring.retireFront();
+        HAL::allowInterrupts();
+    }
+    assert(nine==122 && ten==133 && Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==2438);
+}
+
 // Check the gain itself against independent exact binary fractions.
 // Suppress neither a real tiny extrusion nor the fractional E carry.
 Printer::extrusionOutput.setAdvanceEnabled(true);
@@ -268,7 +302,15 @@ for (int sign : {-1,1}) {
     check(7.625f,0.5f,537);   // floor(4096 / 7.625)
     check(7.625f,0.5f,512,axis==X_AXIS ? Y_AXIS : X_AXIS);
     check(7.625f,0.5f,512,Z_AXIS);
-    check(7.625f,1.f,1024);   // integer E request
+    // Both neighbours still round to one physical E step. Only the
+    // requested amount at or below one uses unrounded XY geometry.
+    check(7.625f,std::nextafter(1.f,0.f),1074);
+    check(7.625f,1.f,1074);   // floor(8192 / 7.625)
+    check(7.625f,std::nextafter(1.f,2.f),1024);
+    check(7.625f,1.f,1024,axis==X_AXIS ? Y_AXIS : X_AXIS);
+    check(7.625f,1.f,1024,Z_AXIS);
+    check(1.625f,1.f,4096);
+    check(7.9375f,1.f,1024);
     check(1.625f,0.5f,2048);  // > 1/8 relative gain change
     check(7.9375f,0.5f,512);  // < 1% jitter around eight steps
 }
