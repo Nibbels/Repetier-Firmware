@@ -4,7 +4,6 @@ The modeled compare flag follows the equality plateau by one timer edge.
 Only the initial OCR0B value changes. Compare A, Timer0, Timer3, Timer5,
 ADC, the CPU, wire and acceptance criteria remain on their original clocks.
 """
-from functools import partial
 from pathlib import Path
 import os
 import runpy
@@ -34,6 +33,37 @@ CROSS = {
 }
 
 
+# At each of the two fixed times expect the same peak outstanding E and
+# signed net E for both seeds, then the two independent FIFO2 minima.
+PAIRS = {
+    ('RF2000',48): ((3,118,198,765), (7,118,559,348)),
+    ('RF2000v2',16): ((6,123,8,622), (6,123,777,175)),
+    ('RF2000v2',32): ((5,120,93,726), (6,120,608,374)),
+    ('RF1000',32): ((5,119,262,511), (6,119,422,381)),
+    ('RF2000v2',64): ((5,118,296,577), (5,118,710,214)),
+    ('RF2000v2',96): ((6,117,294,457), (5,117,403,303)),
+}
+
+
+def separation(row):
+    # Compare complete request lifetimes [due, return) including time
+    # already pending on entry. Only the nearest preceding unlike event
+    # can constrain each direction since same-vector lifetimes are disjoint.
+    per=row['actualPeripherals']
+    prior={}
+    minima={}
+    events=per['actualOverflowServices']+per['actualPwmServices']
+    for ev in sorted(events,key=lambda e:e['due']):
+        v=ev['vector']
+        assert v in (22,23) and prior.get(v,0)<=ev['due']<ev['end']
+        other=23 if v==22 else 22
+        if other in prior:
+            gap=ev['due']-prior[other]
+            minima[other]=min(minima.get(other,gap),gap)
+        prior[v]=ev['end']
+    return minima[22],minima[23]
+
+
 def exercise(source, archive, board, n, seed):
     assert seed in (64, 95)
     class Phase(stream.WarmPeripherals):
@@ -54,21 +84,37 @@ def exercise(source, archive, board, n, seed):
     assert [r for r in range(256) if distance(r)==2048]==[31,95,159,223]
     lf.self_test()
     print('WARM OCR0B',seed,'releaseProof=False',flush=True)
+    original=lf.analyze
+    def observed(row,board,case):
+        stats=original(row,board,case,pwm_target=seed)
+        if isinstance(n,str) and n.startswith('pair-'):
+            gap=separation(row)
+            print('GAPS',board,n,seed,*gap,flush=True)
+            if seed==64:
+                assert gap[1]<0
+            else:
+                assert min(gap)>0
+        return stats
     with patch.object(stream,'WarmPeripherals',Phase), patch.multiple(
             lf, SHA=os.environ['TARGET_SHA'], DIGEST=os.environ['ZIP_SHA'],
-            EXPECTED={}, analyze=partial(lf.analyze,pwm_target=seed)):
+            EXPECTED={}, analyze=observed):
         if n == 'tight':
             assert board == 'RF2000v2' and seed == 95
             test = runpy.run_path(str(Path(__file__).with_name('task0032-tight-unit.py')))
             return test['check'](Path(source),Path(archive),board,centered=True)
-        if isinstance(n,str) and n.startswith('cross-'):
-            count=int(n[6:])
+        if isinstance(n,str) and n.startswith(('cross-','pair-')):
+            from warmup_observer import WarmQueue
+            assert hasattr(WarmQueue,'warm_wait'), 'use task0032-planner first on PYTHONPATH'
+            mode,suffix=n.split('-')
+            count=int(suffix)
             arrivals,credits,digest=CROSS[board,count]
             index=(64,95).index(seed)
-            at=arrivals[1-index]
-            rows=lf.run(Path(source),Path(archive),board,count,fixed=at)
-            assert rows and all(r['prefixHash']==digest and r['complete']==at for r in rows)
-            assert all(r['queuedAt']==credits[index] and r['fifoSlack']>0 for r in rows)
+            for at in (arrivals if mode=='pair' else (arrivals[1-index],)):
+                rows=lf.run(Path(source),Path(archive),board,count,fixed=at)
+                assert rows and all(r['prefixHash']==digest and r['complete']==at for r in rows)
+                assert all(r['queuedAt']==credits[index] and r['fifoSlack']>0 for r in rows)
+                peak,net,*fifo=PAIRS[board,count][arrivals.index(at)]
+                assert all((r['peak'],r['net'],r['fifoSlack'])==(peak,net,fifo[index]) for r in rows)
             return
         lf.run(Path(source),Path(archive),board,int(n))
 
