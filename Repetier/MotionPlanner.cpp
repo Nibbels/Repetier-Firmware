@@ -352,14 +352,14 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         const float scale = Extruder::current->advanceL * 65.536f;
         if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
         // A straight 50 um command alternates 7/8 physical steps at
-        // 152.38 steps/mm. Project fractional E onto the requested axis
+        // 152.38 steps/mm. Project at most one E step onto the requested axis
         // increment before both are rounded. Keep all physical geometry,
         // limits, direction flags and the E carry on their original basis.
         float advanceSteps = float(primarySteps);
         const uint8_t axis = move.primaryAxis;
         const uint8_t other = axis == X_AXIS ? Y_AXIS : X_AXIS;
         const auto& from = Printer::moveTarget;
-        if (ordinaryHost && draft && scale && eSteps < 1.0f && axis <= Y_AXIS &&
+        if (ordinaryHost && draft && scale && eSteps <= 1.0f && axis <= Y_AXIS &&
             !move.isZMove() && !move.isMoveOfAxis(other) &&
             draft->machineMM(other) == from.machineMM(other) && draft->remainderMM(other) == from.remainderMM(other) &&
             draft->machineMM(Z_AXIS) == from.machineMM(Z_AXIS) && draft->remainderMM(Z_AXIS) == from.remainderMM(Z_AXIS)) {
