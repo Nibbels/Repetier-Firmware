@@ -30,3 +30,16 @@ Die lokalen Läufe auf beiden Archivständen stimmen überein. Alle vier Jobs au
 Auf allen vier Boards kostet der UDRE-Körper bei leerem Ring bis zu 54 und bei Byteübernahme bis zu 80 Takte. Für die kumulierte Sperre werden die geschlossenen Zustände und die verzögerte Zulassung nach SEI bzw. SREG-Wiederherstellung berechnet. Die interne Lücke zählt den auf eine mögliche Auswahl folgenden Befehl mit. Der mögliche Eintritt eines Interrupts sagt noch nichts darüber aus, welcher Vektor gewinnt. Die größte Lücke überschreitet bereits allein das konservative RX-Budget von 1.280 Takten. Die Rechnung ist damit zu weit für einen positiven globalen Nachweis. Die jeweilige Erreichbarkeit mit zulässigen Daten und einer konkreten Vorgeschichte muss zusätzlich geprüft werden.
 
 Ein Nachfolger benötigt dieselbe Rechnung auf seinen tatsächlichen Bildern. Weder der historische P0-Vergleich noch das H2-Durchsatzziel werden durch diese Zusatzprüfung positiv gesetzt.
+
+
+## Zusätzliche Interruptquellen und indirekte UART-Einrichtung
+
+Der [Registerprüfer](../../tools/task0032-p0-irq-values.py) ergänzt die Zuordnung der direkten Schreiber um die jeweils möglichen geschriebenen Werte. Er prüft Anwendung und HEX gegeneinander, gleicht die 15 direkten Schreibstellen je Board mit der vereinigten A73-Liste ab und verfolgt die Quelldefinitionen rückwärts über alle lokalen Vorgänger, auch bei Skip und Verzweigungen. Er berücksichtigt die zwei zusätzlichen Schreibbefehle über Z in `UsbSerial::begin`. Geprüft sind #2943 und #2947 mit jeweils allen vier Boards und 56 abgewiesenen Änderungen je Board und Stand.
+
+| Register | STS | Weitere Zugriffe | Werte und Effekte |
+|---|---:|---|---|
+| UCSR0B | 4 | Zwei ST über Z auf 0xC1 | Die Initialisierung schreibt 0 und 0x98. Der Vordergrund setzt nur das Bit 0x20, der sendende Interrupt löscht es. TXCIE0 wird nicht eingeschaltet. |
+| ADCSRA | 4 | Keine zusätzlich angesetzt | 0x97, 0xD7 oder ODER mit 0x50 setzen ADIE nicht. |
+| TWCR | 7 | Keine zusätzlich angesetzt | 0, 4, 0x84, 0x94, 0xA4 oder 0xC4 setzen TWIE nicht. |
+
+Für die seriellen Zugriffe ist die gesamte gelinkte 64-Byte-Initialisierung einschließlich der acht Ring- und Statuszugriffe im SRAM erfasst. Der Test prüft die Adressklasse dieser acht Zugriffe, nicht ihre individuelle Zuordnung. Der Pfad darf zwischen Laden des Zeigers und Rückkehr keinen abweichenden direkten Eintritt besitzen. Alle 20 verwendeten Definitionen werden einzeln verändert, ebenso 15 Zieladressen und 20 Befehle des Starts. Eine zusätzliche Sprungkante prüft den letzten indirekten Zugriff. Die Nachprüfung erfolgt mit dem freigegebenen ABI einschließlich Nullregister, dem A73-Sprungmodell und gültigen Speicherobjekten. Andere indirekte Zugriffe, die Herkunft jedes Zeigers und die allgemeine Freigabe bleiben offen.
