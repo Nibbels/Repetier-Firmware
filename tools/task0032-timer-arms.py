@@ -109,6 +109,8 @@ def count(z,board,src,graph,root,ins,t1):
     waits['check'](board,q,curves,(fixed,shared,fg),periodic)
     rearm=runpy.run_path(str(Path(__file__).with_name('task0032-wait-pwm.py')))
     rearm['check'](board,q,curves,parts,fg,periodic,waits)
+    rx=runpy.run_path(str(Path(__file__).with_name('task0032-wait-rx.py')))
+    rx['check'](z,board,q,parts)
     return by_count
 
 

@@ -149,6 +149,29 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
     assert t[1][1] < w[1][1]
     result = merge(t, w), merge(a, b)
     parts = dict(active=merge(busy, w), empty=empty, regular=t, wait=w, front=front)
+    # Short invocation fragments at arbitrary RX phases. Only Timer1
+    # can activate a queued move. An already active tail or retry cannot
+    # pass through the inactive-queue gate on its way to dispatch.
+    executor, = (int(pc, 16) for pc in tags['queueExecutor'])
+    length, = [int(r[1], 16) for r in (s.split(None, 3) for s in symbols)
+               if len(r) == 4 and int(r[0], 16) == executor]
+    pre, post = sorted(pc for pc in ins if executor <= pc < executor+length
+                       and ins[pc][1] == 'sei' and ins[pc+2][1] == 'nop'
+                       and ins[pc+4][1] == 'cli')
+
+    def without(g, sites):
+        return complete_path_subgraph(g, root, {x for x in g if x[0] in sites})
+
+    retry = without(normal, {idle, post})
+    for key, g, site in (
+        ('release', fast, start+88), ('warmup', normal, start+150),
+        ('etail', without(fast, {idle}), wait),
+        ('retry', retry, pre), ('fast_retry', without(retry, {deadline}), pre)):
+        v, calls = bounds(g, {site})
+        assert calls[0][2] == 0
+        assert all(0 < v[0][k] and 0 < v[2][k] for k in range(3))
+        parts[key] = v
+
     for i in range(4):
         for k in range(13):
             values = [parts[key][i][k] for key in ('active', 'empty')]
