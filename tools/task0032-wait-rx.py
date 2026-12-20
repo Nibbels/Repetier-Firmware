@@ -10,7 +10,7 @@ import json
 import os
 
 
-def check(z, board, q, parts):
+def check(z, board, q, parts, pwm_key):
     wire = json.loads(z.read('task0032/linked-transport.json'))
     tail = json.loads(z.read('task0032/compare-tail.json'))
     assert wire['candidate_sha'] == tail['candidate_sha'] == os.environ['TARGET_SHA']
@@ -105,6 +105,26 @@ def check(z, board, q, parts):
                 worst = max(worst, work)
         return worst + 5*(count+1) + read
 
+    def tail_with_keys():
+        # One B, possibly in progress. Use the complete first T1 body
+        # even for a cut before RETI. This includes the in-flight opcode.
+        # With B nested there, only one foreground instruction intervenes
+        # and a second T1 cannot get through its first gate.
+        body = parts['etail_body']
+        nested = 10 + body + 5 + 10 + front[1][0]
+        # Otherwise a returning suffix has no nested service after RX.
+        # Charge the in-flight opcode separately for this suffix. B in
+        # foreground can cost another resumed instruction, allowing any
+        # second T1. B in the next T1 requires an immediate continuation
+        # (sticky flag), which cannot retire with one nested service.
+        suffix = 10 + 5 + parts['etail'][2][0]
+        between = suffix + 2*5 + 10 + front[1][0]
+        following = suffix + 5 + 10 + front[1][1]
+        assert parts['continuation'][3][:2] == [None]*2
+        assert 0 < pwm_key <= key
+        # Keep the same two five-clock admission allowances as during().
+        return max(nested, between, following) + pwm_key + 2*5 + read
+
     cases = {}
     for kind in ('release', 'warmup', 'etail', 'retry', 'fast_retry'):
         cases[kind] = [during(kind, 0), during(kind, 1)]
@@ -123,6 +143,7 @@ def check(z, board, q, parts):
                 warmup_base=retired_warmup(1)+base,
                 warmup_A=cases['warmup'][1]+a,
                 tail_base=cases['etail'][1]+base,
+                tail_key=tail_with_keys(),
                 fast_retry_base=cases['fast_retry'][1]+base,
                 all_retry_alone=cases['retry'][0],
                 admission_retry_A=during('admission_retry', 1)+a,
@@ -133,14 +154,16 @@ def check(z, board, q, parts):
     # the proof. Keep that looser calculation as a negative control.
     assert during('warmup', 2)+a+ovf >= deadline
     control = dict(unfiltered_retry_A=cases['retry'][1]+a,
-                     tail_key=cases['etail'][1]+key)
+                   unfiltered_tail_key=cases['etail'][1]+key)
     # These are failed sufficient criteria, not observed overruns.
     assert rows['admission_retry_A'] == {
         'RF1000': 1214, 'RF2000-X44': 1211, 'RF2000': 1232, 'RF2000v2': 1232}[board]
+    assert rows['tail_key'] == {
+        'RF1000': 1252, 'RF2000-X44': 1274, 'RF2000': 1266, 'RF2000v2': 1266}[board]
     assert min(control.values()) >= deadline
     limit = max(*rows.values(), *gate.values())
     assert limit < deadline
-    assert limit == {'RF1000': 1249, 'RF2000-X44': 1269,
+    assert limit == {'RF1000': 1252, 'RF2000-X44': 1274,
                      'RF2000': 1267, 'RF2000v2': 1267}[board]
     print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'loose controls', control,
           'releaseProof=False', flush=True)

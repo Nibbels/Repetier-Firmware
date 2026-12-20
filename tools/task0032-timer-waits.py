@@ -109,7 +109,7 @@ def retry_exclusion(z, board, ins, target, deadline, active):
     return call+8
 
 
-def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
+def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths, tail):
     symbols = z.read(board + '/symbols.txt').decode().splitlines()
     queue, = [(int(r[0], 16), int(r[1], 16)) for r in
               (s.split(None, 3) for s in symbols)
@@ -217,6 +217,8 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
         assert all(0 < v[0][k] and 0 < v[2][k] for k in range(3))
         parts[key] = v
 
+    parts['etail_body'] = tail(z, board, without(fast, {idle}), root, ins,
+                               src['cost'], src['target'], before, wait)
     for i in range(4):
         for k in range(13):
             values = [parts[key][i][k] for key in ('active', 'empty')]

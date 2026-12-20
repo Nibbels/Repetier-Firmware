@@ -41,7 +41,7 @@ def transitions(z,board,src,graph,root,ins,t1,blocked,arm,limit):
     assert t1['cumulativeAdmission']['endpointPathClocks']['completeInvocation'][0] is not None
 
 
-def count(z,board,src,graph,root,ins,t1):
+def count(z,board,src,graph,root,ins,t1,tail):
     from foreground_open_budget import path_bounds
     assert all(ins[x[0]][1]=='reti' for x in graph if not graph.out_degree(x))
     blocked=src['admission_blocked_states'](graph,ins)
@@ -104,14 +104,12 @@ def count(z,board,src,graph,root,ins,t1):
     transitions(z,board,src,graph,root,ins,t1,blocked,arm,limit)
     waits=runpy.run_path(str(Path(__file__).with_name('task0032-timer-waits.py')))
     paths=runpy.run_path(str(Path(__file__).with_name('task0032-arrival-cover.py')))['paths']
-    curves,parts=waits['classes'](z,board,src,graph,root,ins,t1,blocked,arm,paths)
+    curves,parts=waits['classes'](z,board,src,graph,root,ins,t1,blocked,arm,paths,tail)
     q=json.loads(z.read('task0032/irq-cpu.json'))['boards'][board]
     waits['check'](board,q,curves,(fixed,shared,fg),periodic)
     rearm=runpy.run_path(str(Path(__file__).with_name('task0032-wait-pwm.py')))
     rearm['check'](board,q,curves,parts,fg,periodic,waits)
-    rx=runpy.run_path(str(Path(__file__).with_name('task0032-wait-rx.py')))
-    rx['check'](z,board,q,parts)
-    return by_count
+    return parts
 
 
 def run(archive,accepted,board):
@@ -125,18 +123,32 @@ def run(archive,accepted,board):
         assert sha256(z.read(board+'/build/Repetier.ino.elf')).hexdigest()==t1['conditionalOwnCpuBudget']['elfSha256']
         namespace=src['inventory'].__globals__
         original=namespace['timer1_exclusion']
+        old_pwm=namespace['event_costs']
+        edges=runpy.run_path(str(Path(__file__).with_name('task0032-wait-edges.py')))
+        q=irq['boards'][board]
         result=[]
+        pwms=[]
+        def inspect_pwm(z,p,g,root,ins,labels,cost,target):
+            event=old_pwm(z,p,g,root,ins,labels,cost,target)
+            assert len(g)==q['22']['states']
+            assert json.loads(json.dumps(event))==q['22']['eventCostDiagnostic']
+            pwms.append(edges['pwm'](z,board,g,root,ins,cost,target,event))
+            return event
         def inspect(graph,root,ins):
             verified=original(graph,root,ins)
             assert verified==t1['selfMask']
-            result.append(count(z,board,src,graph,root,ins,t1))
+            result.append(count(z,board,src,graph,root,ins,t1,edges['tail']))
             return verified
         namespace['timer1_exclusion']=inspect
+        namespace['event_costs']=inspect_pwm
         try:
-            src['inventory'](z,board)
+            src['inventory'](z,board,constant_pwm=True)
         finally:
             namespace['timer1_exclusion']=original
-        assert len(result)==1
+            namespace['event_costs']=old_pwm
+        assert len(result)==len(pwms)==1
+        rx=runpy.run_path(str(Path(__file__).with_name('task0032-wait-rx.py')))
+        rx['check'](z,board,q,result[0],pwms[0])
 
 
 if __name__=='__main__':
