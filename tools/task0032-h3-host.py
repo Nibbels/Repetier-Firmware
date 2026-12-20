@@ -47,11 +47,16 @@ def check_inputs(root):
     sha = git('rev-parse', 'HEAD').decode().strip()
     assert git('rev-parse', 'HEAD:tests').strip() == b'47c1df22739c83e9c3c122890550d7a2d49f4f18'
     assert digest(git('ls-tree', 'HEAD:tests')) == '0d38ec7afcee3b2e40cc0a772c5d73efee31bf0b2f6e5d91cf1e7364633d76c7'
-    for name, fingerprint in (
-        ('tools/task0003-baseline.py', '2c3129d3403d451587ac4c81cbbb9918d40184ee4631a6c7e7b20f26790cc3e4'),
-        ('.github/workflows/firmware-check.yml', 'c432f1b8e6a1f51c0d41a739a724f857cfa641311f593ec7761381f2cd9d3d93'),
-    ):
-        assert digest(git('show', 'HEAD:' + name)) == fingerprint
+    workflow = '.github/workflows/firmware-check.yml'
+    config = git('show', 'HEAD:' + workflow)
+    if sha == 'a8ccf704d3a0b89a9efc15d030996fe2ae566db9':
+        assert digest(config) == '6fdc957f9a60bcc8e4ccc46cef51993224229b5452a92c9441c3d28b8270c217'
+        # Only the job timeout changed after the two cancelled attempts.
+        assert config.count(b'    timeout-minutes: 90\n') == 1
+        config = config.replace(b'    timeout-minutes: 90\n', b'    timeout-minutes: 60\n')
+    assert digest(config) == 'c432f1b8e6a1f51c0d41a739a724f857cfa641311f593ec7761381f2cd9d3d93'
+    assert digest(git('show', 'HEAD:tools/task0003-baseline.py')) == \
+        '2c3129d3403d451587ac4c81cbbb9918d40184ee4631a6c7e7b20f26790cc3e4'
     names = sorted(f.name for f in (root / 'tests').glob('*.py'))
     assert len(names) == 253 and digest('\n'.join(names).encode()) == PYTHON_NAMES
     assert not git('status', '--porcelain', '--untracked-files=all', '--', 'tests',

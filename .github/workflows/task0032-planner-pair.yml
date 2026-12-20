@@ -2,7 +2,7 @@ name: Task0032 planner paired firmware and release assertions
 on:
   push:
     branches: [task/Task0032-e-wait-checks]
-    paths: ['.github/workflows/task0032-planner-pair.yml']
+    paths: ['.github/workflows/task0032-planner-pair.yml', 'tools/task0032-h3-host.py']
 permissions:
   contents: read
   actions: read
