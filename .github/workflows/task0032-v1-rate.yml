@@ -2,7 +2,7 @@ name: Task0032 heated V1 arrival and dispatch rates
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-v1-rate.yml', 'tools/task0032-v1-rate.py', 'tools/task0032-v1-detail.py']
+    paths: ['.github/workflows/task0032-v1-rate.yml', 'tools/task0032-v1-rate.py', 'tools/task0032-v1-detail.py', 'tools/task0032-v1-balance.py']
 permissions:
   contents: read
   actions: read
@@ -18,6 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        mode: [all60, all75]
         board: [RF1000, RF2000, RF2000v2, RF2000-X44]
     steps:
       - uses: actions/checkout@v7.0.1
@@ -36,4 +37,4 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
-          python3 "$GITHUB_WORKSPACE/tools/task0032-v1-rate.py" evidence firmware.zip ${{ matrix.board }} all75
+          python3 "$GITHUB_WORKSPACE/tools/task0032-v1-rate.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}

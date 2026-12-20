@@ -98,14 +98,17 @@ def measure(row):
 
 
 if __name__ == '__main__':
-    if not __debug__ or sys.argv[-1] != 'all75':
-        raise SystemExit('Require assertions and all75')
+    if not __debug__ or sys.argv[-1] not in ('all60', 'all75'):
+        raise SystemExit('Require assertions and a full trace')
     original = stream.trial
     checked = []
 
     def inspect(*args, **kwargs):
         row = original(*args, **kwargs)
-        measure(row)
+        helper = runpy.run_path(str(Path(__file__).with_name('task0032-v1-balance.py')))
+        helper['report'](row, sys.argv[-1])
+        if sys.argv[-1] == 'all75':
+            measure(row)
         checked.append(row['board'])
         return row
 
@@ -113,7 +116,7 @@ if __name__ == '__main__':
     # every line. Its short X segments project gain on the unrounded
     # X distance. Keep the existing ELF-pinned oracle and pulse checks.
     replay = 'task0032-v1-series.py'
-    if sys.argv[-2] == 'RF2000v2':
+    if sys.argv[-2:] == ['RF2000v2', 'all75']:
         replay = 'task0032-v1-reverse.py'
     with patch.object(stream, 'trial', inspect):
         runpy.run_path(str(Path(__file__).with_name(replay)), run_name='__main__')
