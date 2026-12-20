@@ -2,7 +2,7 @@
 
 ## Stand nach #300 und #301 am 20. Dezember 2026
 
-[Integrationsnachweise, Archiv und gemeinsames Zeitfenster für G1 und Interrupts](Task0032-integration-2954.md). Bei 0,2 mm pro G1 und F6000 erreichen die acht langen V1- und V2-Vergleichsfenster 28,38 bis 29,77 mm/s. Die weiter unten aufgeführte V1-Serverfolge besitzt eine andere Segmentlänge und Vorgabegeschwindigkeit.
+[Integrationsnachweise, Archiv und gemeinsames Zeitfenster für G1 und Interrupts](Task0032-integration-2954.md). Bei 0,2 mm pro G1 und F6000 erreichen die acht langen V1- und V2-Vergleichsfenster 28,38 bis 29,77 mm/s. Für den [V2-Fall mit nominell 20.000 B/s](Task0032-integration-2954.md#v2-bei-20000-bs-und-f6000) bei 0,11 mm erreichen die vier Boards im mittleren Quittungsfenster 3.996 bis 4.209 B/s. Die weiter unten aufgeführte V1-Serverfolge besitzt eine andere Segmentlänge und Vorgabegeschwindigkeit.
 
 **Der reproduzierte Byteverlust beim letzten physischen E-Warten ist behoben; Punkt 5 bleibt insgesamt technisch offen.** [#300](https://github.com/Nibbels/Repetier-Firmware/pull/300) ist bei [86be2fd4](https://github.com/Nibbels/Repetier-Firmware/commit/86be2fd4733372f949532f8330575ade98598ae8) integriert. [#301](https://github.com/Nibbels/Repetier-Firmware/pull/301) ist bei [2776ff9f](https://github.com/Nibbels/Repetier-Firmware/commit/2776ff9fa2173a129adfd73756faa02ba337a3c4) integriert; sein Baum und beide Eltern entsprechen dem geprüften Testmerge 67dfd05e.
 
