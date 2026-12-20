@@ -45,6 +45,24 @@ def segments(row):
     return lines
 
 
+def timeline(row):
+    return {
+        'ack': [(r['line'], r['wireComplete']) for r in row['actualCommands']['ackTimeline']],
+        'send': [(r['line'], r['wireStart']) for r in row['hostCredit']['commands']],
+        'x': [((r['generation'], r['value'], r['sign']), r['cycle'])
+              for r in row['actualPlanner']['physicalXYZEdges'] if r['axis']=='X'],
+        'e': [(r['sign'], r['cycle']) for r in row['extrusion']['pulses']],
+    }
+
+
+def compare_orders(a,b):
+    # Do not silently aggregate two valid runs with different event sequences.
+    for key in a:
+        assert [tag for tag,t in a[key]]==[tag for tag,t in b[key]],key
+        delta=[(i,tag,y-x) for i,((tag,x),(_,y)) in enumerate(zip(a[key],b[key])) if x!=y]
+        print('ORDER_DELTA',key,len(a[key]),len(delta),delta[:8],flush=True)
+
+
 def run():
     if not __debug__:
         raise SystemExit('Python assertions required')
@@ -59,7 +77,7 @@ def run():
         assert sha256((Path(source)/board/'build/Repetier.ino.elf').read_bytes()).hexdigest()==elf
     burst = WORK['BURST']
     native = gw.ManifestPlannerForeground.store
-    snapshots, results = [], []
+    snapshots, results, timelines = [], [], []
 
     def store(self, *args, **kwargs):
         n = len(self.publications)
@@ -79,6 +97,8 @@ def run():
         wire = verify(row)
         work = WORK['measure'](row,mode)
         motion = list(FLOW['measure'](row,mode,snapshots))
+        if work['txOrder']:
+            timelines.append(timeline(row))
         assert len(motion)==3 and not wire['earlyEmpty']
         assert all(not m['earlier_than_armed'] and not m['empty_before_tail'] for m in motion)
         results.append(dict(sha=summary['sha'],elf=elf,zip=digest,wire=wire,work=work,
@@ -89,6 +109,11 @@ def run():
     with patch.object(gw.ManifestPlannerForeground,'store',store), patch.dict(runner.__globals__,verify=capture):
         runner()
     assert len(results) in (1,2)
+    if len(results)==2:
+        assert [r['work']['txOrder']['order'] for r in results]==['complete-before-store','store-before-complete']
+        compare_orders(*timelines)
+    else:
+        assert not timelines
     for r in results:
         print('JUNCTION', json.dumps(r,separators=(',',':')),flush=True)
 
