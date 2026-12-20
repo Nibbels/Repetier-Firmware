@@ -1,15 +1,20 @@
 # Task0032 · G1-Ziele und Vorschub
 
-## Wiedereinstieg
+## Ergebnis der Integration von #300
 
 1. **Frage.** Verbessert #300 die vollständigen G1-Spuren bei unveränderten Empfangs-, Abschalt- und Bewegungsgrenzen?
-2. **Referenz.** Main [32aaa27b](https://github.com/Nibbels/Repetier-Firmware/commit/32aaa27be99367a2d2836580fc2b2e042d80c9e8), qualifiziert für Entwicklung mit #2943, #1379 und #1899. [Nachweise](https://github.com/Nibbels/Repetier-Firmware/blob/e85202a6b448db744b06d07fcbdf8ec6d21c3ccf/coordination/tasks/Task0032-planner-cost.md).
-3. **Seitdem.** [Testmerge 89714f1a](#überlappung-im-statusbit) in CI. #2946 ist wegen der Reihenfolge beim Lesen des DMS-Status abgebrochen. [Host und RGB-Port auf #2943](#hostprotokolle-und-gemeinsamer-port) lokal und in CI bestanden. [Y-Versatz](Task0032-y-sample.md) bleibt ein eigener Befund.
-4. **Weiter.** Exakte Archive prüfen und die acht langen V1-Spuren, V2, M400, 400 Bewegungsfolgen und gepaarten Analysen auf dem Kandidaten auswerten. Kein zweiter Produktionsschreiber. P0 und Gesamtlast bleiben offen.
+2. **Qualifizierter Stand.** [86be2fd4](https://github.com/Nibbels/Repetier-Firmware/commit/86be2fd4733372f949532f8330575ade98598ae8) mit [Canonical #2951](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50579558059), [Native #1387](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50579558031) und [Simulation #1907](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50579558063). Die vier Canonical-ELFs sind bytegleich mit [Testmerge 89714f1a](#exakte-qualifikation-von-pr-300).
+3. **Ergebnis.** Die Prüfer erfassen beide Zeitreihenfolgen beim Lesen des DMS-Status. Alle acht V1-Fahrten enden bilanziell korrekt. Eine spätere, engere Phasensuche deckte auf diesem Stand einen Verlust beim Warten auf die letzte E-Flanke auf. [Früherer Einstieg](https://github.com/Nibbels/Repetier-Firmware/blob/bae3ace8788325e38a5e8952bf0d95d2435ed7d7/coordination/tasks/Task0032-g1-admission.md).
+4. **Fortsetzung.** [E-Nachlauf und Empfang auf #301](Task0032-e-wait-checks.md) und [Aufgabenakte bei der Integration von #301](https://github.com/Nibbels/Repetier-Firmware/blob/2776ff9fa2173a129adfd73756faa02ba337a3c4/coordination/tasks/Task0032.md). Die all75-Spur unterschreitet das Durchsatzziel. [Y-Versatz](Task0032-y-sample.md) und mechanische Abnahme bleiben offen.
 
-## Stand vom 20. Dezember 2026
+| Archiv von #300 nach dem Merge | Artefakt | Byte | SHA-256 |
+|---|---:|---:|---|
+| Canonical | 17348456123 | 90.596.317 | `ad47dec0dfaed6588f427f9cd6095a0c55f74e534cc0ebf516300915ff5f5f12` |
+| Native | 17348466048 | 31.346.723 | `c15967908224495f455d0083817fd8e77c474e24fed0d58d1e5ad77300143cf8` |
 
-[PR #300](https://github.com/Nibbels/Repetier-Firmware/pull/300) ist ein Entwicklungskandidat für den gemeinsamen Arbeitsbereich 0032/0039/0044. Die Referenz [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411) bleibt der integrierte Firmwarestand. Der Vergleich der Git-Bäume bis zur Basis [e85202a6](https://github.com/Nibbels/Repetier-Firmware/commit/e85202a6b448db744b06d07fcbdf8ec6d21c3ccf) zeigt ausschließlich acht Dokumentationspfade.
+## Voruntersuchung vom 20. Dezember 2026
+
+[PR #300](https://github.com/Nibbels/Repetier-Firmware/pull/300) war ein Entwicklungskandidat für den gemeinsamen Arbeitsbereich 0032/0039/0044. Die Referenz [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411) bleibt der integrierte Firmwarestand. Der Vergleich der Git-Bäume bis zur Basis [e85202a6](https://github.com/Nibbels/Repetier-Firmware/commit/e85202a6b448db744b06d07fcbdf8ec6d21c3ccf) zeigt ausschließlich acht Dokumentationspfade.
 
 ### Zwei Änderungen im Vordergrund
 
@@ -62,7 +67,7 @@ Die [acht getrennten V1-Läufe](https://github.com/Nibbels/Repetier-Firmware/act
 
 ### Empfang während der ADC-Veröffentlichung auf #2943
 
-[Alle vier verknüpften Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50570159286) reproduzieren die bisherigen [FIFO-Ketten](Task0032-timer-startup.md#empfangsketten-und-belegter-fifo). Für die [zusätzlichen Fälle](https://github.com/Nibbels/Repetier-Firmware/blob/b829fb2dfbf0fe23bd7ed523f8e8621b3b5671ce/tools/task0032-wait-events.py) gelten derselbe Dienstumfang pro Kette, 640 Takte Mindestabstand je Zeichen und folgende zusätzliche Voraussetzungen.
+[Alle vier verknüpften Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50570159286) reproduzieren die bisherigen [FIFO-Ketten](https://github.com/Nibbels/Repetier-Firmware/blob/2776ff9fa2173a129adfd73756faa02ba337a3c4/coordination/tasks/Task0032-timer-startup.md#empfangsketten-und-belegter-fifo). Für die [zusätzlichen Fälle](https://github.com/Nibbels/Repetier-Firmware/blob/b829fb2dfbf0fe23bd7ed523f8e8621b3b5671ce/tools/task0032-wait-events.py) gelten derselbe Dienstumfang pro Kette, 640 Takte Mindestabstand je Zeichen und folgende zusätzliche Voraussetzungen.
 
 - Fortlaufender PWM-Vergleich alle 4.096 Takte mit höchstens einer Periode Startverzug, ungestörter Timer3 bei Teiler 256 und mindestens eine verwertete Messung je vier Aufrufe seit der letzten Veröffentlichung. Diese enthielt eine Beobachtung des gelöschten TOV3 oder ein Löschen. Bis zum heutigen RETI sind höchstens (32 × 4 + 1) × 4.096 + 1.199 = 529.583 Takte möglich. Selbst ein bei Eintritt gesetztes Flag erlaubt nur eine Behandlung, da zwei neue Überläufe mindestens 16.777.216 Takte Abstand hätten. Die erste Veröffentlichung ist ausgenommen.
 - Zusätzlich synchron heißt hier, dass die Veröffentlichung jeweils auf einen durch vier teilbaren Aufruf ab Heizphase null fällt. Das gilt etwa bei anfangs leeren Zählern und einer fertigen Wandlung je Aufruf. Der alte Zähler ist dann ungleich null und im neuen ist Bit 2 gelöscht. ADC-Veröffentlichung fällt damit weder auf den Heizrahmenbeginn noch auf die schnelle Tastenprüfung. Bereits eine oder zwei verpasste Wandlungen können die Zuordnung ändern. Die rechtzeitige Neuprogrammierung von OCR0B allein beweist die Synchronität nicht.
@@ -150,6 +155,35 @@ Auf #2943 und #2946 bestanden alle acht Bildprüfungen. Pro Bild fallen zwölf v
 
 Die [Kontrollflussprüfung](Task0032-H3-control.md) ordnet die fünf Stackbytes vor main, 13 Schaltertabellen mit 269 Zielen und drei Abschaltkontexte den heutigen Instruktionen zu. Die historischen Werte 3/16/2 bleiben an ihre früheren Programme gebunden. Auf #2943 und #2946 bestanden acht vollständige Prüfungen und insgesamt 64 Gegenproben sowie neun Gegenbeispiele an den Tabellenwächtern. Der P0-Status bleibt unverändert offen. [Panel-Zusatz und RX-Ketten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50576251746) bestanden auch mit der echten Graphbibliothek auf den vier Referenzbildern.
 
-### Neuer Gegenfall am Queue-Ende
+### Queue-Ende und erreichbare ECMP-Domäne
 
-Die frühere Öffnung für den leeren Puffer greift noch nicht, solange ein aktiver Eintrag auf den letzten nominellen E-Schritt wartet. Bei zwei synthetischen Sechserfolgen mit voller Zusatzextrusion und Timerabstand 36 treten auf RF2000 und X44 sowohl auf #2943 als auch auf #2946 Datenverluste auf. Zu prüfen sind reale Eingangsbedingungen, die Dauer der Sperre und die Wiederholung auf dem Kandidaten. Der Fall bleibt vor der nächsten Integration zu behandeln.
+Der alte synthetische Gegenfall setzte bei jedem Basisschritt eine vollständige zusätzliche E-Flanke an. Das ist keine erreichbare BedMesh-Eingabe. Der gebundene [Domänenprüfer](https://github.com/Nibbels/Repetier-Firmware/blob/e52008056c705614a5c03552175c69c131b95e14/tools/task0032-ecmp-domain.py) liest die Konfiguration und die erzeugten Fälle direkt aus dem exakten Archiv. Der Fade-Multiplikator ist 20; der größte zulässige Q23-Anteil ist 419.430/8.388.608, also kleiner als fünf Prozent. Für jeden gültigen Anfangsrest gilt damit `(2^23-1) + 20*419430 < 2*2^23`: In 20 Basisschritten kann höchstens eine zusätzliche E-Flanke entstehen, nicht eine je Schritt.
+
+Auf dem Kandidaten wurden beim größten Verhältnis je Board sechs verschachtelte Fälle mit zusammen 576 angebotenen und 576 gelesenen Bytes ohne Verlust ausgeführt. Die gemeinsam belasteten Fälle bei Verhältnis null verbrauchten auf RF1000, RF2000 und RF2000v2 je 3.456/3.456 Bytes sowie auf X44 mit beiden ADS-Statusfolgen 6.912/6.912 Bytes ohne Verlust. Der [gepaarte Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50579011909) bindet Archiv, Merge-SHA, Quellmarken und diese Zahlen. Er widerlegt den permanenten Doppeltritt als reale BedMesh-Eingabe, ist aber keine vollständige Zusammensetzung aus maximalem ECMP, sämtlicher Hardwarelast und beliebiger Hostfolge. `releaseProof` bleibt deshalb falsch.
+
+### Exakte Qualifikation von PR #300
+
+Geprüft ist Head [08dd38d3](https://github.com/Nibbels/Repetier-Firmware/commit/08dd38d3a4961f1d1f7c2832b0c26f689d36438e) im Testmerge [89714f1a](https://github.com/Nibbels/Repetier-Firmware/commit/89714f1a2b943adc41dd272ca5531eb0da54297a). [Canonical #2947](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50573533773), [Native #1383](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50573533727) und [Simulation #1903](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50573533736) sind grün. Das Canonical-Artefakt 17346421003 hat 90.596.122 Byte und SHA-256 `11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe`; das Native-Artefakt 17345552989 hat 31.347.014 Byte und SHA-256 `e7f359617f78ee895baa3204d3becf490e33fd8eb0f5e698b41c7cd0487f3afc`. Beide `summary.json` nennen genau den Testmerge und keine Fehler.
+
+| Board | Flash | SRAM | Stackreserve vor Stack |
+|---|---:|---:|---:|
+| RF1000 | 245.764 | 5.591 | 2.601 |
+| RF2000 | 252.648 | 5.723 | 2.469 |
+| RF2000v2 | 252.608 | 5.743 | 2.449 |
+| RF2000-X44 | 247.578 | 5.591 | 2.601 |
+
+Gegen #2943 sind es auf allen vier Varianten +74 Byte Flash und 0 Byte SRAM. Die ergänzenden, exakt an dasselbe Paar gebundenen Prüfungen sind grün:
+
+- [V1 all60/all75 auf vier Boards](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50577445006)
+- [84 feste Phasen und beide Betriebsarten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50577445030)
+- [15 adaptive sowie vier gehaltene/M400-Fälle](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50577445035)
+- [V2 mit beiden ADS-Statusfolgen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50578117541)
+- [400 strenge Bewegungsprojektionen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50577445039)
+- [Paar, Ressourcen, Stack, Zeit und ECMP-Domäne](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50579011909)
+- [gemeinsame Leerlaufannahme](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50578117562)
+
+Alle acht V1-Spuren enden ohne offenen E-Saldo und ohne offenen Lead. Bei all75 ist die Nettosumme auf RF1000, RF2000 und X44 jeweils 280, auf RF2000v2 256. Der RF2000v2-Prüfer bindet die ELF-Prüfsumme `744fc3b32bba2d4416b7562cf3f60e64bff53ebe61e2dd094ac6a299739a30fe` als Einheit und zählt acht Rückschritte, drei Richtungswechsel und zwei terminale Rückschritte. Damit bleibt der vorzeichenbehaftete Rest über Pausen erhalten und wird bis zum expliziten Abschluss ausgeglichen; es gibt keine Korrektur nach Druckende oder Motor-Aus und keinen aufsummierten Fehler.
+
+Die tatsächliche vollständige RX-Rate unter Hostkredit liegt in diesen all75-Spuren zwischen 3.906,63 und 4.013,71 Byte/s, die Quittungsrate zwischen 3.838,27 und 3.938,05 Byte/s. Der bereits gemessene mittlere G1-Aufwand überschreitet weiter das Gesamtbudget für 20.000 Byte/s. Aus #300 folgt daher ausdrücklich keine 20-kB/s-Freigabe.
+
+Die P0-Wiederholung auf den neuen Bildern bleibt bei 19 von 48 positiven Kriterien. Abschaltwege, Maskierung, Wiederfreigabesperren und Gegenproben bestanden; eine unabhängige P0-, Hardware- oder Veröffentlichungsfreigabe folgt daraus nicht. Der Kandidat ist damit für den Entwicklungszweig qualifiziert, während reale Hochlastkommunikation, Mechanik und die vollständige P0-Freigabe offen bleiben.

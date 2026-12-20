@@ -4,7 +4,7 @@
 
 Bei der geprüften V1-Geometrie würde auch eine bis zum Anschlag gefüllte Queue allein die 20.000 B/s nicht ermöglichen. Daraus folgt keine neue Geschwindigkeitsgrenze für den Drucker. Nötig sind eine kürzere Arbeit je Wegstrecke und eine andere zeitliche Aufteilung von Sollintervall und Schritt, bevor H2 geschlossen werden kann. Die [bestehende Phasenregel](Task0032-queue-phase-overhead.md) bleibt aktiv. Dieser Versuch zieht keine Zeit ab.
 
-[Prüfer](../../tools/task0032-x-budget.py) · [Ablauf](../../.github/workflows/task0032-ew-x.yml) · [bisherige Zeitanteile](Task0032-point5.md)
+[Prüfer](../../tools/task0032-x-budget.py) · [Ablauf](../../.github/workflows/task0032-ew-x.yml) · [bisherige Zeitanteile](https://github.com/Nibbels/Repetier-Firmware/blob/2776ff9fa2173a129adfd73756faa02ba337a3c4/coordination/tasks/Task0032-point5.md)
 
 ## Kontrollierte Befüllung auf dem Host
 
@@ -69,7 +69,7 @@ Die [vier vollständigen V1-Spuren](https://github.com/Nibbels/Repetier-Firmware
 Schon die angeforderten Abstände entsprechen 90,0 bis 90,3 Prozent der jeweiligen Flankenzeit. Die beobachteten 617 Takte umfassen mehr als den strukturellen Eintritt und dürfen nicht als allgemeines Minimum von der Timeranforderung abgezogen werden.
 ## Was bedeutet das Beispiel mit 40 Bytes?
 
-Das [historische Rechenbeispiel](../../docs/motion-timing.md) setzt für 0,2 mm Sehnen bei 100 mm/s je 40 Bytes an. Dann entsprechen 500 Bewegungen/s rechnerisch 20.000 B/s. Das ist keine Angabe zur Größe eines konkreten binären G1. Der [Zusatzversuch](../../tools/task0032-x-history.py) erzeugt für X, E und F jeweils 800 nummerierte V1- und V2-Rahmen. BinaryFrame prüft Länge und Prüfsumme, auch mit je einem verfälschten Byte. Die tatsächlichen Längen sind 19 und 22 Bytes. Keine Übertragung an einen Drucker.
+Das [historische Rechenbeispiel](https://github.com/Nibbels/Repetier-Firmware/blob/2776ff9fa2173a129adfd73756faa02ba337a3c4/docs/motion-timing.md) setzt für 0,2 mm Sehnen bei 100 mm/s je 40 Bytes an. Dann entsprechen 500 Bewegungen/s rechnerisch 20.000 B/s. Das ist keine Angabe zur Größe eines konkreten binären G1. Der [Zusatzversuch](../../tools/task0032-x-history.py) erzeugt für X, E und F jeweils 800 nummerierte V1- und V2-Rahmen. BinaryFrame prüft Länge und Prüfsumme, auch mit je einem verfälschten Byte. Die tatsächlichen Längen sind 19 und 22 Bytes. Keine Übertragung an einen Drucker.
 
 RF2000, X = i/5, E = i/80, F6000 bei voller Queue. Im Host-Planer benötigen N79 bis N206 genau 3.901 X-Schritte mit je 1.051 angeforderten Takten. Die anfängliche Strecke zum ersten absoluten Ziel liegt außerhalb dieses Fensters. Bei sofortigem Nachschub sowie mit modellierten Abständen für 19, 22 und 40 Bytes bei 20.000 B/s stimmt die Rechnung überein.
 
