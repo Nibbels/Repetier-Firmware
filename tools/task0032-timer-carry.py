@@ -1,4 +1,4 @@
-"""Bound Timer0 COMPB carry at physical Timer0 overflow on #2943.
+"""Bound Timer0 COMPB carry at physical Timer0 overflow on the reviewed links.
 
 Healthy normal mode /64, one counter, no prescaler/counter writes,
 stable OCR0B residue under +64, sticky one-bit flag, one vector per
@@ -56,7 +56,7 @@ def carry(before,own):
     return max(1+int(last>=-age) for age in range(own+1))
 
 
-def response(z,board,q):
+def response(z,board,q,executor):
     # Same full one-slot graph, open-instruction convolution, visibility
     # allowance and periodic surcharge assumptions as slow-e-overflow.
     # Counts of T1 and COMPA are external bounds INCLUDING any carry.
@@ -134,7 +134,14 @@ def response(z,board,q):
                 n,e=item['timer1Count'],item['timer0aCount']
                 assert charge(n,e,witness['pwmInvocations'])==witness['upper']
     assert charge(4,10,5)<16384
-    expected={'RF1000':15470,'RF2000':16316,'RF2000v2':16316,'RF2000-X44':15635}
+    # Compare against an exact result for the source pin already
+    # verified below. Keep the unrestricted charge and controls intact.
+    expected={
+        '3ac15ed06ac9407a6cf30bfe0e8ae7365ba08036':
+            {'RF1000':15470,'RF2000':16316,'RF2000v2':16316,'RF2000-X44':15635},
+        '7bf73b0e4f44b9bd6160ab53aebdf1ccbdfd6197':
+            {'RF1000':15466,'RF2000':16312,'RF2000v2':16312,'RF2000-X44':15631},
+    }[executor]
     peak=max(charge(n,e,5,True) for n in range(5) for e in range(12))
     assert peak==charge(4,11,5,True)==expected[board]<16384
     if board in ('RF2000','RF2000v2'):
@@ -164,7 +171,7 @@ def check(z,board):
         assert len(range(after,16384,4096))==4
         print('WRAP',board,seed,'B own',own,'quiet minus own',before-own,
               'carry<=1 new<=4 releaseProof=False')
-    return response(z,board,q)
+    return response(z,board,q,reference['PINS']['StepExecutor.cpp'])
 
 
 if __name__=='__main__':

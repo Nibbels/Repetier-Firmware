@@ -1,4 +1,4 @@
-"""COMPB rearm with short Timer1 retries on #2943, before a first miss.
+"""COMPB rearm with short Timer1 retries on the reviewed links, before a first miss.
 
 Use the same whole-invocation, queue ownership, clock and advance
 assumptions as timer-waits. When a front is released or retired without
@@ -80,5 +80,11 @@ def check(board, q, curves, parts, fg, pwm, waits):
         results.append(upper)
     expected = {'RF1000': [3650, 3315, 1822], 'RF2000-X44': [3706, 3458, 1936],
                 'RF2000': [3977, 3962, 2528], 'RF2000v2': [3977, 3962, 2528]}
-    assert results == expected[board]
+    if parts['etail_poll'] == 1000:
+        assert results == expected[board]
+    else:
+        assert parts['etail_poll'] == 1280 and full[1] is None
+        assert all(now <= old for now, old in zip(results, expected[board]))
+        assert results == {'RF1000': [3423, 3315, 1755], 'RF2000-X44': [3476, 3458, 1936],
+                           'RF2000': [3768, 3962, 2459], 'RF2000v2': [3768, 3962, 2459]}[board]
     return results

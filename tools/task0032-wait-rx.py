@@ -1,4 +1,4 @@
-"""First RX read on #2943 at Timer1 waits. Not a stream guarantee.
+"""First RX read at Timer1 waits. Not a stream guarantee.
 
 Use the timer-waits premises, an empty RX FIFO before this character,
 enabled RX, 640 clocks per character, no owner change or flash stalls.
@@ -8,6 +8,26 @@ or its deadline, whichever comes first.
 """
 import json
 import os
+
+
+def open_tail(parts, count, read):
+    # At most one competing service, possibly a carry. Start anywhere
+    # inside an exhausted-queue invocation, including its entry. Allow
+    # the very next T1 immediately after RETI and the mandatory foreground
+    # instruction, regardless of TOP, stickiness or which path it takes.
+    assert parts['etail_poll'] == 1280 and count in (0,1)
+    fragment, _, suffix, _ = parts['etail']
+    values = [10 + fragment[count]]
+    for kind in ('regular', 'wait'):
+        _, prefix, _, full = parts[kind]
+        assert full[0] is full[1] is None
+        for inside in range(count+1):
+            for between in range(count-inside+1):
+                used = count-inside-between
+                values.append(10 + suffix[inside] + 5*(1+between) + 10 + prefix[used])
+    # Include the initial in-flight or resumed instruction separately,
+    # and a conservative extra 5 clocks per nested return.
+    return max(values) + 5 + 5*count + read
 
 
 def check(z, board, q, parts, pwm_key, tables, fifo):
@@ -105,7 +125,11 @@ def check(z, board, q, parts, pwm_key, tables, fifo):
                 worst = max(worst, work)
         return worst + 5*(count+1) + read
 
+    opened = parts['etail_poll'] == 1280
     def tail_with_keys():
+        if opened:
+            assert 0 < pwm_key <= key
+            return open_tail(parts, 1, read) + pwm_key
         # One B, possibly in progress. Use the complete first T1 body
         # even for a cut before RETI. This includes the in-flight opcode.
         # With B nested there, only one foreground instruction intervenes
@@ -127,7 +151,10 @@ def check(z, board, q, parts, pwm_key, tables, fifo):
 
     cases = {}
     for kind in ('release', 'warmup', 'etail', 'retry', 'fast_retry'):
-        cases[kind] = [during(kind, 0), during(kind, 1)]
+        if opened and kind == 'etail':
+            cases[kind] = [open_tail(parts, 0, read), open_tail(parts, 1, read)]
+        else:
+            cases[kind] = [during(kind, 0), during(kind, 1)]
 
     # The byte becomes visible between T1 selection and the first
     # admission inclusive. A front/CMP invocation cannot return after
@@ -155,16 +182,24 @@ def check(z, board, q, parts, pwm_key, tables, fifo):
     assert during('warmup', 2)+a+ovf >= deadline
     control = dict(unfiltered_retry_A=cases['retry'][1]+a,
                    unfiltered_tail_key=cases['etail'][1]+key)
-    # These are failed sufficient criteria, not observed overruns.
+    # A failed sufficient criterion is not an observed overrun. The
+    # broader key cost itself fits the deadline on the open link.
     assert rows['admission_retry_A'] == {
         'RF1000': 1214, 'RF2000-X44': 1211, 'RF2000': 1232, 'RF2000v2': 1232}[board]
-    assert rows['tail_key'] == {
-        'RF1000': 1252, 'RF2000-X44': 1274, 'RF2000': 1266, 'RF2000v2': 1266}[board]
-    assert min(control.values()) >= deadline
     limit = max(*rows.values(), *gate.values())
     assert limit < deadline
-    assert limit == {'RF1000': 1252, 'RF2000-X44': 1274,
-                     'RF2000': 1267, 'RF2000v2': 1267}[board]
+    if opened:
+        assert control['unfiltered_retry_A'] >= deadline > control['unfiltered_tail_key']
+        assert rows['tail_key'] == {
+            'RF1000': 1110, 'RF2000-X44': 1132, 'RF2000': 1124, 'RF2000v2': 1124}[board]
+        assert limit == {'RF1000': 1251, 'RF2000-X44': 1271,
+                         'RF2000': 1269, 'RF2000v2': 1269}[board]
+    else:
+        assert rows['tail_key'] == {
+            'RF1000': 1252, 'RF2000-X44': 1274, 'RF2000': 1266, 'RF2000v2': 1266}[board]
+        assert min(control.values()) >= deadline
+        assert limit == {'RF1000': 1252, 'RF2000-X44': 1274,
+                         'RF2000': 1267, 'RF2000v2': 1267}[board]
     print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'loose controls', control,
           'releaseProof=False', flush=True)
     # Keep the original bounds and controls. Replace just the B cost

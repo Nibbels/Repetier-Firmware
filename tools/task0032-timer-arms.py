@@ -142,6 +142,13 @@ def run(archive,accepted,board):
         result=[]
         pwms=[]
         tables=[]
+        carries=[]
+        def inspect_tail(z,b,g,root,ins,cost,target,before,wait,poll,blocked):
+            body=edges['tail'](z,b,g,root,ins,cost,target,before,wait,poll,blocked)
+            if poll==1280:
+                carry=runpy.run_path(str(Path(__file__).with_name('task0032-wait-carry.py')))
+                carries.append((carry['check'],carry['resume'](g,ins,cost,target,wait,blocked)))
+            return body
         def inspect_pwm(z,p,g,root,ins,labels,cost,target):
             event=old_pwm(z,p,g,root,ins,labels,cost,target)
             assert len(g)==q['22']['states']
@@ -153,7 +160,7 @@ def run(archive,accepted,board):
         def inspect(graph,root,ins):
             verified=original(graph,root,ins)
             assert verified==t1['selfMask']
-            result.append(count(z,board,src,graph,root,ins,t1,edges['tail']))
+            result.append(count(z,board,src,graph,root,ins,t1,inspect_tail))
             return verified
         namespace['timer1_exclusion']=inspect
         namespace['event_costs']=inspect_pwm
@@ -169,6 +176,9 @@ def run(archive,accepted,board):
         assert max(tables[0][2][m] for m in (0,8))==pwms[0]
         rx['check'](z,board,q,result[0],pwms[0],tables[0],events['fifo'])
         stream['check'](z,board,q,tables[0],profile,services,result[0])
+        if result[0]['etail_poll']==1280:
+            (check,resume),=carries
+            check(z,board,q,result[0],tables[0],events['sample_limits'],rx['open_tail'],resume)
 
 
 if __name__=='__main__':
