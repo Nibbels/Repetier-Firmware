@@ -4,7 +4,7 @@
 
 1. **Frage.** Verbessert #300 die vollständigen G1-Spuren bei unveränderten Empfangs-, Abschalt- und Bewegungsgrenzen?
 2. **Referenz.** Main [32aaa27b](https://github.com/Nibbels/Repetier-Firmware/commit/32aaa27be99367a2d2836580fc2b2e042d80c9e8), qualifiziert für Entwicklung mit #2943, #1379 und #1899. [Nachweise](https://github.com/Nibbels/Repetier-Firmware/blob/e85202a6b448db744b06d07fcbdf8ec6d21c3ccf/coordination/tasks/Task0032-planner-cost.md).
-3. **Seitdem.** [Testmerge bab44f80](#laufende-qualifikation) in CI. Die ergänzenden Prüfungen zum Host und zum RGB-Port auf #2943 bestehen lokal. [Y-Versatz](Task0032-y-sample.md) bleibt ein eigener Befund.
+3. **Seitdem.** [Testmerge bab44f80](#laufende-qualifikation) in CI. [Host und RGB-Port auf #2943](#hostprotokolle-und-gemeinsamer-port) lokal und in CI bestanden. [Y-Versatz](Task0032-y-sample.md) bleibt ein eigener Befund.
 4. **Weiter.** Exakte Archive prüfen und die acht langen V1-Spuren, V2, M400, 400 Bewegungsfolgen und gepaarten Analysen auf dem Kandidaten auswerten. Kein zweiter Produktionsschreiber. P0 und Gesamtlast bleiben offen.
 
 ## Stand vom 20. Dezember 2026
@@ -76,6 +76,13 @@ Die [acht getrennten V1-Läufe](https://github.com/Nibbels/Repetier-Firmware/act
 | CMP, Überlauf, synchron | 1199 | 1436 |
 
 Alle Werte in CPU-Takten ab erstem Zeichen, höchstens drei Zeichen je Kette. TX umfasst auch einen schon laufenden Rest. Ist ein Byte bei PWM-Auswahl bereits ungelesen und das zweite bis zum PWM-Ende da, reichen ohne weitere Konkurrenz und mit höchstens fünf Takten nach RETI folgende Altersgrenzen ab Fertigstellung des ersten Bytes bis PWM-Auswahl. Über alle Boards sind es 42 Takte mit zwei möglichen Flagbehandlungen, 223 mit dem Zeitnachweis seit letzter Veröffentlichung und 409 bei zusätzlicher Synchronität. Die bisherige Rechnung ohne ADC bleibt erhalten.
+
+### Hostprotokolle und gemeinsamer Port
+
+[Prüfer 1a2578a2](https://github.com/Nibbels/Repetier-Firmware/tree/1a2578a2fbc2ee7908c920152fdd2244b0929881/tools) und [Wiederholung auf #2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50571448929/job/156044105616). Beide Prüfungen sind zusätzliche Nachweise. Das P0-Ergebnis bleibt 19 von 48.
+
+- **Host.** Der [Launcher](https://github.com/Nibbels/Repetier-Firmware/blob/32aaa27be99367a2d2836580fc2b2e042d80c9e8/tools/task0003-baseline.py#L52-L68) aus dem [ursprünglichen Auftrag](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411/job/153981267376) ergibt 253 Python-Aufrufe, vier Compiler- und Programmaufrufe und die Compilerabfrage. Deren Reihenfolge stimmt mit der Befehlsliste und dem Jobprotokoll überein. Mit der Liste sind es 259 Textpfade. SHA-256 der sortierten Pfade mit LF als Trenner ohne Abschluss-LF ist `81ff2f310a302efc04d3e3c956f7d44df3f550c1a5b18a9d424d878494517767`. Acht Ausgaben sind erwartungsgemäß leer. Unterhalb der Archivbindung wurden 261 Auslassungen einschließlich der beiden Programme, 251 unerwartete Leerungen und sieben Vertauschungs-, Ergebnis- oder Identitätsfehler erkannt. Das Inventar bewertet nicht den Inhalt jedes Tests. Der alte P0-Prüfer erwartet 87 Pfade.
+- **PORTH.** Auf RF2000 und v2 teilen sich das Licht und der zweite Heizkanal PH6. Der verknüpfte RGB-Schreiber sichert SREG, sperrt vor dem Lesen und stellt SREG nach dem Schreiben wieder her. Alle Verzweigungen bis zum Zugriff ergeben nur Masken für PH3–5. Für 256 Portwerte und je acht mögliche Masken bleibt PH6 erhalten. Die lokale Sperre umfasst acht Takte einschließlich CLI und Wiederherstellung, bei der Initialisierung 16. Der Resetpfad setzt den bestehenden gesperrten Aufruf voraus. Das X44-Bild enthält ebenfalls den RGB-Schreiber, RF1000 hat kein solches Symbol. Je neun veränderte Zugriffe und Kontrollwege wurden in den drei RGB-Bildern verworfen. Gültige Funktionseinstiege, Stack und korrekte Registerzuordnung sind vorausgesetzt. Andere indirekte Schreiber und elektrische Wirkung bleiben separat.
 
 ### Laufende Qualifikation
 

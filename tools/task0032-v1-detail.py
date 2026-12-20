@@ -1,9 +1,10 @@
 """Split measured foreground and IRQ spans without changing the #2943 replay."""
+from bisect import bisect_right
 from collections import Counter, defaultdict
 import json
 
 
-def irq_split(row, start, end, expected):
+def irq_split(row, start, end, expected, timer=None):
     """Count intersecting calls and exclusive cycles per vector in [start, end).
     max is the largest clipped exclusive cost of one invocation.
     """
@@ -45,6 +46,10 @@ def irq_split(row, start, end, expected):
             own -= cycles
             record(child, cycles)
         record(parent, own)
+        if timer is not None and parent['vector'] == 17:
+            total = parent['end']-parent['start']-sum(c['end']-c['start'] for c in children)
+            assert total > 0 and 0 <= own <= total
+            timer.append((parent['start'], parent['end'], total, own))
     if sum(item['own'] for item in stats.values()) != expected:
         raise ValueError("IRQ split differs from measured IRQ cycles")
     return dict(sorted(stats.items()))
@@ -132,6 +137,74 @@ def check_g1_split():
         raise AssertionError('invalid G1 accounting accepted')
 
 
+def charge(timer, rises):
+    """Classify by edge number within each generation, including both ends."""
+    starts = [a for a, _, _, _ in timer]
+    events = {}
+    counts = Counter(r['generation'] for r in rises)
+    seen = Counter()
+    last = -1
+    for rise in rises:
+        gen, t = rise['generation'], rise['cycle']
+        idx = bisect_right(starts, t)-1
+        assert last < idx and t < timer[idx][1]
+        seen[gen] += 1
+        kind = 'first' if seen[gen] == 1 else 'last' if seen[gen] == counts[gen] else 'interior'
+        last = idx
+        events[idx] = gen, kind
+
+    # Window spanning exactly the rising X edges of N79 through N206.
+    selected = [k for k, (g, _) in events.items() if 79 <= g <= 206]
+    lo, hi = selected[0], selected[-1]
+    per_kind, calls, per_dispatch = Counter(), Counter(), Counter()
+    for idx, (_, _, own, dispatch) in enumerate(timer):
+        kind = events.get(idx, (None, 'noX'))[1]
+        per_dispatch[kind] += dispatch
+        if lo <= idx <= hi:
+            calls[kind] += 1
+            per_kind[kind] += own
+    return dict(motionCalls=dict(calls), motionOwn=dict(per_kind),
+                motionSpan=timer[hi][1]-timer[lo][0], dispatchOwn=dict(per_dispatch))
+
+
+def controls():
+    def span(a, b, nested=False):
+        return dict(start=a, end=b, nested=nested, vector=25 if nested else 17)
+    def x(t):
+        return dict(generation=79, cycle=t)
+    s = [span(0, 10), span(1, 4, True), span(12, 16), span(20, 35), span(40, 50)]
+    r = [x(5), x(22), x(42)]
+    timer = []
+    irq_split(dict(irqSpans=s), 2, 45, 32, timer)
+    result = charge(timer, r)
+    assert result['motionOwn'] == dict(first=7, noX=4, interior=15, last=10)
+    assert result['dispatchOwn'] == dict(first=6, noX=4, interior=15, last=5)
+    for wrong in (r+[x(43)], [x(11)]+r, r[::-1]):
+        try:
+            charge(timer, wrong)
+        except AssertionError:
+            continue
+        raise AssertionError('unbound X rise')
+
+
+def measure_slots(row, timer, timer1):
+    controls()
+    p = row['actualPlanner']
+    rises = [v for v in p['physicalXYZEdges'] if v['axis']=='X' and v['value']]
+    assert [r['generation'] for r in rises] == [s['generation'] for s in row['armedPrimaryPeriods']]
+    active = [r for r in rises if 79 <= r['generation'] <= 206]
+    assert all(r['sign'] == 1 for r in active)
+    slots = Counter(r['generation'] for r in active)
+    assert list(slots) == list(range(79, 207)) and set(slots.values()) == {9, 10}
+    result = charge(timer, rises)
+    assert sum(result['dispatchOwn'].values()) == timer1
+    k = result['motionCalls']
+    assert k['first'] == k['last'] == 128 and k['interior'] == len(active)-256
+    result.update(board=row['board'], steps=len(active), irqDispatch=timer1,
+                  motionBudget=128*19*800, releaseProof=False)
+    print('SLOTS', json.dumps(result, sort_keys=True), flush=True)
+
+
 def measure(row, parts, residual, costs):
     check_g1_split()
     check_irq_split()
@@ -140,7 +213,9 @@ def measure(row, parts, residual, costs):
     for key, cycles in parts.items():
         assert own.pop(key) == cycles
     assert sum(own.values()) == residual
-    irq = irq_split(row, work[63]['end'], work[191]['end'], costs['irq'])
+    timer = []
+    irq = irq_split(row, work[63]['end'], work[191]['end'], costs['irq'], timer)
+    measure_slots(row, timer, irq[17]['own'])
     print('DETAIL', json.dumps(dict(board=row['board'], calls=counts, otherG1=own,
           interrupts=irq, releaseProof=False), sort_keys=True), flush=True)
 
@@ -148,3 +223,4 @@ def measure(row, parts, residual, costs):
 if __name__ == '__main__':
     check_g1_split()
     check_irq_split()
+    controls()
