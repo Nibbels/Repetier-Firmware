@@ -63,7 +63,10 @@ jobs:
       - name: Check bootloader, application, input and library identities
         run: python3 diagnostics/tools/task0032-point5/distribution_inputs.py firmware.zip native.zip
       - name: Locate live fixture users and check build dependencies
-        run: python3 diagnostics/tools/task0032-point5/candidate_consumers.py accepted firmware.zip native.zip
+        run: |
+          set -o pipefail
+          python3 diagnostics/tools/task0032-point5/candidate_consumers.py accepted firmware.zip native.zip | tee inventory.log
+          python3 -B diagnostics/tools/task0032-point5/consumer_tail.py accepted firmware.zip inventory.log --exercise
       - name: Install analysis tools in an isolated environment
         run: |
           python3 -m venv "$RUNNER_TEMP/analysis"
