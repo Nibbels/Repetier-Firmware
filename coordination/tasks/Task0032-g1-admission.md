@@ -119,3 +119,23 @@ Die [feste Kontrolle](https://github.com/Nibbels/Repetier-Firmware/actions/runs/
 ### Aufwand am Segmentende auf #2943
 
 Im [Messlauf auf RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50572923794) entfallen 74.052 der 496.531 Timer1-Eigentakte der letzten Schritte auf den Textbereich von `__udivmodsi4`. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/d651dc9fba56e4246d529811c5403adf776b6beb/tools/task0032-v1-text.py) zieht vor der Zuordnung jede geschachtelte Laufzeit ab und gleicht die Summe mit dem separaten Fenster ab. Bei 114 der 128 Übergänge ist der bisherige Bremshorizont h auch für die neue Bewegung exakt. Zehn Vorschläge weichen ab und vier sind nicht verwendbar. Die Prüfung mit d = 2a und c = vMax² lautet 0 ≤ h·d − c < d. Für 1 ≤ h < 4.096 und d < 2²⁰ läuft das Produkt in 32 Bit nicht über. Die 74.052 Takte entsprechen 3,53 % des gemessenen Timer1-Bewegungsfensters. Selbst die vollständige Beseitigung der Division reicht dort für 20.000 B/s nicht aus. Ein Firmwareumbau allein für die Wiederverwendung ist damit vorerst zurückgestellt.
+
+### Rückschritte unter Advance
+
+[Sechs vollständige Wiederholungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50575117951) der Folge all75 an 280 Schritten/mm vergleichen die verknüpften Programme aus #2943 und #2946. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/1adde1b4a8154194db6c5aaa349bf568e55b6ad1/tools/task0032-v1-directions.py) koppelt jede E-Flanke an die vorherigen Basis- und Lead-Anforderungen und die zeitlich letzte X-Flanke. Die sechs Vorzeichenfolgen stimmen mit den unabhängigen Ratenläufen einzeln per SHA-256 überein. Alle Salden ergeben +280 Schritte, anschließend keine offene Forderung und kein Lead.
+
+| Board | Rückschritte alt → neu | Richtungswechsel alt → neu | Kürzester Abstand zur vorigen oder folgenden E-Flanke in Takten alt → neu |
+|---|---:|---:|---:|
+| RF1000 | 13 → 15 | 11 → 17 | 2.560 → 2.558 |
+| RF2000 | 14 → 13 | 13 → 15 | 2.595 → 2.614 |
+| RF2000-X44 | 12 → 13 | 13 → 15 | 2.558 → 2.561 |
+
+Jede neue Rückwärtsfolge beginnt nach einer Lead-Absenkung seit der vorhergehenden Vorwärtsflanke. Der Saldo unmittelbar vor jedem Rückschritt ist −1 oder −2. Die kleinste beobachtete Lücke 2.558 liegt über der kalibrierten Untergrenze 2.305. In allen sechs Läufen folgen genau zwei Rückschritte nach X-Ende. Davor liegen drei weitere Rückschritte bei N270. Die übrigen liegen bei N55 bis N86, auf dem neuen RF1000 konkret bei N58, 60, 62, 64, 66, 68, 70, 72, 85 und 86. Auf diesem Board gibt es zwei zusätzliche Rückschritte und drei zusätzliche Rückwärtsfolgen. Der Unterschied betrifft damit die zeitliche Verteilung unter Advance. Die Endsumme allein hätte ihn verdeckt. Das ist eine offene Qualitätsfrage für H1. Ein allgemeiner Grenzwert für die Häufigkeit folgt daraus nicht.
+
+[RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50573582475) verwendet separat 256 Schritte/mm und bleibt bei acht Rückschritten mit drei Wechseln. Für den neuen Testmerge sind die ELF- und Vorzeichenidentitäten noch zu vergleichen.
+
+### Zusätzliche Teilprüfungen
+
+- [RX-Ketten mit gleichzeitigen Timerdiensten](Task0032-rx-stream.md) auf allen vier Referenzbildern im [GitHub-Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50575578063). Der knappe Fall 1.275 von 1.280 Takten bleibt von den ausgewiesenen Betriebsbedingungen abhängig.
+- [Achsen, Auflösung und Geschwindigkeitsgrenzen](Task0032-domain-2946.md) mit [reproduzierbarem Rechenmodell](https://github.com/Nibbels/Repetier-Firmware/blob/eddcb51938f5630ae4ac68277fcafd6cb3017c8f/tools/task0032-domain.py). Die Tabellen enthalten nominale Achsraten, keine Garantie der erreichten Schrittfrequenz.
+- [Separater Folgeentwurf #301](https://github.com/Nibbels/Repetier-Firmware/pull/301) auf [e02ee6c2](https://github.com/Nibbels/Repetier-Firmware/commit/e02ee6c207031a0f06998e0a6e50f692a7d56c60). Die gültigen Einzelwerte für Vorschub und Schritte/mm können zusammen eine nicht darstellbare Periode ergeben. Vor dem Speichern und vor der Ausgangsfreigabe sind alle betroffenen Paare zu prüfen. Der [erste Testmerge](https://github.com/Nibbels/Repetier-Firmware/commit/57c9fb6f71657d03484031495a4aad39d7a1149c) dient der Vorprüfung. Die Reihenfolge für Main bleibt #300 vor #301.

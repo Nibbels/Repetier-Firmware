@@ -61,3 +61,19 @@ Bei jedem Primärereignis wird die erwartete Position je Achse aus dem Segmentan
 **Die drei untersuchten Füllbereiche auf Schicht 20 enthalten keine Wiederholung.** Die vier Paare und zwei angrenzenden Y-Wenden dieser Schicht liegen außerhalb. Je Quellstand wurden sieben ausgelassene Y-Flanken und sieben falsch zurückgelesene Richtungen beim ersten betroffenen Ereignis erkannt. Zu den fünf bisherigen Zeilen kommen 1737 im zweiten Teil eines Paars und 13582 bei einer anschließenden Wende.
 
 Die Pinzugriffe sind simuliert, die Motoren bereit, die Endschalter offen und die Korrekturen null. Nach jedem Ereignis wird der E-Dienst bis zur Ruhe aufgerufen. Der Test verwendet eine geprüfte ganzzahlige Hostwurzel. Er untersucht weder das Zeitverhalten der AVR-Interrupts noch die elektrische Pulsbreite, die Richtungswechselzeit am Treiber oder den mechanischen Schrittverlust. Die ursprünglich verwendete Firmware ist unbekannt. Die Ursache bleibt offen.
+
+## Wie viel Empfang verlangt dieser Druck?
+
+`python3 tools/task0032-y-load.py "$sample" "$checkout2946" tools/task0032-y-queue.py` prüft die 319.466 Befehle G1 und G92 in den Zeilen 8.252 bis 339.139. Die Eingabedatei bleibt lokal. Die Bytezahlen gelten für nummerierte Rahmen mit den angegebenen Feldern und ohne Kommentare. Bei ASCII startet N1 am Beginn des Abschnitts, gefolgt von Dezimal-XOR und LF je Zeile. Das ist ein Modell ohne Mitschnitt des Servers.
+
+Das dichteste der 319.211 Fenster mit je 256 Befehlen bei sofortiger Fahrt mit dem programmierten F liegt für alle drei Darstellungen in den Zeilen **317.509 bis 317.915**. Die 251 Bewegungen und fünf Rücksetzungen legen 27,413 mm in ideal 0,4943 s zurück. Mit den vom tatsächlichen StepExecutor angeforderten Intervallen bei 40 Pufferplätzen sind es bereits 1,5302 s. Die Summe schließt Wartezeiten ohne Bewegung aus.
+
+| Rahmen | Byte im Fenster | Bedarf bei idealem F in B/s | Bedarf bei Sollintervallen in B/s | Größter Bedarf aller 256er-Fenster bei Sollintervallen in B/s |
+|---|---:|---:|---:|---:|
+| V1 | 4.804 | 9.718 | 3.140 | 3.145 |
+| V2 | 5.572 | 11.272 | 3.641 | 3.647 |
+| ASCII | 10.284 | 20.804 | 6.721 | 6.735 |
+
+Bei zwei Befehlen im FIFO und höchstens zwei Bewegungen je Queueplatz müssen vor der letzten Bestätigung mindestens 169 der 251 Bewegungen abgearbeitet sein. Auf der festen 40er-Spur brauchen allein deren Sollintervalle 1,1061 s. Bei 127 Byte Kredit müssen bis zum letzten RX-Byte mindestens 163, 164 bzw. 166 Bewegungen abgearbeitet sein. Deren Sollintervalle summieren sich auf 1,0681, 1,0757 bzw. 1,0844 s. Eine andere Befüllung kann die Bewegungsplanung ändern.
+
+Über beliebige Fenster mit mindestens 20.000 B/s rechnerischem Bedarf ergeben sich bei sofortigem F maximal 19 V1-, 23 V2- und 377 ASCII-Befehle, bei der 40er-Spur nur 2, 2 und 9. Der Test begrenzt die Rundung auf unter eine Pikosekunde je Befehl und prüft auch alle längeren Fenster. Als ergänzende Burstproben eignen sich V1 in den Zeilen 304.373–304.391 und V2 in 40.601–40.623. Die H2-Anforderung an den repräsentativen Dauerbetrieb bleibt eigenständig. Das Modell misst weder UART-Durchsatz noch reale ACK-Zeiten.
