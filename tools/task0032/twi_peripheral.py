@@ -10,12 +10,17 @@ TWBR, TWSR, TWDR, TWCR = 0xb8, 0xb9, 0xbb, 0xbc
 SCL_CYCLES = 16 + 2 * 72  # TWBR=72, prescaler 1, declared unstretched clock
 
 
+class AdsStatusOverlap(AssertionError):
+    """Only the first status bit of the initial conversion is undecided."""
+
+
 class SingleShotAds:
     def __init__(self, *, ready_cycle=2080000, raw=-1234, previous_raw=32767,
-                 next_conversion_cycles=2080000):
+                 next_conversion_cycles=2080000, status_bit=None):
         assert ready_cycle > 0 and next_conversion_cycles > 0
         assert -32768 <= raw <= 32767 and -32768 <= previous_raw <= 32767
         self.now = 0
+        self.status_bit = status_bit
         self.raw = previous_raw
         self.result_id = 0
         self.next_raw = raw
@@ -50,6 +55,19 @@ class SingleShotAds:
             # only changing bit of the third byte. In this unstretched
             # nine-clock model the entire first SCL period bounds sampling.
             first_bit_end = start + SCL_CYCLES
+            if (index == 2 and self.pending is conversion and conversion['id'] == 1
+                    and end-start == 9*SCL_CYCLES and start < conversion['readyCycle'] <= first_bit_end):
+                timing = (start, conversion['readyCycle'], end)
+                if self.status_bit is None:
+                    raise AdsStatusOverlap('ADS completion overlaps received byte', timing)
+                expected, order = self.status_bit
+                assert timing == expected and order in ('busy', 'ready')
+                # Model only the bit returned at byte completion. The sensor
+                # still advances on its own clock. Neither data byte changes.
+                busy = order == 'busy'
+                return dict(index=2, value=0x9c if busy else 0x1c, resultId=0 if busy else 1,
+                            busyConversionId=1 if busy else None, byteStart=start, byteComplete=end,
+                            statusBitOrder=order, conversionReadyCycle=conversion['readyCycle'])
             if (index == 2 and self.pending is conversion and end-start == 9*SCL_CYCLES
                     and first_bit_end < conversion['readyCycle'] < end):
                 return dict(index=index, value=0x9c, resultId=self.result_id,

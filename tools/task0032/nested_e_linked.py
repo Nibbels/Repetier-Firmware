@@ -1396,11 +1396,33 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
 
 def replay_joint_sustained_rx(mod,img,irq,transport):
     """Diagnostic only: separate 20k wire/RX workload, unchanged G1 semantics."""
+    from twi_peripheral import AdsStatusOverlap
     rows=[]
     for mode in ('cancel-old-match','retain-old-match'):
-        rows.extend(replay_checked_commands(mod,img,irq,transport,True,
-            planner_e_steps=4,e_old_equality=mode,command_modes=('binary-v2',),
-            sustained_rx=True))
+        def replay(status_bit=None):
+            return replay_checked_commands(mod,img,irq,transport,True,
+                planner_e_steps=4,e_old_equality=mode,command_modes=('binary-v2',),
+                sustained_rx=True,status_bit=status_bit)
+        try:
+            rows.extend(replay())
+        except AdsStatusOverlap as edge:
+            # Start both whole replays from the same warm state. Each
+            # independently explores both USART store orders on a TX tie.
+            timing = edge.args[1]
+            for order in ('busy','ready'):
+                batch = replay((timing, order))
+                for row in batch:
+                    frames = row['actualDms']['frames']
+                    transactions = row['actualPeripherals']['actualTwi']['transactions']
+                    status, = [t for t in transactions if any(
+                        'statusBitOrder' in b for b in t['received'])]
+                    frame, = [f for f in frames if f['id']==status['id']]
+                    assert frame['phase']==4 and status['addressByte']==0x93
+                    assert status['received'][2]['statusBitOrder']==order
+                    publication, = row['actualDms']['publications']
+                    assert publication['frameId'] != status['id']
+                assert batch
+                rows.extend(batch)
     return rows
 
 
@@ -1450,7 +1472,8 @@ def replay_joint_planner_extrusion(mod,img,irq,transport):
 
 def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps=0,
                             command_start=1936000,e_old_equality='reject',command_modes=('ascii','binary-v2'),
-                            sustained_rx=False):
+                            sustained_rx=False,status_bit=None):
+    assert status_bit is None or sustained_rx
     from usart_tx import replay_store_orders
     from command_foreground import checked_frames
     motion_x=motion_e=None
@@ -1502,7 +1525,7 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
                 40 if img.board=='RF2000v2' else 36,False,
                 rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
-                    timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000)),
+                    timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000,status_bit=status_bit)),
                     e_old_equality=e_old_equality),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,command_mode=mode,
                 planner_move=planner_move,planner_e_steps=planner_e_steps,ascii_pair=ascii_pair)

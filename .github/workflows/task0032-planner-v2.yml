@@ -2,7 +2,7 @@ name: Task0032 planner V2 fixed and adaptive UART regressions
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-planner-v2.yml']
+    paths: ['.github/workflows/task0032-planner-v2.yml', 'tools/task0032/nested_e_linked.py', 'tools/task0032/twi_peripheral.py']
 permissions:
   contents: read
   actions: read
