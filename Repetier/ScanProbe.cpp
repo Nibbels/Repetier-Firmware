@@ -635,6 +635,18 @@ bool moveXYSteps(int32_t dx, int32_t dy, float feedrate) {
     return moveXY(dx * Printer::mmPerStep(X_AXIS), dy * Printer::mmPerStep(Y_AXIS), feedrate);
 }
 
+void printScanUnloadHint() {
+    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
+}
+
+void showPressureStatus() {
+    if (scanPressure.driftWaiting()) {
+        UI_STATUS("Relax or wait");
+    } else {
+        UI_STATUS("Checking DMS");
+    }
+}
+
 void showAbortScanReason(const char* scanName, ScanAbort reason) {
     const auto text=scanFaultText(scanFaultCode(reason));
     const char* first=text.description;

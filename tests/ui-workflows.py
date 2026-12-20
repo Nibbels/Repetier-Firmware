@@ -675,7 +675,7 @@ bool switchActiveHeatBed(uint8_t slot){
     return true;
 }
 const char ui_text_set_origin[]="Origin", ui_text_home_unknown[]="Home unknown";
-namespace Com { void printErrorFLN(const char* message){assert(message==ui_text_home_unknown);} }
+namespace Com { const char* tZOffsetRejected="Z-offset edit rejected"; void printErrorFLN(const char* message){assert(message==ui_text_home_unknown);} }
 void showError(const char*,const char*){++deniedEdits;}
 bool panelExcluded(){return (uid.flags & UI_FLAG_SLOW_ACTION_RUNNING)!=0;}
 #include "firmware.inc"

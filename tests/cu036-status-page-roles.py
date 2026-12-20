@@ -122,7 +122,7 @@ namespace BedMesh { bool adjustManualOffset(int n){assert(n==5||n==-5);events.pu
 namespace EEPROM { static const char tag[]="recovery"; const char* recoveryDialogTag(){return tag;}
 bool recoveryPending(){return recovery;} bool acknowledgeRecovery(){events.push_back(Ack);return ackAllowed;} }
 namespace PrintLine { bool hasLines(){return lines;} }
-namespace Com { const char* tPrintingIsInProcessError="print";void printFLN(const char*){}void printErrorFLN(const char*){} }
+namespace Com { const char* tZOffsetRejected="Z-offset edit rejected"; const char* tPrintingIsInProcessError="print";void printFLN(const char*){}void printErrorFLN(const char*){} }
 static const char* ui_text_home="home", *ui_text_operation_denied="denied";
 static void showError(const char*,const char*){events.push_back(Rejected);}
 static bool isHomingAllowed(){return homeAllowed;}

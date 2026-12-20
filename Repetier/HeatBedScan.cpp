@@ -186,11 +186,7 @@ void HeatBedScan::tick() {
 
 void HeatBedScan::showStatus() {
     if (phase_ == Phase::MeasureInitialPressure || stabilityRequired_) {
-        if (Calibration::scanPressure.driftWaiting()) {
-            UI_STATUS("Relax or wait");
-        } else {
-            UI_STATUS("Checking DMS");
-        }
+        Calibration::showPressureStatus();
         return;
     }
     UI_STATUS(UI_TEXT_HEAT_BED_SCAN);
@@ -242,7 +238,7 @@ void HeatBedScan::initialize() {
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();
     stabilityRequired_ = false;
-    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
+    Calibration::printScanUnloadHint();
 
     BedMesh::clearWorking();
 
