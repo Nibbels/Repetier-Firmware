@@ -2,7 +2,7 @@ name: Task0032 independent E wait and interrupt bounds
 on:
   push:
     branches: [task/Task0032-e-wait-checks]
-    paths: ['.github/workflows/task0032-ew-irq.yml', 'tools/task0032-h3-irq.py', 'tools/task0032-last-search.py']
+    paths: ['.github/workflows/task0032-ew-irq.yml', 'tools/task0032-h3-irq.py', 'tools/task0032-last-search.py', 'tools/task0032-real-pair.py', 'tools/task0032-y-queue.py']
 permissions:
   contents: read
   actions: read
@@ -19,6 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        flavor: [prepared, planned]
         board: [RF1000, RF2000, RF2000v2, RF2000-X44]
     steps:
       - uses: actions/checkout@v7.0.1
@@ -36,7 +37,8 @@ jobs:
           cd "$RUNNER_TEMP"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
           echo "$ZIP_SHA  firmware.zip" | sha256sum --check
-      - name: Expand Timer1 counters and independently cost PWM and UDRE
+      - if: matrix.flavor == 'prepared'
+        name: Expand Timer1 counters and independently cost PWM and UDRE
         run: |
           cd "$RUNNER_TEMP"
           python3 -m venv "$RUNNER_TEMP/analysis"
@@ -46,10 +48,16 @@ jobs:
             firmware.zip "$GITHUB_WORKSPACE/accepted" "$TARGET_SHA" "$ZIP_SHA" ${{ matrix.board }}
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 5cc702ee69c6d565bbd2a21b0ac8667c643df2d4
+          ref: 4c0d50adbe0084c9471f7f10197f7846bbad3fa4
           path: regression
           persist-credentials: false
-      - name: Replay the original overrun and controls
+      - if: matrix.flavor == 'prepared'
+        name: Replay the original overrun and controls
         run: |
           python3 -B regression/tools/task0032/queued_e_wait.py "$RUNNER_TEMP/firmware.zip" --checkout regression --board ${{ matrix.board }} --expect-overrun
           python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" regression --board ${{ matrix.board }} --reference --stride 100
+      - if: matrix.flavor == 'planned'
+        name: Generate the G1 pairs and replay their final RX phase
+        run: |
+          python3 -B tools/task0032-real-pair.py accepted tools/task0032-y-queue.py > "$RUNNER_TEMP/profiles.json"
+          python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" regression --board ${{ matrix.board }} --real "$RUNNER_TEMP/profiles.json" --reference --stride 40

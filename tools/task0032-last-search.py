@@ -17,6 +17,36 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 
+def use_profile(path):
+    import advance_chain_linked as chain
+    from printline_layout import SLOT_SIZE
+    # Rebuild with the RF2000 host planner. Bind all slot bytes, calibration
+    # and command fields. Timer and receiver initial phases remain synthetic.
+    payload = path.read_bytes()
+    assert sha256(payload).hexdigest() == 'cb7a725820bb31d24f192cbd8e0bf24c2369fed2d720ca45024a0fd8d17ec9a9'
+    real = json.loads(payload)
+    assert len(real) == 14
+    original = chain.prepare_chain
+
+    def actual(mod, img, segments, maximum, join, ratio, advance, interval):
+        c, line, queue = original(mod, img, segments, maximum, join, ratio, advance, interval)
+        profile, = [r for r in real if (r['first'], r['join'], r['interval']) == (7, join, interval)]
+        slots = [bytes.fromhex(z) for z in profile['slots']]
+        assert SLOT_SIZE == 65 and [len(s) for s in slots] == [65, 65] and not advance
+        assert maximum == 5000 and ratio == 1/32 and [s[2] for s in slots] == [0, 3]
+        c.mem[line:line+130] = bytes(130)
+        start = line + 14*SLOT_SIZE
+        c.mem[start:start+130] = b''.join(slots)
+        c.put(queue+2, 14)
+        c.put(queue+3, 16)
+        c.symput("StepExecutor::directionOwner", 1)
+        c.symput(chain.OUTPUT, 0, 4, 9)
+        c.symput(chain.OUTPUT, 1, 1, 13)
+        c.mem[0x22] |= 1 << 6
+        return c, line, queue
+    chain.prepare_chain = actual
+
+
 def search(phase):
     import nested_e_linked as ne
     events = []
@@ -71,6 +101,7 @@ def main():
     ap.add_argument('digest')
     ap.add_argument('checkout', type=Path)
     ap.add_argument('--board')
+    ap.add_argument('--real', type=Path)
     ap.add_argument('--stride', type=int, default=1)
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--reference', action='store_true')
@@ -99,10 +130,25 @@ def main():
         mod = energy.load_interpreter(Path(work))
     phases = sorted(set(range(1, 3002, a.stride)) | {2480, 2646, 3001})
     print('tested', a.sha, 'phases', len(phases), 'only between last X fall + 617 and idle entry', flush=True)
+    if a.real:
+        use_profile(a.real)
     for board in ([a.board] if a.board else q.BOARDS):
         inputs = (mod, mod.Image(a.archive, board), MotionPathCharge(irq['boards'][board]),
                   receiver_bounds(transport['boards'][board]))
-        for scenario in ((950, 0, 0), (958, 39936, 64512), (958, 34407936, 64512)):
+        for scenario in (((1335, 0, 0), (1344, 39936, 64512), (1353, 34407936, 64512)) if a.real else
+                         ((950, 0, 0), (958, 39936, 64512), (958, 34407936, 64512))):
+            if a.real and board == 'RF2000':
+                # Same three arrivals before and after the firmware change.
+                t, r, old = {1335: (2481, 262111, 1594), 1344: (2681, 262116, 1681),
+                             1353: (2881, 262133, 1691)}[scenario[0]]
+                witness = q.replay(*inputs, t, r, 1/32, False, True, *scenario)
+                print('FIXED', board, scenario, t, r, witness['response'], witness['ids'], flush=True)
+                if a.reference:
+                    assert witness['response'] == old and witness['flags'] == 8
+                    assert witness['dropped'] == [(r+3*q.PERIOD-q.DETECT_TO_RXC, 2)]
+                    assert witness['ids'] == [0, 1, 3] and witness['ring'] == 2 and not witness['fifo2']
+                else:
+                    q.check(witness, False)
             with multiprocessing.get_context('fork').Pool(a.jobs) as pool:
                 rows = pool.map(search, phases, chunksize=4)
             assert len(rows) == len(phases)
@@ -115,7 +161,7 @@ def main():
                   'dropped', result['dropped'], 'phasesAtOrOver1280', count, flush=True)
             assert result['response'] == gap+33 == opportunity-first+33, result
             if a.reference:
-                if scenario[0] == 950:
+                if scenario[0] in (950, 1335):
                     assert count and result['dropped'] and result['flags'] == 8
             else:
                 q.check(result, False)
