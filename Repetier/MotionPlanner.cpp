@@ -76,7 +76,9 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         return;
     }
     const uint32_t now=HAL::timeInMilliseconds();
-    if (!supply.continues(motor,n,now)) {
+    // Waiting commands admitted in the same clock tick say nothing
+    // about future supply. Start timing at the last of them.
+    if (!supply.continues(motor,n,now) || (!supply.rate && now==supply.windowStart)) {
         supply.rate=0;
         supply.axis=motor;
     } else {
@@ -207,8 +209,7 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
         refill=supply.rate;
         if (queuedEntries<14) refill-=refill/8;
-        if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
-        else if (queuedEntries>26) refill+=refill/32;
+        else if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
     }
     // Keep the low-fill time floor even with a valid supply estimate.
     const float timeForMove = floorHost ? float(F_CPU) * primarySteps :

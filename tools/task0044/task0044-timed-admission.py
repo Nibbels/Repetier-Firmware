@@ -163,7 +163,9 @@ class AdmissionCPU(TimedCPU):
         fresh = age <= (8 if self.legacy_reentry else 1000)
         eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < end and fresh)
         reserve = rate // (32 if self.legacy_reentry else 8)
-        cap = rate - reserve if depth < 14 else rate + rate // 32 if depth > 26 else rate
+        cap = rate - reserve if depth < 14 else rate
+        if self.legacy_reentry and depth > 26:
+            cap += rate // 32
         if depth >= 32 and not self.legacy_reentry:
             cap = rate + rate // 8
         maximum = self.get(slot + pl.V_MAX, 2)
@@ -439,13 +441,14 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
             assert gap_row["depth"] > 0 and gap_row["rate"] and gap_row["age"] > 8, gap_row
             # Check the published ceiling on both sides of expiry. The
             # long gap is injected with motion held to isolate freshness.
-            ceiling = gap_row["rate"] + gap_row["rate"] // 32
+            assert gap_row["depth"] < 32
+            ceiling = gap_row["rate"]
             if args.gap_ms == 10:
                 assert gap_row["age"] <= 1000 and gap_row["applied"], gap_row
                 assert gap_row["maximum"] <= ceiling, gap_row
             else:
                 assert gap_row["age"] > 1000 and not gap_row["applied"], gap_row
-                assert gap_row["maximum"] > ceiling, gap_row
+                assert gap_row["maximum"] > ceiling + ceiling // 32, gap_row
             assert any(r["applied"] for r in rows[args.gap_after + 1:]), rows[args.gap_after:]
     interior_empty = [t for t in timer.empty_at if t < rows[-1]["tick"]]
     enqueues = [t for t, old, new in timer.queue_events if old == 0 and new == 1]

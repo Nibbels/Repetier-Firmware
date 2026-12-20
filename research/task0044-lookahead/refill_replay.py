@@ -6,7 +6,8 @@ A full ring can stall one decoded request. No more accumulate behind it.
 The 32 and 120 ms stalls follow admissions 256, 512 and 768.
 The periodic 22 ms stall follows every eighth admission after prefill. Input is a
 straight 50 mm X stroke, 1,000 moves of 50 um with 2 mm total filament.
-The sparse profile uses 1,000 moves of 110 um with 4.4 mm of filament.
+The sparse and staged profiles use 110 and 150 um moves respectively.
+All profiles request 1 mm of filament per 25 mm of X.
 
 For 5..45 mm sample the completed X rate at each rising edge. Sum absolute
 rate changes, count transitions from falling to rising across plateaus and
@@ -35,12 +36,21 @@ CASES = (
     ("slow-boundary", 60, 8125, 1000, 0),
     ("periodic-gap", 60, 1100, 8, 22000),
     ("sparse", 60, 32000, 1000, 0),
+    # Counting same-tick staged commands as timed supply led to a stop.
+    ("staged", 60, 10000, 3, 2000),
 )
+
+# Chord in micrometers, X rises and signed E pulses for the full stroke.
+STROKES = {"sparse": (110, 16762, 1126), "staged": (150, 22857, 1536)}
+
+
+def stroke(name):
+    return STROKES.get(name, (50, 7619, 512))
 
 
 def schedules(profiles):
     for name, speed, interval, burst, pause in profiles:
-        chord = 110 if name == "sparse" else 50
+        chord, _, _ = stroke(name)
         values = " ".join(f"{10+i*chord/1000} 10 {i*chord/25000} {speed*60}" for i in range(1, 1001))
         for advance in (0, 20):
             yield f"{int(chord != 50)} 1000 0 {advance} 10 10 0 {interval} {burst} {pause} {values}\n"
@@ -71,7 +81,7 @@ def main():
             (samples, low, high, variation, valleys, stops, empty, warmups, idle,
              x, e, fwd, rev, ticks, end) = cfg[5:]
             assert samples == 6096 and 0 <= low <= high and variation >= high-low
-            assert (x, e) == ((16762, 1126) if name == "sparse" else (7619, 512))
+            assert (x, e) == stroke(name)[1:]
             assert e == fwd-rev and 0 <= idle < ticks <= end
             if capacity == 40 and name == "sparse":
                 # One startup drain may occur. The eight-interval estimator
@@ -82,7 +92,7 @@ def main():
                 assert empty == stops == 3 and warmups == 12 and idle > 0 and low == 0
             elif name in ("local", "steady"):
                 assert not empty and not warmups and not idle and not stops
-            if capacity == 40 and name in ("wire", "limited", "slow", "slow-boundary", "periodic-gap"):
+            if capacity == 40 and name in ("wire", "limited", "slow", "slow-boundary", "periodic-gap", "staged"):
                 # The pre-regulation producer admitted repeated 0/1-E
                 # changes at speed valleys even when the ring never emptied.
                 # Compare the movement, pulse balance and time together.
