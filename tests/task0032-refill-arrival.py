@@ -258,7 +258,7 @@ PINS = {
     # for the current number of steps before applying the queue reserve.
     # Both low-fill and supply ceilings still precede publication. Use the
     # actual manifest vMax and geometry. No supply, service or timing reuse.
-    'Repetier/MotionPlanner.cpp': '25f5957888483770590cc475dc13225904043516a58a13e0f2ca88307bf506f6',
+    'Repetier/MotionPlanner.cpp': '0b4aa4ae5fa116d8daa691357a88e7b4f7b449e7d6ede8ff5ee875a6eafa936f',
     # Shared rest-cap search, same adjacent endpoints and projections.
     # No assumption of identical foreground timing.
     'Repetier/MotionNumericDomain.h': '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f',

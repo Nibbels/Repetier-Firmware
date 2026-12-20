@@ -123,10 +123,14 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         // seed can get here with one interval and a nonempty queue.
         // Keep its timestamp alone if it already covers this move.
         if (intervals==1 && queued && ShortRun::withReserve(sample)>=move.stepProfile.vMax) sample=0;
-        // Approach a shortage twice as fast as a burst. Both operands
-        // are at most 31250. Subtract the smaller before shifting.
+        // With one entry left, trust a full window over an optimistic
+        // start if supply can already limit this move. A tighter limit
+        // elsewhere can make an isolated pause look like a shortage.
         if (sample && supply.rate) {
             if (sample>supply.rate) supply.rate+=(sample-supply.rate)/8;
+            else if (queued==1 && intervals==8 &&
+                     move.stepProfile.vMax>=ShortRun::withReserve(supply.rate))
+                supply.rate=sample;
             else if (!deep) supply.rate-=(supply.rate-sample)/4;
         } else supply.rate=sample;
     }
