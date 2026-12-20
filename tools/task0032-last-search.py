@@ -81,16 +81,21 @@ def search(phase):
     # Only the endpoints of a free interval are logged. An interior
     # arrival there has no delay. If the restriction to first..end
     # intersects a free interval, project the free part separately.
-    def gaps():
+    def gaps(start, stop):
         for left, right in zip(events, events[1:]):
-            if right < first or left >= end or right <= left:
+            if right < start or left >= stop or right <= left:
                 continue
-            at = max(first, left+1)
+            at = max(start, left+1)
             if (left, right) in free:
                 yield 0, at, at
             else:
                 yield right-at, at, right
-    return (*max(gaps()), phase)
+    # Also cover a first RX start bit anywhere before or during X motion.
+    # No prior byte, one foreground NOP after RETI. Keep the two maxima
+    # separate so an earlier interval can never hide the tail regression.
+    early = q.DETECT_TO_RXC+1
+    assert events[0] < early < first
+    return (*max(gaps(first, end)), phase, *max(gaps(early, first-1)))
 
 
 def main():
@@ -129,7 +134,7 @@ def main():
                 z.extract(f'{board}/build/sketch/{header}', work)
         mod = energy.load_interpreter(Path(work))
     phases = sorted(set(range(1, 3002, a.stride)) | {2480, 2646, 3001})
-    print('tested', a.sha, 'phases', len(phases), 'only between last X fall + 617 and idle entry', flush=True)
+    print('tested', a.sha, 'phases', len(phases), 'first RXC 617 through idle entry inclusive', flush=True)
     if a.real:
         use_profile(a.real)
     for board in ([a.board] if a.board else q.BOARDS):
@@ -152,7 +157,12 @@ def main():
             with multiprocessing.get_context('fork').Pool(a.jobs) as pool:
                 rows = pool.map(search, phases, chunksize=4)
             assert len(rows) == len(phases)
-            gap, first, opportunity, phase = max(rows)
+            gap, first, opportunity, phase = max(r[:4] for r in rows)
+            prior_gap, prior_first, prior_opportunity, prior_phase = max(
+                (*r[4:], r[3]) for r in rows)
+            assert prior_gap == prior_opportunity-prior_first
+            print('PRIOR', board, scenario, 'phase', prior_phase, 'first', prior_first,
+                  'firstResponse', prior_gap+33, 'computed from available dispatches', flush=True)
             count = sum(x+33 >= 1280 for x, *_ in rows)
             # Replay before asserting, so a failed FIFO limit retains evidence.
             result = q.replay(*inputs, phase, first, 1/32, False, True, *scenario)
@@ -165,7 +175,7 @@ def main():
                     assert count and result['dropped'] and result['flags'] == 8
             else:
                 q.check(result, False)
-                assert not count
+                assert not count and prior_gap+33 < 1280
 
 
 if __name__ == '__main__':
