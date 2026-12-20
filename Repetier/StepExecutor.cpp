@@ -265,11 +265,17 @@ long StepExecutor::performQueueMove() {
     // still belong to this queue entry. Do not re-arm an exhausted profile
     // after pause/direct ownership changes; finish only after physical E.
     if (move->stepsRemaining<=0 || move->isNoMove()) {
-        if (pendingNominalExtrusion()) return 1000;
-        // This is a new Timer1 invocation after a physical E suffix.
-        // Anchor at the observed completion, not at the obsolete compare.
+        // No pulse or queue update is open. Timer1 is self-masked with
+        // a temporary TOP. Let E, PWM and RX run around the locked debt
+        // snapshot and on return. A 1000-tick poll could preempt RX again
+        // after PWM and overflow. Space these retries by two wire bytes
+        // at 250 kbaud. The first wait after the last slot is unchanged.
+        HAL::allowInterrupts();
+        if (pendingNominalExtrusion()) return 1280;
+        // Anchor at observed completion. Protect the shared AVR latch.
         uint16_t anchor=0;
 #ifdef __AVR__
+        HAL::forbidInterrupts();
         anchor=TCNT1;
 #endif
         HAL::allowInterrupts();

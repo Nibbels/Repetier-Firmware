@@ -452,8 +452,12 @@ def review_prepared_queue_source(root):
         # exactly. Bound the new mutation cost on the actual linked image.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
          "\nvoid StepExecutor::stepSlowedZCompensation","f3008130d48502de61de68936aff22c064825852c985e4b35dd9aca8965509b2"),
+        # Repeated physical-E waits admit interrupts around a protected
+        # snapshot and retry at 1280. No new logical slot or queue owner.
+        # The completion anchor still samples TCNT1 with IRQs closed.
+        # Require new linked service, retirement and RX evidence.
         ("StepExecutor.cpp","        // A blocked slot must",
-         "\n// A pause/direct-owner admission","9a7757676ffdb5d34d208788d82c873a0f4ce5f4457cb42e16ce3c3b99a10bd3"),
+         "\n// A pause/direct-owner admission","e370c0369d7e2424f870fc3f524e7fe0637df48459168bf7860c4555adce2573"),
         # Task0044. An ordinary unpaired prepared slot starts at zero
         # or re-squares the mapped pair rate. With both new modes absent
         # the horizon stays positive, the old stop cap applies and the

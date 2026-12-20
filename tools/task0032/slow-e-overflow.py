@@ -131,7 +131,9 @@ PINS = {
     # For unbounded caps, the same nondecreasing target is reachable
     # without computing the boundary. All E stores and plateau gates
     # remain unchanged. No linked cycle costs carry over.
-    "StepExecutor.cpp": "3ac15ed06ac9407a6cf30bfe0e8ae7365ba08036",
+    # Only the exhausted queued E wait changes, beyond the settled
+    # interior plateau. No plateau timing is inherited across links.
+    "StepExecutor.cpp": "7bf73b0e4f44b9bd6160ab53aebdf1ccbdfd6197",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
