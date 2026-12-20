@@ -54,8 +54,8 @@ def flash(z, name, board):
     return image
 
 
-def cut_symbols(elf, fitted):
-    """Bind the leaf and its volatile owners from the actual ELF32 symbol table."""
+def elf_symbols(elf):
+    """Read ELF32 names, addresses, sizes, type/binding and section owners."""
     shoff, = unpack_from('<I', elf, 32)
     stride, count = unpack_from('<HH', elf, 46)
     assert stride == 40
@@ -65,11 +65,17 @@ def cut_symbols(elf, fitted):
     strings = sections[table[6]]
     assert strings[1] == 3  # SHT_STRTAB
     names = elf[strings[4]:strings[4]+strings[5]]
-    expected = {'heaterLeaseFailed': 1, 'heaterGrantProgress': 1, 'requestedDuty': fitted+2}
-    symbols = {}
     for at in range(table[4], table[4]+table[5], 16):
         ix, value, size, info, _, section = unpack_from('<IIIBBH', elf, at)
         symbol = names[ix:names.index(b'\0', ix)].decode()
+        yield symbol, value, size, info, sections[section] if section < count else None
+
+
+def cut_symbols(elf, fitted):
+    """Bind the leaf and its volatile owners from the actual ELF32 symbol table."""
+    expected = {'heaterLeaseFailed': 1, 'heaterGrantProgress': 1, 'requestedDuty': fitted+2}
+    symbols = {}
+    for symbol, value, size, info, owner in elf_symbols(elf):
         match = re.fullmatch(r'_ZN12_GLOBAL__N_1(\d+)([a-zA-Z]+)E(v?)(?:\.lto_priv\.\d+)?', symbol)
         if not match:
             continue
@@ -77,7 +83,7 @@ def cut_symbols(elf, fitted):
         if key not in expected and key != 'failHeaterLease':
             continue
         assert int(length) == len(key) and key not in symbols and size > 0
-        owner = sections[section]
+        assert owner is not None
         assert owner[3] <= value < value+size <= owner[3]+owner[5]
         if key in expected:
             assert not args and info & 15 == 1 and owner[2] & 3 == 3
