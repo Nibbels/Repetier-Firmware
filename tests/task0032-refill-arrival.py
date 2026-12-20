@@ -258,7 +258,9 @@ PINS = {
     # Both low-fill and supply ceilings still precede publication. Use the
     # actual manifest vMax and geometry. No supply, service or timing reuse.
     'Repetier/MotionPlanner.cpp': '7a0e2ed49eafba81a80a9396ac51fef7aef6515ff3fb78b7822d1180a0dd2c09',
-    'Repetier/MotionNumericDomain.h': '82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119',
+    # Shared rest-cap search, same adjacent endpoints and projections.
+    # No assumption of identical foreground timing.
+    'Repetier/MotionNumericDomain.h': '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit
