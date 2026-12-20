@@ -2,6 +2,8 @@
 
 ## Stand nach #300 und #301 am 20. Dezember 2026
 
+[Integrationsnachweise, Archiv und gemeinsames Zeitfenster für G1 und Interrupts](Task0032-integration-2954.md). Bei 0,2 mm pro G1 und F6000 erreichen die acht langen V1- und V2-Vergleichsfenster 28,38 bis 29,77 mm/s. Die weiter unten aufgeführte V1-Serverfolge besitzt eine andere Segmentlänge und Vorgabegeschwindigkeit.
+
 **Der reproduzierte Byteverlust beim letzten physischen E-Warten ist behoben; Punkt 5 bleibt insgesamt technisch offen.** [#300](https://github.com/Nibbels/Repetier-Firmware/pull/300) ist bei [86be2fd4](https://github.com/Nibbels/Repetier-Firmware/commit/86be2fd4733372f949532f8330575ade98598ae8) integriert. [#301](https://github.com/Nibbels/Repetier-Firmware/pull/301) ist bei [2776ff9f](https://github.com/Nibbels/Repetier-Firmware/commit/2776ff9fa2173a129adfd73756faa02ba337a3c4) integriert; sein Baum und beide Eltern entsprechen dem geprüften Testmerge 67dfd05e.
 
 Die erste integrierte Canonical-Wiederholung [#2953](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50586341407) erreichte zweimal ausschließlich das frühere 60-Minuten-Joblimit im letzten Replay; Native #1389 und Simulation #1909 waren grün. [a8ccf704](https://github.com/Nibbels/Repetier-Firmware/commit/a8ccf704d3a0b89a9efc15d030996fe2ae566db9) erhöht ausschließlich dieses Workflowlimit auf 90 Minuten. Der exakte Push [#2954](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50597711526), [#1390](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50597711507) und [#1910](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50597711508) ist vollständig grün. Beide geprüften Archive nennen `a8ccf704`, enthalten keine Fehler; ZIP-SHA-256 sind `b576c500…c04f8b` und `144864e1…3234`, das kanonische Archiv enthält exakt die vier qualifizierten ELF-Prüfsummen.
@@ -10,8 +12,8 @@ Die erste integrierte Canonical-Wiederholung [#2953](https://github.com/Nibbels/
 |---|---|---|
 | Letztes E-Warten | Auf #2943 und #2947 ging Byte 3 auf allen vier Boards verloren. [#301](Task0032-queued-e-wait.md) liest während des aktiven Wartens weiter; 40/40 kanonische RX-Kontrollen behalten jedes Byte. Erster Wartewert 1.000, weitere offene Wiederholungen 1.280 Takte. | Modellierter verknüpfter Code, keine reale USB- oder Druckermessung. |
 | RX-Phasen und IRQ | [Acht Jobs mit zusammen 72.024 Kombinationen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50583509964) passieren. Die späteste erste Lesung benötigt 1.220 von 1.280 Takten; keine geprüfte Phase erreicht 1.280, kein Byte fällt aus. | Endliche vorbereitete/geplante Folgen; kein allgemeiner Beweis für jede Interruptfolge. |
-| E-Summe und Bewegung | Der vorzeichenbehaftete Rest wird über Sendepausen fortgeführt. Held-Step-Neustart und M400 passieren. Von 400 Z/E-Projektionen bleiben 397 vollständig gleich; nur nominalDebtRetries sinkt in Fall 2 auf RF2000 3.130→3.129, X44 3.127→3.126 und v2 3.219→3.218. | Größere dynamische Rückstände und mechanisch sichtbare Abweichungen sind nicht freigegeben. Keine Korrektur nach Druckende oder Motor-Aus. |
-| Ressourcen | Flash 246.630/253.636/253.596/248.432 Byte, also +866/+988/+988/+854. Statisches SRAM 5.591/5.723/5.743/5.591 und bedingter Stack 2.601/2.469/2.449/2.601 bleiben unverändert. Kleinste Anwendungsreserve: 316 Byte auf RF2000. | Kein zusätzlicher Ressourcenpuffer abgeleitet. |
+| E-Summe und Bewegung | Der vorzeichenbehaftete Rest wird über Sendepausen fortgeführt. Held-Step-Neustart und M400 passieren. In den [400 Z/E-Vergleichen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50601729241) bleiben die Bewegungsbilanzen gleich. Zeitwerte und Wartezähler ändern sich. `nominalDebtRetries` sinkt in Fall 2 auf RF2000 3.130→3.129, X44 3.127→3.126 und v2 3.219→3.218. | Größere dynamische Rückstände und mechanisch sichtbare Abweichungen sind nicht freigegeben. Keine Korrektur nach Druckende oder Motor-Aus. |
+| Ressourcen | Flash 246.630/253.636/253.596/248.432 Byte, also +866/+988/+988/+854. Statischer SRAM-Verbrauch 5.591/5.723/5.743/5.591 Byte, verfügbar vor dem Stapelansatz 2.601/2.469/2.449/2.601 Byte. Bedingt frei bleiben 786/639/619/773 Byte. Kleinste Anwendungsreserve: 316 Byte auf RF2000. | Kein zusätzlicher Ressourcenpuffer abgeleitet. |
 | H3/P0 | Die vorhandenen Heizungs- und Abschaltprüfer laufen auf den neuen Eingaben. | Berechneter Status bleibt 19/48; unabhängige Gesamt- und Hardwareabnahme offen. |
 
 Der [vollständige V1-Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50585772783) verarbeitet je Board 4.864 Byte mit unveränderter E-Endsumme, verfehlt aber das Ziel deutlich.
@@ -260,7 +262,7 @@ In Summe 644 lokale Bedingungen und 56 Negativkontrollen. Die Gegenprüfung der 
 | `progressCheckToPublication` | Tatsächlicher Zeitablauf von der Fortschrittsprüfung bis zur Freigabe |
 | `physicalGpioCutAndComposedResponse` | Durchgehende Reaktion bis zum Abschalten am Ausgang unter konkurrierenden Ereignissen |
 | `conservativeStackAndSram` | Unabhängig bestätigte Grenzen bei tatsächlichen Lebensdauern, Aufrufrahmen und Schachtelung |
-| `separateThroughputEvidence` | Erreichen der repräsentativen Verarbeitungslast |
+| `separateThroughputEvidence` | Historische Interruptmerkmale aus Timer1-Schleifen, PWM-Pfadklassen und UDRE-Kosten. Die repräsentative Verarbeitungslast wird separat unter H2 geprüft. |
 
 Die lokalen Prüfer setzen gültige, nicht überlappende Speicherobjekte, das AVR-Aufrufprotokoll, korrekte Aufrufrahmen und zusammengehörige Registerlesungen voraus. Eine bedingte Stackreserve von 619 Byte ersetzt die fehlenden Prüfungen nicht. Die Vergleichslisten und Freigabebedingungen wurden nicht umgeschrieben.
 
