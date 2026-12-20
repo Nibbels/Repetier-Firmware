@@ -20,7 +20,9 @@ REFERENCE = '7b837f331805219ab5162a3d00baf919281d3099'
 BASE = 'bd70c66991aa5f4f55c595b81de1572428250aca973e1caeadeabd481f559b6a'
 SOURCE = '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f'
 JUNCTION = ('64d550f107d5b18dbac521a303d33ff234848ae8','1fa3f5aab97491c408dea578ddb31a28df020e7a')
-REFILL = '55a223425c069efd233bc2d09a13604f26657381cb99b0dd90b72fe684589ad9'
+INITIAL = 'c5d305a9933cf1bf74c1e3f3795f944eed978b88'
+EARLY_REFILL = '55a223425c069efd233bc2d09a13604f26657381cb99b0dd90b72fe684589ad9'
+REFILL = '25f5957888483770590cc475dc13225904043516a58a13e0f2ca88307bf506f6'
 
 
 def inspect(z,sha):
@@ -73,7 +75,7 @@ def compare(ref,path,sha,digest):
             assert len(u)==200 and u.keys()==v.keys()
             expected = {} if sha==REFERENCE else {'MotionNumericDomain.h':SOURCE}
             if sha!=REFERENCE and sha not in JUNCTION:
-                expected['MotionPlanner.cpp']=REFILL
+                expected['MotionPlanner.cpp']=EARLY_REFILL if sha==INITIAL else REFILL
             assert {k for k in u if u[k]!=v[k]}==set(expected)
             for key,source in expected.items():
                 assert sha256(v[key].split(b'\n',1)[1]).hexdigest()==source
