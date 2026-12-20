@@ -1,12 +1,71 @@
 """Timer1 response during ordinary print waits on the #2943 linked images.
 
-Conditional on the timer-arms and timer-carry premises. No fault entry,
-retreat, direct owner, pause, braking, or cancellation of the queue arm.
+Use the clock, competing vector and ownership assumptions of timer-carry
+and timer-arms, without either T1 count or triple condition. Classify
+every intersecting vector by its complete path, even at window boundaries.
+No fault entry, retreat, direct owner, pause, braking or arm cancellation.
 The wait result 1000 selects the fast compare commit. This is a path
 condition, never a premise about elapsed time between Timer1 entries.
 """
 from foreground_open_budget import complete_path_subgraph
 from irq_response_cover import convolve
+
+
+def queue_dispatch(normal, root, ins, target, idle, start, marks):
+    """Check the two active-pointer reads and the paths after a non-null read.
+
+    The queue owner keeps active_ stable across dispatch. With no pause,
+    braking or direct owner, a non-null active slot implies hasLines().
+    """
+    branch, = {x[0] for x in normal if ins[x[0]][1] == 'breq'
+               and target(ins[x[0]][2]) == idle}
+    assert ins[branch-2][1:] == ('or', 'r24, r25')
+    assert ins[start+12][1] == 'sbiw' and ins[start+12][2].startswith('r28, 0x00')
+    assert ins[start+14][1] == 'breq' and target(ins[start+14][2]) == start+18
+    assert ins[start+16][1] == 'rjmp'
+
+    def load(pc, reg):
+        _, op, arg = ins[pc]
+        assert op == 'lds' and arg.startswith(f'r{reg}, ') and 'PrintLine::queue+' in arg
+        return int(arg.split(';')[0].split(', ')[1], 16)
+
+    active = load(branch-10, 24)
+    assert load(start+4, 28) == active
+    assert load(branch-6, 25) == load(start+8, 29) == active+1
+
+    # FLAG_BLOCKED skips the jump and drops the active pointer. The
+    # warmup compare takes the very same release path when count <= need.
+    assert ins[start+84][1:] == ('sbrs', 'r24, 7')
+    assert ins[start+136][1:] == ('sbrs', 'r24, 0')
+    assert ins[start+146][1:] == ('cp', 'r25, r24')
+    assert ins[start+148][1] == 'brcc' and target(ins[start+148][2]) == start+88
+    for pc, addr in ((start+88, active+1), (start+92, active)):
+        assert ins[pc][1] == 'sts' and ins[pc][2].startswith(f'0x{addr:04X}, r1\t')
+    assert 'MoveQueue::retireFront()' in ins[start+150][2]
+
+    def stop_at(seeds, stops):
+        todo = list(seeds)
+        seen = set()
+        reached = set()
+        while todo:
+            node = todo.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            if node[0] in stops or not normal.out_degree(node):
+                reached.add(node[0])
+            else:
+                todo.extend(normal.successors(node))
+        return reached
+
+    # A queue entry may not bypass the dispatch test. After the active
+    # jump, every real return must cross a classified step/plan/finish
+    # or the positive E-tail test. Do not treat cut edges as returns.
+    first = stop_at([root], {branch, start})
+    assert branch in first and start not in first
+    active_paths = stop_at((x for x in normal if x[0] == start+16), marks)
+    assert active_paths and active_paths <= marks
+    return active
 
 
 def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
@@ -53,6 +112,7 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
     fast = complete_path_subgraph(normal, root, {x for x in normal if x[0] == deadline})
     regular = {int(pc, 16) for tag in ('queueFinish', 'queueEnergyStart',
                                        'queueEnergyPlan', 'queueExecutor') for pc in tags[tag]}
+    active = queue_dispatch(normal, root, ins, src['target'], idle, start, regular | {wait})
     regular.update((idle, cmp_gate))
     assert regular | {wait, gate, deadline, arm} <= {x[0] for x in normal}
     assert wait in {x[0] for x in fast}
@@ -66,7 +126,7 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
     assert t[3][:2] == [None, None] and t[3][2] is not None
     assert w[3][0] is None and w[3][1] is not None
     assert max(b[0]) == 0
-    print('WAITS', board, hex(wait), 'E tail', w[3][:3], 'queue', t[3][:4],
+    print('WAITS', board, 'active', hex(active), 'E tail', hex(wait), w[3][:3], 'queue', t[3][:4],
           'releaseProof=False', flush=True)
 
     def merge(first, second):
@@ -125,6 +185,17 @@ def check(board, q, curves, budget, pwm):
     # A/B return or a T1 return that itself used >=1 nested service.
     # Budget up to nine of each kind of instruction, even when shared.
     chains = list(fresh_chain(prefix, full))
+    # Independent control: each subset of 1..k marks the cumulative
+    # budgets at successive RETIs. All other credit goes to the prefix.
+    for k in range(10):
+        best = [None] * 10
+        for mask in range(1 << k):
+            stops = [0] + [j+1 for j in range(k) if mask & (1 << j)]
+            count = len(stops)-1
+            clocks = sum(full[j-i]+10 for i, j in zip(stops, stops[1:]))
+            clocks += prefix[k-stops[-1]]+10
+            best[count] = max(best[count] or 0, clocks)
+        assert best == [row[k] for _, row in chains]
     work = max(row[9] for _, row in chains if row[9] is not None)
     tenth = crossing(10, pwm, a_cost, work + fg[9] + 5*18)
     print('CROSSING', board, 'seventh/tenth excluded by', seventh, tenth,
