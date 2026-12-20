@@ -8,11 +8,11 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17075476178'
-  MERGE: '32aaa27be99367a2d2836580fc2b2e042d80c9e8'
-  DIGEST: 'e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870'
-  NATIVE: '17074457045'
-  NATIVE_DIGEST: '7f755af39582d67821e516c1810fa16b62df562c7d9f183362880485603c0964'
+  CANONICAL: '17346421003'
+  MERGE: '89714f1a2b943adc41dd272ca5531eb0da54297a'
+  DIGEST: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
+  NATIVE: '17345552989'
+  NATIVE_DIGEST: 'e7f359617f78ee895baa3204d3becf490e33fd8eb0f5e698b41c7cd0487f3afc'
 jobs:
   qualification:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -44,6 +44,13 @@ jobs:
             -e "s/a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400/$DIGEST/g" \
             -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
             diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
+      - name: Recompute heater shutdown and both rearm barriers on this exact pair
+        run: |
+          sed -i -e "s/32aaa27be99367a2d2836580fc2b2e042d80c9e8/$MERGE/g" \
+            -e "s/e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870/$DIGEST/g" \
+            diagnostics/tools/task0032-p0-cut.py
+          python3 diagnostics/tools/task0032-p0-cut.py firmware.zip
+          python3 diagnostics/tools/task0032-p0-rearm.py firmware.zip
       - name: Check bootloader, application, input and library identities
         run: python3 diagnostics/tools/task0032-point5/distribution_inputs.py firmware.zip native.zip
       - name: Locate live fixture users and check build dependencies
