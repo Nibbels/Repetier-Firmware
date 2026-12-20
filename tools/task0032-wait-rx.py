@@ -125,20 +125,23 @@ def check(z, board, q, parts):
                 tail_base=cases['etail'][1]+base,
                 fast_retry_base=cases['fast_retry'][1]+base,
                 all_retry_alone=cases['retry'][0],
+                admission_retry_A=during('admission_retry', 1)+a,
                 clean_retry_A=clean('retry', a),
                 clean_warmup_pair=clean('warmup', a, ovf),
                 clean_tail_key=clean('etail', key))
     # Replacing the CMP requirement with the idle/CMP union loses
     # the proof. Keep that looser calculation as a negative control.
     assert during('warmup', 2)+a+ovf >= deadline
-    uncovered = dict(all_retry_A=cases['retry'][1]+a,
+    control = dict(unfiltered_retry_A=cases['retry'][1]+a,
                      tail_key=cases['etail'][1]+key)
     # These are failed sufficient criteria, not observed overruns.
-    assert min(uncovered.values()) >= deadline
+    assert rows['admission_retry_A'] == {
+        'RF1000': 1214, 'RF2000-X44': 1211, 'RF2000': 1232, 'RF2000v2': 1232}[board]
+    assert min(control.values()) >= deadline
     limit = max(*rows.values(), *gate.values())
     assert limit < deadline
     assert limit == {'RF1000': 1249, 'RF2000-X44': 1269,
                      'RF2000': 1267, 'RF2000v2': 1267}[board]
-    print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'open', uncovered,
+    print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'loose controls', control,
           'releaseProof=False', flush=True)
     return rows, gate

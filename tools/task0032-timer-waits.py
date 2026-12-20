@@ -72,6 +72,43 @@ def queue_dispatch(normal, root, ins, target, idle, start, marks):
     return active
 
 
+def retry_exclusion(z, board, ins, target, deadline, active):
+    """First infeasible PC in correctionDeadline for a queue admission retry.
+
+    The E capacity rejection returns 512 and never enters this function.
+    A longer retry comes from Z admission with the same active Z slot.
+    This is a path condition for a rejected slot only, not a cut for
+    every early return in performMove.
+    """
+    prefix = board + '/build/sketch/'
+    steps = z.read(prefix + 'StepExecutor.cpp').decode()
+    assert 'minimumStepIntervalTicks = 512;' in z.read(prefix + 'StepExecutor.h').decode()
+    assert 'if (!serviceContinuation && delay < 3000U)' in z.read(prefix + 'HAL.cpp').decode()
+    assert 'return (dir & 64);' in z.read(prefix + 'Motion.h').decode()
+    for marker in ('if (move->isZMove() && errors.value[Z_AXIS] < move->delta[Z_AXIS])',
+                   'ZMotion::physicalRetryAt(minimumStepIntervalTicks)',
+                   'return minimumStepIntervalTicks;',
+                   'move->isXOrYMove() && !move->isZMove()',
+                   'if (!cmpBetweenSlotsAllowed(PrintLine::queue.active())'):
+        assert marker in steps
+
+    call, = [pc for pc in ins if deadline <= pc < deadline+200
+             and ins[pc][1] == 'call' and '<cmpBetweenSlotsAllowed(' in ins[pc][2]]
+    for pc, register, addr in ((call-8, 24, active), (call-4, 25, active+1)):
+        assert ins[pc][1] == 'lds' and ins[pc][2].startswith(f'r{register}, 0x{addr:04X}')
+    predicate = target(ins[call][2])
+    assert ins[predicate+38][1:] == ('ldd', 'r24, Z+3\t; 0x03')
+    assert ins[predicate+46][1:] == ('bst', 'r24, 6')
+    assert ins[predicate+50][1:] == ('bld', 'r25, 0')
+    assert ins[predicate+52][1] == 'ldi' and ins[predicate+52][2].startswith('r24, 0x01')
+    assert ins[predicate+54][1:] == ('eor', 'r25, r24')
+    assert ins[predicate+56][1:] == ('mov', 'r24, r25')
+    assert ins[call+4][1:] == ('and', 'r24, r24') and ins[call+6][1] == 'breq'
+    assert target(ins[call+6][2]) < call
+    assert ins[call+8][1] == 'lds' and 'motorWake' in ins[call+8][2]
+    return call+8
+
+
 def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
     symbols = z.read(board + '/symbols.txt').decode().splitlines()
     queue, = [(int(r[0], 16), int(r[1], 16)) for r in
@@ -169,7 +206,9 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
         return complete_path_subgraph(g, root, {x for x in g if x[0] in sites})
 
     retry = without(normal, {idle, post})
+    denied = retry_exclusion(z, board, ins, src['target'], deadline, active)
     for key, g, site in (
+        ('admission_retry', without(retry, {denied}), pre),
         ('release', fast, start+88), ('warmup', normal, start+150),
         ('etail', without(fast, {idle}), wait),
         ('retry', retry, pre), ('fast_retry', without(retry, {deadline}), pre)):
