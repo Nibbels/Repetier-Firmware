@@ -1,5 +1,12 @@
 # Task0032 · G1-Ziele und Vorschub
 
+## Wiedereinstieg
+
+1. **Frage.** Verbessert #300 die vollständigen G1-Spuren bei unveränderten Empfangs-, Abschalt- und Bewegungsgrenzen?
+2. **Referenz.** Main [32aaa27b](https://github.com/Nibbels/Repetier-Firmware/commit/32aaa27be99367a2d2836580fc2b2e042d80c9e8), qualifiziert für Entwicklung mit #2943, #1379 und #1899. [Nachweise](https://github.com/Nibbels/Repetier-Firmware/blob/e85202a6b448db744b06d07fcbdf8ec6d21c3ccf/coordination/tasks/Task0032-planner-cost.md).
+3. **Seitdem.** [Testmerge bab44f80](#laufende-qualifikation) in CI. Die ergänzenden Prüfungen zum Host und zum RGB-Port auf #2943 bestehen lokal. [Y-Versatz](Task0032-y-sample.md) bleibt ein eigener Befund.
+4. **Weiter.** Exakte Archive prüfen und die acht langen V1-Spuren, V2, M400, 400 Bewegungsfolgen und gepaarten Analysen auf dem Kandidaten auswerten. Kein zweiter Produktionsschreiber. P0 und Gesamtlast bleiben offen.
+
 ## Stand vom 20. Dezember 2026
 
 [PR #300](https://github.com/Nibbels/Repetier-Firmware/pull/300) ist ein Entwicklungskandidat für den gemeinsamen Arbeitsbereich 0032/0039/0044. Die Referenz [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411) bleibt der integrierte Firmwarestand. Der Vergleich der Git-Bäume bis zur Basis [e85202a6](https://github.com/Nibbels/Repetier-Firmware/commit/e85202a6b448db744b06d07fcbdf8ec6d21c3ccf) zeigt ausschließlich acht Dokumentationspfade.

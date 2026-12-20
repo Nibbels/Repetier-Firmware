@@ -2,7 +2,7 @@ name: Task0032 conditional E, local heater cut and distribution inventory
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-audit-2943.yml', 'tools/task0032-point5/queue_e_2943.py', 'tools/task0032-point5/queue_e_bounds.py', 'tools/task0032-point5/pair_2943.py', 'tools/task0032-point5/distribution_inputs.py', 'tools/task0032-p0-cut.py', 'tools/task0032-p0-rearm.py', 'tools/task0032-v1-density.py', 'tools/task0032-mixed-e.py', 'tools/task0032-e-sum.py', 'tools/task0032-e-off.py']
+    paths: ['.github/workflows/task0032-audit-2943.yml', 'tools/task0032-point5/queue_e_2943.py', 'tools/task0032-point5/queue_e_bounds.py', 'tools/task0032-point5/pair_2943.py', 'tools/task0032-point5/distribution_inputs.py', 'tools/task0032-p0-cut.py', 'tools/task0032-p0-rearm.py', 'tools/task0032-h3-host.py', 'tools/task0032-p0-rgb.py', 'tools/task0032-v1-density.py', 'tools/task0032-mixed-e.py', 'tools/task0032-e-sum.py', 'tools/task0032-e-off.py']
 permissions:
   contents: read
   actions: read
@@ -36,5 +36,12 @@ jobs:
         run: python3 tools/task0032-p0-cut.py "$RUNNER_TEMP/firmware.zip"
       - name: Verify grant and PWM inhibition while the heater fault is latched
         run: python3 tools/task0032-p0-rearm.py "$RUNNER_TEMP/firmware.zip"
+      - name: Check host launcher identities and malformed evidence controls
+        run: python3 tools/task0032-h3-host.py "$RUNNER_TEMP/firmware.zip"
+      - name: Check the RGB writer and PH6 on linked AVR images
+        env:
+          TARGET_SHA: '32aaa27be99367a2d2836580fc2b2e042d80c9e8'
+          ZIP_SHA: 'e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870'
+        run: python3 tools/task0032-p0-rgb.py "$RUNNER_TEMP/firmware.zip"
       - name: Verify archive inventory and production dependency lists
         run: python3 tools/task0032-point5/pair_2943.py "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/native.zip"
