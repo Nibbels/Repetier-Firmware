@@ -92,6 +92,8 @@ def response(z,board,q):
     def periodic(p):
         # Heater counter advances by 2 modulo 256, then tests bit 2.
         # All rotations including odd initial states. No skipped updates.
+        if p==0:
+            return 0
         assert 1<=p<=6
         keys=max(sum(bool((start+2*i)&4) for i in range(1,p+1)) for start in range(256))
         assert keys==2*(p//4)+min(2,p%4)
@@ -139,7 +141,7 @@ def response(z,board,q):
         assert charge(4,11,5)>=16384 and charge(4,12,5,True)>=16384
     print('CONDITIONAL',board,'T1<=4 A<=11',peak,'margin',16384-peak,
           'A=12 diagnostic',charge(4,12,5,True),'releaseProof=False')
-    return peak,charge(4,12,5,True,separate=True)
+    return peak,charge(4,12,5,True,separate=True),periodic
 
 
 def check(z,board):

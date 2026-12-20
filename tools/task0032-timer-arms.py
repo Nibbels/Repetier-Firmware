@@ -89,7 +89,7 @@ def count(z,board,src,graph,root,ins,t1):
     # maximizing over paths and shared open-instruction allocations.
     # This upper-bounds every eligible path even if some starts fail.
     ref=runpy.run_path(str(Path(__file__).with_name('task0032-timer-carry.py')))
-    peak,(fixed,shared,fg)=ref['check'](z,board)
+    peak,(fixed,shared,fg),periodic=ref['check'](z,board)
     assert shared['timer1OpenInstructionsUpper']==limit and shared['openInstructionsUpper']==limit+4
     bonus=20000
     weights=[src['cost'](ins[x[0]][1])+bonus*int(x[0]==arm) for x in index]
@@ -102,6 +102,11 @@ def count(z,board,src,graph,root,ins,t1):
           'releaseProof=False',flush=True)
     assert max(peak,twelve)<16384
     transitions(z,board,src,graph,root,ins,t1,blocked,arm,limit)
+    waits=runpy.run_path(str(Path(__file__).with_name('task0032-timer-waits.py')))
+    paths=runpy.run_path(str(Path(__file__).with_name('task0032-arrival-cover.py')))['paths']
+    curves=waits['classes'](z,board,src,graph,root,ins,t1,blocked,arm,paths)
+    q=json.loads(z.read('task0032/irq-cpu.json'))['boards'][board]
+    waits['check'](board,q,curves,(fixed,shared,fg),periodic)
     return by_count
 
 
