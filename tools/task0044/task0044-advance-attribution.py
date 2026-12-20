@@ -35,8 +35,8 @@ class Calls(timed["Calls"]):
 
 class Observe(timed["AdmissionCPU"]):
     def __init__(self, img, *, skip_cap, carry, legacy_reentry):
-        super().__init__(img)
         self.legacy_reentry = legacy_reentry
+        super().__init__(img)
         self.skip_cap = skip_cap
         self.carry = carry
         self.activate_pc = img.find("StepExecutor::initializeQueuedPath(")

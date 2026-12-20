@@ -45,19 +45,19 @@ inline float MotionPlanner::safeSpeed(PrintLine& move) {
 
 // Foreground only. Time eight accepted short commands, not physical
 // slots (a repeated command shares storage). A different primary motor,
-// empty queue, long move or gap cancels the estimate. No Timer1 work.
+// empty queue, long move or expired window cancels the estimate. No Timer1 work.
 namespace {
 struct ShortRun {
-    uint32_t last;
+    uint32_t windowStart;
     uint16_t rate, steps;
-    uint8_t axis, count, elapsed;
+    uint8_t axis, count;
 
     // Bridge isolated longer chords, but keep the eight-interval
     // budget at 256 steps. A sustained longer run leaves this policy.
     static bool accepts(uint32_t n) { return n>=2 && n<=64; }
 
     bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
-        return count && axis==motor && accepts(n) && uint32_t(now-last)<=8;
+        return count && axis==motor && accepts(n) && uint32_t(now-windowStart)<=1000;
     }
 } supply;
 }
@@ -77,8 +77,7 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
     }
     const uint32_t now=HAL::timeInMilliseconds();
     if (!supply.continues(motor,n,now)) {
-        supply.rate=supply.steps=supply.elapsed=0;
-        supply.count=1;
+        supply.rate=0;
         supply.axis=motor;
     } else {
         supply.steps+=n;
@@ -87,21 +86,24 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
             supply.count=0;
             return;
         }
-        supply.elapsed+=uint8_t(now-supply.last);
-        if (++supply.count==9) {
-            // Sum <=256, elapsed <=64 ms. Shorter windows than 4 ms
-            // have insufficient timer resolution. Keep the feed ceiling.
-            uint16_t sample=supply.elapsed>=4 ? uint32_t(supply.steps)*1000/supply.elapsed : 0;
-            if (sample>31250) sample=31250;
-            // Both rates <=31250. Move 1/4 of the signed difference
-            // toward the sample. No 32-bit filter product on AVR.
-            if (sample && supply.rate) supply.rate+=int16_t(int16_t(sample)-int16_t(supply.rate))/4;
-            else supply.rate=sample;
-            supply.count=1;
-            supply.elapsed=supply.steps=0;
-        }
+        if (++supply.count<9) return;
+
+        // Measure the whole window once. A single delayed command counts
+        // toward the average instead of discarding the estimate for eight more commands.
+        // 16..256 steps in 4..1000 ms, shorter windows lack resolution.
+        const uint16_t elapsed=uint16_t(now-supply.windowStart);
+        uint16_t sample=elapsed>=4 ? uint32_t(supply.steps)*1000/elapsed : 0;
+        if (sample>31250) sample=31250;
+        // Approach a shortage twice as fast as a burst. Both operands
+        // are at most 31250. Subtract the smaller before shifting.
+        if (sample && supply.rate) {
+            if (sample>supply.rate) supply.rate+=(sample-supply.rate)/8;
+            else supply.rate-=(supply.rate-sample)/4;
+        } else supply.rate=sample;
     }
-    supply.last=now;
+    supply.windowStart=now;
+    supply.count=1;
+    supply.steps=0;
 }
 
 static float paceShortMove(float ticks, uint8_t queuedEntries) {
@@ -194,23 +196,20 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // The positive finite operands have the same ordering as their bits.
     const bool floorHost = ordinaryHost && bits(feedrate) <= bits(lookahead.distance) &&
         feedrate <= lookahead.distance / primarySteps;
-    // A recent estimate replaces the low-fill time penalty only for
-    // this short planar run. Around half a ring, match arrival rate.
-    // Bias by 1/32 outside the dead band. With <=8 slots free, allow
-    // 1/8 extra instead of an abrupt jump to full feed. This is a local
-    // ceiling only (31250 + 3906 fits uint16_t), never a filter input.
+    // Match the measured supply near half a ring. With little reserve
+    // leave 1/8 for refilling. Use up to 1/8 extra when nearly full.
+    // These local ceilings fit uint16_t and never feed back into the filter.
     uint16_t refill=0;
     if (ordinaryHost && supply.rate && queuedEntries && !move.isZMove() &&
         supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
         refill=supply.rate;
-        if (queuedEntries<14) refill-=refill/32;
+        if (queuedEntries<14) refill-=refill/8;
         if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
         else if (queuedEntries>26) refill+=refill/32;
     }
-    // With at most five slots left only three can still be replanned.
-    // Keep the normal low-fill pacing as a second ceiling there.
+    // Keep the low-fill time floor even with a valid supply estimate.
     const float timeForMove = floorHost ? float(F_CPU) * primarySteps :
-        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, refill && queuedEntries>5 ? MOVE_CACHE_LOW : queuedEntries);
+        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
     if (!positive(timeForMove)) return false;
     // Keep the existing independent non-host/direct/guarded contract.
     int32_t legacyTicks;

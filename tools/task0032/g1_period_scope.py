@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # The change at one requested E step excludes this quarter-step
     # witness. Check the current planner and recompute actual periods.
-    queue_witness.LOOKAHEAD_SCHEMA: '7301513e36fbd398ebc521391c0f7b6ce82d8375fc73c0a5a6ce7151841cc163',
+    queue_witness.LOOKAHEAD_SCHEMA: 'c0178de1c011a2da9737c908bab344bff8b1125a18c6229d96d722dd1b3dff6b',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -163,7 +163,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     The logical depth can now exceed that sample. No generation mapping,
     linked ordering, arrival envelope or register PC follows from these pins.
     The short-run filter applies only to 2..64 primary steps on XY.
-    The eight-interval sample still spans at most 256 primary steps.
+    The eight-interval sample spans at most 256 primary steps and 1000 ms.
     The declared one-step alternating X/E witness cannot enter it.
     Its quarter-step request retains its prior gain. Other lengths and
     elapsed supply histories require fresh rate and timing evidence.

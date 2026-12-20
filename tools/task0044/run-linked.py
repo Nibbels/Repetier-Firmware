@@ -31,6 +31,10 @@ def cases():
     yield "no-advance", "advance-attribution", ["--advance", "0", "--moves", "35", "--expect-reverse", "0"]
     short = ["--moves", "30", "--prefill", "12", "--expect-single-scale"]
     yield "gap", "timed-admission", [*short, "--gap-after", "18"]
+    # Exercise expiry separately, retaining the occupied queue and
+    # the stale-ceiling rejection check from the former per-gap cutoff.
+    yield "expired", "timed-admission", ["--moves", "30", "--prefill", "20", "--expect-single-scale",
+                                        "--gap-after", "18", "--gap-ms", "1010"]
     yield "frozen", "timed-admission", [*short, "--mode", "frozen"]
 
 
