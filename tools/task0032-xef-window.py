@@ -73,7 +73,7 @@ def measure(row, mode):
     # Separately group the 128 moves by their generation, independent of
     # what the queue has dispatched by either boundary of the time span.
     # Per-handler graph floor from task0032-x-group-floor.py, same ELF.
-    expected = 1219 if mode=='v2-75' else 3901
+    expected = {'v2-75':1219, 'v1-100':3901, 'v2-100':3901, 'v2-20k':2145}[mode]
     assert len(selected)==expected
     floor = 673 if row['board']=='RF1000' else 670
     def own_ticks(idx):
@@ -118,7 +118,8 @@ def measure(row, mode):
     assert sum(rx_costs.values())==calls[25] and sum(k*v for k,v in rx_costs.items())==vectors[25]
     # A conditional design budget, not the elapsed time. Keep current
     # single-pulse outside paths and minimum observed RX price only.
-    goal = (16000000*128//(75*16) if mode=='v2-75' else 4096000)
+    goal = {'v2-75':16000000*128//(75*16), 'v1-100':4096000,
+            'v2-100':4096000, 'v2-20k':128*22*800}[mode]
     rx = 128*(19 if mode=='v1-100' else 22)*min(rx_costs)
     ceiling = goal - expected*floor - rx
     assert 0 < ceiling < costs['g1Execution']
@@ -136,7 +137,7 @@ if __name__ == '__main__':
     script = Path(__file__).with_name('task0032-xef-real.py')
     if not __debug__:
         raise SystemExit('assertions required')
-    assert sha256(script.read_bytes()).hexdigest()=='21b0c88b41934c9e07b1e5658ec79bf7fae433631027e96b7122bacf038f2f6a'
+    assert sha256(script.read_bytes()).hexdigest()=='55967972162f14620cb3527b2d1a366691a026b41c0ffead3cc46bc326c666da'
     evidence, archive, board, mode = sys.argv[1:]
     image = Path(evidence)/board/'build/Repetier.ino.elf'
     assert sha256(image.read_bytes()).hexdigest() == ELF[board]

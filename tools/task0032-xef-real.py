@@ -15,7 +15,9 @@ import g1_stream_linked as stream
 from g1_manifest import decode_binary_v2_g1
 
 ROOT=Path(__file__).parent
+POINT = 'v2-20k'
 REFERENCE={
+    POINT: (22,100/11,6000,'3d37d1e4482519ce9b058a28124f169a01691a79b3643d600c8ea4b749dcb2d3'),
     'v1-100':(19,5,6000,'88f309aae86b675f5e515700a775c501ad679052cb2c8ebeb010c62d8a8632ab'),
     'v2-100':(22,5,6000,'caab37c7418bade8ec0832794347cc7d50cc7a762680058ade815ee2791d9d39'),
     'v2-75': (22,16,4500,'8a0278459ee2ce160d584e03fd29d11550edaf7d732679d977ddfa66d2b4679c'),
@@ -32,14 +34,14 @@ def specialize(directory,mode):
     assert old=='0ff0627e1ba547f84800003109d419c321aac9bd9691c5c4f83cb310ff36a7cc'
     assert sha256(base).hexdigest()=='f859b21686ab000fc6f6067cdb07c397044be69eedf968a5ea376521e5b1847a'
     changes=[]
-    if den==5:
+    if den==5 or mode==POINT:
         changes.extend([
             ('WIRE_FEED=4500 if SHORT else 3600','WIRE_FEED=4500 if SHORT else 6000'),
-            ('DEN=16 if SHORT else 4','DEN=16 if SHORT else 5'),
+            ('DEN=16 if SHORT else 4','DEN=16 if SHORT else 100/11' if mode==POINT else 'DEN=16 if SHORT else 5'),
             ('9d072a33053b7c2fe8f17deab1badb2fe18c2944cf847e1f47ecc596a6f81fd2',wire),
             ('fx,fe=(OFFSET+i)/DEN,(OFFSET+i)/(DEN*16)','fx,fe=f32((OFFSET+i)/DEN),f32((OFFSET+i)/(DEN*16))'),
             ('request=f32((fe-current_e)*e)','request=f32(f32(fe-current_e)*e)'),
-            ('9752-38','7802-30')])
+            ('9752-38','4291-17' if mode==POINT else '7802-30')])
     else:
         changes.append(('5099457754f6dcf076016d4302b2875794c3ed37436b1a0df6ba0bcb56ecbff7',wire))
     if size==22:
@@ -94,7 +96,13 @@ def report(row,mode):
     assert partition['g1Execution']==sum(c['ownCycles'] for c in work[64:192])
     edges=[e['cycle'] for e in row['actualPlanner']['physicalXYZEdges']
            if e['axis']=='X' and e['value'] and 79<=e['generation']<=206]
-    assert len(edges)==(3901 if den==5 else 1219)
+    assert len(edges)==(2145 if mode==POINT else 3901 if den==5 else 1219)
+    if mode==POINT:
+        # Exact nominal byte budget: 128 * 0.11 mm / 100 mm/s.
+        assert size==22 and feed==6000 and 128*size*800==2252800
+        assert all(decode_binary_v2_g1(raw[j*22:(j+1)*22]) ==
+                   (j+15,dict(x=stream.f32((j+1)*11/100),
+                              e=stream.f32((j+1)*11/1600),f=6000.)) for j in range(256))
     ticks=edges[-1]-edges[0]
     speed=16e6*(len(edges)-1)/(row['initialPlanner']['stepsPerMm'][0]*ticks)
     target=feed/60
