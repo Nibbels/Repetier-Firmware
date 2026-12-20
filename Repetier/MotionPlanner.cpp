@@ -92,7 +92,7 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         // once from the first interval, with the same minimum sample rate
         // as a full window (2 steps / 125 ms = 16 steps / 1000 ms).
         const uint16_t elapsed=uint16_t(now-supply.windowStart);
-        const bool seed=!supply.rate && queued==1 && supply.count==1 && elapsed<=125;
+        const bool seed=!supply.rate && queued==1 && supply.count==1 && elapsed>=4 && elapsed<=125;
         if (++supply.count<9 && !seed) return;
 
         // Include delayed admissions in the average. Sub-4 ms observations

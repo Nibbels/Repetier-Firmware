@@ -731,19 +731,48 @@ static void supplyWindows() {
     for (unsigned i=1;i<=8;++i) record(i%4 ? 8 : 38,UINT32_MAX-3+i);
     assert(supply.count==1 && supply.rate==15500);
     assert(supply.continues(X_AXIS,64,12) && !supply.continues(X_AXIS,65,12));
-    assert(!supply.continues(X_AXIS,8,13) && !supply.continues(Y_AXIS,8,5));
+    assert(supply.windowStart==4 && supply.continues(X_AXIS,8,13));
+    assert(supply.continues(X_AXIS,8,1004) && !supply.continues(X_AXIS,8,1005));
+    assert(!supply.continues(Y_AXIS,8,5));
     // A total of 256 fits exactly, 257 must retire the estimate before
     // a rate can wrap. The next valid command starts an empty window.
     for (unsigned i=1;i<=8;++i) record(32,4+i/2);
-    assert(supply.count==1 && supply.rate==19437);
+    assert(supply.count==1 && supply.rate==17468); // 15500 + (31250 - 15500) / 8
     for (unsigned i=1;i<=7;++i) record(32,8+i/2);
     record(33,12);
     assert(!supply.count && !supply.continues(X_AXIS,8,12));
     record(8,13);
-    assert(supply.count==1 && !supply.rate && !supply.steps && !supply.elapsed);
-    for (unsigned i=1;i<=8;++i) record(38,13+i/2);
+    assert(supply.count==1 && !supply.rate && !supply.steps && supply.windowStart==13);
+    record(38,13); // No elapsed time. Do not count staging as supply.
+    assert(supply.count==1 && !supply.steps && !supply.rate);
+    for (unsigned i=1;i<=8;++i) record(38,13+(i+1)/2);
     assert(supply.count==1 && !supply.rate);
     record(65,18);
+    assert(!supply.count);
+
+    // A seed must be measurable. Slow starts use at most one eighth
+    // of the normal horizon. Never apply a partial estimate at depth two.
+    record(2,20);
+    record(2,23);
+    assert(supply.count==2 && supply.steps==2 && !supply.rate);
+    record(65,24);
+    record(2,25);
+    record(2,29);
+    assert(supply.count==1 && supply.rate==500);
+    record(65,30);
+    record(2,31);
+    record(2,156);
+    assert(supply.count==1 && supply.rate==16);
+    record(65,157);
+    record(2,158);
+    record(2,284);
+    assert(supply.count==2 && !supply.rate);
+    record(65,285);
+    q.publishTask(QueueTask::Pause);
+    record(8,286);
+    record(8,290);
+    assert(supply.count==2 && !supply.rate);
+    record(65,291);
     assert(!supply.count);
 
     // G1 409 in the mixed replay used to lose an active estimate just

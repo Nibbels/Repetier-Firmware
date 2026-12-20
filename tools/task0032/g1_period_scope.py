@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # The change at one requested E step excludes this quarter-step
     # witness. Check the current planner and recompute actual periods.
-    queue_witness.LOOKAHEAD_SCHEMA: '0c97bef599600be6497b1d8dc0d6e7f4e10e5eb007202f1353fb69fb5920cc8b',
+    queue_witness.LOOKAHEAD_SCHEMA: '0c7049f102351a8f4ed362a32f1f83f349446767419c66910ffd2b93b19637d6',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -165,7 +165,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     The short-run filter applies only to 2..64 primary steps on XY.
     Discarding simultaneous initial arrivals and removing one bias do not
     extend the window beyond 256 steps in 1000 ms. Its single-interval
-    seed still needs at least two primary steps.
+    seed needs at least two primary steps and 4 ms.
     The declared one-step alternating X/E witness cannot enter it.
     Its quarter-step request retains its prior gain. Other lengths and
     elapsed supply histories require fresh rate and timing evidence.

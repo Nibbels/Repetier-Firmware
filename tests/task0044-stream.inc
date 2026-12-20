@@ -341,7 +341,14 @@ const auto timed=[&](unsigned i, unsigned delay, unsigned axis) -> uint16_t {
 };
 for (unsigned i=1;i<=9;++i) assert(timed(i,2,X_AXIS)>4000);
 assert(timed(10,2,X_AXIS)==4000);
-assert(timed(11,9,X_AXIS)>4000); // isolated gap, discard the stale estimate
-for (unsigned i=12;i<=19;++i) assert(timed(i,2,X_AXIS)>4000);
-assert(timed(20,2,X_AXIS)==4000);
+assert(timed(11,9,X_AXIS)==4000); // Delayed supply must not raise the ceiling.
+for (unsigned i=12;i<=17;++i) assert(timed(i,2,X_AXIS)==4000);
+// Eight intervals cover 23 ms. 64,000 / 23 = 2782, close one quarter
+// of the deficit. The next 16 ms sample recovers only one eighth.
+for (unsigned i=18;i<=25;++i) assert(timed(i,2,X_AXIS)==3696);
+assert(timed(26,2,X_AXIS)==3734);
+// Keep the first published move after expiry uncapped by stale supply.
+assert(timed(27,1001,X_AXIS)>4000);
+for (unsigned i=28;i<=35;++i) assert(timed(i,2,X_AXIS)>4000);
+assert(timed(36,2,X_AXIS)==4000);
 assert(timed(1,2,Y_AXIS)>4000); // a different primary starts a new sample
