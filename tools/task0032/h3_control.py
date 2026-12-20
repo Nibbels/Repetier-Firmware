@@ -250,6 +250,16 @@ def check_board(z,board,row,target):
         from h3_revoke import verify
         verify(board,row,target,ins,labels,pred,img,reject)
 
+    if os.environ.get('H3_CLOCKS')=='1':
+        from h3_rare import verify as check_rare
+        check_rare(board,code,pred,img,reject,labels,mask)
+        from h3_timer35 import verify
+        verify(board,writes,ins,labels,pred,img,syms,reject)
+
+    if os.environ.get('H3_TIMER01')=='1':
+        from h3_timer01 import verify as check_timers
+        check_timers(board,row,ins,labels,code,out,pred,reject)
+
     # Save r28 twice instead of saving r28/r29. Keep listing and ELF
     # consistent. The unchanged stack count alone cannot detect this.
     pos=int(crt['constructor'],16)+2
