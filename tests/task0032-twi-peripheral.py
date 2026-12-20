@@ -154,6 +154,28 @@ def status_bit_boundaries():
         assert sensor.byte(2, end+1, end+1441)['value'] == 0x1c
 
 
+def x44_status_bit_overlap():
+    # #2946. Conversion 1 completes 43 clocks into the first status bit.
+    edge = (2079957, 2080000, 2081397)
+    rejects('ADS completion overlaps', lambda:read_frame(WarmTwi(), 2075456))
+    for order, value, identity in (('busy', 0x9c, 0), ('ready', 0x1c, 1)):
+        sensor = SingleShotAds(status_bit=(edge, order))
+        m = WarmTwi(sensor=sensor)
+        at, status_bytes = read_frame(m, 2075456)
+        assert status_bytes == [0x7f, 0xff, value]
+        data = m.transactions[0]['received']
+        assert [b['resultId'] for b in data] == [0, 0, identity]
+        assert data[2]['statusBitOrder'] == order
+        assert (data[2]['byteStart'], data[2]['conversionReadyCycle'], data[2]['byteComplete']) == edge
+        _, fresh = read_frame(m, at)
+        assert fresh == [0xfb, 0x2e, 0x1c]
+        assert [b['resultId'] for b in m.transactions[1]['received']] == [1,1,1]
+        assert len(sensor.completions) == 1
+        assert sensor.completions[0]['readyCycle'] == edge[1]
+    for bad in ((edge,'wrong'), ((edge[0]+1,*edge[1:]),'busy')):
+        rejects('', lambda:read_frame(WarmTwi(sensor=SingleShotAds(status_bit=bad)),2075456))
+
+
 def faults_and_cancellation():
     m = WarmTwi(fault='start-stuck')
     m.write(TWCR, 0xa4, 1);m.advance(50000)
@@ -378,6 +400,7 @@ def eeprom_control_read_endpoints():
 
 
 if __name__ == '__main__':
+    x44_status_bit_overlap()
     for test in (eeprom_control_read_endpoints,ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; optional EEPROM page programming, busy ACK polling and readback; no hardware timing proof')

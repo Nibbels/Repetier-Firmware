@@ -57,4 +57,39 @@ for name, original in base.items():
             invalid = copy.deepcopy(combined)
             invalid[i]['oldOcrEqualitySensitivity']['mode'] = 'wrong'
             rejects(name, invalid)
-print("G1 logical workload coverage: independent frozen cases and paired TX tie controls PASS")
+def status_case(original, order, start=2079957):
+    r = copy.deepcopy(original)
+    busy = order == 'busy'
+    byte = dict(index=2, byteStart=start, byteComplete=start+1440,
+                statusBitOrder=order, conversionReadyCycle=2080000,
+                value=0x9c if busy else 0x1c, resultId=0 if busy else 1,
+                busyConversionId=1 if busy else None)
+    r['actualPeripherals'] = dict(actualTwi=dict(
+        sensor=dict(initialState=dict(readyCycle=2080000)),
+        transactions=[dict(id=1, addressByte=0x93, received=[byte])]))
+    return r
+
+
+name = 'jointSustainedRxCases'
+first, second = base[name]
+busy, ready = [status_case(first, o) for o in ('busy','ready')]
+assert verify(name, [busy,ready,second])
+for altered in ([busy], [ready], [busy,busy], [busy,ready,first],
+                [busy,status_case(first,'ready',2079958)], [busy,status_case(first,'wrong')]):
+    rejects(name, altered+[second])
+for key, value in (('resultId',0),('value',0x9c),('conversionReadyCycle',2080001)):
+    changed = copy.deepcopy(ready)
+    changed['actualPeripherals']['actualTwi']['transactions'][0]['received'][0][key] = value
+    rejects(name,[busy,changed,second])
+product = []
+for status in (busy, ready):
+    for tx in ('complete-before-store', 'store-before-complete'):
+        changed = copy.deepcopy(status)
+        changed['actualTx']['emptyCompletionStore'] = dict(cycle=20480,order=tx,value=13)
+        product.append(changed)
+assert verify(name,product+[second])
+for i in range(4):
+    rejects(name,product[:i]+product[i+1:]+[second])
+other = base['jointPlannerCases']
+rejects('jointPlannerCases',[status_case(other[0],o) for o in ('busy','ready')]+other[1:])
+print("G1 logical workload coverage: frozen cases, paired status bits and TX tie controls PASS")

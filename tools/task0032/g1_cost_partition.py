@@ -11,8 +11,8 @@ from pathlib import Path
 from zipfile import ZipFile
 
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
-# The producer runs each named logical case once, or twice if (and only
-# if) a real empty-buffer TX completion/store tie requires both orders.
+# Each logical case must cover every observed status-bit alternative and
+# both TX orders within any alternative with a real completion/store tie.
 MODES = ('ascii', 'binary-v2')
 E_ORDERS = ('cancel-old-match', 'retain-old-match')
 TX_ORDERS = {'complete-before-store', 'store-before-complete'}
@@ -113,6 +113,29 @@ def partition_case(row, *, detailed=False):
         scope='Finite admitted one-G1 witness; excludes earlier receive visits, IRQs, motion and other service work. Hypothetical rate assumes repeated identical charge, not a workload bound.')
 
 
+def status_axis(row):
+    twi = row.get('actualPeripherals', {}).get('actualTwi')
+    if not twi:
+        return None, None
+    ready = twi['sensor']['initialState']['readyCycle']
+    found = []
+    for t in twi['transactions']:
+        for b in t['received']:
+            start = b['byteStart']
+            if b['index'] != 2 or not start < ready <= start+160:
+                assert 'statusBitOrder' not in b
+                continue
+            assert t['addressByte'] == 0x93 and b['byteComplete'] == start+1440
+            assert ready == b.get('conversionReadyCycle') == 2080000
+            order = b.get('statusBitOrder')
+            assert order in ('busy', 'ready')
+            expected = (0x9c, 0, 1) if order == 'busy' else (0x1c, 1, None)
+            assert (b['value'], b['resultId'], b['busyConversionId']) == expected
+            found.append((order, (t['id'], start, ready)))
+    assert len(found) <= 1
+    return found[0] if found else (None, None)
+
+
 def verify_case_coverage(name, rows):
     """Require every frozen case and both TX orders when an actual tie exists.
 
@@ -120,7 +143,8 @@ def verify_case_coverage(name, rows):
     Exact case names and semantic axes remain independent expected inputs.
     """
     expected = GROUPS[name]
-    cases = {case: [] for case in expected}
+    cases = {case: {} for case in expected}
+    timing = {}
     for row in rows:
         case = row['commandCase']
         assert case in expected, (name, case)
@@ -133,17 +157,26 @@ def verify_case_coverage(name, rows):
             assert sensitivity and sensitivity['mode'] == e_order, (name, case, sensitivity)
         tx = row['actualTx']
         tie = tx.get('emptyCompletionStore')
-        cases[case].append(tie)
-    for case, ties in cases.items():
-        assert len(ties) in (1, 2), (name, case, ties)
-        if len(ties) == 1:
-            assert ties[0] is None, (name, case, 'missing second TX order', ties)
-        else:
-            assert all(t is not None for t in ties), (name, case, ties)
-            assert {t['order'] for t in ties} == TX_ORDERS, (name, case, ties)
-            assert {k:v for k,v in ties[0].items() if k != 'order'} == {
-                k:v for k,v in ties[1].items() if k != 'order'}, (name, case, ties)
+        order, edge = status_axis(row)
+        assert order is None or name == 'jointSustainedRxCases'
+        assert timing.setdefault(case, edge) == edge
+        cases[case].setdefault(order, []).append(tie)
+    for case, branches in cases.items():
+        assert set(branches) in ({None}, {'busy','ready'}), (name, case, branches)
+        for ties in branches.values():
+            check_tx_orders(name, case, ties)
     return True
+
+
+def check_tx_orders(name, case, ties):
+    assert len(ties) in (1, 2), (name, case, ties)
+    if len(ties) == 1:
+        assert ties[0] is None, (name, case, 'missing second TX order', ties)
+    else:
+        assert all(t is not None for t in ties), (name, case, ties)
+        assert {t['order'] for t in ties} == TX_ORDERS, (name, case, ties)
+        assert {k:v for k,v in ties[0].items() if k != 'order'} == {
+            k:v for k,v in ties[1].items() if k != 'order'}, (name, case, ties)
 
 
 def partition_board(board, *, detailed=False):
@@ -153,6 +186,7 @@ def partition_board(board, *, detailed=False):
         assert verify_case_coverage(name, rows)
         out[name] = [
             dict(case=r['commandCase'],
+                 adsStatusOrder=status_axis(r)[0],
                  txStoreOrder=(r['actualTx'].get('emptyCompletionStore') or {}).get('order'),
                  **partition_case(r, detailed=detailed)) for r in rows]
     return out
