@@ -238,7 +238,13 @@ PINS = {
     'Repetier/MoveQueue.cpp': '0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     # M360 reports the unchanged 127-byte host credit independently of RX capacity.
-    'Repetier/Printer.cpp': 'fb0d485aeb8155b406af0b8b8a3940b0f0b5ca3780f8a8789806d4a8bb17ce0b',
+    # G1, 0349348b vs e85202a6. Reuse an unclipped, checked translation
+    # only at +0 offset. Positive F on the active command is independent of
+    # modal feed and reused only for an unchanged multiplier after waiting.
+    # Neither edit publishes a slot or changes base stores or retirement.
+    # Use the actual newly committed geometry and vMax for the whole epoch.
+    # No refill schedule, lead, E service or linked timing transfers.
+    'Repetier/Printer.cpp': 'e4de10884eea51671cff7a2f653cde4bc745a368d36a7bc18674fa564b720b88',
     'Repetier/ZMotion.cpp': 'dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4',
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',

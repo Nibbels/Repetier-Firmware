@@ -16,6 +16,10 @@ ENTRY_SIZE = 30
 # sole call site. Match the entire function name, never its local data.
 PARSER_FUNCTION = r"GCodeInput::parseAscii\(GCode&, char\*\)(?: \[clone \.constprop\.\d+\])?"
 
+EVENT_SERVICE = (r"EventLog::Service<\(unsigned char\)([23]), ThermalEmergency::ReportLine, "
+                 r"ThermalEmergency::Cause, UsbSerial>::service\(ThermalEmergency::Ledger<"
+                 r"\(unsigned char\)\1> const&\) \[clone \.constprop\.\d+\]")
+
 
 def make_script(bin_dir, directory, fill_named_text=False, partitions=(0,), probe=False):
     # Retain the pinned toolchain's own memory, vector, PROGMEM, trampoline,
@@ -220,6 +224,7 @@ def proven_parser_tables(instructions):
     repaired_operands=set()
     for i,ins in enumerate(instructions):
         if ins[2]!="jmp" or "<__tablejump2__>" not in ins[3]: continue
+        reason_table = ins[0] < RECOVERY and re.fullmatch(EVENT_SERVICE, ins[4])
         if re.fullmatch(PARSER_FUNCTION, ins[4]):
             seq=instructions[i-11:i+1]
             if len(seq)!=12 or any(x[4]!=ins[4] for x in seq):continue
@@ -228,6 +233,20 @@ def proven_parser_tables(instructions):
             if w[4:8]!=[0x2e0e,0x0c00,0x0bff,0x2788]:continue
             check,branch,default,inside=seq[1:5]
             count=imm(w[1])
+        elif reason_table:
+            # EventLog::reasonText in the low partition. Index = reason-1
+            # modulo 256. Only indices below 32 reach the zero extension.
+            # Keep the ordinary instruction audit unless a decoded WDR
+            # actually needs classification. Never mask a whole function.
+            if not any(x[1]==b"\xa8\x95" and x[0]<ins[0]+4+64 for x in instructions[i+1:i+33]):
+                continue
+            seq=instructions[i-10:i+1]
+            if len(seq)!=11 or any(x[4]!=ins[4] for x in seq):continue
+            w=[word(x) for x in seq]
+            if w[:7]!=[0xefef,0x0fe1,0x32e0,0xf008,0xc061,0xe0f0,0x2788]:continue
+            if i<11 or word(instructions[i-11])!=0x731f or instructions[i-11][0]+2!=seq[0][0]:continue
+            check,branch,default,inside=seq[2:6]
+            count=imm(w[2])
         elif ins[4]=="dispatchScanWork(bool)":
             # HeatBedScan::step() / ZOffsetScan::tick() inlined into the dispatcher:
             # load an 8-bit phase, subtract one, check the bounded table
@@ -259,6 +278,21 @@ def proven_parser_tables(instructions):
         assert not seq[0][0]<=dest<end
         if re.fullmatch(PARSER_FUNCTION,ins[4]):assert dest>=end
         words=[2*(flash[a]|flash[a+1]<<8) for a in range(start,end,2)]
+        if reason_table:
+            # Verify the encoded far JMP as well as objdump's label.
+            assert len(ins[1])==4 and (w[-1]&0xffff) in (0x940c,0x940d)
+            assert 2*((w[-1]>>16)|((w[-1]&1)<<16))==helper_ins[0][0]
+            # Wire reasons 1..11 and 32 select causes 1..12. All holes
+            # select the default. Check each low word address, LDI r22
+            # and the RJMP back to the shared formatter, including the
+            # final pointer that can decode as WDR in a linear listing.
+            assert dest==end+0x74 and dest<RECOVERY
+            cases=[end]+list(range(end+0x48,dest,4))
+            assert words==cases[:11]+[dest]*20+cases[11:]
+            for ordinal,pc in enumerate(cases,1):
+                assert word(by_addr[pc])==0xe060+ordinal
+                if pc!=end:
+                    assert word(by_addr[pc+2])==(0xc000|(((end-pc-2)//2)&0xfff))
         # Above the 128-KiB byte boundary GCC7 uses linker-generated
         # low word-address trampolines. Only accept a single actual JMP
         # in the named trampoline region, resolving to this same function.
