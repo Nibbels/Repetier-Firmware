@@ -187,6 +187,32 @@ def controls():
         raise AssertionError('unbound X rise')
 
 
+def x_intervals(periods, times):
+    # The ISR consumes the period armed for the NEW edge. A joined
+    # generation can change in that ISR, after emission of the old edge.
+    assert len(periods)==len(times)>1 and min(periods)>=1401
+    gaps=[b-a for a,b in zip(times,times[1:])]
+    extra=[gap-p for gap,p in zip(gaps,periods[1:])]
+    assert min(extra)>=318, (min(extra),extra.index(min(extra)))
+    assert sum(periods[1:])+sum(extra)==times[-1]-times[0]
+    return dict(observedX=times[-1]-times[0],requestedX=sum(periods[1:]),
+                extraX=sum(extra),minimumXExtra=min(extra),maximumXExtra=max(extra),
+                minimumXPeriod=min(periods),minimumXGap=min(gaps),
+                fasterThanTargetIntervals=sum(g*1219<=128*19*800 for g in gaps))
+
+
+def check_x_intervals():
+    ok=x_intervals([2000,1401,1471],[17,1736,3525])
+    assert ok['extraX']==636 and ok['requestedX']==2872
+    for p,t in [([2000,1401],[17,1735]), ([1401,2000],[17,1736]),
+                ([2000,1400],[17,2000]), ([2000,1401],[17,1736,3525])]:
+        try:
+            x_intervals(p,t)
+        except AssertionError:
+            continue
+        raise AssertionError('changed X interval accepted')
+
+
 def measure_slots(row, timer, timer1):
     controls()
     p = row['actualPlanner']
@@ -196,6 +222,11 @@ def measure_slots(row, timer, timer1):
     assert all(r['sign'] == 1 for r in active)
     slots = Counter(r['generation'] for r in active)
     assert list(slots) == list(range(79, 207)) and set(slots.values()) == {9, 10}
+    assert len(active)==1219
+    check_x_intervals()
+    periods=[s['period'] for s in row['armedPrimaryPeriods'] if 79<=s['generation']<=206]
+    elapsed=x_intervals(periods,[r['cycle'] for r in active])
+    print('XCADENCE',json.dumps(dict(board=row['board'],**elapsed,releaseProof=False),sort_keys=True),flush=True)
     result = charge(timer, rises)
     assert sum(result['dispatchOwn'].values()) == timer1
     k = result['motionCalls']
@@ -224,3 +255,4 @@ if __name__ == '__main__':
     check_g1_split()
     check_irq_split()
     controls()
+    check_x_intervals()
