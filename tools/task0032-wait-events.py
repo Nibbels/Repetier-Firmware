@@ -81,6 +81,54 @@ def costs(z, board, g, root, ins, cost, target, q):
     assert max(tables[3].values()) > max(tables[2].values())
     return tables
 
+
+def sample_limits(z, board, q, tables):
+    """Two distinct premises for continuing PWM operation, excluding boot.
+
+    Keep the previous two-wrap bound as input, independent of this refinement.
+    Assume a matched 4096-clock grid, at most one period of entry delay,
+    uninterrupted Timer3 /256 and at least one ADC success per four services
+    from the preceding publication. No conversion time inferred from rearm.
+    """
+    hal = z.read(board + '/build/sketch/HAL.cpp').decode()
+    for marker in ('const uint8_t count = temperatureAdcCount + 1;',
+                   'publishHeaterSample(index, raw);', 'temperatureAdcCount = count;',
+                   'const bool clockValid=heaterClockSnapshot(now);',
+                   'if (!(TIFR3 & _BV(TOV3))) return;', 'TIFR3=_BV(TOV3);',
+                   'static uint8_t pwm_count_heater = 0;',
+                   'constexpr uint8_t heaterPwmStep = 2;',
+                   'if (pwm_count_heater & 4)'):
+        assert marker in hal
+    assert 'constexpr uint8_t SamplesPerBatch = 32;' in z.read(
+        board + '/build/sketch/TemperatureAdcDomain.h').decode()
+    phase = q['22']['eventCostDiagnostic']['phaseAndRearmDiagnostic']
+    period = phase['compareSpacingCycles']
+    assert period == 4096 and phase['excludedEventCombination'] == ['heaterFrame', 'keyScan']
+    # Previous publication includes TOV3 observed clear or W1C. This
+    # covers the remaining part of that service through today's RETI.
+    # A set bit on today's entry thus already consumes the only wrap.
+    longest = max(tables[2].values())
+    horizon = (32*4+1)*period + longest
+    assert horizon < 65536*256
+    assert (32*128+1)*period + longest >= 65536*256
+    assert all(tables[2][m] == tables[0][m] for m in tables[2] if not m & 4)
+    recent = max(tables[1].values())
+    assert recent < longest
+
+    # Stronger alternative. Every publication is at service n divisible
+    # by four, relative to a zero heater phase. One sample per call with
+    # zero initial counters suffices. Heater checks use the old counter,
+    # fastAction the new one. Do not remove the watchdog or scanTick.
+    def overlap(n):
+        return int((2*(n-1)) % 256 == 0) | (8 if (2*n) & 4 else 0)
+
+    assert all(not overlap(n) for n in range(4,129,4))
+    assert overlap(4*32+1) == 1 and overlap(32+2) == 8
+    aligned = max(v for mask,v in tables[1].items() if not (mask & 4 and mask & 9))
+    assert aligned < recent
+    return horizon, recent, aligned
+
+
 def fifo(z, board, q, parts, tables, read, byte):
     """Cover RX bursts at 640 clocks/byte or slower, including RX carry.
 
@@ -164,4 +212,34 @@ def fifo(z, board, q, parts, tables, read, byte):
     assert max(len(seq) for seq, _ in rows.values()) == 4
     print('FIFO', board, 'reads and last RETI', rows, 'occupied', first, second,
           'releaseProof=False', flush=True)
+    horizon, recent, aligned = sample_limits(z, board, q, tables)
+    # No assumption about phase in the first case. With synchronized
+    # counters, also admit Advance plus either OVF or a TX carry.
+    # Every service is charged for its entire invocation.
+    groups = dict(recent=series('foreground', recent, ovf, tx),
+                  alignedAT=series('foreground', aligned, a, tx),
+                  alignedAO=series('foreground', aligned, a, ovf),
+                  alignedCmpT=series('continuation', aligned, tx),
+                  alignedCmpO=series('continuation', aligned, ovf))
+    assert groups['recent'] == rows['mixed']
+    assert max(r[0][0] for r in groups.values()) <= 1258
+    # Without the phase relation the same sufficient bound fails
+    # on both 2000 boards, even allowing just one Timer3 handling.
+    if board in ('RF2000', 'RF2000v2'):
+        assert recent+a+ovf+4*5+read >= 2*byte
+    # If a byte is already pending at PWM selection it may have arrived
+    # this many clocks earlier. A second byte is visible by PWM RETI.
+    # No competing service. Target strict inequality for both reads.
+    credits = []
+    for clocks in (pwm(), recent, aligned):
+        lead = 2*byte-1-(clocks+5+read)
+        assert 0 < lead < byte
+        assert lead + clocks + 5 + read < 2*byte
+        assert lead + clocks + 5 + read + rx + 5 < 3*byte
+        assert lead+1 + clocks + 5 + read == 2*byte
+        credits.append(lead)
+    assert credits[0] < credits[1] < credits[2]
+    assert all(x >= floor for x, floor in zip(credits, (42, 223, 409)))
+    print('ADC_RX', board, 'horizon', horizon, 'PWM', recent, aligned,
+          'read and RETI', groups, 'carry ages', credits, 'releaseProof=False', flush=True)
     return rows, (first, second)
