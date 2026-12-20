@@ -32,7 +32,7 @@ SET, CHECK, LEASE, PROGRESS = 'setHeaterDuty', 'checkHeaterLeases', 'leaseLive',
 FAIL, REVOKE, SNAP, INHIBIT = 'failHeaterLease', 'revokeHeaterLocked', 'heaterClockSnapshot', 'heatingInhibited'
 
 
-def read_image(z, board, row):
+def read_image(z, board, row, *, include_revoke=False):
     files = [z.read(board + '/' + p) for p in ('build/Repetier.ino.elf', 'disassembly.txt', 'symbols.txt')]
     elf, dis, symbols = files
     for p, data in zip(('build/Repetier.ino.elf', 'disassembly.txt'), files):
@@ -49,7 +49,7 @@ def read_image(z, board, row):
     for key in (SET, CHECK, LEASE, PROGRESS, FAIL, REVOKE, SNAP, INHIBIT):
         (p, size), = [(a, n) for a, n, name in symbols if re.search(r'(?:^|::)' + key + r'\(', name)]
         addr[key] = p
-        if key in (SET, CHECK, LEASE, PROGRESS):
+        if key in (SET, CHECK, LEASE, PROGRESS) or (include_revoke and key == REVOKE):
             ranges[key] = (p, p+size)
     for key, size in [('heaterLeaseFailed', 1), ('heaterLeaseReady', 1), ('watchdogActive', 1),
                       ('heaterGrantProgress', 1), ('heaterResetCookie', 4),
