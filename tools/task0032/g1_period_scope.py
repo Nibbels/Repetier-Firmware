@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # The change at one requested E step excludes this quarter-step
     # witness. Check the current planner and recompute actual periods.
-    queue_witness.LOOKAHEAD_SCHEMA: '92e8bdab6f5e875607b921294a89245148e65cada9334158f66047d7abcf2aa7',
+    queue_witness.LOOKAHEAD_SCHEMA: '55a223425c069efd233bc2d09a13604f26657381cb99b0dd90b72fe684589ad9',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -165,9 +165,10 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     The short-run filter applies only to 2..64 primary steps on XY.
     A deep queue can hold the running rate through a slower sample.
     Close above 192 steps so another 64 cannot exceed 256. The window
-    spans at most 1000 ms. Its single-interval
-    seed needs at least two primary steps and 4 ms. Empty admissions
-    may continue the window. The ceiling uses at least eight times
+    spans at most 1000 ms. With 14 or more entries a shortened window
+    cannot start a new estimate. A drain can use a partial window with
+    at least 4 ms and at most 125 ms per interval on average.
+    The ceiling uses at least eight times
     the current step count before applying the occupancy correction.
     The declared one-step alternating X/E witness cannot enter it.
     Its quarter-step request retains its prior gain. Other lengths and

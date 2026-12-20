@@ -829,7 +829,7 @@ static void supplyWindows() {
     assert(supply.count==1 && supply.rate==16);
     assert(supply.ceiling(2,0)==14 && supply.ceiling(64,0)==448);
     assert(supply.ceiling(64,13)==448 && supply.ceiling(64,14)==512);
-    assert(supply.ceiling(64,31)==512 && supply.ceiling(64,32)==576);
+    assert(supply.ceiling(64,beforeDeep)==512 && supply.ceiling(64,beforeDeep+1)==576);
     assert(supply.rate==16 && supply.continues(X_AXIS,64,1024));
     record(64,1025);
     assert(supply.count==1 && supply.rate==0 && supply.steps==0);
@@ -837,6 +837,31 @@ static void supplyWindows() {
     assert(supply.count==2 && !supply.rate);
     record(65,1152);
     assert(!supply.count);
+
+    // Two entries until the last interval. On a drain, keep both
+    // intervals and seed on the exact mean limit, but not one ms later.
+    for (unsigned elapsed : {250,251}) {
+        q.publishTask(QueueTask::Pause);
+        q.publishTask(QueueTask::Pause);
+        record(16,0);
+        record(17,130);
+        assert(supply.count==2 && !supply.rate);
+        q.clear();
+        record(16,elapsed);
+        if (elapsed==250) assert(supply.count==1 && supply.rate==132);
+        else assert(supply.count==3 && !supply.rate);
+        record(65,252);
+    }
+    // A five-interval 200-step window can include waiting for prior Z
+    // and travel moves. Do not start a slow estimate with ample reserve.
+    for (unsigned depth : {13,14}) {
+        while (q.count()<depth) q.publishTask(QueueTask::Pause);
+        for (unsigned i=0;i<=5;++i) record(40,i*60);
+        assert(supply.count==1 && !supply.steps);
+        assert(supply.rate==(depth==13 ? 666 : 0));
+        record(65,301);
+        q.clear();
+    }
     HAL::nowMs=0;
 }
 

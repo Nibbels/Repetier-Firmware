@@ -53,6 +53,7 @@ struct ShortRun {
     uint8_t axis, count;
 
     static constexpr uint16_t maxSteps=64;
+    static constexpr uint8_t reserveDepth=14;
     static bool accepts(uint32_t n) { return n>=2 && n<=maxSteps; }
 
     bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
@@ -65,7 +66,7 @@ struct ShortRun {
         // command cadence (8/s) to this move before the queue reserve.
         // Only called for n=2..64 with a measured rate of 1..31250.
         uint16_t limit=RMath::max(rate,uint16_t(n*8U));
-        if (queued<14) limit-=limit/8;
+        if (queued<reserveDepth) limit-=limit/8;
         else if (queued>=MoveQueue::capacity-8) limit+=limit/8;
         return limit;
     }
@@ -94,18 +95,23 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         supply.axis=motor;
     } else {
         supply.steps+=n;
-        // With at most one entry we can run out before eight arrivals. Seed
-        // once from the first interval, with the same minimum sample rate
-        // as a full window (2 steps / 125 ms = 16 steps / 1000 ms).
+        // At one entry the first interval can seed the rate. If the
+        // queue already drained, use the whole partial window now.
+        // Require 4 ms of clock resolution and at most 125 ms per
+        // command on average, the cadence of eight in one second.
         const uint16_t elapsed=uint16_t(now-supply.windowStart);
-        const bool seed=!supply.rate && queued<=1 && supply.count==1 && elapsed>=4 && elapsed<=125;
+        const bool seed=!supply.rate && (!queued || (queued==1 && supply.count==1))
+            && elapsed>=4 && elapsed<=125U*supply.count;
         // Close before the next eligible command could exceed 256.
         // Discarding an overfull window loses every sustained long run.
         if (++supply.count<9 && supply.steps<=256-ShortRun::maxSteps && !seed) return;
 
-        // Include delayed admissions in the average. Sub-4 ms observations
-        // lack clock resolution. At most 256 steps / 4 ms fits uint16_t.
-        uint16_t sample=elapsed>=4 ? uint32_t(supply.steps)*1000/elapsed : 0;
+        // A shortened window can be dominated by waiting for an earlier
+        // move. With ample reserve require all eight intervals to learn
+        // a new shortage. A measured rate can still be updated.
+        const bool usable=elapsed>=4 && (supply.count==9 || queued<ShortRun::reserveDepth || supply.rate);
+        // At most 256 steps / 4 ms fits uint16_t.
+        uint16_t sample=usable ? uint32_t(supply.steps)*1000/elapsed : 0;
         if (sample>31250) sample=31250;
         // Approach a shortage twice as fast as a burst. Both operands
         // are at most 31250. Subtract the smaller before shifting.
