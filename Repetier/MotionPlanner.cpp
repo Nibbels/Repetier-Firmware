@@ -96,29 +96,33 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         supply.rate=0;
         supply.axis=motor;
     } else {
-        supply.steps+=n;
-        // At one entry the first interval can seed the rate. If the
-        // queue already drained, use the whole partial window now.
-        // Require 4 ms of clock resolution and at most 125 ms per
-        // command on average, the cadence of eight in one second.
+        // The new arrival completes one interval for each prior entry.
+        const uint8_t intervals=supply.count;
+        const uint16_t steps=supply.steps+uint16_t(n);
         const uint16_t elapsed=uint16_t(now-supply.windowStart);
-        const bool seed=!supply.rate && (!queued || (queued==1 && supply.count==1))
-            && elapsed>=4 && elapsed<=125U*supply.count;
-        // Close before the next eligible command could exceed 256.
-        // Discarding an overfull window loses every sustained long run.
-        if (++supply.count<9 && supply.steps<=256-ShortRun::maxSteps && !seed) return;
-
+        // Keep only windows that can take another 64 steps. At depth
+        // one the first interval can seed the rate. A drain can use
+        // any partial window averaging at most 125 ms per command.
+        if (intervals<8 && steps<=256-ShortRun::maxSteps) {
+            const bool seed=!supply.rate && (!queued || (queued==1 && intervals==1))
+                && elapsed>=4 && elapsed<=125U*intervals;
+            if (!seed) {
+                supply.steps=steps;
+                ++supply.count;
+                return;
+            }
+        }
         // A shortened window can be dominated by waiting for an earlier
         // move. With ample reserve require all eight intervals to learn
         // a new shortage. A measured rate can still be updated.
-        const bool usable=elapsed>=4 && (supply.count==9 || queued<ShortRun::reserveDepth || supply.rate);
+        const bool usable=elapsed>=4 && (intervals==8 || queued<ShortRun::reserveDepth || supply.rate);
         // At most 256 steps / 4 ms fits uint16_t.
-        uint16_t sample=usable ? uint32_t(supply.steps)*1000/elapsed : 0;
+        uint16_t sample=usable ? uint32_t(steps)*1000/elapsed : 0;
         if (sample>31250) sample=31250;
-        // A fast pair within a burst says little about the next gap.
-        // At depth one keep the new time anchor, but start throttling
-        // only if even the reserved rate would constrain this move.
-        if (seed && queued && ShortRun::withReserve(sample)>=move.stepProfile.vMax) sample=0;
+        // One interval cannot reach the step or count limit. Only a
+        // seed can get here with one interval and a nonempty queue.
+        // Keep its timestamp alone if it already covers this move.
+        if (intervals==1 && queued && ShortRun::withReserve(sample)>=move.stepProfile.vMax) sample=0;
         // Approach a shortage twice as fast as a burst. Both operands
         // are at most 31250. Subtract the smaller before shifting.
         if (sample && supply.rate) {
