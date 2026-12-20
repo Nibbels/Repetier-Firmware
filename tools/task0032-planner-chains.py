@@ -17,7 +17,7 @@ EXPECTED_ELF = [['1a27136d073f91768b38bfb38da45b01352e66243b061a04dd127dd01cfe3f
   'eae8f8014bfda2cbfa0f28317c68e686573eaca41755d4ac1e29c3c423a58844',
   'e7f3c650b0bc1c3ea1e5103363b7803f83e9382ef7744ccf271b34087c9038ce']]
 
-def read(fn, commit, digest, elf):
+def read(fn, commit, digest, elf, extra_fields=None):
     out={}
     with ZipFile(fn) as z:
         sm=json.loads(z.read('summary.json'))
@@ -49,7 +49,8 @@ def read(fn, commit, digest, elf):
                             fields='maximum joinRate ratioUnits finalRatioUnits advance intervalTicks completedSlots nominalESlots minimumSignedPending maximumSignedPending maximumObservedHeldAgeCycles maximumPending maximumExactLagCycles netBase netPhysicalE nominalDebtRetries maximumObservedOutstandingAgeCycles'
                         else:
                             fields='initialTimer0PrescalerPhase maximum ratioUnits advance stableCmpTarget intervalTicks completedSlots physicalRises finalPending maximumAtomicPending maximumOutstandingAgeCycles maximumDeliveredAgeCycles nominalRetryCount cancelledOppositePairs'
-                        out[b,group,i]=project(group,i,row,fields.split())
+                        extra=(extra_fields or {}).get(group, ())
+                        out[b,group,i]=project(group,i,row,fields.split()+list(extra))
             del r
     assert len(out)==400
     return out

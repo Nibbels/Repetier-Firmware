@@ -1,7 +1,7 @@
 name: Task0032 exact Z and E chain comparison with the integrated reference
 on:
   push:
-    branches: [task/Task0032-joint-closeout]
+    branches: [task/Task0032-e-wait-checks]
     paths: ['.github/workflows/task0032-planner-chains.yml']
 permissions:
   contents: read
@@ -18,10 +18,11 @@ jobs:
       - name: Bind the two Canonical archives and check all 400 matching rows
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: '89714f1a2b943adc41dd272ca5531eb0da54297a'
-          ZIP_SHA: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
+          TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
+          ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
         run: |
           cd "$RUNNER_TEMP"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17075476178/zip" > reference.zip
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17346421003/zip" > candidate.zip
-          python3 "$GITHUB_WORKSPACE/tools/task0032-g1-chains.py" reference.zip candidate.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17348667456/zip" > candidate.zip
+          python3 "$GITHUB_WORKSPACE/tools/task0032-ew-chains.py" reference.zip candidate.zip
+          python3 "$GITHUB_WORKSPACE/tools/task0032-domain.py" candidate.zip
