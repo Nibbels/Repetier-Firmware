@@ -1,16 +1,16 @@
 name: Task0032 fixed G1 phases and exact plateau rate
 on:
   push:
-    branches: [task/Task0032-joint-closeout]
+    branches: [task/Task0032-e-wait-checks]
     paths: ['.github/workflows/task0032-planner-extra.yml']
 permissions:
   contents: read
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17066575098'
-  TARGET_SHA: 'c5f5557511e0f4df8b2e9f44a3cc1340b9c95ef5'
-  ZIP_SHA: '26b67dfb46e71018810b29921f1513384266d77ffdde495630c44296c9c5b9ef'
+  CANONICAL: '17348667456'
+  TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
+  ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -18,9 +18,9 @@ jobs:
     timeout-minutes: 18
     strategy:
       fail-fast: false
+      # The 84 tight and both RF2000 final-E jobs run in task0032-g1-matched.yml.
       matrix:
         include:
-          - {runner: 'task0032-tight-unit', args: 'RF2000v2'}
           - {runner: 'task0032-near', args: 'RF2000v2 16'}
           - {runner: 'task0032-near', args: 'RF2000 48'}
           - {runner: 'task0032-old-positive', args: 'RF1000 16'}
@@ -40,8 +40,6 @@ jobs:
           - {runner: 'task0032-old-positive', args: 'RF2000v2 64'}
           - {runner: 'task0032-old-positive', args: 'RF2000v2 96'}
           - {runner: 'task0032-rate', args: 'RF2000v2'}
-          - {runner: 'task0032-fixed-49', args: 'unit-held'}
-          - {runner: 'task0032-fixed-49', args: 'unit-m400'}
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -1,16 +1,16 @@
 name: Task0032 planner V2 fixed and adaptive UART regressions
 on:
   push:
-    branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-planner-v2.yml', 'tools/task0032/nested_e_linked.py', 'tools/task0032/twi_peripheral.py']
+    branches: [task/Task0032-e-wait-checks]
+    paths: ['.github/workflows/task0032-planner-v2.yml']
 permissions:
   contents: read
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17346421003'
-  MERGE: '89714f1a2b943adc41dd272ca5531eb0da54297a'
-  DIGEST: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
+  CANONICAL: '17348667456'
+  MERGE: '67dfd05ec956c7ec7939debe17346897646fde0e'
+  DIGEST: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
 jobs:
   compare:
     if: github.repository == 'Nibbels/Repetier-Firmware'
