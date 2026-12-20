@@ -395,6 +395,37 @@ def check_refill_transition(img):
     print("Refill after drain: 2 to 64 steps, 448 steps/s, 260 X and 17 net E PASS")
 
 
+def check_refill_burst(img):
+    # No staged G1. The first interval in each group is much faster than
+    # the complete sequence. Observe actual X edges through the long gaps.
+    c, x0 = admission["warm"](img, 20, AdmissionCPU)
+    timer = c.timer = MotionTimer(c, run_clock=True, hold_motion=False)
+    g1 = G1Input(img)
+    for i in range(96):
+        due = (i * 15 + i // 4 * 80) * CPU_HZ // 1000
+        if due > c.cy:
+            timer.advance_to(due)
+        assert timer.depth < pl.QUEUE_CAPACITY
+        distance = (i + 1) / 20
+        g1.decode(c, i + 1, x0 + distance, distance / 25, True)
+        c.run(g1.execute, limit=1_000_000)
+        g1.pop(c)
+        c.recording = False
+        assert c.publication is not None
+        if i == 2:
+            assert c.estimate["depth"] == 2 and not c.estimate["applied"], c.estimate
+    last = c.publication
+    timer.finish()
+    assert timer.stopped() and not c.grid.open and not c.grid.expected
+    assert len(timer.x_edges) == 731 and sum(s for _, s in timer.e_edges) == 49
+    assert all(s == 1 for _, s in timer.e_edges)
+    empty = sum(t < last for t in timer.empty_at)
+    inner = motion_metrics(timer, distance, c.primary_scale)
+    assert empty <= 2 and inner["nominalZeroPulses"] <= 6, (empty, inner)
+    print("Refill groups of four: 96 G1, 731 X, 49 E, drains", empty,
+          "inner zeros", inner["nominalZeroPulses"], "PASS")
+
+
 def trial(img, args, *, cpu_type=AdmissionCPU):
     if args.expect_single_scale:
         check_binding_scale(img)
@@ -557,6 +588,7 @@ def main():
     image = admission["prepare_image"](admission["avr"], linked["image"](args.artifacts, "RF1000"))
     if args.expect_single_scale and not args.gap_after and args.mode == "normal":
         check_refill_transition(image)
+        check_refill_burst(image)
     cpu = trial(image, args)
     if args.max_reverse is not None:
         reverse = sum(sign < 0 for _, sign in cpu.timer.e_edges)

@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # The change at one requested E step excludes this quarter-step
     # witness. Check the current planner and recompute actual periods.
-    queue_witness.LOOKAHEAD_SCHEMA: '55a223425c069efd233bc2d09a13604f26657381cb99b0dd90b72fe684589ad9',
+    queue_witness.LOOKAHEAD_SCHEMA: '743d3bd607ab5802a9b80c5d6bdf77e720b409522588f48cfe71c190ad04b9b1',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }

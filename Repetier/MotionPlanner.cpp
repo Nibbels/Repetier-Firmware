@@ -60,14 +60,16 @@ struct ShortRun {
         return count && axis==motor && accepts(n) && uint32_t(now-windowStart)<=1000;
     }
 
+    static uint16_t withReserve(uint16_t value) { return value-value/8; }
+
     uint16_t ceiling(uint16_t n, uint8_t queued) const {
         // A 2-step sample at 125 ms must not stretch a subsequent
         // 64-step move to four seconds. Apply the same slowest sampled
         // command cadence (8/s) to this move before the queue reserve.
         // Only called for n=2..64 with a measured rate of 1..31250.
         uint16_t limit=RMath::max(rate,uint16_t(n*8U));
-        if (queued<reserveDepth) limit-=limit/8;
-        else if (queued>=MoveQueue::capacity-8) limit+=limit/8;
+        if (queued<reserveDepth) return withReserve(limit);
+        if (queued>=MoveQueue::capacity-8) limit+=limit/8;
         return limit;
     }
 } supply;
@@ -113,6 +115,10 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         // At most 256 steps / 4 ms fits uint16_t.
         uint16_t sample=usable ? uint32_t(supply.steps)*1000/elapsed : 0;
         if (sample>31250) sample=31250;
+        // A fast pair within a burst says little about the next gap.
+        // At depth one keep the new time anchor, but start throttling
+        // only if even the reserved rate would constrain this move.
+        if (seed && queued && ShortRun::withReserve(sample)>=move.stepProfile.vMax) sample=0;
         // Approach a shortage twice as fast as a burst. Both operands
         // are at most 31250. Subtract the smaller before shifting.
         if (sample && supply.rate) {

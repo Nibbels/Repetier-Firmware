@@ -760,6 +760,19 @@ static void supplyWindows() {
     record(65,22);
     assert(!supply.count);
 
+    // Two fast arrivals are not a shortage if the reserved sample
+    // meets the current ceiling. Keep the second as the time anchor.
+    for (unsigned maximum : {303,438,439}) {
+        record(8,0);
+        auto next=segment(7,maximum);
+        next.joinFlags=FLAG_JOIN_HOST;
+        next.primaryAxis=X_AXIS;
+        HAL::nowMs=14;
+        MotionPlanner::recordSupply(next);
+        assert(supply.count==1 && supply.windowStart==14 && !supply.steps);
+        assert(supply.rate==(maximum>438 ? 500 : 0));
+        record(65,15);
+    }
     // A seed must be measurable. Slow starts use at most one eighth
     // of the normal horizon. Never apply a partial estimate at depth two.
     record(2,22);
