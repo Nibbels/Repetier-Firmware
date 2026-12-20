@@ -38,8 +38,9 @@ def check(z, board, q, parts):
     front = parts['front']
     assert front[3][:8] == [None]*8
 
-    # Require valid compare arithmetic (no uint16 clamp overflow or
-    # UINT32_MAX delay), a live counter and no motion-wait invalidation.
+    # Require TCNT1 <= 65375 at a fast sample, <= 65407 at a slow
+    # sample, a live CTC counter, no UINT32_MAX delay, a sticky old
+    # compare visible at the flag test and no motion-wait invalidation.
     # RX completes inside the indicated T1 (including during a nested
     # service). An in-flight instruction can spend one initial opening.
     # Within T1 every additional open needs one non-T1 return. Each T1
@@ -66,18 +67,21 @@ def check(z, board, q, parts):
     # The first gate is common even when an intervening foreground
     # interrupt has allowed an ordinary comparison to become due.
     assert max(parts[k][1][0] for k in ('regular', 'wait')) <= front[1][0]
-    # Special case for long retries. At most one competing vector,
-    # nested in this T1. With the sticky flag clear at commit, the
-    # foreground opportunity precedes any new T1. No further service.
-    def clean_retry():
-        return 10 + parts['retry'][0][1] + 5 + 5 + 5 + a + read
+
+    # Separate these from the more permissive follow-up cases. All
+    # competitors nest in this T1. The old flag is clear at the test
+    # after TOP commit, so the first foreground opportunity wins.
+    def clean(kind, *competitors):
+        count = len(competitors)
+        return (10 + parts[kind][0][count] + 5 + 5*count
+                + 5 + sum(competitors) + read)
 
     cases = {}
     for kind in ('release', 'warmup', 'etail', 'retry', 'fast_retry'):
         cases[kind] = [during(kind, 0), during(kind, 1)]
 
-    # First byte already visible by first gate, including coincidence
-    # with Timer1 selection. A front/CMP invocation cannot return after
+    # The byte becomes visible between T1 selection and the first
+    # admission inclusive. A front/CMP invocation cannot return after
     # two nested services. An ordinary step cannot return after one.
     assert parts['regular'][3][:2] == [None]*2
     gate = dict(front=10 + front[1][2] + 10 + key + a + read,
@@ -90,7 +94,9 @@ def check(z, board, q, parts):
                 tail_base=cases['etail'][1]+base,
                 fast_retry_base=cases['fast_retry'][1]+base,
                 all_retry_alone=cases['retry'][0],
-                clean_retry_A=clean_retry())
+                clean_retry_A=clean('retry', a),
+                clean_warmup_pair=clean('warmup', a, ovf),
+                clean_tail_key=clean('etail', key))
     uncovered = dict(warmup_pair=during('warmup', 2)+a+ovf,
                      all_retry_A=cases['retry'][1]+a,
                      tail_key=cases['etail'][1]+key)
@@ -98,7 +104,7 @@ def check(z, board, q, parts):
     assert min(uncovered.values()) >= deadline
     limit = max(*rows.values(), *gate.values())
     assert limit < deadline
-    assert limit == {'RF1000': 1240, 'RF2000-X44': 1235,
+    assert limit == {'RF1000': 1240, 'RF2000-X44': 1240,
                      'RF2000': 1256, 'RF2000v2': 1256}[board]
     print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'open', uncovered,
           'releaseProof=False', flush=True)
