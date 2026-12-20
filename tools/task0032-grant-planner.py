@@ -25,13 +25,13 @@ def check(z, board, row):
     observed = test(ins)
     assert observed['guardSatisfied'] and observed['guardCycles']==1024
     before = row['progressGrantDiagnostic']
-    # The linked text moved. Bind the new vector start on every board and
-    # retain each site's exact displacement from the #2935 vector.
+    # The linked text moved. Bind this candidate's vector start on every board
+    # and retain each site's exact displacement proved on the #2935 vector.
     vector,offsets={
-        'RF1000': (0x2383c,(0xba,0xd0)),
-        'RF2000': (0x29334,(0xbe,0xd4,0xe4)),
-        'RF2000v2': (0xf460,(0xbe,0xd4,0xe4)),
-        'RF2000-X44': (0x31de8,(0xbe,0xcc)),
+        'RF1000': (0xacc2,(0xba,0xd0)),
+        'RF2000': (0x12faa,(0xbe,0xd4,0xe4)),
+        'RF2000v2': (0x29360,(0xbe,0xd4,0xe4)),
+        'RF2000-X44': (0x314f4,(0xbe,0xcc)),
     }[board]
     assert [a for a,n in labels.items() if n=='__vector_22']==[vector]
     assert observed['pwmHighSites']==[hex(vector+d) for d in offsets]
