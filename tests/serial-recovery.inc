@@ -132,7 +132,80 @@ void handoff(const std::string& mode, uint32_t start, uint32_t delay, bool buffe
     assert(dispatchedCommands == 1 && !transportStops && !GCodeInput::peekCurrentCommand());
 }
 
+// Real numbered V2 G1 commands and a credit-limited host burst. The first
+// dispatch waits for a move slot with both command slots already occupied.
+void fullMotion(const std::string& test) {
+    auto packet = [](unsigned n) {
+        std::string payload;
+        for (auto v : {0x11cdu, 0u, n, 1u}) appendU16(payload, v);
+        for (float v : {float(n), float(n)/16, 6000.0f}) appendFloat(payload, v);
+        return withBinaryChecksum(payload);
+    };
+    rxFeed(packet(1) + packet(2));
+    canonicalRead();
+    canonicalRead();
+    assert(commandQueue.full() && replies == "ok 1\r\nok 2\r\n");
+    replies.clear();
+    std::string burst;
+    for (unsigned n=3; n<=7; ++n) burst += packet(n);
+    assert(burst.size()==110 && burst.size()<=UsbSerial::hostReceiveCredit);
+    assert(burst.size()+22>UsbSerial::hostReceiveCredit);
+    arrivingDuringWait = burst;
+    if (test=="resend") arrivingDuringWait[21] ^= 1;
+    if (test=="emergency") arrivingDuringWait = packet(3) + binary({0x83,0x10,0,0,4,0,112,0});
+    queueWaitDOR = test=="loss";
+    clockMs = 1998;
+    replayWaitState = Processing;
+    replayBlockingWait = MotionWaitReplay::active = true;
+    try {
+        canonicalLoop();
+    } catch (const EmergencyReached&) {
+        assert(test=="emergency" && blockingWaitVisits==1 && commandQueue.full());
+        assert(!dispatchedCommands && replies.empty());
+        return;
+    }
+    replayBlockingWait = MotionWaitReplay::active = false;
+    assert(test!="emergency" && serialReceive.lastLineNumber==2);
+    if (queueWaitDOR) {
+        assert(transportStops==1 && transportLocked && !dispatchedCommands);
+        assert(MotionWaitReplay::queue.visits==1 && UsbSerial::lossFlags()==_BV(DOR0));
+        canonicalLoop();
+        assertQuiet();
+        return;
+    }
+    assert(blockingWaitVisits==4 && replies=="busy: processing\r\n");
+    assert(dispatchedCommands==1 && GCodeInput::peekCurrentCommand()->N==2);
+    assert(GCodeInput::peekCurrentCommand()->X==2 && !GCodeInput::dispatchDeferred());
+    assert(UsbSerial::snapshotReceive().size==burst.size());
+    replies.clear();
+    if (test=="resend") {
+        canonicalLoop();
+        assert(replies=="Error:Wrong checksum\r\n\r\nResend:3\r\nok\r\n");
+        assert(dispatchedCommands==1 && GCodeInput::dispatchDeferred());
+        assert(!UsbSerial::available() && serialReceive.lastLineNumber==2);
+        replies.clear();
+        // Synchronization grants no ACK or dispatch. Replay the burst
+        // separately so neither group exceeds advertised host credit.
+        rxFeed(std::string(31, '\0'));
+        canonicalLoop();
+        assert(replies.empty() && dispatchedCommands==1 && GCodeInput::dispatchDeferred());
+        rxFeed(burst);
+    }
+    for (unsigned n=3; n<=7; ++n) {
+        canonicalLoop();
+        assert(replies=="ok "+std::to_string(n)+"\r\n");
+        replies.clear();
+        auto* next=GCodeInput::peekCurrentCommand();
+        assert(dispatchedCommands==n-1 && next && next->N==n && next->X==n);
+        assert(next->hasE() && next->E==float(n)/16);
+    }
+    canonicalLoop();
+    assert(dispatchedCommands==7 && extrusionRequests==7 && !GCodeInput::peekCurrentCommand());
+    assert(!UsbSerial::available() && !GCodeInput::transportFailed() && replies.empty());
+}
+
 void run(const std::string& scenario) {
+    if (scenario.compare(0,5,"move-")==0) return fullMotion(scenario.substr(5));
     if (scenario == "text" || scenario == "full") return storage(scenario == "text");
     const auto split = scenario.find('-'), end = scenario.rfind('-');
     const auto mode = scenario.substr(0, split);

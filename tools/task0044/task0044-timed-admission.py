@@ -86,7 +86,7 @@ class AdmissionCPU(TimedCPU):
         assert img.sizes[admission["QUEUE"]] == pl.QUEUE_SIZE
         self.count_address = self.base + pl.QUEUE_COUNT
         self.write_index = self.base + pl.MOVE_QUEUE[1]["writeIndex_"]
-        for part, size in (("::supply", 11), ("::elapsedMs", 4)):
+        for part, size in (("::supply", 11 if self.legacy_reentry else 10), ("::elapsedMs", 4)):
             assert img.sizes[ram_symbol(img, part)] == size
         self.entries = {img.find(name): key for key, name in CALLS.items()}
         for name in FLOAT:
@@ -158,8 +158,14 @@ class AdmissionCPU(TimedCPU):
         depth = self.prepared_depth
         short = 2 <= n <= (32 if self.legacy_reentry else 64)
         end = 32 if self.legacy_reentry else pl.QUEUE_CAPACITY
-        eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < end and age <= 8)
-        cap = rate - rate // 32 if depth < 14 else rate + rate // 32 if depth > 26 else rate
+        # Current timestamp anchors a whole window. The historical one
+        # records the most recent admission.
+        fresh = age <= (8 if self.legacy_reentry else 1000)
+        eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < end and fresh)
+        reserve = rate // (32 if self.legacy_reentry else 8)
+        cap = rate - reserve if depth < 14 else rate
+        if self.legacy_reentry and depth > 26:
+            cap += rate // 32
         if depth >= 32 and not self.legacy_reentry:
             cap = rate + rate // 8
         maximum = self.get(slot + pl.V_MAX, 2)
@@ -167,7 +173,7 @@ class AdmissionCPU(TimedCPU):
         applied = self.throttle and eligible
         if applied:
             assert self.sample_time is not None
-            if depth <= 5 and not self.legacy_reentry:
+            if depth < 10 and not self.legacy_reentry:
                 # The XY path length dominates E on these profiles.
                 # Independently derive the existing low-fill interval
                 # before taking the smaller of the two integer ceilings.
@@ -362,7 +368,7 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
             if args.prefill:
                 timer.start_motion()
         if args.gap_after and line == args.gap_after + 1:
-            timer.advance_to(c.cy + 10 * CPU_HZ // 1000)
+            timer.advance_to(c.cy + args.gap_ms * CPU_HZ // 1000)
         start, parsed, depth_before = g1.decode(c, line, x0 + distance / projection, e,
                                                args.mode != "uncapped", diagonal=c.diagonal)
         # An already decoded command may wait while a real motion IRQ
@@ -432,11 +438,17 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
         prior, gap_row = rows[args.gap_after - 1:args.gap_after + 1]
         if args.mode == "normal":
             assert prior["applied"], prior
-            assert gap_row["depth"] > 0 and gap_row["rate"] and gap_row["age"] > 8 and not gap_row["applied"], gap_row
-            # Measure the actual published ceiling independently of the
-            # eligibility calculation. The uplift also exceeds the +1/32 bias.
-            stale_ceiling = gap_row["rate"] + gap_row["rate"] // 32
-            assert gap_row["maximum"] > stale_ceiling, gap_row
+            assert gap_row["depth"] > 0 and gap_row["rate"] and gap_row["age"] > 8, gap_row
+            # Check the published ceiling on both sides of expiry. The
+            # long gap is injected with motion held to isolate freshness.
+            assert gap_row["depth"] < 32
+            ceiling = gap_row["rate"]
+            if args.gap_ms == 10:
+                assert gap_row["age"] <= 1000 and gap_row["applied"], gap_row
+                assert gap_row["maximum"] <= ceiling, gap_row
+            else:
+                assert gap_row["age"] > 1000 and not gap_row["applied"], gap_row
+                assert gap_row["maximum"] > ceiling + ceiling // 32, gap_row
             assert any(r["applied"] for r in rows[args.gap_after + 1:]), rows[args.gap_after:]
     interior_empty = [t for t in timer.empty_at if t < rows[-1]["tick"]]
     enqueues = [t for t, old, new in timer.queue_events if old == 0 and new == 1]
@@ -484,7 +496,8 @@ def main():
     p.add_argument("--max-reverse", type=int, help="Fixture-specific regression ceiling on reverse E pulses")
     p.add_argument("--moves", type=int, default=1000)
     p.add_argument("--prefill", type=int, default=0, help="Admit this many G1 with Timer1 held at startup")
-    p.add_argument("--gap-after", type=int, default=0, help="Pause the supply for 10 ms after this G1")
+    p.add_argument("--gap-after", type=int, default=0, help="Pause the supply after this G1")
+    p.add_argument("--gap-ms", type=int, default=10, choices=(10, 1010))
     args = p.parse_args()
     if not 4 <= args.moves <= 1000 or not 0 <= args.prefill < min(32, args.moves):
         p.error("Expected 4..1000 G1 and a carry-in below 32 G1")

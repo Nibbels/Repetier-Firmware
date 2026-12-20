@@ -731,19 +731,48 @@ static void supplyWindows() {
     for (unsigned i=1;i<=8;++i) record(i%4 ? 8 : 38,UINT32_MAX-3+i);
     assert(supply.count==1 && supply.rate==15500);
     assert(supply.continues(X_AXIS,64,12) && !supply.continues(X_AXIS,65,12));
-    assert(!supply.continues(X_AXIS,8,13) && !supply.continues(Y_AXIS,8,5));
+    assert(supply.windowStart==4 && supply.continues(X_AXIS,8,13));
+    assert(supply.continues(X_AXIS,8,1004) && !supply.continues(X_AXIS,8,1005));
+    assert(!supply.continues(Y_AXIS,8,5));
     // A total of 256 fits exactly, 257 must retire the estimate before
     // a rate can wrap. The next valid command starts an empty window.
     for (unsigned i=1;i<=8;++i) record(32,4+i/2);
-    assert(supply.count==1 && supply.rate==19437);
+    assert(supply.count==1 && supply.rate==17468); // 15500 + (31250 - 15500) / 8
     for (unsigned i=1;i<=7;++i) record(32,8+i/2);
     record(33,12);
     assert(!supply.count && !supply.continues(X_AXIS,8,12));
     record(8,13);
-    assert(supply.count==1 && !supply.rate && !supply.steps && !supply.elapsed);
-    for (unsigned i=1;i<=8;++i) record(38,13+i/2);
+    assert(supply.count==1 && !supply.rate && !supply.steps && supply.windowStart==13);
+    record(38,13); // No elapsed time. Do not count staging as supply.
+    assert(supply.count==1 && !supply.steps && !supply.rate);
+    for (unsigned i=1;i<=8;++i) record(38,13+(i+1)/2);
     assert(supply.count==1 && !supply.rate);
     record(65,18);
+    assert(!supply.count);
+
+    // A seed must be measurable. Slow starts use at most one eighth
+    // of the normal horizon. Never apply a partial estimate at depth two.
+    record(2,20);
+    record(2,23);
+    assert(supply.count==2 && supply.steps==2 && !supply.rate);
+    record(65,24);
+    record(2,25);
+    record(2,29);
+    assert(supply.count==1 && supply.rate==500);
+    record(65,30);
+    record(2,31);
+    record(2,156);
+    assert(supply.count==1 && supply.rate==16);
+    record(65,157);
+    record(2,158);
+    record(2,284);
+    assert(supply.count==2 && !supply.rate);
+    record(65,285);
+    q.publishTask(QueueTask::Pause);
+    record(8,286);
+    record(8,290);
+    assert(supply.count==2 && !supply.rate);
+    record(65,291);
     assert(!supply.count);
 
     // G1 409 in the mixed replay used to lose an active estimate just
@@ -757,24 +786,30 @@ static void supplyWindows() {
         record(8,44+3*i);
         assert(supply.count && supply.rate==2666);
     }
-    // A ceiling already met retires the window. A full producer must
-    // not learn its own wait time and throttle itself indefinitely.
-    auto met=segment(8,2666);
+    // A slow sample while the producer waits on a nearly full queue
+    // must not lower its own ceiling. Still accept faster supply.
+    for (unsigned i=1;i<=8;++i) record(8,68+6*i);
+    assert(supply.count==1 && supply.rate==2666);
+    for (unsigned i=1;i<=8;++i) record(8,116+2*i);
+    assert(supply.count==1 && supply.rate==2832); // 2666 + (4000 - 2666) / 8
+
+    // A ceiling already met retires the window.
+    auto met=segment(8,2832);
     met.joinFlags=FLAG_JOIN_HOST;
     met.primaryAxis=X_AXIS;
-    HAL::nowMs=71;
+    HAL::nowMs=135;
     MotionPlanner::recordSupply(met);
     assert(!supply.count);
-    record(8,74);
+    record(8,138);
     assert(!supply.count);
     // No rate yet: crossing into the reserve must also cancel a partially
     // collected window. Otherwise the steady L20 path gets extra lead changes.
     q.clear();
     while (q.count()<beforeDeep) q.publishTask(QueueTask::Pause);
-    for (unsigned i=0;i<8;++i) record(8,80+3*i);
+    for (unsigned i=0;i<8;++i) record(8,140+3*i);
     assert(supply.count==8 && !supply.rate);
     q.publishTask(QueueTask::Pause);
-    record(8,104);
+    record(8,164);
     assert(!supply.count);
     q.clear();
     HAL::nowMs=0;
