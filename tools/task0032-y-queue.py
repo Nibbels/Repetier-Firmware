@@ -1,10 +1,10 @@
 """Private Force Limiter sample, nominal RF2000 command-to-queue diagnostic.
 
-Pass the unmodified private file, then the #2943 and #300 checkout roots.
+Pass the private file, then the #2943 and #300 or #301 checkout roots.
 Input is parsed locally as data. No wire protocol, dynamic compensation,
 motor timing, physical E/Advance or hardware is simulated. The fixture
 refills after each slot removal. Alternatively:
-  --events PRIVATE_SAMPLE CHECKOUT_2946
+  --events PRIVATE_SAMPLE CHECKOUT_CANDIDATE
   --events-base PRIVATE_SAMPLE CHECKOUT_2943
 Each mode executes each production StepExecutor queue event on the host. Motor
 channels are assumed ready, end switches open, corrections zero and
@@ -20,6 +20,7 @@ import tempfile
 
 SAMPLE = 'c01ce83a51090674146ebf474d54bdb9867490f546144a82e45d7a74fdcebeb3'
 SOURCES = '10d4bbb8667e6688deb83aea493b476fd1fd82a1b7e63e622c02e3cbcea1b50f'
+E_WAIT = '5ababedffd29f09d7b2cca97313f53318c39e98855d17859781db362fe54b778'
 FIXTURE = '4eb94208ca4a7cf604520d5f68f24eed8e0625632721fdb5fe9f02d46e272c9d'
 PRINTER = ('fb0d485aeb8155b406af0b8b8a3940b0f0b5ca3780f8a8789806d4a8bb17ce0b',
            'e4de10884eea51671cff7a2f653cde4bc745a368d36a7bc18674fa564b720b88')
@@ -60,7 +61,10 @@ def build(root, tmp, pin, events=False):
     for p in sorted(firmware.iterdir()):
         if p.name!='Printer.cpp' and p.suffix in ('.h','.cpp','.hpp','.c','.S'):
             common.update((p.name+' '+sha256(p.read_bytes()).hexdigest()+'\n').encode())
-    assert common.hexdigest()==SOURCES and sha256((firmware/'Printer.cpp').read_bytes()).hexdigest()==pin
+    # Only the G1 candidate may also carry the reviewed E calibration
+    # and physical suffix changes. This fixture drains E at each event.
+    assert common.hexdigest() in ((SOURCES, E_WAIT) if pin == PRINTER[1] else (SOURCES,))
+    assert sha256((firmware/'Printer.cpp').read_bytes()).hexdigest()==pin
     paths = ['tests/pause-sense-offset.py','tests/pause-sense-offset.cpp','tests/pause-jog-handoff.inc',
              'tests/scan_settings_variant.py','research/task0039/FastRoot98.h']
     assert sha256(b''.join((root/p).read_bytes() for p in paths)).hexdigest()==FIXTURE

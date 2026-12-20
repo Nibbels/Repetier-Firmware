@@ -1,0 +1,10 @@
+# Task0032 · E-Nachlauf und Empfang · Diagnosezweig
+
+Die Integration bleibt auf [PR #301](https://github.com/Nibbels/Repetier-Firmware/pull/301) beschränkt. Dieser Zweig enthält zusätzliche Prüfprogramme. Er wird nicht in die Firmware integriert.
+
+Ausgangspunkte sind [der integrierte Entwicklungsstand](https://github.com/Nibbels/Repetier-Firmware/commit/32aaa27be99367a2d2836580fc2b2e042d80c9e8), [der G1-Vergleich](Task0032-g1-admission.md) und der [neue Fehlerfall mit seriellen Empfangsdaten](https://github.com/Nibbels/Repetier-Firmware/blob/5cc702ee69c6d565bbd2a21b0ac8667c643df2d4/coordination/tasks/Task0032-queued-e-wait.md). [5cc702ee](https://github.com/Nibbels/Repetier-Firmware/commit/5cc702ee69c6d565bbd2a21b0ac8667c643df2d4) ändert gegenüber #2947 drei Produktionseinheiten. Der EEPROM-Zugriff prüft reale und gespeicherte E-Perioden vor der Veröffentlichung, der Schrittausführer prüft den noch ausstehenden physischen E-Nachlauf mit geänderter Interruptzulassung und erneutem TOP 1.280. Die Intervallrechnung vor der Übergabe bleibt unverändert.
+
+- [Bereichsprüfung](../../tools/task0032-domain.py) auf allen 199 C++- und Header-Dateien mit GCC und den vier Boarddefinitionen erneut bestanden. Neue Gesamtbindung `2087ba365f9b8d3abca1def5d39139f55e806a900686e4005798649d5efe2e75`. Die frühere Referenzbindung bleibt aktiv. [Bisherige Tabellen](Task0032-domain-2946.md).
+- [Y-Beispiel](Task0032-y-sample.md) mit dem [Host-Replay](../../tools/task0032-y-queue.py) erneut geprüft. Bei 40, 8 und 5 belegbaren Plätzen stimmen sowohl die Queue-Protokolle als auch die Ereignisfolgen mit #2946 überein. Je Durchgang 23.383.575 Primärereignisse, 18.450.182 Y-Schritte und 21.361 Y-Richtungswechsel. Alle 19 Fehlerkontrollen greifen. Die Nutzerdaten bleiben privat. Das Beispiel läuft mit Advance und simuliert unmittelbar bedientes E. Die tatsächliche Warteverzweigung bei ausstehendem E ohne Advance wird deshalb separat am AVR geprüft.
+
+Offen bleiben insbesondere die neu gelinkten Bilder und zeitlichen Vergleiche. Keine Hardwarefreigabe.

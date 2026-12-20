@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task0032 F. Replay the #2946 domain from its artifact or an identical Repetier/ source tree."""
+"""Task0032 F. Replay the #2946 or E-wait domain from its artifact or an identical Repetier/ source tree."""
 from hashlib import sha256
 import json
 import os
@@ -10,6 +10,9 @@ import tempfile
 from zipfile import ZipFile
 
 SOURCE = "d56ab22eb3976d4f30ecfa49f450d7d867bdff16a93abf61473854c7850f8333"
+# The editor, stored pair validation and post-slot E wait change. The
+# interval arithmetic and the paired speed/energy inputs do not.
+E_WAIT_SOURCE = "2087ba365f9b8d3abca1def5d39139f55e806a900686e4005798649d5efe2e75"
 ARCHIVE = "3806c8612c7bb21cf4fe53bb0e3126d6b23653dee58542ed6c54bd4a1b9b1529"
 SHA = "bab44f808aac1b41ac08cf2ff8ed40b404997d8f"
 FLAGS = {b: "-DMOTHERBOARD=DEVICE_TYPE_" + b.split("-")[0]
@@ -48,7 +51,8 @@ def main():
         raise SystemExit("python3 task0032-domain.py <firmware-evidence-...zip | Repetier/>")
     files = sources(Path(sys.argv[1]))
     pin = b"".join(k.encode() + b"\0" + sha256(v).digest() for k, v in sorted(files.items()))
-    assert len(files) == 199 and sha256(pin).hexdigest() == SOURCE
+    assert len(files) == 199 and sha256(pin).hexdigest() in (SOURCE, E_WAIT_SOURCE)
+    print('source', sha256(pin).hexdigest(), flush=True)
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         for k, v in files.items():
