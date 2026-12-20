@@ -1,0 +1,69 @@
+name: Task0032 X path and grouped V1 step budget
+on:
+  push:
+    branches: [task/Task0032-e-wait-checks]
+    paths: ['.github/workflows/task0032-ew-groups.yml', 'tools/task0032-x-group-floor.py', 'tools/task0032-v1-groups.py']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17348667456'
+  TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
+  ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
+jobs:
+  graph:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: accepted
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+      - name: Bound entry to X rise and X rise to return in the Timer1 graph
+        run: |
+          python3 -m venv "$RUNNER_TEMP/analysis"
+          "$RUNNER_TEMP/analysis/bin/python" -m pip install networkx==3.4.2
+          export PYTHONPATH="$GITHUB_WORKSPACE/accepted/tools/task0032"
+          "$RUNNER_TEMP/analysis/bin/python" tools/task0032-x-group-floor.py \
+            "$RUNNER_TEMP/firmware.zip" accepted tools/task0032-x-budget.py "$TARGET_SHA" "$ZIP_SHA"
+
+  replay:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [all75]
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+          unzip -q firmware.zip 'summary.json' 'task0032/irq-cpu.json' 'task0032/linked-transport.json' \
+              '*/symbols.txt' '*/disassembly.txt' '*/build/Repetier.ino.elf' '*/build/Repetier.ino.hex' '*/build/sketch/*' -d evidence
+      - name: Compare actual V1 ingress, ACK and dispatch over 256 commands
+        run: |
+          cd "$RUNNER_TEMP"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/task0032-v1-groups.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}
