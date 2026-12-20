@@ -7,9 +7,9 @@ permissions:
   contents: read
   actions: read
 env:
-  CANONICAL: '17346421003'
-  TARGET_SHA: '89714f1a2b943adc41dd272ca5531eb0da54297a'
-  ZIP_SHA: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
+  CANONICAL: '17348667456'
+  TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
+  ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [all75]
+        mode: [all60, all75]
         board: [RF1000, RF2000, RF2000v2, RF2000-X44]
     steps:
       - uses: actions/checkout@v7.0.1

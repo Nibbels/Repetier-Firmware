@@ -8,9 +8,9 @@ permissions:
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17346421003'
-  TARGET_SHA: '89714f1a2b943adc41dd272ca5531eb0da54297a'
-  ZIP_SHA: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
+  CANONICAL: '17348667456'
+  TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
+  ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -46,18 +46,13 @@ jobs:
           export PYTHONPATH="$GITHUB_WORKSPACE/accepted/tools/task0032"
           "$RUNNER_TEMP/analysis/bin/python" "$GITHUB_WORKSPACE/tools/task0032-h3-irq.py" \
             firmware.zip "$GITHUB_WORKSPACE/accepted" "$TARGET_SHA" "$ZIP_SHA" ${{ matrix.board }}
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: 4c0d50adbe0084c9471f7f10197f7846bbad3fa4
-          path: regression
-          persist-credentials: false
       - if: matrix.flavor == 'prepared'
-        name: Replay the original overrun and controls
+        name: Replay the complete warm phase scan
         run: |
-          python3 -B regression/tools/task0032/queued_e_wait.py "$RUNNER_TEMP/firmware.zip" --checkout regression --board ${{ matrix.board }} --expect-overrun
-          python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" regression --board ${{ matrix.board }} --reference --stride 100
+          python3 -B accepted/tools/task0032/queued_e_wait.py "$RUNNER_TEMP/firmware.zip" --checkout accepted --board ${{ matrix.board }} --sweep
+          python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" accepted --board ${{ matrix.board }} --jobs 4
       - if: matrix.flavor == 'planned'
         name: Generate the G1 pairs and replay their final RX phase
         run: |
           python3 -B tools/task0032-real-pair.py accepted tools/task0032-y-queue.py > "$RUNNER_TEMP/profiles.json"
-          python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" regression --board ${{ matrix.board }} --real "$RUNNER_TEMP/profiles.json" --reference --stride 40
+          python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" accepted --board ${{ matrix.board }} --real "$RUNNER_TEMP/profiles.json" --jobs 4
