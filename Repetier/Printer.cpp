@@ -297,13 +297,14 @@ static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
 // Convert G-code positions in a draft. A full invalid numeric transaction
 // cannot change the retained target, modal feedrate or the queue.
 bool Printer::queueGCodeCoordinates(GCode* com) {
+    const int checkedMultiplier = feedrateMultiply;
     float proposedFeedrate = Printer::feedrate;
     if ((com->hasX() && !isfinite(com->X)) ||
         (com->hasY() && !isfinite(com->Y)) ||
         (com->hasZ() && !isfinite(com->Z)) ||
         (com->hasE() && !isfinite(com->E)) ||
         (com->hasF() && !MotionNumericDomain::scaleFeedrate(
-             com->F,feedrateMultiply,Printer::feedrate,proposedFeedrate))) {
+             com->F,checkedMultiplier,Printer::feedrate,proposedFeedrate))) {
         Com::printErrorFLN(PSTR("G0/1: invalid motion value"));
         return false;
     }
@@ -327,8 +328,12 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
     // The waiting foreground pump may have changed modal/calibration
     // state. Take the draft and final validation only after it returns.
     if (com->hasE() && !gcodeExtrusionCalibrated()) return false;
-    if (!MotionNumericDomain::scaleFeedrate(com->hasF()?com->F:0.0f,
-                           feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
+    // A positive F on the queued command depends only on the multiplier.
+    // Missing or nonpositive F inherits the current feedrate after the wait.
+    const bool reuseFeedrate = com->hasF() && MotionNumericDomain::positive(com->F) &&
+                               checkedMultiplier == feedrateMultiply;
+    if (!reuseFeedrate && !MotionNumericDomain::scaleFeedrate(
+            com->hasF() ? com->F : 0.0f,feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
     MoveTarget draft=moveTarget;
     const bool e = com->hasE() && isExtrusionAllowed(com->E);
     const bool relative = gcodeModes.relativeXYZ();
