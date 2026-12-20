@@ -80,3 +80,88 @@ def costs(z, board, g, root, ins, cost, target, q):
         'RF1000': 1056, 'RF2000': 1199, 'RF2000v2': 1199, 'RF2000-X44': 1125}[board]
     assert max(tables[3].values()) > max(tables[2].values())
     return tables
+
+def fifo(z, board, q, parts, tables, read, byte):
+    """Cover RX bursts at 640 clocks/byte or slower, including RX carry.
+
+    Start with no older RX interrupt or unread byte. Chain the next
+    completion if it precedes the preceding RX RETI (include ties).
+    Until then there are no idle holes in the chain, even though the
+    first read can have removed the only buffered character. Restart
+    after a gap only if the new arrival meets an entry premise again.
+    """
+    import json
+    fg = json.loads(z.read('a73-linked.json'))['boards'][board]['foregroundMask']
+    assert fg['maskedCalleesAllClosed'] and not fg['unresolvedContexts']
+    assert not fg['changedReturnIContexts'] and fg['maxInFlightInstructionCycles'] <= 5
+    own = fg['cumulativeForeground']['maxForegroundClocksByOpenInstructionCount']
+
+    def vector(v):
+        r = q[str(v)]
+        assert not r['interruptOpenSites'] and not r['unresolvedOwnCpuCycles']
+        return 10 + r['ownCpuBodyCycles']
+
+    a, ovf, rx, tx = map(vector, (21, 23, 25, 26))
+    assert (rx, read, byte) == (86, 33, 640)
+    # First two tables are conditional subsets. Table 2 always
+    # allows one sticky TOV3 plus a new one. Use the actual maximum
+    # of each allowed event subset, not summed marginal costs.
+    def pwm(limit=2, omit=0):
+        return max(v for mask, v in tables[limit].items() if not mask & omit)
+
+    def series(kind, *competitors):
+        # Foreground start: no Timer1 or unlisted vectors. Either
+        # allow all closed foreground masks with no other service, or
+        # assume <=5 clocks until admission, including after each RETI.
+        # T1 start: RX visible by its first gate. No foreground work
+        # before the last read as the T1 cannot retire in the prefix.
+        # Charge every named service even if it is only a carry.
+        reads, exits = [], []
+        for i in range(4):
+            k = i + len(competitors)
+            if kind == 'masks':
+                assert not competitors
+                work = own[k+1]
+            elif kind == 'foreground':
+                work = 5*(k+1)
+            else:
+                _, prefix, _, full = parts[kind]
+                assert full[k] is None
+                work = 10 + prefix[k] + 5*(k+1)
+            before = work + sum(competitors) + i*rx
+            reads.append(before + read)
+            exits.append(before + rx)
+            # If no read by its deadline, cut there. The same prefix
+            # bound applies since RX stayed pending between services.
+            assert reads[-1] < (i+2)*byte, (kind, competitors, reads)
+            if exits[-1] < (i+1)*byte:
+                break
+        # Even under saturation the following byte cannot join.
+        assert exits[-1] < len(exits)*byte
+        return reads, exits[-1]
+
+    # Demand limits cover the entire chain up to the stated horizon
+    # (or its earlier end). A new empty-FIFO arrival needs a fresh test.
+    rows = dict(masks=series('masks'),
+                pwm=series('foreground', pwm()),
+                mixed=series('foreground', pwm(1), ovf, tx),
+                front=series('front', pwm(0)),
+                front_adc=series('front', pwm(1, omit=9)),
+                cmp=series('continuation', pwm(1, omit=8)),
+                cmp_keys=series('continuation', pwm(1, omit=2)),
+                cmp_e=series('continuation', pwm(2, omit=4), a))
+    # One PREVIOUS unread byte, a second completing at or inside PWM.
+    # No ADC, no other vector, <=5 clocks after RETI. Until the first
+    # read both bytes are present. First read before the third byte,
+    # second before the fourth. Include both real RX handlers.
+    first = pwm(2, omit=4) + 5 + read
+    second = first + rx + 5
+    assert first < byte and second < 2*byte
+    assert (first, second) == {'RF1000': (615, 706), 'RF2000-X44': (637, 728),
+                               'RF2000': (629, 720), 'RF2000v2': (629, 720)}[board]
+    # Dropping the no-ADC condition cannot certify the occupied case.
+    assert pwm() + 5 + read >= byte
+    assert max(len(seq) for seq, _ in rows.values()) == 4
+    print('FIFO', board, 'reads and last RETI', rows, 'occupied', first, second,
+          'releaseProof=False', flush=True)
+    return rows, (first, second)

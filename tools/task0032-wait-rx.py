@@ -10,7 +10,7 @@ import json
 import os
 
 
-def check(z, board, q, parts, pwm_key):
+def check(z, board, q, parts, pwm_key, tables, fifo):
     wire = json.loads(z.read('task0032/linked-transport.json'))
     tail = json.loads(z.read('task0032/compare-tail.json'))
     assert wire['candidate_sha'] == tail['candidate_sha'] == os.environ['TARGET_SHA']
@@ -167,4 +167,17 @@ def check(z, board, q, parts, pwm_key):
                      'RF2000': 1267, 'RF2000v2': 1267}[board]
     print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'loose controls', control,
           'releaseProof=False', flush=True)
+    # Keep the original bounds and controls. Replace just the B cost
+    # for additional paired cases, allowing optional heater or CMP.
+    frame = max(tables[2][m] for m in (0, 1))
+    comp = max(tables[2][m] for m in (0, 2))
+    extra = dict(release_frame=cases['release'][1]+frame,
+                 fast_retry_frame=cases['fast_retry'][1]+frame,
+                 tail_frame=rows['tail_key']-pwm_key+frame,
+                 release_comp=cases['release'][1]+comp,
+                 fast_retry_comp=cases['fast_retry'][1]+comp,
+                 tail_comp=rows['tail_key']-pwm_key+comp)
+    assert max(extra.values()) < deadline
+    print('WAIT_EVENTS', board, extra, 'releaseProof=False', flush=True)
+    fifo(z, board, q, parts, tables, read, wire['character_cycles'])
     return rows, gate

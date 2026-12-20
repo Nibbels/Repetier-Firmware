@@ -126,13 +126,16 @@ def run(archive,accepted,board):
         old_pwm=namespace['event_costs']
         edges=runpy.run_path(str(Path(__file__).with_name('task0032-wait-edges.py')))
         q=irq['boards'][board]
+        events=runpy.run_path(str(Path(__file__).with_name('task0032-wait-events.py')))
         result=[]
         pwms=[]
+        tables=[]
         def inspect_pwm(z,p,g,root,ins,labels,cost,target):
             event=old_pwm(z,p,g,root,ins,labels,cost,target)
             assert len(g)==q['22']['states']
             assert json.loads(json.dumps(event))==q['22']['eventCostDiagnostic']
             pwms.append(edges['pwm'](z,board,g,root,ins,cost,target,event))
+            tables.append(events['costs'](z,board,g,root,ins,cost,target,q['22']))
             return event
         def inspect(graph,root,ins):
             verified=original(graph,root,ins)
@@ -146,9 +149,10 @@ def run(archive,accepted,board):
         finally:
             namespace['timer1_exclusion']=original
             namespace['event_costs']=old_pwm
-        assert len(result)==len(pwms)==1
+        assert len(result)==len(pwms)==len(tables)==1
         rx=runpy.run_path(str(Path(__file__).with_name('task0032-wait-rx.py')))
-        rx['check'](z,board,q,result[0],pwms[0])
+        assert max(tables[0][2][m] for m in (0,8))==pwms[0]
+        rx['check'](z,board,q,result[0],pwms[0],tables[0],events['fifo'])
 
 
 if __name__=='__main__':
