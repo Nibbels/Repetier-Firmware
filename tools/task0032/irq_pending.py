@@ -197,14 +197,16 @@ def coverage(row):
     return wraps,pwm,split
 
 
-def main(path):
+def main(path, *, merge=SHA, digest=ZIP):
+    """Defaults preserve #2929. Supply both exact pins for a comparison."""
     if not __debug__:
         raise SystemExit('Python assertions required')
-    assert sha256(path.read_bytes()).hexdigest()==ZIP
+    assert sha256(path.read_bytes()).hexdigest()==digest
     with ZipFile(path) as z:
+        assert len(z.namelist())==len(set(z.namelist()))
         a,irq,s,e = [json.loads(z.read(x+'.json')) for x in
             ('a73-linked','task0032/irq-cpu','task0032/linked-transport','task0032/advance-service')]
-        assert a['merge']==irq['testedMerge']==s['candidate_sha']==e['testedMerge']==SHA
+        assert a['merge']==irq['testedMerge']==s['candidate_sha']==e['testedMerge']==merge
         assert s['clock_hz']==16000000 and s['uart_baud']==250000 and s['character_cycles']==640
         assert not a['archiveFailures']
         for name in BOARDS:
