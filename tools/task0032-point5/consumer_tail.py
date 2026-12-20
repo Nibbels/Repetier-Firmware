@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""H4 #2952 supplement. Pass accepted/, firmware.zip and candidate_consumers.py
+"""H4 #2954 supplement. Pass accepted/, firmware.zip and candidate_consumers.py
 stdout (or Actions qualification log). Optional --exercise runs host oracles
 from the reviewed tree in addition to the static inventory. No removal verdict.
 """
@@ -15,8 +15,8 @@ from zipfile import ZipFile
 TASK = Path('tools/task0032')
 SIM = Path('.github/workflows/task0032-simulation.yml')
 INPUTS = 'e40ea8362ea12f16132c75a15b1410ead62be3c2afda969565b0681ffc7107eb'
-CAN = '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
-MERGE = '67dfd05ec956c7ec7939debe17346897646fde0e'
+CAN = 'b576c50070afc874728677cc15e256d8b070b794abe768e4e481d0b3b5c04f8b'
+MERGE = 'a8ccf704d3a0b89a9efc15d030996fe2ae566db9'
 
 
 def workflow(source, tail):
@@ -43,10 +43,6 @@ def workflow(source, tail):
     return cjs, cpp
 
 
-def named(text, name):
-    return re.search(r'(?<![\w-])' + re.escape(Path(name).stem) + r'(?![\w-])', text) is not None
-
-
 def audit(root, log):
     groups = {}
     for key, n in [('both',87), ('regular',18), ('gated',65), ('unresolved',43)]:
@@ -71,12 +67,34 @@ def audit(root, log):
         except AssertionError:
             continue
         raise AssertionError('missing loop accepted')
-    assert not named('g1_rx_m112_pb4.py', 'g1_rx_m112.py')
     rest = tail - cjs - cpp
-    for doc in ('rx-g1','rx-rampe','rx-takt','0044-integration','evidence-1676-ramp'):
-        text = (root/'coordination/tasks'/('Task0032-'+doc+'.md')).read_text()
-        hits = {n for n in rest if named(text,n)}
-        assert hits
+    # Human-reviewed references at 67dfd05e, job 156095405086.
+    # No excluded documentation is used as input to this replay.
+    citations = {
+        'rx-g1': (
+            'g1_rx_advance_cost.py', 'g1_rx_credit.py', 'g1_rx_credit_check.py',
+            'g1_rx_floor.py', 'g1_rx_full_period.py', 'g1_rx_heat.py',
+            'g1_rx_idle.py', 'g1_rx_long_trials.py', 'g1_rx_loss_clock.py',
+            'g1_rx_m112.py', 'g1_rx_m112_pb4.py', 'g1_rx_mix.py',
+            'g1_rx_reuse_cost.py', 'g1_rx_ring.py', 'rx_long_compare.py',
+        ),
+        'rx-rampe': (
+            'g1_rx_arm.py', 'g1_rx_gauge_boundary.py',
+        ),
+        'rx-takt': (
+            'g1_rx_backlog.py', 'g1_rx_cadence.py', 'g1_rx_preview.py',
+            'g1_rx_service_phase.py', 'g1_rx_stall_prefix.py', 'g1_rx_visit.py',
+        ),
+        '0044-integration': (
+            'g1_shared_energy.py',
+        ),
+        'evidence-1676-ramp': (
+            'compare-ramp-evidence.py',
+        ),
+    }
+    for doc, names in citations.items():
+        hits = set(names)
+        assert hits <= rest and len(hits) == len(names)
         rest -= hits
         print('documented', doc, len(hits), *sorted(hits))
     retained = {

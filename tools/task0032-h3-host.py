@@ -29,6 +29,10 @@ def digest(raw):
 # Matching checkout for the linked evidence. A push after a PR requires
 # its own identity and member digests, even if the linked ELF is unchanged.
 PROFILES = {
+    # #2954, job 156125422052, same 258 commands.
+    'a8ccf704d3a0b89a9efc15d030996fe2ae566db9': (
+        'b576c50070afc874728677cc15e256d8b070b794abe768e4e481d0b3b5c04f8b',
+        'e0abc94da41ad8d8c9f86b3b6605884bda26cf76d45aa197588318bd7750bab7'),
     # #2952, job 156070421966. 258 launch lines were identical to #2943.
     '67dfd05ec956c7ec7939debe17346897646fde0e': (
         '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52',

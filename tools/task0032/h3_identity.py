@@ -1,4 +1,4 @@
-"""Diagnostic exact-image binding for #2952 only (H3_IDENTITY=1).
+"""Diagnostic exact-image binding for #2952 and #2954 (H3_IDENTITY=1).
 
 Pair with ownership_2929.pin_contract/check in the matching checkout.
 They check the source bytes, pin maps, symbols and actual guards. Here
@@ -11,7 +11,8 @@ import json
 from ownership_2929 import CTX
 from system_register_sites import register_site
 
-MERGE = '67dfd05ec956c7ec7939debe17346897646fde0e'
+IMAGES = {'67dfd05ec956c7ec7939debe17346897646fde0e':2952,
+          'a8ccf704d3a0b89a9efc15d030996fe2ae566db9':2954}
 SOURCE = '23b5c7327be6e15d20a0e5cbe42f54272419ce877c4bc6a3328c3ba2caaa5db6'
 # Full ELF, 115 A73 sites, 117 direct sites including both early WDTCSR stores.
 PINS = {
@@ -45,7 +46,7 @@ def verify(z,board,row,exe,writes,ins,code,reject):
               and (site := register_site(pc,*ins[pc][1:])) and site[1]!='SREG'}
     source = CTX['owner_fingerprint'](z,board+'/')
     elf = sha256(exe).hexdigest()
-    assert json.loads(z.read('summary.json'))['sha']==MERGE
+    build = IMAGES[json.loads(z.read('summary.json'))['sha']]
     assert row['sourceOwnershipFingerprint']==source
     assert row['hashes']['build/Repetier.ino.elf']==elf
     report = row['reviewedImageOwnership']
@@ -76,4 +77,4 @@ def verify(z,board,row,exe,writes,ins,code,reject):
     assert moved not in direct
     reject(bound,source,elf,writes,(direct-{first})|{moved},report)
     reject(bound,source,elf,writes,direct,{**report,'reviewedImageMatched':True})
-    print(board,'#2952 source, ELF, 115 and 117 site digests match, 5 controls rejected, releaseProof=false')
+    print(board,f'#{build} source, ELF, 115 and 117 site digests match, 5 controls rejected, releaseProof=false')
