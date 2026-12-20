@@ -1,6 +1,6 @@
 """Compare two complete outputs from low-fill or junction-flow.
 
-Pass host and two directories of GROUP.jsonl from task0032-low-fill.py,
+Pass host or startup and two directories of GROUP.jsonl from task0032-low-fill.py,
 or wire and two directories of BOARD-MODE from task0032-junction-flow.py.
 No blending of tie orders. Aggregate once per case using complete first.
 """
@@ -15,9 +15,9 @@ BOARDS = ('RF1000','RF2000','RF2000v2','RF2000-X44')
 MODES = ('v2-100','v2-20k','v2-75')
 
 
-def host(before, after):
+def host(before, after, sizes=LOW['SIZES']):
     groups = {'all': []}
-    for group, size in LOW['SIZES'].items():
+    for group, size in sizes.items():
         def read(root):
             return [json.loads(line) for line in (root/(group+'.jsonl')).read_text().splitlines()]
         a,b = read(before),read(after)
@@ -109,7 +109,11 @@ def wire(before, after):
               'range',round(min(ratios),4) if ratios else None,round(max(ratios),4) if ratios else None)
 
 
+def startup(before, after):
+    host(before,after,{'startup':LOW['STARTUP_SIZE']})
+
+
 if __name__=='__main__':
     if not __debug__ or len(sys.argv)!=4:
-        raise SystemExit('Pass host or wire, then before and after directories')
-    {'host':host,'wire':wire}[sys.argv[1]](Path(sys.argv[2]),Path(sys.argv[3]))
+        raise SystemExit('Pass host, startup or wire, then before and after directories')
+    {'host':host,'startup':startup,'wire':wire}[sys.argv[1]](Path(sys.argv[2]),Path(sys.argv[3]))

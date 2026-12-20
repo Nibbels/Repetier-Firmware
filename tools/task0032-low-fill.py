@@ -1,6 +1,6 @@
 """Reproduce the low-fill comparisons with the actual production sources.
 
-Pass a source tree and one of basic, extended, wide, jump, switch. Optional third
+Pass a source tree and one of basic, extended, wide, jump, switch, startup. Optional third
 argument linear or short applies a rejected policy to a disposable copy
 of #303/#304. Use the same script on both trees. See task0032-print-sweep
 for the meaning of the first twenty counters. No real-time claims.
@@ -14,9 +14,16 @@ import tempfile
 
 SWEEP = runpy.run_path(str(Path(__file__).with_name('task0032-print-sweep.py')))
 SIZES = dict(basic=2017,extended=2394,wide=1152,jump=432,switch=896)
+STARTUP_SIZE = 612
 
 
 def cases(group):
+    if group=='startup':
+        for us in (1000,4000,8000,10000,12000,14000,15000,16000,18000,20000,
+                   22000,23000,24000,25000,30000,40000,50000):
+            for batch in (2,4,8,16):
+                for gap in (0,16000,32000,64000,80000,96000,120000,150000,250000):
+                    yield 'coldstart',50,60,us,batch,gap,'straight',20
     if group=='basic':
         yield from SWEEP['cases']()
     if group=='extended':
@@ -53,6 +60,10 @@ def cases(group):
 
 
 def stimulus(case):
+    if case[0]=='coldstart':
+        _,_,_,us,batch,gap,_,_=case
+        pts=' '.join(f'{10+i/20} 10 {i/500} 3600' for i in range(1,97))
+        return f'0 96 0 20 10 10 0 {us} {batch} {gap} {pts}\n'
     if case[0]=='switch':
         # First 60 small moves, 290 larger ones, then 650 three-step moves.
         # Batch encodes the small length. The gap stays zero.
@@ -84,6 +95,16 @@ def replace(text,old,new):
 def overlay(path,group,variant):
     if path.name=='trace_replay.py':
         return path.read_text()
+    if path.name=='trace_replay.inc' and group=='startup':
+        # Warm motors, no staged moves. The first G1 starts immediately.
+        # All other intervals run from the previous successful admission.
+        text=replace(path.read_text(),
+                     'for (unsigned i=0;i<MOVE_CACHE_LOW;++i) ring.publishTask(QueueTask::Pause);','')
+        assert text.count('i>=20')==2
+        text=text.replace('i>=20','i>=1')
+        text=replace(text,'n==1000','n==96')
+        text=replace(text,'xyPulseRise[X_AXIS]==7619 && e==512','xyPulseRise[X_AXIS]==731 && e==49')
+        return replace(text,'distance>=5.f && distance<=45.f','distance>=0.48f && distance<=4.32f')
     if path.name=='start-line-motion-case.inc' and group in ('wide','switch'):
         # The longest input lasts 150 s. Extend only the fixture's call limit.
         return replace(path.read_text(),'++timer1Calls < 500000','++timer1Calls < 1200000')
@@ -128,7 +149,7 @@ def run(root,group,variant):
         sys.path.insert(0,str(tmp/'research/task0044-lookahead'))
         from trace_replay import replay
         trials=list(cases(group))
-        assert len(trials)==SIZES[group]
+        assert len(trials)==(STARTUP_SIZE if group=='startup' else SIZES[group])
         results=replay((),capacity=40,schedules=map(stimulus,trials))
     rows,jumps=[],[]
     for line in results.splitlines():
@@ -139,7 +160,8 @@ def run(root,group,variant):
             jumps=[]
     assert len(rows)==len(trials) and not jumps
     for case,(v,rates) in zip(trials,rows):
-        assert v[:6]==[40,case[-1],*case[3:6],min(v[14],6857)-761]
+        samples=585 if group=='startup' else min(v[14],6857)-761
+        assert v[:6]==[40,case[-1],*case[3:6],samples]
         assert v[15]==v[16]-v[17] and v[18]<=v[19]
         assert [i for i,_ in rates]==(list(range(case[4],case[4]+6)) if group=='jump' else [])
         print(json.dumps([case,v+[r for _,r in rates]]))

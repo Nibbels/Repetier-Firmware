@@ -2,7 +2,7 @@
 
 Supply #2962, test archive, exact candidate commit and ZIP SHA-256.
 Use PYTHONPATH=tools/task0032:tools/task0034. Only the reviewed rest
-search may differ in the 200 retained sketch inputs. Nothing here
+search and (after #304) the pinned admission filter may differ. Nothing here
 establishes indirect register writes, a stack proof or a WCET.
 """
 from hashlib import sha256
@@ -19,6 +19,8 @@ import irq_pending
 REFERENCE = '7b837f331805219ab5162a3d00baf919281d3099'
 BASE = 'bd70c66991aa5f4f55c595b81de1572428250aca973e1caeadeabd481f559b6a'
 SOURCE = '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f'
+JUNCTION = ('64d550f107d5b18dbac521a303d33ff234848ae8','1fa3f5aab97491c408dea578ddb31a28df020e7a')
+REFILL = '55a223425c069efd233bc2d09a13604f26657381cb99b0dd90b72fe684589ad9'
 
 
 def inspect(z,sha):
@@ -69,11 +71,12 @@ def compare(ref,path,sha,digest):
         for name in h3.ctl.BOARDS:
             u,v=h3.sources(old,name),h3.sources(new,name)
             assert len(u)==200 and u.keys()==v.keys()
-            changed = [k for k in u if u[k]!=v[k]]
-            assert changed==([] if sha==REFERENCE else ['MotionNumericDomain.h'])
-            header=v['MotionNumericDomain.h'].split(b'\n',1)[1]
-            if sha!=REFERENCE:
-                assert sha256(header).hexdigest()==SOURCE
+            expected = {} if sha==REFERENCE else {'MotionNumericDomain.h':SOURCE}
+            if sha!=REFERENCE and sha not in JUNCTION:
+                expected['MotionPlanner.cpp']=REFILL
+            assert {k for k in u if u[k]!=v[k]}==set(expected)
+            for key,source in expected.items():
+                assert sha256(v[key].split(b'\n',1)[1]).hexdigest()==source
             print(name,'search bytes/flash/static/conditional free',
                   resources(old,name,t0[name],a0[name]),resources(new,name,t[name],a[name]),flush=True)
             compare_caps(r0[name],r[name])
@@ -83,9 +86,9 @@ def compare(ref,path,sha,digest):
             # scan recomputes ELF, source fingerprint and write identities.
             with patch.object(h3,'ELF',{name:t[name]['elf_sha256']}), \
                  patch.object(h3,'FLOW',a[name]['sourceOwnershipFingerprint']):
-                # RF1000 returns to the numbering before #302. X44
-                # changes only the two reviewed private owner numbers.
-                clones=None if sha==REFERENCE else {'RF2000-X44':(1213,1206)}
+                # RF1000 uses 1196/1197 again. Only the junction-only
+                # build needs the reviewed X44 owner renumbering.
+                clones=None if sha==REFERENCE else ({'RF2000-X44':(1213,1206)} if sha in JUNCTION else {})
                 after=h3.scan(new,name,False,clones)
             if before!=after:
                 print('removed',before-after,'added',after-before,flush=True)
