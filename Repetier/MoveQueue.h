@@ -11,15 +11,6 @@ public:
     static constexpr uint8_t warmupLines = 4;
     static_assert(warmupLines < capacity, "reserve a slot for the first move");
     static constexpr long warmupDelayTicks = 100000L; // historical planner refill delay
-    struct RemainingMotion {
-        float xyzMm;
-        float filamentMm;
-        float seconds;
-    };
-
-    // Foreground only. The result includes the unfinished part of the front move.
-    RemainingMotion remainingMotion() const;
-
     uint8_t count() const { return count_; }
     uint8_t readIndex() const { return readIndex_; }
     uint8_t writeIndex() const { return writeIndex_; }
@@ -90,7 +81,6 @@ public:
 private:
     static bool sameGrid(const PrintLine& a, const PrintLine& b);
     static uint32_t gridGain(const PrintLine& move);
-    static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
 
     PrintLine slots_[capacity];
     PrintLine* active_ = nullptr;

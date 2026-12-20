@@ -47,7 +47,11 @@ The [working-domain diagnostic](https://github.com/Nibbels/Repetier-Firmware/blo
 
 ### Querying buffered motion
 
-A 40-slot queue can cover very different lengths of time depending on the path and repeats. RemainingMotion is a foreground estimate, not a physical deadline or guarantee of refill. The old M3200 P14 query is not dispatched in this candidate; do not recommend it. See [MoveQueue](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/MoveQueue.h) and [G-code dispatch](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/GCodeCommands.cpp). Old 119-byte slot and queue-resource numbers belong to [historical measurements](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/docs/motion-timing.md#why-curves-can-hit-the-limit-first). The canonical #1679 RF1000 combined image reports 2237 bytes for PrintLine::queue; do not extrapolate stack headroom from a queue-size delta.
+[MoveQueue](../Repetier/MoveQueue.h) holds 40 physical slots. A slot may represent two matching moves. At 100 mm/s, forty 0.05 mm segments provide 20 ms of travel at constant speed. One 30 mm move provides 300 ms. Occupancy alone cannot distinguish a short remaining path from a long one.
+
+The [host replay](../tests/pause-sense-offset.cpp) owns the analytic reference for remaining XYZ distance, filament travel and time. It includes the unfinished front and counts a pending repeat once. It sums motion on both sides of task slots. The old M3200 P14 query remains unavailable.
+
+For a future [refill policy](../coordination/tasks/Task0032-paired-g1.md#annahmen-zur-gleichmäßigkeit), measure only the continuous executable prefix up to the next barrier. A useful low-cost candidate is to compare outstanding full primary steps with a threshold derived from the segment's maximum rate. Account for the partially elapsed first interval, repeats and progress since sampling. A long remainder can justify relaxing the supply throttle only. Preserve feed, axis, junction and stopping limits. Compare short and long moves at equal depth, including a long move near its end, before adopting a rule. The current [planner](../Repetier/MotionPlanner.cpp) still uses occupancy and measured admissions.
 
 ## Planner and executor boundary
 

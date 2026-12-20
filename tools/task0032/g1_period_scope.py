@@ -201,11 +201,12 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
           '455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
+        # The duration reference now lives only in the host replay.
         ('MoveQueue.h', None, None,
-         ('30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2' if current else
+         ('702a04fb329996669a4a19ca6632f64d2801f6771e5edde75d9485a2ba3eff70' if current else
           '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MoveQueue.cpp', None, None,
-         ('0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8' if current else
+         ('326e0e693f30a2067e45eb2c3ea0b6d23fb4a4e4e095a0b2ff8ad3190241c3f2' if current else
           '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
          ('340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f' if current else

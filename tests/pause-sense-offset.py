@@ -28,7 +28,7 @@ def main():
     ui_actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
     motion = (firmware / "Motion.h").read_text(encoding="utf-8")
     move_queue = (firmware / "MoveQueue.h").read_text(encoding="utf-8")
-    move_reserve = (firmware / "MoveQueue.cpp").read_text(encoding="utf-8")
+    queue_impl = (firmware / "MoveQueue.cpp").read_text(encoding="utf-8")
     move_planner = (firmware / "Motion.cpp").read_text(encoding="utf-8")
     planner = (firmware / "MotionPlanner.cpp").read_text(encoding="utf-8")
     executor = (firmware / "StepExecutor.cpp").read_text(encoding="utf-8")
@@ -180,7 +180,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         "MoveQueue PrintLine::queue;",
         section(move_planner, "QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
           .replace("PrintLine::prepareQueueMove(", "PrintLine::prepareQueueMoveActual(") + "}",
-        move_reserve[move_reserve.index("MoveQueue::RemainingMotion"):],
+        queue_impl[queue_impl.index("bool MoveQueue::storeRepeat("):],
         section(move_planner, "PrintLine::ActiveMove PrintLine::activeMove()", "\nvoid PrintLine::setAxisSteps("),
         section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);", "\nstatic bool queuedBrakeRequested()"),
         section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {", "\nuint32_t StepExecutor::armQueuedEnergy("),

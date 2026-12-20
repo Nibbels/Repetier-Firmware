@@ -238,7 +238,9 @@ UNIT = 1 << 23
 # to manifest, vMax, slot or E demand. This envelope does not bound the
 # physical service or retirement time.
 PINS = {
-    'Repetier/MoveQueue.cpp': '0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8',
+    # The analytic queue estimate moved into the host replay. Slot data,
+    # repeat admission and lookahead are unchanged.
+    'Repetier/MoveQueue.cpp': '326e0e693f30a2067e45eb2c3ea0b6d23fb4a4e4e095a0b2ff8ad3190241c3f2',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     # M360 reports the unchanged 127-byte host credit independently of RX capacity.
     # G1, 0349348b vs e85202a6. Reuse an unclipped, checked translation
@@ -262,7 +264,7 @@ PINS = {
     # Shared rest-cap search, same adjacent endpoints and projections.
     # No assumption of identical foreground timing.
     'Repetier/MotionNumericDomain.h': '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f',
-    'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
+    'Repetier/MoveQueue.h': '702a04fb329996669a4a19ca6632f64d2801f6771e5edde75d9485a2ba3eff70',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit
     # length, vMax and E ledger bound this manifest. Remeasure linked costs.

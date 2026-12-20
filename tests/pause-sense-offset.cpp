@@ -4548,10 +4548,95 @@ void moveQueue() {
     assert(queue.readIndex() == 3 && queue.writeIndex() == 3);
 }
 
+// Analytic reference for the host replay. Sum all queued motion, even
+// across task slots. A refill decision would need the continuous prefix.
+namespace QueueReference {
+struct RemainingMotion {
+    float xyzMm;
+    float filamentMm;
+    float seconds;
+};
+
+static float estimateSeconds(const PrintLine& move, uint32_t total, uint32_t left) {
+    const auto& ramp = move.stepProfile;
+    // The queue executor uses endpoint energy. Reconstruct the ETA ramps
+    // from the complete segment; an active front has already consumed some of it.
+    uint32_t acceleration, deceleration;
+    MotionPlanner::unfittedRampSteps(move, acceleration, deceleration);
+    MotionNumericDomain::fitRamps(acceleration, deceleration, total);
+
+    const uint32_t completed = total - left;
+    const uint32_t accelerating = completed < acceleration ? acceleration - completed : 0;
+    const uint32_t braking = left < deceleration ? left : deceleration;
+    const uint32_t cruising = left - accelerating - braking;
+
+    const float twiceAcceleration = 2.0f * move.lookahead.accelerationPrim;
+    const float startSquared = RMath::sqr(float(ramp.vStart));
+    float peak = RMath::min(float(ramp.vMax), float(F_CPU / StepExecutor::minimumStepIntervalTicks));
+    if (acceleration)
+        peak = RMath::min(peak, sqrtf(startSquared + twiceAcceleration * acceleration));
+    peak = RMath::max(1.0f, peak);
+
+    // Each ramp uses its average step rate under constant acceleration.
+    float seconds = cruising / peak;
+    if (accelerating) {
+        const float from = RMath::min(peak, sqrtf(startSquared + twiceAcceleration * completed));
+        seconds += 2.0f * accelerating / (from + peak);
+    }
+    if (braking) {
+        const float end = RMath::min(float(ramp.vEnd), peak);
+        const float endSquared = RMath::sqr(end);
+        const float from = braking == deceleration ? peak :
+            sqrtf(endSquared + (RMath::sqr(peak) - endSquared) * (float(braking) / deceleration));
+        seconds += 2.0f * braking / (from + end);
+    }
+    return seconds;
+}
+
+static RemainingMotion remainingMotion(MoveQueue& queue) {
+    uint8_t index, entries;
+    int32_t frontSteps;
+    bool second;
+    {
+        InterruptProtectedBlock lock;
+        index = queue.readIndex();
+        entries = queue.count();
+        const auto* active = queue.active();
+        frontSteps = active ? active->stepsRemaining : -1;
+        second = active && (active->flags & FLAG_REPEAT_DONE);
+    }
+
+    RemainingMotion result{};
+    for (uint8_t offset = 0; offset < entries; ++offset, MoveQueue::nextIndex(index)) {
+        const PrintLine& move = queue.slot(index);
+        if (move.flags & (FLAG_WARMUP | FLAG_QUEUE_TASK))
+            continue;
+        const int32_t total = move.delta[move.primaryAxis];
+        const int32_t left = offset == 0 && frontSteps >= 0 ? frontSteps : total;
+        const bool repeat = (move.flags & FLAG_REPEAT) && (offset || !second);
+        if ((left <= 0 && !repeat) || total <= 0)
+            continue;
+
+        const auto& lookahead = move.lookahead;
+        const float fraction = float(left) / total + (repeat ? 1.f : 0.f);
+        // In a closed grid slot distance has been retired. The time
+        // coordinate is still total primary steps divided by their rate.
+        const float scale = (move.joinFlags & FLAG_JOIN_GRID
+            ? float(total) / move.stepProfile.vMax : lookahead.distance / move.fullSpeed) * fraction;
+        result.xyzMm += sqrtf(RMath::sqr(lookahead.speedX) + RMath::sqr(lookahead.speedY)
+                              + RMath::sqr(lookahead.speedZ)) * scale;
+        result.filamentMm += fabsf(lookahead.speedE) * scale;
+        if (left>0) result.seconds += estimateSeconds(move, total, left);
+        if (repeat) result.seconds += estimateSeconds(move, total, total);
+    }
+    return result;
+}
+} // namespace QueueReference
+
 void moveReserve() {
     MoveQueue queue;
     const auto check = [&](float xyz, float filament, float seconds) {
-        const auto reserve = queue.remainingMotion();
+        const auto reserve = QueueReference::remainingMotion(queue);
         assert(std::abs(reserve.xyzMm - xyz) < 0.001f);
         assert(std::abs(reserve.filamentMm - filament) < 0.001f);
         assert(std::abs(reserve.seconds - seconds) < 0.0001f);
@@ -4616,7 +4701,7 @@ void moveReserve() {
     assert(MotionPlanner::prepareMove(mixed, mixedDistances, 100, queue));
     MotionPlanner::updateLookahead(queue);
     queue.publish(true);
-    const auto reserve = queue.remainingMotion();
+    const auto reserve = QueueReference::remainingMotion(queue);
     assert(std::abs(reserve.xyzMm - 5) < 0.001f);
     assert(std::abs(reserve.filamentMm - 10) < 0.001f);
     assert(reserve.seconds >= 0.399f);
@@ -4637,6 +4722,11 @@ void moveReserve() {
     check(1.0f,0.0f,0.2f);
     assert(queue.activateFront()==&triangle);
     triangle.stepsRemaining=5;
+    check(0.5f,0.0f,0.1f);
+    // A repeat shares the slot. Only its first pass owes a second full move.
+    triangle.flags |= FLAG_REPEAT;
+    check(1.5f,0.0f,0.3f);
+    triangle.flags |= FLAG_REPEAT_DONE;
     check(0.5f,0.0f,0.1f);
     triangle.stepsRemaining=1;
     check(0.1f,0.0f,2.0f/std::sqrt(2000.0f));

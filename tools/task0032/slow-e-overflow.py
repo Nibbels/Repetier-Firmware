@@ -173,7 +173,9 @@ PINS = {
     # resumes its queue. No terminal-cut or post-restart response is covered;
     # preserve all epoch premises and recompute actual linked costs.
     "PrintJob.h": "a932ce540a9db67ccdafffea6ed4e7e32bcbf013",
-    "MoveQueue.h": "f6306ccb991e2c7993a47d3c04846b837f060f07",
+    # Only the host estimate type and method declarations left this header.
+    # Queue storage, publication, retirement and E ownership are unchanged.
+    "MoveQueue.h": "595566756825fde548c893315297871709c67703",
     "ZMotion.cpp": "9a5fe0680cfb89758306eb27948c9bc99e29a767",
     # Task0043 adds only the read-only applied/target equality query.
     "ZMotion.h": "6d5f0cd98c18780f5736e4b10227b33378f66c3b",
