@@ -6,6 +6,7 @@ A full ring can stall one decoded request. No more accumulate behind it.
 The 32 and 120 ms stalls follow admissions 256, 512 and 768.
 The periodic 22 ms stall follows every eighth admission after prefill. Input is a
 straight 50 mm X stroke, 1,000 moves of 50 um with 2 mm total filament.
+The sparse profile uses 1,000 moves of 110 um with 4.4 mm of filament.
 
 For 5..45 mm sample the completed X rate at each rising edge. Sum absolute
 rate changes, count transitions from falling to rising across plateaus and
@@ -33,14 +34,16 @@ CASES = (
     # A 9 ms clock delta or a periodic pause used to reset the estimate.
     ("slow-boundary", 60, 8125, 1000, 0),
     ("periodic-gap", 60, 1100, 8, 22000),
+    ("sparse", 60, 32000, 1000, 0),
 )
 
 
 def schedules(profiles):
-    for _, speed, interval, burst, pause in profiles:
-        values = " ".join(f"{10+i/20} 10 {i/500} {speed*60}" for i in range(1, 1001))
+    for name, speed, interval, burst, pause in profiles:
+        chord = 110 if name == "sparse" else 50
+        values = " ".join(f"{10+i*chord/1000} 10 {i*chord/25000} {speed*60}" for i in range(1, 1001))
         for advance in (0, 20):
-            yield f"0 1000 0 {advance} 10 10 0 {interval} {burst} {pause} {values}\n"
+            yield f"{int(chord != 50)} 1000 0 {advance} 10 10 0 {interval} {burst} {pause} {values}\n"
 
 
 def main():
@@ -68,7 +71,13 @@ def main():
             (samples, low, high, variation, valleys, stops, empty, warmups, idle,
              x, e, fwd, rev, ticks, end) = cfg[5:]
             assert samples == 6096 and 0 <= low <= high and variation >= high-low
-            assert x == 7619 and e == fwd-rev == 512 and 0 <= idle < ticks <= end
+            assert (x, e) == ((16762, 1126) if name == "sparse" else (7619, 512))
+            assert e == fwd-rev and 0 <= idle < ticks <= end
+            if capacity == 40 and name == "sparse":
+                # One startup drain may occur. The eight-interval estimator
+                # alone repeatedly ran dry before taking its first sample.
+                assert empty <= 1 and not stops and rev <= 6
+                assert variation/152.38 < 65 and 980*interval*16 <= ticks < 1.05*980*interval*16
             if name == "drain":
                 assert empty == stops == 3 and warmups == 12 and idle > 0 and low == 0
             elif name in ("local", "steady"):

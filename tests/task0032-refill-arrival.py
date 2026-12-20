@@ -254,10 +254,10 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # The exact one-step projection can change lead, not the rounded
     # base E or publication order. No timing or lead transfer here.
-    # Short XY supply now measures up to one second per eight intervals.
+    # XY supply includes a low-depth seed and eight-interval measurements.
     # Both low-fill and supply ceilings still precede publication. Use the
     # actual manifest vMax and geometry. No supply, service or timing reuse.
-    'Repetier/MotionPlanner.cpp': 'c0178de1c011a2da9737c908bab344bff8b1125a18c6229d96d722dd1b3dff6b',
+    'Repetier/MotionPlanner.cpp': '05e3751274fe29bc378b84d95fb19d7387428a872a5cc92d26fa2a1751be0905',
     'Repetier/MotionNumericDomain.h': '82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119',
     'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat

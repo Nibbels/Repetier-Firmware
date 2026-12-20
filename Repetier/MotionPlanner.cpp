@@ -86,12 +86,15 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
             supply.count=0;
             return;
         }
-        if (++supply.count<9) return;
-
-        // Measure the whole window once. A single delayed command counts
-        // toward the average instead of discarding the estimate for eight more commands.
-        // 16..256 steps in 4..1000 ms, shorter windows lack resolution.
+        // A single queued entry may run out before eight arrivals. Seed
+        // once from the first interval, with the same minimum sample rate
+        // as a full window (2 steps / 125 ms = 16 steps / 1000 ms).
         const uint16_t elapsed=uint16_t(now-supply.windowStart);
+        const bool seed=!supply.rate && queued==1 && supply.count==1 && elapsed<=125;
+        if (++supply.count<9 && !seed) return;
+
+        // Include delayed admissions in the average. Sub-4 ms observations
+        // lack clock resolution. At most 256 steps / 4 ms fits uint16_t.
         uint16_t sample=elapsed>=4 ? uint32_t(supply.steps)*1000/elapsed : 0;
         if (sample>31250) sample=31250;
         // Approach a shortage twice as fast as a burst. Both operands
