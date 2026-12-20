@@ -441,6 +441,10 @@ static void queueCandidateReplay(){
            queueSlots,queueRestarts);
 }
 int main(){
+    for (int32_t distance : {1,2,7,20,21,65,251,4096,200})
+        for (int sign : {1,-1}) for (uint16_t endpoint : {uint16_t(790),uint16_t(990)})
+            trial(X_AXIS,false,sign,0,false,15238,endpoint,228570,distance);
+    printf("H4 36 symmetric direct profiles PASS\n");
 #ifdef RFX_PANEL_JOG_PROFILE
     // Panel clicks and released holds start and end at rest. Exercise the
     // shortest slot and the lowest representable rest-to-rest rate.

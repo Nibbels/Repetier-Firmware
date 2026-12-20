@@ -1,0 +1,37 @@
+name: Task0032 scan rate and guarded period transfer
+on:
+  push:
+    branches: [task/Task0032-e-wait-checks]
+    paths: ['.github/workflows/task0032-scan-transfer.yml', 'tools/task0032-point5/scan_*.py']
+permissions:
+  contents: read
+jobs:
+  scan:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MERGE: '67dfd05ec956c7ec7939debe17346897646fde0e'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          path: diagnostics
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.MERGE }}
+          path: accepted
+      - name: Require exact sources and prove the five missed counterexamples independently
+        run: |
+          test "$(git -C accepted rev-parse HEAD)" = "$MERGE"
+          test "$(git -C accepted rev-parse HEAD:tests/task0034-guarded-drive.cpp)" = f7ff5e55178e1300cb93a78528f637fa4cd847b7
+          python3 -B diagnostics/tools/task0032-point5/scan_negative.py accepted diagnostics/tests/task0034-guarded-drive.cpp
+      - name: Test the actual rate, preparation count and period sequence with an independent oracle
+        run: |
+          cp diagnostics/tests/task0034-guarded-drive.{cpp,py} accepted/tests/
+          python3 -B accepted/tests/task0034-guarded-drive.py
+          python3 -B diagnostics/tools/task0032-point5/scan_real.py accepted
+      - name: Check legacy distances against the current single-slot energy paths
+        run: |
+          python3 -B diagnostics/tools/task0032/current-direct-energy-replay.py --source accepted/Repetier --candidate accepted/Repetier --out "$RUNNER_TEMP/direct"
