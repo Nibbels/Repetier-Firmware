@@ -129,6 +129,39 @@ Die gröberen Rechnungen mit 1.478 bzw. 1.462 Takten bleiben als Gegenproben erh
 
 **Bei Ankunft zwischen der Timer1-Auswahl und der ersten Freigabe** reichen für Leerlauf oder CMP mit E und PWM einschließlich Tasten höchstens 1.252 Takte. Für die regulären Pfade ohne E-Rest-Wartezweig mit einem PWM-Dienst einschließlich Tasten sind es höchstens 1.115. Die jeweilige Zahl der Öffnungen reicht bis zur RX-Auswahl innerhalb von Timer1.
 
-**Offene Fälle.** Weitere ADC- und Heizereignisse, Kompensationswechsel, längere Vordergrundsperren, belegter FIFO, Folgedaten und der dauerhafte Hostbetrieb bleiben getrennt zu untersuchen.
+**Anschlussprüfung.** Die folgenden [Empfangsketten](#empfangsketten-und-belegter-fifo) behandeln zusätzliche Kombinationen. Beliebige Überlagerungen und der dauerhafte Hostbetrieb bleiben offen.
 
 [Beide Kombinationen auf vier Boards](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562201276) · [Schrittwiederholung mit E](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50561561504) · [Erste UART-Prüfung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560004079) · [Gemeinsamer Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560114566) · [Warmup und alle vorherigen Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560464509). Diagnosezweig `task/Task0032-joint-closeout`, unverändertes AVR-Archiv #2943. Dauerhafte E-Bedienung, Rückstandsalter, P0 und unabhängige Prüfung bleiben offen. Keine Hardwarefreigabe.
+
+## Empfangsketten und belegter FIFO
+
+Der [Ereignisprüfer](https://github.com/Nibbels/Repetier-Firmware/blob/645f2f64590b0d50f06bfb53c39e7df62edfbc28/tools/task0032-wait-events.py) und der [UART-Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/645f2f64590b0d50f06bfb53c39e7df62edfbc28/tools/task0032-wait-rx.py) liefen auf [allen vier Boards](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50563422737) mit dem unveränderten Archiv #2943. Es gelten die obigen Bedingungen für den ungestörten Druck. Die Direktbewegung bleibt inaktiv. Der Empfangspuffer im USART und der Softwarering sind getrennte Größen.
+
+**Ein bereits ungelesenes Byte.** Das zweite Zeichen wird während eines PWM-Dienstes einschließlich seines Eintritts fertig. Heizrahmen, Kompensationswechsel und Tasten sind in den zulässigen Kombinationen enthalten. Die ADC-Veröffentlichung ist hier ausgeschlossen. PWM und RX kehren direkt in den Vordergrund zurück. Bis zur jeweils nächsten Freigabe vergehen höchstens fünf Takte. Kein anderer Dienst greift ein.
+
+| Board | Erstes Lesen ab zweitem Zeichen | Zweites Lesen ab zweitem Zeichen |
+|---|---:|---:|
+| RF1000 | 615 | 706 |
+| RF2000 und v2 | 629 | 720 |
+| RF2000-X44 | 637 | 728 |
+
+Auf X44 ergeben 599 Takte PWM, fünf Takte bis zur Auswahl und 33 Takte bis UDR zusammen 637. Bis zum dritten Zeichen bleiben **drei Takte** bei nominell 640 Takten je Zeichen. Das zweite Lesen liegt vor dem vierten Zeichen. Mit zusätzlicher ADC-Veröffentlichung reicht diese Abschätzung nicht.
+
+**Zunächst leerer FIFO.** Eine Kette beginnt ohne älteren RX-Dienst. Ein Folgebyte gehört dazu, wenn es bis einschließlich RETI des vorigen RX-Dienstes vollständig ankommt. Die genannten Dienste dürfen im gesamten betrachteten Abschnitt bis zur Rückkehr oder Frist jeweils höchstens einmal eingreifen, einschließlich eines Überhangs. Angegeben sind die Maxima je Spalte über alle Boards in CPU-Takten.
+
+| Eintritt und Konkurrenz | Höchstens so viele TOV3-Behandlungen in PWM | Erste UDR-Lesung | Letztes RX-RETI | Max. Zeichen je Kette |
+|---|---:|---:|---:|---:|
+| Vordergrund mit den nichtterminalen Sperren aus A73, nur RX | – | 1.228 | 1.457 | 3 |
+| Vordergrund und PWM | 2 | 1.242 | 1.477 | 3 |
+| Vordergrund, PWM, Timer0-Überlauf und TX | 1 | 1.248 | 1.483 | 3 |
+| Timer1 vor Leerlauf oder CMP, PWM | 0 | 1.172 | 2.171 | 4 |
+| Wie zuvor, ohne Heizrahmen und Tasten | 1 | 1.159 | 2.166 | 4 |
+| CMP und PWM ohne Tasten | 1 | 1.247 | 1.484 | 3 |
+| CMP und PWM ohne Kompensationswechsel | 1 | 1.224 | 1.461 | 3 |
+| CMP, ein E-Dienst und PWM ohne ADC-Veröffentlichung | 2 | 1.154 | 1.391 | 3 |
+
+Die Vordergrundfälle mit PWM erlauben je Freigabe höchstens fünf Takte im Vordergrund. Bei Timer1 muss das erste Byte spätestens zur ersten nutzbaren Freigabe anstehen. Der jeweilige Pfad kann bei der verfügbaren Zahl offener Instruktionen vor der letzten Lesung nicht enden. Jede abgeschlossene RX-ISR kostet einschließlich Eintritt höchstens 86 Takte. Für Zeichen i ab eins prüft der Lauf die Lesung vor (i+1) × 640 ab Kettenbeginn. Nach spätestens vier Zeichen liegt das letzte RETI vor i × 640. Ein späterer Empfang muss die Eintrittsbedingungen erneut erfüllen.
+
+Das alte TOV3-Flag kann schon bei Eintritt stehen. Jede Behandlung löscht es. Der nicht verschachtelte PWM-Dienst dauert bereits ohne diese Einschränkung weniger als eine Timer3-Periode. Höchstens ein neuer Überlauf ist möglich. Der Prüfer behält den längsten zulässigen Pfad je Ereigniskombination und Anzahl der Behandlungen. Grenzen von null oder eins sind zusätzliche Annahmen. Bei zwei sind einschließlich ADC-Veröffentlichung bis zu 1.199 Takte PWM nötig. Heizrahmen und Tastenabfrage schließen sich im geprüften Raster aus.
+
+**Weitere erste Lesungen.** Bei beliebiger Ankunft im Freigabepfad eines blockierten oder unterfüllten Eintrags, bei kurzem Wiederholungsweg und bei aktivem E-Rest gelten mit einem PWM-Dienst samt Heizrahmen höchstens 1.268, 1.248 und 1.221 Takte. Mit einem Kompensationswechsel anstelle des Heizrahmens sind es 1.203, 1.183 und 1.156. Die übrigen PWM-Zusatzereignisse sind in diesen sechs Fällen ausgeschlossen.
