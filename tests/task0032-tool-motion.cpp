@@ -90,6 +90,8 @@ struct InterruptProtectedBlock {
 #include "SenseOffsetControl.h"
 struct TemperatureController {
     float targetTemperatureC=0;
+    static bool autotuneActive(){return false;}
+    void invalidatePidCalibration(){assert(false);}
     uint8_t cutoff=120;
     void setTargetTemperature(float x){targetTemperatureC=x;}
     bool setBedEmergencyCutoff(uint8_t x){cutoff=x;return true;}
@@ -164,6 +166,8 @@ struct Printer {
     static float axisMaxFeedrate(unsigned a){return maxFeedrate_[a];}
     static void setAxisMaxFeedrate(unsigned a,float v){maxFeedrate_[a]=v;}
     static bool isMenuMode(unsigned){return menuPaused;}
+    static void beginSenseOffsetSelection(){}
+    static void setHomed(bool x,bool y,bool z){assert(!x && !y && !z);homed=false;}
     static bool isAxisHomed(unsigned){return homed;}
     static int32_t directSteps(unsigned){assert(false);return 0;}
     static bool toolHomingRequired(){return false;}
@@ -597,10 +601,154 @@ void runMicrostep(const std::string& name){
     printf("{\"name\":\"%s\",\"eepromWrites\":%u,\"eepromReads\":%u,\"driverWrites\":%u,\"settingsFault\":%s,\"terminal\":%s,\"directOwnerControl\":%s}\n",name.c_str(),device.programs-oldPrograms,ownerReads,driverWrites,settingsFaultLatched?"true":"false",Printer::printJob.terminal?"true":"false",directOwner?"true":"false");
 }
 
+// Decoded M206 with an idle, cold machine. Production edit and tool-motion
+// publication, unrelated branches forbidden. XYZ refresh is outside this test.
+struct GCode {
+    int32_t P,T,S;
+    float X;
+    bool hasP() const {return true;}
+    bool hasT() const {return true;}
+    bool hasS() const {return false;}
+    bool hasX() const {return true;}
+};
+bool idle(){return true;}
+bool heatersOff(){return true;}
+namespace BedMesh {bool setManualOffset(int32_t){assert(false);return false;}}
+namespace AccessoryOutputs {
+    void initializeBoardOutputs(){assert(false);}
+    void initializeCaseLight(){assert(false);}
+}
+TemperatureController& controller(uint8_t){assert(false);return heatedBedController;}
+struct LiveSettings {
+    uint8_t bedCutoff() const {return 0;}
+    bool applyDriveLimits(uint8_t,const uint8_t*,uint8_t,const Patch*,uint8_t){assert(false);return false;}
+    bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t){
+        assert(validBlock(id,data,n));
+        BlockDecoder d(id,data,n);
+        switch(id){
+#include "publish-tool.inc"
+        default:return true; // load ignores all non-tool blocks after real validation
+        }
+        return d.good();
+    }
+    void finishMotion(){Extruder::applyCurrentSettings();Printer::applyAdvanceSettings();}
+};
+#include "m206.inc"
+#include "ScanSettings.h"
+#include "CalibrationScan.h"
+uint32_t pending=AllAlerts;
+constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
+namespace CaseFan {void initialize(){assert(false);}}
+void reportRecovery(){}
+#include "load-full.inc"
+
+// A clean old image can contain two separately valid, incompatible records.
+// Bypass current edit guards to exercise the real restore/load path.
+void runLegacy(uint8_t tool,bool valid){
+    for(unsigned h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&heaters[h];
+    for(uint8_t i=0;i<NUM_EXTRUDER;++i)extruder[i].id=i;
+    const float feed=MotionNumericDomain::floatFromBits(valid?0x37f42403u:0x37f42402u);
+    assert(bool(PhysicalEClock::prepareInterval(feed,2))==valid);
+    auto factory=[=](uint8_t id,uint8_t* data,uint8_t n){
+        if(!FactoryDefaults(1,5)(id,data,n))return false;
+        BlockEncoder w(id,data,n);
+        if(id==ECalibration)w.f32(toolField(tool,0),2);
+        if(id==Extruder0Motion+tool){
+            w.f32(toolField(tool,3),feed);w.f32(toolField(tool,4),feed);
+        }
+        assert(validBlock(id,data,n));
+        return true;
+    };
+    using IO=ReadyByteIO<Device>;IO io(device);Storage<IO> store(io,configuredProfile());
+    assert(store.initialize(factory));
+    const auto prior=device.bytes;
+    const bool ready=loadFull(false,true);
+    if(valid){
+        assert(ready && loaded && outputsAdmitted && prior==device.bytes);
+        if(tool)assert(Extruder::selectExtruderById(tool));
+        assert(Printer::extrusionOutput.interval==PhysicalEClock::prepareInterval(feed,2));
+        assertHealthy();
+    }else{
+        // No default rewrite or output admission for a cross-block fault.
+        assert(!ready && !loaded && settingsFaultLatched && prior==device.bytes);
+        assertTerminal();
+    }
+}
+
+
+// At 4 steps/mm a feed of 0.00002 fits, at 2 it needs 6,250,000,000
+// Timer0 ticks. A group edit must consider the inactive tool as well.
+// pair 0 = both fail, 1 = live only, 2 = persisted only, 3 = positive control.
+void runClock(const std::string& path,uint8_t tool,unsigned pair){
+    const bool feed=path=="ui-feed" || path=="host-feed";
+    const bool sibling=path=="host-advance";
+    const bool mode=path=="mode";
+    const float limit=MotionNumericDomain::floatFromBits(0x37f42403u);
+    assert(!PhysicalEClock::prepareInterval(std::nextafter(limit,0.0f),2));
+    assert(PhysicalEClock::prepareInterval(limit,2));
+    const float low=pair==3?limit:0.00002f;
+    const float storedFeed=feed || (pair==1 && !sibling)?1:low;
+    const float liveFeed=feed || pair==2 || sibling?1:low;
+    const float storedSteps=feed && pair!=1?2:4;
+    const float liveSteps=(feed && pair!=2) || sibling?2:4;
+    seed(1,low,4,6000);
+    auto s=session();
+    const auto calibration=Patch::real(toolField(tool,0),storedSteps);
+    const auto motion=Patch::real(toolField(tool,3),storedFeed);
+    assert(s.patch(&calibration,1)==Result::Ok && s.patch(&motion,1)==Result::Ok);
+    auto& e=extruder[tool];e.stepsPerMM=liveSteps;e.maxFeedrate=liveFeed;
+    assert(PhysicalEClock::prepareInterval(storedFeed,storedSteps) && PhysicalEClock::prepareInterval(liveFeed,liveSteps));
+    Extruder::applyCurrentSettings();assertHealthy();
+    const auto bytes=device.bytes;
+    const auto prior=snapshot();
+    const unsigned before=device.programs, published=Printer::extrusionOutput.intervalPublications;
+    const uint32_t interval=Printer::extrusionOutput.interval;
+    const auto jerk=Extruder::motionJerk();
+    bool accepted=false;
+    if(mode){
+        microOperation=true;uid.changeMicrostepSetting(UI_ACTION_MICROSTEPS_E,-1);microOperation=false;
+        assert(waitCalls==1 && completedDrain);
+        accepted=driverWrites!=0;
+    }else if(path.compare(0,3,"ui-")==0){
+        editTool(actions[tool][feed?3:0],feed?-1:-2);
+        assert(waitCalls==1 && resultObserved);accepted=observedResult;
+    }else{
+        // Unlike the field-only panel, M206 publishes the full tool-motion
+        // block on any changed sibling, including Advance.
+        GCode com{address(toolField(tool,sibling?1:feed?3:0)),3,0,sibling?20:feed?low:2};
+        completedDrain=true;UIDisplay::ScopedActionExclusion guard(uid);
+        accepted=EEPROM::update(&com);
+    }
+    assert(!exclusionDepth && interruptsEnabled && !busy);
+    if(pair==3){
+        assert(accepted && device.programs>before);
+        assert(stored(tool,3)==low && e.maxFeedrate==low);
+        if(!sibling)assert(stored(tool,0)==2 && e.stepsPerMM==2);
+        else assert(stored(tool,1)==20 && e.advanceL==20);
+        if(mode)assert(driverWrites==2 && Drv8711::modes[E_AXIS]==4);
+        if(tool)assert(Extruder::selectExtruderById(tool));
+        assert(Printer::extrusionOutput.interval==PhysicalEClock::prepareInterval(low,2));
+    }else{
+        assert(!accepted && !driveDisabled && !driverWrites && Drv8711::modes[E_AXIS]==5);
+        assert(before==device.programs && bytes==device.bytes && prior==snapshot());
+        assert(interval==Printer::extrusionOutput.interval && published==Printer::extrusionOutput.intervalPublications);
+        assert(jerk==Extruder::motionJerk());
+    }
+    assertHealthy();
+}
+
 int main(int argc,char** argv){
     assert(argc==4);
     const std::string name=argv[1];const unsigned tool=unsigned(std::atoi(argv[2])),field=unsigned(std::atoi(argv[3]));
     assert(tool<2 && field<5);
+    if(name.compare(0,6,"clock-")==0){
+        if(tool<NUM_EXTRUDER){
+            if(name=="clock-legacy")runLegacy(tool,field==3);
+            else runClock(name.substr(6),tool,field);
+        }
+        printf("{\"name\":\"%s\",\"tool\":%u,\"pair\":%u,\"skipped\":%s}\n",
+            name.c_str(),tool,field,tool<NUM_EXTRUDER?"false":"true");return 0;
+    }
     if(name.compare(0,6,"micro-")==0){runMicrostep(name);return 0;}
     if((name=="store-field" || name=="ui-field" || name=="ui-fault-field") && tool>=NUM_EXTRUDER){
         printf("{\"name\":\"%s\",\"tool\":%u,\"field\":%u,\"skipped\":true}\n",name.c_str(),tool,field);return 0;
@@ -611,6 +759,7 @@ int main(int argc,char** argv){
     }
     if(name=="ui-high-feed")seed(90,80);
     else if(name=="ui-subunit-down" || name=="ui-subunit-up")seed(.75f,.1f);
+    else if(name.find("companion-mode-")==0)seed(1,1,4,6000);
     else if(name=="unrepresentable-period")seed(.0001f,1e-9f);
     else seed(name=="ui-field" || name=="ui-fault-field"?4:1);
     const unsigned before=device.programs;
@@ -703,12 +852,37 @@ int main(int argc,char** argv){
         if(name=="corrupt-stored" || name=="transport-fault" || name=="preflight-terminal")assert(device.programs==before);
         if(name=="terminal-before-publish")assert(device.injectedProgram>before && stored(0,3)==2 && extruder[0].maxFeedrate==1);
         if(name=="preflight-terminal")assert(device.injectedRead==address(schema[3]));
-    }else if(name=="thermal-during-apply" || name=="unrepresentable-period"){
-        if(name=="thermal-during-apply")injectThermalApply=true;
-        const float proposed=name=="thermal-during-apply"?2:1e-8f;
-        result=storeTool(0,Setting::Feedrate,proposed);
-        assert(!result);assertTerminal();assert(stored(0,3)==proposed && extruder[0].maxFeedrate==proposed);
-        if(name=="unrepresentable-period")assert(Printer::motionFault && !Printer::extrusionOutput.interval && Printer::axisMaxFeedrate(E_AXIS)==0 && Extruder::motionJerk()==0);
+    }else if(name.find("companion-")==0){
+        const bool host=name.find("host")!=std::string::npos;
+        const bool mode=name.find("mode")!=std::string::npos;
+        const bool broken=name.find("corrupt")!=std::string::npos;
+        const auto addr=address(schema[mode?3:0]);
+        if(broken)device.bytes[addr]^=1;
+        else device.terminalOnRead=addr;
+        const auto bytes=device.bytes;
+        if(host){
+            GCode com{address(schema[3]),3,0,2};
+            completedDrain=true;UIDisplay::ScopedActionExclusion guard(uid);
+            result=EEPROM::update(&com);
+        }else if(mode){
+            microOperation=true;uid.changeMicrostepSetting(UI_ACTION_MICROSTEPS_E,-1);microOperation=false;
+            assert(waitCalls==1 && completedDrain);result=driverWrites!=0;
+        }else result=storeTool(0,Setting::Feedrate,2);
+        if(broken)assert(settingsFaultLatched);
+        else assert(device.injectedRead==addr);
+        assert(!result && !driverWrites && !driveDisabled);
+        assertTerminal();assert(snapshot()==prior && device.programs==before && device.bytes==bytes);
+    }else if(name=="thermal-during-apply"){
+        injectThermalApply=true;
+        result=storeTool(0,Setting::Feedrate,2);
+        assert(!result);assertTerminal();assert(stored(0,3)==2 && extruder[0].maxFeedrate==2);
+    }else if(name=="unrepresentable-period"){
+        assert(!storeTool(0,Setting::Feedrate,1e-8f));
+        assertHealthy();assert(snapshot()==prior && device.programs==before);
+        // Keep the independent terminal protection even after preflight rejects the edit.
+        extruder[0].maxFeedrate=1e-8f;
+        Extruder::applyCurrentSettings();
+        assertTerminal();assert(Printer::motionFault && !Printer::extrusionOutput.interval && Printer::axisMaxFeedrate(E_AXIS)==0 && Extruder::motionJerk()==0);
     }else if(name=="ui-wait-rejected"){
         waitAccepted=false;editTool(actions[0][3],1);
         assert(!resultObserved && waitCalls==1 && exclusionDepth==0 && snapshot()==prior && device.programs==before);assertHealthy();
