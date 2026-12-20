@@ -2,7 +2,7 @@ name: Task0032 V1 refill and X prefix budget
 on:
   push:
     branches: [task/Task0032-e-wait-checks]
-    paths: ['.github/workflows/task0032-ew-x.yml', 'tools/task0032-x-budget.py', 'tools/task0032-y-queue.py']
+    paths: ['.github/workflows/task0032-ew-x.yml', 'tools/task0032-x-budget.py', 'tools/task0032-x-history.py', 'tools/task0032-y-queue.py']
 permissions:
   contents: read
   actions: read
@@ -39,3 +39,5 @@ jobs:
           export PYTHONPATH="$GITHUB_WORKSPACE/accepted/tools/task0032"
           "$RUNNER_TEMP/analysis/bin/python" tools/task0032-x-budget.py \
             "$RUNNER_TEMP/firmware.zip" accepted tools/task0032-y-queue.py "$TARGET_SHA" "$ZIP_SHA"
+      - name: Evaluate the historical 0.2 mm example and actual XEF frame sizes
+        run: python3 -B tools/task0032-x-history.py accepted tools/task0032-x-budget.py tools/task0032-y-queue.py

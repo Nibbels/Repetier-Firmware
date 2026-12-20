@@ -67,3 +67,16 @@ Die [vier vollständigen V1-Spuren](https://github.com/Nibbels/Repetier-Firmware
 | RF2000-X44 | 8.565.338 | 9.490.840 | 617 bis 2.043 |
 
 Schon die angeforderten Abstände entsprechen 90,0 bis 90,3 Prozent der jeweiligen Flankenzeit. Die beobachteten 617 Takte umfassen mehr als den strukturellen Eintritt und dürfen nicht als allgemeines Minimum von der Timeranforderung abgezogen werden.
+## Was bedeutet das Beispiel mit 40 Bytes?
+
+Das [historische Rechenbeispiel](../../docs/motion-timing.md) setzt für 0,2 mm Sehnen bei 100 mm/s je 40 Bytes an. Dann entsprechen 500 Bewegungen/s rechnerisch 20.000 B/s. Das ist keine Angabe zur Größe eines konkreten binären G1. Der [Zusatzversuch](../../tools/task0032-x-history.py) erzeugt für X, E und F jeweils 800 nummerierte V1- und V2-Rahmen. BinaryFrame prüft Länge und Prüfsumme, auch mit je einem verfälschten Byte. Die tatsächlichen Längen sind 19 und 22 Bytes. Keine Übertragung an einen Drucker.
+
+RF2000, X = i/5, E = i/80, F6000 bei voller Queue. Im Host-Planer benötigen N79 bis N206 genau 3.901 X-Schritte mit je 1.051 angeforderten Takten. Die anfängliche Strecke zum ersten absoluten Ziel liegt außerhalb dieses Fensters. Bei sofortigem Nachschub sowie mit modellierten Abständen für 19, 22 und 40 Bytes bei 20.000 B/s stimmt die Rechnung überein.
+
+| Rahmen | Bytes je Zeile | Sollrate bei 499,518 G1/s | Budget für 800 G1 bei 20.000 B/s |
+|---|---:|---:|---:|
+| V1 | 19 | 9.490,85 B/s | 12.160.000 Takte |
+| V2 | 22 | 10.989,40 B/s | 14.080.000 Takte |
+| Früheres Zahlenbeispiel | 40 | 19.980,73 B/s | 25.600.000 Takte |
+
+Die längere Folge endet bei X160. Selbst wenn die ersten 64 und die letzten 90 G1 unberechnet bleiben, enthalten die verbleibenden 646 Bewegungen 19.688 X-Flanken. Die letzten 90 erlauben zwei Befehle im FIFO, einen in Ausführung, 40 doppelt belegte Queueplätze sowie sieben weitere Zeilen für 127 Byte Kredit. Ohne einen einzigen Segmentübergang bleiben 19.042 Innenabstände. Die geforderten 20.013.142 Takte überschreiten bereits beide binären Budgets. Mit unverändertem Anker und der getrennt hergeleiteten Untergrenze von 318 Takten ergeben sich mindestens 26.068.498 Takte, auch über dem hypothetischen 40-Byte-Budget. Dies gilt für diese Befüllung und diesen Weg. Der Vergleich begrenzt die benötigte Datenrate der konkreten Bewegung. Er liefert keine allgemeine Kapazitätsgrenze des Empfängers.
