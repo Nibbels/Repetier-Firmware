@@ -196,12 +196,15 @@ __attribute__((noinline)) bool Printer::prepareDestinationSteps(uint8_t axis, Mo
     if (!finite(targetMM) || !finite(target.remainderMM(axis)) ||
         !finite(direct) || !finite(endstop) || !finite(float(limit)) ||
         !finite(translated)) return false;
-    if (translated >= limit) {
+    const bool clamped = translated >= limit;
+    if (clamped) {
         targetMM = limit - direct;
         target.setMachineMM(axis, targetMM);
+        if (!finite(targetMM)) return false;
     }
-    if (!finite(targetMM)) return false;
-    if (axis < Z_AXIS) {
+    // With zero offset the validated translation is still below the limit.
+    // After clamping, keep the second limit test and its jog side effects.
+    if (axis < Z_AXIS && (clamped || bits(correction.offsetMM(axis)) != 0)) {
         const float corrected = targetMM + correction.offsetMM(axis);
         if (!finite(corrected) || !finite(corrected + direct)) return false;
         bool clipped = false;
