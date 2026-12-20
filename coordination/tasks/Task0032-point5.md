@@ -14,7 +14,7 @@
 
 Die kleinste Überlaufreserve beträgt für diese Pfade 1.022 Takte. Für die [Rechnung mit Aufrufgrenze oder Dreierbedingung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) bleiben es 68 Takte, für den engeren Bewegungstest gilt weiter die Grenze von 14.422 Takten. Die Firmware ist unverändert. Die acht Takte aus der Phasensuche beziehen sich auf andere Lastfolgen als die sechs Takte aus der Wartepfadrechnung. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
 
-**Nächster technischer Schritt.** Den übrigen G1-Aufwand und die einzelnen Interruptquellen in N79–206 getrennt messen. Die bestehende Verrechnung eines einzelnen E-Rückschritts erhalten. OCR0B bleibt bei 64.
+**Nächster technischer Schritt.** Doppelte Rechenarbeit bei XYZ-Zielen und Vorschub isoliert prüfen. Beim Vergleich dieselben Ankunftszeiten und zusätzlich die neuen ungünstigsten Phasen verwenden. Die bestehende Verrechnung eines einzelnen E-Rückschritts erhalten. OCR0B bleibt bei 64.
 
 ## Prüfung der Abschlussbedingungen auf #2943
 
@@ -72,7 +72,29 @@ Alle 4.864 Bytes je Lauf wurden gelesen und dem Softwarering entnommen. 248 Send
 | RF2000v2 | 1.000.416 | 1.032.946 | 2.149.577 | 3.608.147 | 1.486.863 | 9.277.949 |
 | RF2000-X44 | 796.300 | 1.034.826 | 2.151.922 | 3.613.672 | 1.461.505 | 9.058.225 |
 
-Bereits die übrige G1-Arbeit überschreitet auf jedem Board das gesamte Budget von 1.945.600 Takten. Die Interrupts für sich genommen ebenfalls. Daraus folgt keine Untergrenze für einen geänderten Ablauf. Enthaltene Wartearbeit und vom Compiler integrierte Nachschubberechnungen sind nicht einzeln aufgelöst. Vor einer Änderung die restliche G1-Arbeit weiter aufteilen und den Anteil des Timer1 von E, UART und PWM trennen.
+Bereits die übrige G1-Arbeit überschreitet auf jedem Board das gesamte Budget von 1.945.600 Takten. Die Interrupts für sich genommen ebenfalls. Daraus folgt keine Untergrenze für einen geänderten Ablauf. Enthaltene Wartearbeit und vom Compiler integrierte Nachschubberechnungen sind nicht einzeln aufgelöst.
+
+**Aufteilung der übrigen G1-Arbeit.** Der [Vergleich auf vier Boards](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50565965155) verwendet dieselben 128 Befehle. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/87bbd9d46f92d51f64d976dc9671bc445efaa69f/tools/task0032-v1-detail.py) zieht für jeden beobachteten Aufruf die Zeit seiner direkten Kinder ab. Die beiden schon ausgewiesenen Blöcke Vorbereitung und Lookahead bleiben jeweils vollständig zusammen. Die Zeilensummen in Takten stimmen mit der Spalte „Übrige G1-Arbeit“ überein.
+
+| Board | XYZ-Ziele | prepareQueueMove ohne Kinder | Übrige Befehlsausführung | extendLookahead ohne Kinder | E-Schritte | Geometrie | Weitere Aufrufe |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RF1000 | 558.465 | 516.423 | 347.602 | 282.077 | 227.054 | 99.587 | 116.224 |
+| RF2000 | 558.977 | 523.626 | 350.930 | 280.863 | 227.054 | 99.587 | 140.800 |
+| RF2000v2 | 558.465 | 529.164 | 350.930 | 252.933 | 217.682 | 99.603 | 140.800 |
+| RF2000-X44 | 558.465 | 516.308 | 347.602 | 286.666 | 227.054 | 99.603 | 116.224 |
+
+Je Befehl entfallen auf die drei XYZ-Ziele im Mittel 4.363 bis 4.367 Takte. Die letzte Spalte enthält die Koordinatenübernahme (63.232 Takte), die Kalibrierprüfungen (48.128 oder 72.704) und 128 Aufrufe von `waitForFreeLine` mit zusammen 4.864 Takten. Damit kostet die Platzprüfung hier im Mittel 38 Takte. Eine Änderung der Wartepolitik hätte für diese Spur wenig Potenzial. Inline-Code und unbeobachtete Aufrufe verbleiben im jeweiligen Elternblock.
+
+**Interrupts im selben Zeitfenster.** Der Prüfer schneidet die Aufrufe an beiden Fenstergrenzen ab und rechnet verschachtelte Dienste nur ihrem eigenen Vektor zu. Die Zeilensummen stimmen mit der Spalte „Interrupts“ überein.
+
+| Board | Timer1 | E | PWM | Überlauf | UART RX | UART TX |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 2.576.347 | 65.463 | 672.171 | 44.385 | 199.424 | 82.030 |
+| RF2000 | 2.495.481 | 66.487 | 695.924 | 44.305 | 199.424 | 82.030 |
+| RF2000v2 | 2.511.827 | 56.522 | 712.999 | 45.345 | 199.424 | 82.030 |
+| RF2000-X44 | 2.517.845 | 63.343 | 706.725 | 44.305 | 199.424 | 82.030 |
+
+Timer1 belegt 69,6 bis 70,8 % der Interruptzeit und überschreitet allein das Zielbudget. Je Board wurden 2.432 RX- und 1.131 TX-Aufrufe erfasst. Der RX-Anteil entspricht 82 Takten pro Byte. Das sind beobachtete Zeiten im Modell. Die kürzere G1-Rechnung kann auch die Lage der Interrupts und die tatsächliche Bewegung ändern.
 
 ### H3 und H4 · Abschaltung und Weitergabe
 
