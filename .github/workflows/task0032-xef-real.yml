@@ -1,8 +1,8 @@
-name: Task0032 XEF print flow and physical edge intervals
+name: Task0032 V2 wire bursts, queue waits and shared G1 costs
 on:
   push:
     branches: [task/Task0032-e-wait-checks]
-    paths: ['.github/workflows/task0032-xef-real.yml', 'tools/task0032-xef-real.py', 'tools/task0032-print-flow.py']
+    paths: ['.github/workflows/task0032-xef-real.yml', 'tools/task0032-xef-real.py', 'tools/task0032-wire-work.py']
 permissions:
   contents: read
   actions: read
@@ -14,11 +14,11 @@ jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        mode: [v1-100, v2-100, v2-75, v2-20k]
+        mode: [v2-100, v2-75, v2-20k]
         board: [RF1000, RF2000, RF2000v2, RF2000-X44]
     steps:
       - uses: actions/checkout@v7.0.1
@@ -38,4 +38,4 @@ jobs:
           cd "$RUNNER_TEMP"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
           python3 "$GITHUB_WORKSPACE/tools/task0032/pwm_direct.py"
-          python3 "$GITHUB_WORKSPACE/tools/task0032-print-flow.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}
+          python3 "$GITHUB_WORKSPACE/tools/task0032-wire-work.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}
