@@ -22,7 +22,10 @@ from zipfile import ZipFile
 
 
 BOARD = "RF1000"
-CASES = ("steady25", "steady50", "four15plus80", "fast", "jump")
+BASE_CASES = ("steady25", "steady50", "four15plus80", "fast", "jump")
+PAIRS = {f"two25plus{ms}": ms for ms in
+         (120, 125, 130, 140, 150, 160, 170, 175, 180, 190, 200, 250)}
+CASES = BASE_CASES + tuple(PAIRS)
 
 
 def load(args):
@@ -68,6 +71,8 @@ def schedule(case, scale):
         # third offer, but the idle interval is shorter than motor relaxation.
         return [(0, 2 / scale), (80, 4 / scale)] + [
             (150 + 4*i, (4 + 64*(i+1)) / scale) for i in range(4)]
+    if case in PAIRS:
+        return [(25*i + PAIRS[case]*(i//2), (i+1)/20) for i in range(96)]
     if case == "four15plus80":
         # 0, 15, 30, 45, 140, ... ms. The gap adds 80 ms to a normal interval.
         return [(15*i + 80*(i//4), (i+1)/20) for i in range(96)]
@@ -108,6 +113,12 @@ def replay(timed, img, case):
         foreground += sum(phases.values())
         rows.append(dict(line=line, tick=c.publication, late=actual-due, **c.estimate))
     admitted = c.cy
+    if case in PAIRS:
+        # The 150 ms control has 13 pending moves on #304. Simulate the
+        # backlog first, then use the same one-second final drain as usual.
+        while timer.depth > 3:
+            assert timer.next_due() < admitted + 9*hz
+            timer.advance_to(max(c.cy, timer.next_due()))
     timer.finish()
     assert timer.stopped() and not c.grid.open and not c.grid.expected
     assert c.cy == foreground + timer.irq_cycles + timer.idle_cycles + timer.drain_cycles
@@ -165,7 +176,7 @@ def main():
     if not set(args.cases) <= set(CASES):
         parser.error("Choose from " + ", ".join(CASES))
     timed, img, identity = load(args)
-    for case in args.cases or CASES:
+    for case in args.cases or BASE_CASES:
         print(json.dumps({**identity, **replay(timed, img, case)}, sort_keys=True), flush=True)
 
 

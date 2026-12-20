@@ -1,6 +1,6 @@
 """Reproduce the low-fill comparisons with the actual production sources.
 
-Pass a source tree and one of basic, extended, wide, jump, switch, startup. Optional third
+Pass a source tree and one of basic, extended, wide, jump, switch, startup or burst. Optional third
 argument linear or short applies a rejected policy to a disposable copy
 of #303/#304. Use the same script on both trees. See task0032-print-sweep
 for the meaning of the first twenty counters. No real-time claims.
@@ -14,7 +14,7 @@ import tempfile
 
 SWEEP = runpy.run_path(str(Path(__file__).with_name('task0032-print-sweep.py')))
 SIZES = dict(basic=2017,extended=2394,wide=1152,jump=432,switch=896)
-STARTUP_SIZE = 612
+UNPRIMED = dict(startup=612,burst=8400)
 
 
 def cases(group):
@@ -24,6 +24,12 @@ def cases(group):
             for batch in (2,4,8,16):
                 for gap in (0,16000,32000,64000,80000,96000,120000,150000,250000):
                     yield 'coldstart',50,60,us,batch,gap,'straight',20
+    if group=='burst':
+        for steps in (2,3,7,8,12,16,24,25,32,38,48,64):
+            for us in (1100,4000,8000,15000,24000,25000,30000,50000,80000,125000):
+                for batch in (2,3,4,5,8,16,32):
+                    for gap in (0,16000,64000,80000,100000,120000,150000,200000,250000,500000):
+                        yield 'burst',steps,60,us,batch,gap,'straight',20
     if group=='basic':
         yield from SWEEP['cases']()
     if group=='extended':
@@ -60,6 +66,11 @@ def cases(group):
 
 
 def stimulus(case):
+    if case[0]=='burst':
+        _,steps,_,us,batch,gap,_,adv=case
+        mm=steps*0.0065625
+        pts=' '.join(f'{10+i*mm} 10 {i*mm/25} 3600' for i in range(1,97))
+        return f'1 96 0 {adv} 10 10 0 {96*mm} {us} {batch} {gap} {pts}\n'
     if case[0]=='coldstart':
         _,_,_,us,batch,gap,_,_=case
         pts=' '.join(f'{10+i/20} 10 {i/500} 3600' for i in range(1,97))
@@ -95,7 +106,7 @@ def replace(text,old,new):
 def overlay(path,group,variant):
     if path.name=='trace_replay.py':
         return path.read_text()
-    if path.name=='trace_replay.inc' and group=='startup':
+    if path.name=='trace_replay.inc' and group in UNPRIMED:
         # Warm motors, no staged moves. The first G1 starts immediately.
         # All other intervals run from the previous successful admission.
         text=replace(path.read_text(),
@@ -103,6 +114,14 @@ def overlay(path,group,variant):
         assert text.count('i>=20')==2
         text=text.replace('i>=20','i>=1')
         text=replace(text,'n==1000','n==96')
+        if group=='burst':
+            # Read the expected full stroke separately from the producer
+            # clock. Use geometric limits at 10% and 90% for each length.
+            text=replace(text,'unsigned interval=0,burst=0,pause=0;',r"""
+    float span=0;
+    assert(std::scanf("%f",&span)==1 && span>0);
+    unsigned interval=0,burst=0,pause=0;""")
+            return replace(text,'distance>=5.f && distance<=45.f','distance>=0.1f*span && distance<=0.9f*span')
         text=replace(text,'xyPulseRise[X_AXIS]==7619 && e==512','xyPulseRise[X_AXIS]==731 && e==49')
         return replace(text,'distance>=5.f && distance<=45.f','distance>=0.48f && distance<=4.32f')
     if path.name=='start-line-motion-case.inc' and group in ('wide','switch'):
@@ -149,7 +168,7 @@ def run(root,group,variant):
         sys.path.insert(0,str(tmp/'research/task0044-lookahead'))
         from trace_replay import replay
         trials=list(cases(group))
-        assert len(trials)==(STARTUP_SIZE if group=='startup' else SIZES[group])
+        assert len(trials)==(UNPRIMED[group] if group in UNPRIMED else SIZES[group])
         results=replay((),capacity=40,schedules=map(stimulus,trials))
     rows,jumps=[],[]
     for line in results.splitlines():
@@ -161,6 +180,13 @@ def run(root,group,variant):
     assert len(rows)==len(trials) and not jumps
     for case,(v,rates) in zip(trials,rows):
         samples=585 if group=='startup' else min(v[14],6857)-761
+        if group=='burst':
+            x=96*case[1]
+            assert v[14:16]==[x,round(x*0.0065625*256/25)]
+            # Either boundary can coincide with a step. Binary32
+            # geometry can put a boundary just outside the interval.
+            samples=v[5]
+            assert abs(5*samples-4*x)<=5
         assert v[:6]==[40,case[-1],*case[3:6],samples]
         assert v[15]==v[16]-v[17] and v[18]<=v[19]
         assert [i for i,_ in rates]==(list(range(case[4],case[4]+6)) if group=='jump' else [])

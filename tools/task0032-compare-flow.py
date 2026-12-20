@@ -1,6 +1,6 @@
 """Compare two complete outputs from low-fill or junction-flow.
 
-Pass host or startup and two directories of GROUP.jsonl from task0032-low-fill.py,
+Pass host, startup or burst and two directories of GROUP.jsonl from task0032-low-fill.py,
 or wire and two directories of BOARD-MODE from task0032-junction-flow.py.
 No blending of tie orders. Aggregate once per case using complete first.
 """
@@ -110,10 +110,14 @@ def wire(before, after):
 
 
 def startup(before, after):
-    host(before,after,{'startup':LOW['STARTUP_SIZE']})
+    host(before,after,{'startup':LOW['UNPRIMED']['startup']})
+
+
+def burst(before, after):
+    host(before,after,{'burst':LOW['UNPRIMED']['burst']})
 
 
 if __name__=='__main__':
     if not __debug__ or len(sys.argv)!=4:
-        raise SystemExit('Pass host, startup or wire, then before and after directories')
-    {'host':host,'startup':startup,'wire':wire}[sys.argv[1]](Path(sys.argv[2]),Path(sys.argv[3]))
+        raise SystemExit('Pass host, startup, burst or wire, then before and after directories')
+    {'host':host,'startup':startup,'burst':burst,'wire':wire}[sys.argv[1]](Path(sys.argv[2]),Path(sys.argv[3]))
