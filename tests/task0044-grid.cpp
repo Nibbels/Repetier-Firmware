@@ -786,24 +786,30 @@ static void supplyWindows() {
         record(8,44+3*i);
         assert(supply.count && supply.rate==2666);
     }
-    // A ceiling already met retires the window. A full producer must
-    // not learn its own wait time and throttle itself indefinitely.
-    auto met=segment(8,2666);
+    // A slow sample while the producer waits on a nearly full queue
+    // must not lower its own ceiling. Still accept faster supply.
+    for (unsigned i=1;i<=8;++i) record(8,68+6*i);
+    assert(supply.count==1 && supply.rate==2666);
+    for (unsigned i=1;i<=8;++i) record(8,116+2*i);
+    assert(supply.count==1 && supply.rate==2832); // 2666 + (4000 - 2666) / 8
+
+    // A ceiling already met retires the window.
+    auto met=segment(8,2832);
     met.joinFlags=FLAG_JOIN_HOST;
     met.primaryAxis=X_AXIS;
-    HAL::nowMs=71;
+    HAL::nowMs=135;
     MotionPlanner::recordSupply(met);
     assert(!supply.count);
-    record(8,74);
+    record(8,138);
     assert(!supply.count);
     // No rate yet: crossing into the reserve must also cancel a partially
     // collected window. Otherwise the steady L20 path gets extra lead changes.
     q.clear();
     while (q.count()<beforeDeep) q.publishTask(QueueTask::Pause);
-    for (unsigned i=0;i<8;++i) record(8,80+3*i);
+    for (unsigned i=0;i<8;++i) record(8,140+3*i);
     assert(supply.count==8 && !supply.rate);
     q.publishTask(QueueTask::Pause);
-    record(8,104);
+    record(8,164);
     assert(!supply.count);
     q.clear();
     HAL::nowMs=0;

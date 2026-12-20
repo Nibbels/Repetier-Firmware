@@ -66,12 +66,13 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
     const uint8_t motor=move.primaryAxis;
     const uint32_t n=move.delta[motor];
     const uint8_t queued=PrintLine::queue.count();
-    // A deep queue may be waiting on the consumer. Do not start a
-    // window there. Retire a running one once supply covers the actual
-    // ceiling, but keep tracking an existing shortage across the boundary.
+    // A deep queue can stall the producer. Keep an existing shortage
+    // until supply covers the move, but never learn a lower rate from
+    // admissions delayed by the consumer.
+    const bool deep=queued>=MoveQueue::capacity-8;
     if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
         || !ShortRun::accepts(n) || !queued
-        || (queued>=MoveQueue::capacity-8 && (!supply.count || !supply.rate || supply.rate>=move.stepProfile.vMax))) {
+        || (deep && (!supply.count || !supply.rate || supply.rate>=move.stepProfile.vMax))) {
         supply.count=0;
         return;
     }
@@ -103,7 +104,7 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         // are at most 31250. Subtract the smaller before shifting.
         if (sample && supply.rate) {
             if (sample>supply.rate) supply.rate+=(sample-supply.rate)/8;
-            else supply.rate-=(supply.rate-sample)/4;
+            else if (!deep) supply.rate-=(supply.rate-sample)/4;
         } else supply.rate=sample;
     }
     supply.windowStart=now;
