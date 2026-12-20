@@ -71,22 +71,31 @@ inline __attribute__((noinline)) float limitRestProfileSpeed(float requested,flo
     if(wide>=gap) return requested;
     const uint32_t energy=uint32_t(wide);
     const uint16_t root=floorEnergyRoot(energy);
-    const float firstRejectedRate=float(root)+1.0f;
-    const uint32_t guess=bits(firstRejectedRate/(maximum*inverse));
+    // energy < rate^2, so root+1 fits even a 16-bit unsigned int.
+    const float firstRejectedRate=float(root+1U);
+    const float scale=maximum;
     uint32_t lo=0,hi=bits(requested);
-    const auto admitted=[&](uint32_t raw) {
-        const float factor=floatFromBits(raw)*inverse;
-        return maximum*factor<firstRejectedRate;
-    };
-    uint32_t probe=guess;
-    for(uint8_t i=0;i<4 && lo<probe && probe<hi;++i) {
-        if(admitted(probe)) { lo=probe; ++probe; }
-        else { hi=probe; --probe; }
-    }
+    uint32_t probe=bits(firstRejectedRate/(scale*inverse));
+    // Try nearby floats first. An unusable estimate (including zero
+    // after overflow of scale*inverse) goes straight to bisection.
+    uint8_t neighbors=4;
     while(hi-lo>1) {
-        const uint32_t mid=lo+(hi-lo)/2;
-        if(admitted(mid))lo=mid;
-        else hi=mid;
+        if(neighbors && lo<probe && probe<hi) {
+            --neighbors;
+        } else {
+            neighbors=0;
+            probe=lo+(hi-lo)/2;
+        }
+        // Positive probes and inverse preserve unsigned ordering down
+        // to +0. Keep both roundings identical to profile publication.
+        const float factor=floatFromBits(probe)*inverse;
+        if(bits(scale*factor)<bits(firstRejectedRate)) {
+            lo=probe;
+            ++probe;
+        } else {
+            hi=probe;
+            --probe;
+        }
     }
     const float result=floatFromBits(lo);
     // Adjacent normal lo,hi bracket the threshold T=root+1<=65535.

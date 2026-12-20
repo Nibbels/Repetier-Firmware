@@ -181,6 +181,8 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     The high-word axis certificate is below the requested interval,
     and N >= 1 bounds the nominal host floor. The near-unity truncation
     and the E-grid sufficient test preserve the quantized junctions.
+    The rest cap keeps its rounded factor and projection. Both searches
+    share the same threshold test with an exact integer successor.
     No delivery phase or duration is inferred from this review.
     Historical single-lock sources are
     admitted only under their explicit historical protocol, never as current.
@@ -202,7 +204,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8' if current else
           '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
-         ('82be2ff08015bf2df8219538876d348d0d1b5cad8909bd3beebe7a14611e4119' if current else
+         ('340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f' if current else
           'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,
          ('13a652cc952e0a4de58bd4140bef064d69c7805d0c666875891af480debfffd9',)),
