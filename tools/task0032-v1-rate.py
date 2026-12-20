@@ -79,6 +79,12 @@ if __name__ == '__main__':
         checked.append(row['board'])
         return row
 
+    # Only the v2 trace publishes exactly one requested E step on
+    # every line. Its short X segments project gain on the unrounded
+    # X distance. Keep the existing ELF-pinned oracle and pulse checks.
+    replay = 'task0032-v1-series.py'
+    if sys.argv[-2] == 'RF2000v2':
+        replay = 'task0032-v1-reverse.py'
     with patch.object(stream, 'trial', inspect):
-        runpy.run_path(str(Path(__file__).with_name('task0032-v1-series.py')), run_name='__main__')
+        runpy.run_path(str(Path(__file__).with_name(replay)), run_name='__main__')
     assert checked and set(checked) == {sys.argv[-2]}
