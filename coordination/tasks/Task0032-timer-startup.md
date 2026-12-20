@@ -88,7 +88,7 @@ Der [PWM-Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/3a1d7b1c3974
 
 ## Erstes UART-Byte während einer Wartephase
 
-**Für die geprüften Kombinationen endet die erste UDR-Lesung spätestens nach 1.256 von 1.280 Takten.** Das gilt für einen anfangs leeren Empfangspuffer und eingeschalteten RX bei 250.000 Baud, 8N1. Das dritte Zeichen kann zwei Zeichenzeiten nach dem ersten fertig sein. Die 33 Takte von der RX-Auswahl bis zur Lesung sind enthalten. Die [acht Takte aus der Phasensuche](Task0032-timer-phase.md) betreffen andere Lastfolgen und bleiben maßgeblich für diese Replays.
+**Für die geprüften Kombinationen endet die erste UDR-Lesung spätestens nach 1.269 von 1.280 Takten.** Das gilt für einen anfangs leeren Empfangspuffer und eingeschalteten RX bei 250.000 Baud, 8N1. Das dritte Zeichen kann zwei Zeichenzeiten nach dem ersten fertig sein. Die 33 Takte von der RX-Auswahl bis zur Lesung sind enthalten. Die [acht Takte aus der Phasensuche](Task0032-timer-phase.md) betreffen andere Lastfolgen und bleiben maßgeblich für diese Replays.
 
 Die Werte sind jeweils das Maximum über alle vier Boards. Der erste Block erlaubt jede Ankunftsphase innerhalb des angegebenen Timer1-Aufrufs, auch während eines verschachtelten Dienstes. Ein solcher Dienst zählt bereits zum angegebenen Budget. Neben Timer1 sind höchstens die genannten Dienste bis zur Lesung oder Frist zulässig. Basis-PWM enthält weder Heizrahmenwechsel noch ADC-Veröffentlichung, Kompensationswechsel oder Tastenabfrage. PWM mit Tasten erlaubt zusätzlich die Abfrage.
 
@@ -97,9 +97,15 @@ Die Werte sind jeweils das Maximum über alle vier Boards. Der erste Block erlau
 | Blockiert oder Warmup noch unterfüllt | Basis-PWM | 1.187 | 93 |
 | Blockiert oder Warmup noch unterfüllt | E und Überlauf | 1.242 | 38 |
 | Warmup beendet | E | 1.227 | 53 |
+| Warmup beendet | E und Überlauf | 1.252 | 28 |
+| Warmup beendet | Basis-PWM | 1.269 | 11 |
 | Aktiver E-Rest | Basis-PWM | 1.216 | 64 |
 | Abgelehnter Schritt mit kurzem Vergleichspfad | Basis-PWM | 1.167 | 113 |
 | Abgelehnter Schritt, beide Vergleichspfade | Keine | 993 | 287 |
+
+**Warum nach dem Warmup eine CMP-Fortsetzung folgt.** Auf allen vier Boards liefert der verknüpfte Code nach dem Entfernen des Warmup-Eintrags 100.000. Bei einem alten Flag speichert er 100.001 Resttakte, sonst mindestens 100.000 − 65.535 = 34.465. Solange niemand diese Restzeit verwirft, führt der nächste Aufruf in jedem Fall durch das CMP-Fenster. Der Prüfer verteilt die konkurrierenden Dienste auf Warmup-Aufruf, Vordergrund und Fortsetzung. Er rechnet den Eintritt nur dort an, wo dieser tatsächlich noch im betrachteten Intervall liegen kann. Ein vollständiger Warmup-Aufruf ab Eintritt bräuchte mehr Freigaben als hier verfügbar sind. Der Vergleich mit einem beliebigen Leerlauf- oder CMP-Folgepfad bleibt als Gegenprobe erhalten.
+
+Das erlaubt die Kombination aus E und Überlauf auch bei gesetztem Flag. Die engste Schranke ergibt sich für den zusätzlichen Fall mit Basis-PWM auf RF2000-X44. Sie lässt elf Takte bei nomineller Baudrate. Das ist eine rechnerische Reserve für genau diesen Fall. Die Eingangsbedingungen der früheren Phasensuche bleiben unverändert.
 
 **Bedingungen für den Folgeaufruf.** Nach der Rückkehr in den Vordergrund muss innerhalb von fünf Takten wieder ein Interrupt zugelassen sein. Der Timer läuft weiter. Bei der Abtastung gilt TCNT1 ≤ 65.375 im kurzen und ≤ 65.407 im langen Pfad. Die Addition für den frühesten Vergleich und die Restzeit müssen darstellbar sein. Ein altes Flag ist bei der Prüfung nach dem Schreiben sichtbar, die Restzeit bleibt bis zum Folgeaufruf erhalten. Vom Zählerlesen bis RETI vergehen höchstens 115 Takte bei mindestens 128 Takten Vorlauf. Für einen sofortigen Folgeaufruf ohne weiteren Dienst im Vordergrund ist damit ein altes Flag nötig. Dann folgt zunächst eine CMP-Fortsetzung. Nach der Freigabe eines Eintrags kommt auch die Leerlaufkorrektur infrage. Läuft ein Dienst im Vordergrund, kann inzwischen ein regulärer Vergleich fällig werden. Der Prüfer berücksichtigt auch dessen Eintritt.
 
@@ -108,11 +114,10 @@ Die Werte sind jeweils das Maximum über alle vier Boards. Der erste Block erlau
 | Timer1-Pfad | Weitere Dienste | Takte bis UDR | Reserve |
 |---|---|---:|---:|
 | Abgelehnter Schritt, beide Vergleichspfade | E | 1.256 | 24 |
-| Warmup beendet | E und Überlauf | 1.184 | 96 |
 | Aktiver E-Rest | PWM mit Tasten | 1.240 | 40 |
 
 **Bei Ankunft zwischen der Timer1-Auswahl und der ersten Freigabe** reichen für Leerlauf oder CMP mit E und PWM einschließlich Tasten höchstens 1.252 Takte. Für die regulären Pfade ohne E-Rest-Wartezweig mit einem PWM-Dienst einschließlich Tasten sind es höchstens 1.115. Die jeweilige Zahl der Öffnungen reicht bis zur RX-Auswahl innerhalb von Timer1.
 
-**Offene Fälle.** Ohne die Zusatzbedingungen der zweiten Tabelle liefert dieselbe Abschätzung bis zu 1.478, 1.325 und 1.462 Takte in der dortigen Reihenfolge. Diese Obergrenzen beweisen weder die Frist noch einen Byteverlust. Als Nächstes dort die Lage des Vergleichsflags und die tatsächlich erreichbaren Unterbrechungen prüfen. Weitere ADC- und Heizereignisse, längere Vordergrundsperren, belegter FIFO, Folgedaten und der dauerhafte Hostbetrieb bleiben getrennt zu untersuchen.
+**Offene Fälle.** Ohne die Zusatzbedingungen der zweiten Tabelle liefert dieselbe Abschätzung bis zu 1.478 und 1.462 Takte in der dortigen Reihenfolge. Diese Obergrenzen beweisen weder die Frist noch einen Byteverlust. Als Nächstes dort die Lage des Vergleichsflags und die tatsächlich erreichbaren Unterbrechungen prüfen. Weitere ADC- und Heizereignisse, längere Vordergrundsperren, belegter FIFO, Folgedaten und der dauerhafte Hostbetrieb bleiben getrennt zu untersuchen.
 
-[Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/3a1d7b1c3974bb5cf327d8c3b22419719853abe6/tools/task0032-wait-rx.py) · [Erste UART-Prüfung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560004079) · [Gemeinsamer Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560114566). Diagnosezweig `task/Task0032-joint-closeout`, unverändertes AVR-Archiv #2943. Dauerhafte E-Bedienung, Rückstandsalter, P0 und unabhängige Prüfung bleiben offen. Keine Hardwarefreigabe.
+[Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/b466c2c6ae39cd921417bc07a4288c0ba56e1701/tools/task0032-wait-rx.py) · [Erste UART-Prüfung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560004079) · [Gemeinsamer Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560114566) · [Warmup und alle vorherigen Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50560464509). Diagnosezweig `task/Task0032-joint-closeout`, unverändertes AVR-Archiv #2943. Dauerhafte E-Bedienung, Rückstandsalter, P0 und unabhängige Prüfung bleiben offen. Keine Hardwarefreigabe.
