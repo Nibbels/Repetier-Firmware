@@ -1,4 +1,4 @@
-"""Recognize exactly four empty-queue warmups before one final new move.
+"""Recognize exactly four empty-queue warmups before a specified move (last by default).
 
 The physical slot is carried through the original queue, selection, and
 lookahead observers. A warmup is a wait record, not a G1 generation.
@@ -20,6 +20,11 @@ def check_header(h,i):
 class WarmQueue(witness.ManifestPlannerForeground):
     reservation=None
     waiting=None
+    resume_at=None
+
+    @property
+    def warmup_line(self):
+        return max(self.expected) if self.resume_at is None else self.resume_at
 
     def warm_wait(self,address,value):
         # performQueueMove() releases an underfilled warmup after SEI.
@@ -63,7 +68,7 @@ class WarmQueue(witness.ManifestPlannerForeground):
 
     def begin(self,slot):
         line=self.current_line()
-        assert self.reservation is None and line==max(self.expected)
+        assert self.reservation is None and line==self.warmup_line
         assert not self.fifo and not self.slots and self.count==self.c.get(self.queue+4)==0
         assert self.active_generation is None and self.c.get(self.queue,2)==0
         assert self.read_index==self.write_index==self.c.get(self.queue+3)
@@ -91,7 +96,7 @@ class WarmQueue(witness.ManifestPlannerForeground):
     def enter(self,row):
         if (self.reservation is not None and not self.published and
                 self.kinds.get(row['function'])==self.EXTRA_CALLS[2]):
-            assert self.current_line()==max(self.expected) and self.count==0
+            assert self.current_line()==self.warmup_line and self.count==0
             with self.draft_index():
                 return super().enter(row)
         return super().enter(row)
@@ -124,8 +129,8 @@ class WarmQueue(witness.ManifestPlannerForeground):
         if fg and len(self.published)<N:
             i=len(self.published)
             slot=self.warm_slots[i]
-            assert self.pending_write==(slot,max(self.expected))
-            assert self.current_line()==max(self.expected)
+            assert self.pending_write==(slot,self.warmup_line)
+            assert self.current_line()==self.warmup_line
             assert self.write_index==(slot+1)%pl.QUEUE_CAPACITY
             assert not self.c.flag(7) and value==self.count+1 and value<=N
             assert self.header=={0,1,2,3,pl.TASK}
@@ -167,7 +172,7 @@ class WarmQueue(witness.ManifestPlannerForeground):
     def report(self,foreground):
         if self.reservation is not None:
             assert len(self.published)==len(self.retired)==N and not self.header
-            assert self.generations[max(self.expected)]['slot']==self.reservation
+            assert self.generations[self.warmup_line]['slot']==self.reservation
             for i in range(N):
                 g=-4-i
                 assert self.generations.pop(g)['activationCycle'] is None
@@ -191,12 +196,15 @@ def self_test():
 
 
 @contextmanager
-def observe_warmups():
+def observe_warmups(*, resume_at=None):
     self_test()
     original=witness.ManifestPlannerForeground
     assert WarmQueue.__bases__==(original,)
+    assert resume_at is None or (type(resume_at) is int and resume_at > 0)
+    WarmQueue.resume_at=resume_at
     witness.ManifestPlannerForeground=WarmQueue
     try:
         yield
     finally:
         witness.ManifestPlannerForeground=original
+        WarmQueue.resume_at=None
