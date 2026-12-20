@@ -77,3 +77,24 @@ Das dichteste der 319.211 Fenster mit je 256 Befehlen bei sofortiger Fahrt mit d
 Bei zwei Befehlen im FIFO und höchstens zwei Bewegungen je Queueplatz müssen vor der letzten Bestätigung mindestens 169 der 251 Bewegungen abgearbeitet sein. Auf der festen 40er-Spur brauchen allein deren Sollintervalle 1,1061 s. Bei 127 Byte Kredit müssen bis zum letzten RX-Byte mindestens 163, 164 bzw. 166 Bewegungen abgearbeitet sein. Deren Sollintervalle summieren sich auf 1,0681, 1,0757 bzw. 1,0844 s. Eine andere Befüllung kann die Bewegungsplanung ändern.
 
 Über beliebige Fenster mit mindestens 20.000 B/s rechnerischem Bedarf ergeben sich bei sofortigem F maximal 19 V1-, 23 V2- und 377 ASCII-Befehle, bei der 40er-Spur nur 2, 2 und 9. Der Test begrenzt die Rundung auf unter eine Pikosekunde je Befehl und prüft auch alle längeren Fenster. Als ergänzende Burstproben eignen sich V1 in den Zeilen 304.373–304.391 und V2 in 40.601–40.623. Die H2-Anforderung an den repräsentativen Dauerbetrieb bleibt eigenständig. Das Modell misst weder UART-Durchsatz noch reale ACK-Zeiten.
+
+## Kurze Folgen auf dem verknüpften RF2000-Programm
+
+[Prüfer](../../tools/task0032-sample-xy.py) mit der privaten Originaldatei lokal auf #2952. Beide Folgen starten jeweils bei N1 und verwenden die X-, Y- und E-Werte des Ausschnitts. Die letzte absolute Position, F3600 und der durch Nachrechnen seit der vorherigen G92-Zeile ermittelte E-Rundungsrest definieren den Eingang. Das Modell setzt einen referenzierten RF2000 mit 280 E-Schritten/mm, Advance 20, abgeschalteten Heizungen und einer vorbereiteten Anfahrt von 3 × 144 X-Schritten voraus. Das ist eine kurze Startbedingung für die Prüfung von Datenstrom, Queue und Flanken. Die vorangehenden Schichten und der reale USB-Weg sind darin nicht enthalten.
+
+| Art | Quelldatei, Zeilen | Eingabe | X / Y steigend | Bis letzter RX | Bis letzter ACK | Bis Rückkehr letztes G1 | Durch Kredit verlängerte Abstände |
+|---|---|---:|---:|---:|---:|---:|---:|
+| V1 | 304.373–304.391 | 19 × 19 B | 88 / 104 | 766.313 | 1.070.464 | 1.100.246 | 11 von 18 |
+| V2 | 40.601–40.623 | 23 × 22 B | 142 / 115 | 1.061.737 | 1.254.784 | 1.279.992 | 16 von 22 |
+
+Alle Zeitwerte sind beobachtete CPU-Takte ab Beginn des ersten Rahmens bei 16 MHz, 250 kBaud und 20.000 B/s Angebot. Mit 127 B Kredit bleiben maximal 114 bzw. 110 B reserviert. Der AVR liest und verbraucht alle 361 bzw. 506 B. Die X- und Y-Pulse stimmen in jeder Bewegung mit den Sollschritten überein. Die verkürzte Rechnung bei ungehemmtem Versand wäre 288.800 bzw. 404.800 Takte für die Nutzdaten. Keines der beiden Ergebnisse genügt als Nachweis eines Dauerbetriebs bei 20.000 B/s.
+
+**Endsaldo und Fortsetzung.** Der reguläre Prüfer mit gefordertem Endsaldo null lehnte beide abgeschnittenen Folgen ab. Im zusätzlich geprüften Pausenfall ist die Queue leer. Nach vier nominalen und fünf physischen E-Schritten steht jeweils ein Rückschritt offen. Der Vorlauf ist null. Der Prüfer fordert genau diesen Fall samt abgeschaltetem E-Vergleich und unveränderter Bilanz. Die strenge Nullbedingung bleibt im regulären Prüfer erhalten. Der höchste beobachtete Betrag im laufenden Ausschnitt war zwei Schritte.
+
+Nach einer künstlichen Sendepause startet bei 370 ms genau der nächste Befehl aus der Datei. Beide Fortsetzungen durchlaufen vier reguläre Aufwärmeinträge der zuvor leeren Queue. In V1 verlangt Zeile 304.392 keinen ganzzahligen E-Schritt. Der alte Saldo bleibt bestehen. In V2 beseitigt der neue Basisschritt aus Zeile 40.624 bei Takt 6.416.150 den offenen Rückschritt. Die nächste Advance-Erhöhung folgt bei 6.532.407, der neue Puls bei 6.532.733 und die Absenkung des Vorlaufs bei 6.775.489. Fünf nominalen stehen jetzt sechs physische Schritte und ein offener Rückschritt gegenüber. Der Saldo wächst nicht. Die Sequenzen enthalten weder Druckende noch Motor-Aus noch einen expliziten Ausgleich. Diese zwei dichten Datenfolgen liegen außerhalb der vermuteten Schichthöhe des Y-Versatzes.
+
+Für die Wiederholung im Diagnose-Checkout die Eingaben analog zum [XEF-Ablauf](../../.github/workflows/task0032-xef-real.yml) entpacken und dieselben Python-Suchpfade verwenden. Das Original bleibt lokal. Nacheinander die Varianten `v1+0`, `v1+1`, `v2+0` und `v2+1` ausführen.
+
+```sh
+python3 -B tools/task0032-sample-xy.py evidence firmware.zip "$sample" "$variant"
+```
