@@ -79,7 +79,7 @@ Die zugehörigen Diagnosequellen liegen auf dem [separaten Zweig](https://github
 - UART mit `python3 -B tools/task0032-uart-marker.py MERGE CANONICAL.zip NATIVE.zip` wiederholen. [Planerisolation](https://github.com/Nibbels/Repetier-Firmware/blob/9291bd475b5f22fd80ac798c463410ee026bb56f/tools/task0032-planner-isolation.py) mit `MERGE DIGEST CANONICAL.zip` prüfen. Unter den dokumentierten ABI- und Speicherannahmen sind die 23 direkten Lese- und 18 Schreibstellen auf dem 10-Byte-Schätzer von keinem aktiven Interruptvektor erreichbar. Eine lokale Zeitabfrage je Planerfunktion mit 10 Takten ab CLI bis SREG, konservativ 15 mit RET. Das schließt vorgelagerte Sperren aus.
 - **H1 und H2** bleiben für größere E-Rückstände, variable Geometrie, Lastkombinationen und durchgängige Zeitgrenzen offen. Die Versuche beweisen weder alle Ankunftsphasen noch physische Schrittverluste. Die Ursache des beobachteten Y-Versatzes bleibt offen.
 - **H3** bleibt bei 19/48 formalen P0-Kriterien. Aktuelle Quellen und indirekte Registerzugriffe, Start- und Abschaltpfade, Fortschritt, GPIO, Stapel, Kosten und Hostinventar vollständig auf den endgültigen Programmen prüfen. Die Zusatzprüfungen ersetzen keine formalen Kriterien.
-- **H4** umfasst den Transfer der Scan-Regression, die verbliebenen Verbraucher und die gemeinsame Abnahme mit 0039 und 0044. Für die spätere Freigabe bleiben die unabhängigen Prüfungen und die physische Abnahme erforderlich.
+- **H4** bleibt nach Transfer der Scan-Regression für die verbliebenen Verbraucher und die gemeinsame Abnahme mit 0039 und 0044 offen. Für die spätere Freigabe bleiben die unabhängigen Prüfungen und die physische Abnahme erforderlich.
 
 ## Identität und Archiv
 
@@ -118,3 +118,32 @@ Originale unter `Repetier-Firmware-Archive/new-evidence/Task0032/` als Eingabe f
 | [native-1396-0d79336a-artifact-17367207496.zip](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50623212846/artifacts/17367207496) | 31457909 | `016bcfd13f0e565c827f4a4b382c0646c4497fb37c81264d403535d2c23722b2` | 50630070754 |
 
 Testmerge-Archive 17363607326 (`bc49a4f951e6df42a3f08f43a768913bc444bdce4f483ca35086de2176d835e4`) und 17362689312 (`4383df227e24ed6d1b2bd48e92ada68cfd543d40e4646287771bcf2e9aa7f2be`). Der jeweilige Paarvergleich bestätigt den exakten Digest seines Canonical-Archivs.
+
+## Scanprüfung und Extrusion auf #303
+
+[PR #303](https://github.com/Nibbels/Repetier-Firmware/pull/303) mit Kopf `944cbe31531b78b799d5a36a7417eed270079f66` integriert die fünf zuvor übersehenen Scan-Fälle. Beide Ereignisse sind grün. Die Zusatzläufe umfassen jeweils die archivierten Kosten und den Vergleich der Timerphasen. Die übrigen bedingten Jobs liefen nicht.
+
+| Geprüfter Commit | Canonical | Native/CMake | Simulation |
+|---|---|---|---|
+| Testmerge `f3b480a04fbf086e7404712e5eb1abf4f758f7a2` | [#2961](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50630353091/job/156227515755) | [#1397](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50630353086/job/156227515611) | [#1917](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50630353059) |
+| Integration `7b837f331805219ab5162a3d00baf919281d3099` | [#2962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50634509341/job/156240613506) | [#1398](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50634509359/job/156240613174) | [#1918](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50634509256) |
+
+Die SHA aus jeder summary.json und der Canonical-Digest im jeweiligen Native-Paarbericht stimmen. Pro Ereignis stimmen alle 16 ELF- und HEX-Prüfsummen einzeln mit der obigen #302-Tabelle überein. Keine zweite externe Ablage identischer Programme. In beiden Canonical-Archiven bestätigt der reguläre Guarded-Drive-Test pro Board die 5.000 Scanraten, Nullwert, Obergrenze, Vorbereitung und Periodenübergabe. P0 jeweils 19/48.
+
+| Archiv-ID | ZIP-SHA-256 |
+|---|---|
+| 17369326747 | `d9771f5f0ea0419960d8f6089ffe1a434d87b5335c76df8f99e9f8dc9ad9213d` |
+| 17369735482 | `8e28cd4067fef9b8c962b9f49cbe36832035cf1861f16f799b19c23b52d081d7` |
+| 17370469655 | `bd70c66991aa5f4f55c595b81de1572428250aca973e1caeadeabd481f559b6a` |
+| 17370933099 | `fba2d345eeb49e21188f185f18c6b615cf14f617c78e173bfe50892bf2a4f3b7` |
+
+**Bedingte Zeiten.** Lokaler Gegenlauf mit dem Originalarchiv #2962 und den [Prüfern auf 7d076f74](https://github.com/Nibbels/Repetier-Firmware/tree/7d076f740b9c9f81e845938a93cc1f3834d20bd7/tools). In Python mit aktiven Assertions für `task0032/irq_pending.py` die Parameter merge und digest von main auf #2962 setzen. Für `task0032-point5/queue_e_2943.py` nur die Eingabepins SHA und DIGEST auf dieselben Werte setzen, run ausführen und danach check aus `task0032-v1-density.py` mit demselben Modul importieren. Die [Voraussetzungen der Dienstrechnung](Task0032-point5.md#e-dienst-bei-beliebig-langen-folgen-von-warteschlangensegmenten) und die [Profilgrenzen für #2943](Task0032-point5.md#prüfung-der-abschlussbedingungen-auf-2943) bleiben erforderlich. Zeiten in CPU-Takten.
+
+| Board | COMPA ab anstehendem Flag | Block pro E-Puls | Einmalig | Zwei Pulse ohne Advance |
+|---|---:|---:|---:|---:|
+| RF1000 | 4093 | 6525 | 11259 | 24309 |
+| RF2000 | 4670 | 7102 | 12413 | 26617 |
+| RF2000v2 | 4670 | 7358 | 12157 | 26873 |
+| RF2000-X44 | 4250 | 6682 | 11573 | 24937 |
+
+Ohne Advance bis zu 1,680 ms für beide Pulse ab wirksamer Aktivierung. Mit Advance bleiben für vollständige Segmente bis 1/15 bei 5 % bzw. 1/27 bei 100 % ECMP höchstens L + 5 Schritte offen. L bezeichnet den maximalen Vorlauf. Für 5/38 bei mindestens 38 Slots und Profilwurzeln bis 15.000 bzw. 8.000 gilt L + 6. Im 1/256-mm-Test bei mindestens neun Slots, fortgeführtem Rest und Q16-Verstärkung bis 160 gelten bei 12.000 bzw. 7.000 höchstens 36 bzw. 26 Schritte einschließlich Vorlauf. Keine allgemeine Zeitgrenze für einen gehaltenen Einzelschritt und keine mechanische Freigabe. Unveränderte EEPROM- und Timerkonfiguration während der jeweiligen Folge vorausgesetzt.
