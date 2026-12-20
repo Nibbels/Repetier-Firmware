@@ -124,7 +124,9 @@ def audit(root):
     sources = {p: (root/p).read_text(errors='replace') for p in files}
     tests = {p for p in files if re.fullmatch('tests/[^/]+[.]py', p)}
     task = {p for p in files if p.startswith(TASK)}
-    assert len(task) == 212 and len(tests) == 253
+    wait = TASK+'queued_e_wait.py'
+    assert len(task) == 213 and len(tests) == 253 and wait in task
+    assert git('rev-parse', 'HEAD:'+wait).strip() == 'd8d10f66db317f9bd8b928c2f6d3ea04529ef69f'
     assert 'tests/task0032-axis-envelope.py' in tests
     assert '(ROOT / "tests").glob("*.py")' in sources[BASE]
     all_jobs = jobs(sources[SIM])
@@ -143,6 +145,7 @@ def audit(root):
     edges[BASE].update(tests | {'tests/machine-inactivity.cpp','tests/z-offset.cpp'})
     edges.update({k: references(idx, body) for k, body in all_jobs.items()})
     chains = [
+        [CAN, TASK+'advance-debt-linked.py', wait],
         [CAN, BASE, 'tests/task0032-long-wait.py'],
         [CAN, BASE, 'tests/task0032-axis-envelope.py'],
         [CAN, TASK+'current-ramp-linked.py', TASK+'current-direct-energy-linked.py',

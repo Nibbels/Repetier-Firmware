@@ -44,6 +44,8 @@ jobs:
             -e "s/a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400/$DIGEST/g" \
             -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
             diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
+      - name: Check host inventory against the exact tests tree, launcher and member bytes
+        run: python3 -B diagnostics/tools/task0032-h3-host.py firmware.zip accepted
       - name: Recompute exact GPIO cutoff, persistent inhibition and shared RGB writes
         run: |
           sed -i -e "s/32aaa27be99367a2d2836580fc2b2e042d80c9e8/$MERGE/g" \

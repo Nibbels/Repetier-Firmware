@@ -1,7 +1,7 @@
-"""Task0032 H3 diagnostic for #2943 only. Does not modify or pass the P0 gate.
+"""Task0032 H3 diagnostic for #2943 and reviewed successors. Does not modify or pass the P0 gate.
 
-Usage: python3 task0032-h3-host.py firmware-evidence.zip
-From the event commit's tests tree cd69e205efdad7ef965f9b7b4f49fb94eb19d63e,
+Usage: python3 task0032-h3-host.py firmware-evidence.zip [matching checkout for successors]
+For #2943, from the event commit's tests tree cd69e205efdad7ef965f9b7b4f49fb94eb19d63e,
 tools/task0003-baseline.py:52-68 runs sorted top-level Python files and two
 compile/run pairs after querying c++. JOB is the SHA256 of the 258 consecutive
 launcher print lines from job 153981267376 with UTC prefixes removed, LF
@@ -24,6 +24,35 @@ SILENT = {'gcode-acceleration', 'scan_settings_variant', 'task0039-native-primit
 
 def digest(raw):
     return sha256(raw).hexdigest()
+
+
+# Matching checkout for the linked evidence. A push after a PR requires
+# its own identity and member digests, even if the linked ELF is unchanged.
+PROFILES = {
+    # #2952, job 156070421966. 258 launch lines were identical to #2943.
+    '67dfd05ec956c7ec7939debe17346897646fde0e': (
+        '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52',
+        'fc459c8991fb5a151b1d56352a8d05431eaaeef1b7ef1a2e4d2736d2b3737765'),
+}
+
+
+def check_inputs(root):
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(root), *args])
+    sha = git('rev-parse', 'HEAD').decode().strip()
+    assert git('rev-parse', 'HEAD:tests').strip() == b'47c1df22739c83e9c3c122890550d7a2d49f4f18'
+    assert digest(git('ls-tree', 'HEAD:tests')) == '0d38ec7afcee3b2e40cc0a772c5d73efee31bf0b2f6e5d91cf1e7364633d76c7'
+    for name, fingerprint in (
+        ('tools/task0003-baseline.py', '2c3129d3403d451587ac4c81cbbb9918d40184ee4631a6c7e7b20f26790cc3e4'),
+        ('.github/workflows/firmware-check.yml', 'c432f1b8e6a1f51c0d41a739a724f857cfa641311f593ec7761381f2cd9d3d93'),
+    ):
+        assert digest(git('show', 'HEAD:' + name)) == fingerprint
+    names = sorted(f.name for f in (root / 'tests').glob('*.py'))
+    assert len(names) == 253 and digest('\n'.join(names).encode()) == PYTHON_NAMES
+    assert not git('status', '--porcelain', '--untracked-files=all', '--', 'tests',
+                   '.github/workflows/firmware-check.yml', 'tools/task0003-baseline.py')
+    return sha
 
 
 def check(host, summary, linked):
@@ -93,4 +122,9 @@ def main(archive):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable assertions')
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit(__doc__)
+    if len(sys.argv) == 3:
+        SHA = check_inputs(Path(sys.argv[2]))
+        ARCHIVE, MEMBERS = PROFILES[SHA]
     main(Path(sys.argv[1]))
