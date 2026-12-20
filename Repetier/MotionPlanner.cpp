@@ -56,11 +56,31 @@ struct ShortRun {
     static constexpr uint8_t reserveDepth=14;
     static bool accepts(uint32_t n) { return n>=2 && n<=maxSteps; }
 
+    bool active(uint8_t motor, uint32_t age) const {
+        return count && axis==motor && age<=1000;
+    }
+
     bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
-        return count && axis==motor && accepts(n) && uint32_t(now-windowStart)<=1000;
+        return accepts(n) && active(motor,now-windowStart);
     }
 
     static uint16_t withReserve(uint16_t value) { return value-value/8; }
+
+    uint16_t nextRate(uint16_t sample, uint8_t queued, uint16_t maximum) const {
+        if (queued==1) {
+            // A single interval can only seed a new estimate. Compare
+            // that seed or the previous estimate against the same cap.
+            const uint16_t reserved=withReserve(count==1 ? sample : rate);
+            if (count==1) return reserved>=maximum ? 0 : sample;
+            // Trust a full slower window only if the previous estimate
+            // could already limit this move. Keep filtering other gaps.
+            if (count==8 && sample<=rate && reserved<=maximum) return sample;
+        }
+        if (!sample || !rate) return sample;
+        if (sample>rate) return rate+(sample-rate)/8;
+        if (queued>=MoveQueue::capacity-8) return rate;
+        return rate-(rate-sample)/4;
+    }
 
     uint16_t ceiling(uint16_t n, uint8_t queued) const {
         // A 2-step sample at 125 ms must not stretch a subsequent
@@ -77,7 +97,9 @@ struct ShortRun {
 
 void MotionPlanner::recordSupply(const PrintLine& move) {
     const uint8_t motor=move.primaryAxis;
-    const uint32_t n=move.delta[motor];
+    // The slot is still unpublished. Its remaining step count is the
+    // full primary delta computed by setSegmentGeometry.
+    const uint32_t n=move.stepsRemaining;
     const uint8_t queued=PrintLine::queue.count();
     // A deep queue can stall the producer. Keep an existing shortage
     // until supply covers the move, but never learn a lower rate from
@@ -90,16 +112,17 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         return;
     }
     const uint32_t now=HAL::timeInMilliseconds();
+    const uint32_t age=now-supply.windowStart;
     // Waiting commands admitted in the same clock tick say nothing
     // about future supply. Start timing at the last of them.
-    if (!supply.continues(motor,n,now) || (!supply.rate && now==supply.windowStart)) {
+    if (!supply.active(motor,age) || (!supply.rate && !age)) {
         supply.rate=0;
         supply.axis=motor;
     } else {
         // The new arrival completes one interval for each prior entry.
         const uint8_t intervals=supply.count;
         const uint16_t steps=supply.steps+uint16_t(n);
-        const uint16_t elapsed=uint16_t(now-supply.windowStart);
+        const uint16_t elapsed=uint16_t(age);
         // Keep only windows that can take another 64 steps. At depth
         // one the first interval can seed the rate. A drain can use
         // any partial window averaging at most 125 ms per command.
@@ -119,16 +142,7 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         // At most 256 steps / 4 ms fits uint16_t.
         uint16_t sample=usable ? uint32_t(steps)*1000/elapsed : 0;
         if (sample>31250) sample=31250;
-        // One interval cannot reach the step or count limit. Only a
-        // seed can get here with one interval and a nonempty queue.
-        // Keep its timestamp alone if it already covers this move.
-        if (intervals==1 && queued && ShortRun::withReserve(sample)>=move.stepProfile.vMax) sample=0;
-        // Approach a shortage twice as fast as a burst. Both operands
-        // are at most 31250. Subtract the smaller before shifting.
-        if (sample && supply.rate) {
-            if (sample>supply.rate) supply.rate+=(sample-supply.rate)/8;
-            else if (!deep) supply.rate-=(supply.rate-sample)/4;
-        } else supply.rate=sample;
+        supply.rate=supply.nextRate(sample,queued,move.stepProfile.vMax);
     }
     supply.windowStart=now;
     supply.count=1;

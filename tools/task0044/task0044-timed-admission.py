@@ -395,14 +395,14 @@ def check_refill_transition(img):
     print("Refill after drain: 2 to 64 steps, 448 steps/s, 260 X and 17 net E PASS")
 
 
-def check_refill_burst(img):
+def check_refill_burst(img, group, interval_ms, extra_ms):
     # No staged G1. The first interval in each group is much faster than
     # the complete sequence. Observe actual X edges through the long gaps.
     c, x0 = admission["warm"](img, 20, AdmissionCPU)
     timer = c.timer = MotionTimer(c, run_clock=True, hold_motion=False)
     g1 = G1Input(img)
     for i in range(96):
-        due = (i * 15 + i // 4 * 80) * CPU_HZ // 1000
+        due = (i * interval_ms + i // group * extra_ms) * CPU_HZ // 1000
         if due > c.cy:
             timer.advance_to(due)
         assert timer.depth < pl.QUEUE_CAPACITY
@@ -412,17 +412,31 @@ def check_refill_burst(img):
         g1.pop(c)
         c.recording = False
         assert c.publication is not None
-        if i == 2:
+        if group == 4 and i == 2:
             assert c.estimate["depth"] == 2 and not c.estimate["applied"], c.estimate
     last = c.publication
+    if group == 2:
+        # Even the reference can have over a second of motion queued.
+        # Run the backlog before timing the final three entries and E.
+        while timer.depth > 3:
+            assert timer.next_due() < last + 2 * CPU_HZ
+            timer.advance_to(max(c.cy, timer.next_due()))
     timer.finish()
     assert timer.stopped() and not c.grid.open and not c.grid.expected
     assert len(timer.x_edges) == 731 and sum(s for _, s in timer.e_edges) == 49
     assert all(s == 1 for _, s in timer.e_edges)
     empty = sum(t < last for t in timer.empty_at)
     inner = motion_metrics(timer, distance, c.primary_scale)
-    assert empty <= 2 and inner["nominalZeroPulses"] <= 6, (empty, inner)
-    print("Refill groups of four: 96 G1, 731 X, 49 E, drains", empty,
+    if group == 4:
+        assert empty <= 2 and inner["nominalZeroPulses"] <= 6, (empty, inner)
+    else:
+        assert group == 2 and empty <= 5 and inner["nominalZeroPulses"] <= 6, (empty, inner)
+        # Compare actual X gaps, including the worst restart separately.
+        gaps = [b - a for a, b in zip(timer.x_edges, timer.x_edges[1:])]
+        middle = sorted(gaps[round(.1 * 731):round(.9 * 731) - 1])
+        p99 = middle[math.ceil(.99 * len(middle)) - 1]
+        assert p99 <= 32 * CPU_HZ // 1000 and max(gaps) <= 187 * CPU_HZ // 1000, (p99, max(gaps))
+    print("Refill groups of", group, "96 G1, 731 X, 49 E, drains", empty,
           "inner zeros", inner["nominalZeroPulses"], "PASS")
 
 
@@ -588,7 +602,8 @@ def main():
     image = admission["prepare_image"](admission["avr"], linked["image"](args.artifacts, "RF1000"))
     if args.expect_single_scale and not args.gap_after and args.mode == "normal":
         check_refill_transition(image)
-        check_refill_burst(image)
+        check_refill_burst(image, 4, 15, 80)
+        check_refill_burst(image, 2, 25, 150)
     cpu = trial(image, args)
     if args.max_reverse is not None:
         reverse = sum(sign < 0 for _, sign in cpu.timer.e_edges)

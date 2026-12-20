@@ -865,6 +865,46 @@ static void supplyWindows() {
         else assert(supply.count==3 && !supply.rate);
         record(65,252);
     }
+    // A complete slow window corrects the optimistic first pair while
+    // there is still one entry left. Keep filtering at both neighbours,
+    // on early closure after seven intervals and on recovery.
+    for (unsigned depth : {0,1,2}) {
+        for (unsigned steps : {8,28}) {
+            q.clear();
+            q.publishTask(QueueTask::Pause);
+            record(8,0);
+            record(8,10);
+            assert(supply.count==1 && supply.rate==800);
+            q.clear();
+            while (q.count()<depth) q.publishTask(QueueTask::Pause);
+            const unsigned length=steps==8 ? 8 : 7;
+            for (unsigned i=1;i<=length;++i) record(steps,10+i*100);
+            const unsigned sample=steps*10;
+            const unsigned rate=depth==1 && length==8 ? sample : 800-(800-sample)/4;
+            assert(supply.count==1 && !supply.steps && supply.rate==rate);
+            for (unsigned i=1;i<=8;++i) record(8,10+length*100+i*10);
+            assert(supply.rate==rate+(800-rate)/8);
+            record(65,900);
+            q.clear();
+        }
+    }
+    // The existing 800 steps/s lose 100 to the reserve. Learn a
+    // shortage immediately at equality, filter below it.
+    for (unsigned maximum : {699,700}) {
+        q.publishTask(QueueTask::Pause);
+        record(8,0);
+        record(8,10);
+        for (unsigned i=1;i<8;++i) record(8,10+i*100);
+        assert(supply.count==8 && supply.rate==800);
+        auto last=segment(8,maximum);
+        last.joinFlags=FLAG_JOIN_HOST;
+        last.primaryAxis=X_AXIS;
+        HAL::nowMs=810;
+        MotionPlanner::recordSupply(last);
+        assert(supply.count==1 && supply.rate==(maximum==700 ? 80 : 620));
+        record(65,811);
+        q.clear();
+    }
     // A five-interval 200-step window can include waiting for prior Z
     // and travel moves. Do not start a slow estimate with ample reserve.
     for (unsigned depth : {13,14}) {
