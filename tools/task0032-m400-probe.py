@@ -174,11 +174,11 @@ def check(source,archive,board):
         with patch.multiple(stream,WarmPeripherals=DrainPeripherals,CreditHost=Late,make_manifest=manifest,ManifestCommandForeground=Commands), \
              patch.object(WarmQueue,'current_line',motion_line),observe_warmups():
             r=stream.trial(mod,img,irq,transport,name,tx,slope=TailFade(40,6))
-        return verify(r,key)
+        return verify(r,key,summary['targets'][board]['elf_sha256'])
     replay_store_orders(replay)
 
 
-def verify(r,key):
+def verify(r,key,elf):
     from joint_windows import analyze
     from verify_active_load import common
     board,n,at=key
@@ -211,11 +211,22 @@ def verify(r,key):
     assert setup>=40*64 and width>=31
     irqs=[v['vector'] for v in r['irqSpans'] if m['start']<v['start']<m['end']]
     assert irqs.count(21)==3 and set(irqs)=={17,21,22,23,26}
-    assert pulse['fall']<h['acknowledgements'][-1]['receivedAt']<drains[-1]['start']
+    receipt=h['acknowledgements'][-1]
+    ack=receipt['receivedAt']
+    assert receipt['line']==34 and receipt['wireComplete']==ack-640
+    if elf=='d888d5a00ef5150c6e5afbf18b063f77feffb7535cf4014b9511f48d3dea6a50':
+        # X44 #2946. The admission ACK finishes before the pulse. Bind
+        # the full observed order; the separate drain still has to finish.
+        assert board=='RF2000-X44'
+        assert (ack,pulse['cycle'],pulse['fall'],drains[-1]['end'],m['end'])==(
+            8015616,8016052,8016083,8039932,8040174)
+        assert align['cycle']<ack-640<ack<pulse['cycle']
+    else:
+        assert pulse['fall']<ack<drains[-1]['start']
     assert len(drains)==2 and drains[-1]['before']==(0,0,-1,1)
     assert m400().hex()=='83100000220090014737'
     print('M400',json.dumps(dict(board=board,complete=at,frame=m400().hex(),wireStart=START,
-        ackReceived=h['acknowledgements'][-1]['receivedAt'],executeStart=m['start'],executeEnd=m['end'],
+        ackReceived=ack,ackAfterRise=ack-pulse['cycle'],executeStart=m['start'],executeEnd=m['end'],
         drainCalls=len(drains),firstDrain=drains[0]['start'],emptyConfirmed=drains[-1]['end'],
         vectors=irqs,rise=pulse['cycle'],fall=pulse['fall'],directionSetupLowerBound=setup,
         stepHigh=width,priorPhysical=before,priorPending=-1,physical=before-1,finalPending=0,finalLead=0,

@@ -81,14 +81,14 @@ def held(evidence, archive, board):
 
 def drain(evidence, archive, board):
     path = Path(stream.__file__).parent.parent / 'task0032-m400-probe.py'
-    assert sha256(path.read_bytes()).hexdigest() == '720add5fa5e32789d9b1756852e39b9cee6c230566396f1f2a42918f397067b0'
+    assert sha256(path.read_bytes()).hexdigest() == 'f4c403dc1d5355761786fea3744888a436ea0fbbbe6e5423f5c64f991cf7266a'
     spec = importlib.util.spec_from_file_location('fixed_m400', path)
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
     original = probe.verify
 
-    def verify(row, key):
-        original(row, key)
+    def verify(row, key, elf):
+        original(row, key, elf)
         fixed_wire(row, key, True)
     with patch.object(probe, 'verify', verify):
         probe.check(evidence, archive, board)

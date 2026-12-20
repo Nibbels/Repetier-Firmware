@@ -41,3 +41,23 @@ Die sechs Läufe mit GCC 14.2, Optimierung O2 und Laufzeitprüfung auf undefinie
 In den drei Füllbereichen auf Schicht 20 entstehen aus 1.643 XY-Zielen 1.642 Bewegungen. Zeile 153967 ändert das Ziel in Millimetern, bleibt aber auf denselben ganzzahligen Schritten. Die 334.462 nominellen Y-Schritte und 432 Richtungswechsel bleiben erhalten. Bei voller Füllgrenze wurden alle fünf früheren Y-Fehler je Quellstand in der betroffenen Zeile erkannt.
 
 Die Queue wird synchron um jeweils einen Platz geleert und nachgefüllt. Die Schrittverteilung verwendet die echte `StepErrors`-Phase je logischem Segment. Serielle Übertragung, tatsächlicher zeitlicher Queue-Verlauf, dynamische Kompensation, Timer, elektrische Freigaben, Endschalter und Mechanik sind ausgeklammert. Der beobachtete Y-Versatz bleibt ungeklärt.
+
+## Von der Queue bis zu den modellierten X- und Y-Ausgängen
+
+Die [Erweiterung](https://github.com/Nibbels/Repetier-Firmware/blob/440cc953522072e7e63c3560ce3d3e35a30b921c/tools/task0032-y-queue.py) führt im Host die Warteschlange über `performQueueMove` und `performMove<FOR_QUEUE>` bis zum tatsächlichen Segmentwechsel in `finishQueuedSegment`. Auch das zweite Segment eines Paares führt der Firmwarecode selbst aus. Der Modus `--events-base` erwartet die private Datei und den Quellbaum #2943, `--events` dieselbe Datei und den Quellbaum #2946. Beide prüfen die Eingabedatei, die Quellen und die Testumgebung gegen ihre jeweiligen Prüfsummen.
+
+Bei jedem Primärereignis wird die erwartete Position je Achse aus dem Segmentanfang, der Schrittnummer und der ganzzahligen Verteilung berechnet. Geprüft werden beide internen Zähler und die getrennt aus Richtung und steigenden STEP-Flanken gezählte Position. Die sechs lokalen Läufe mit 40, 8 und 5 belegbaren Plätzen auf beiden Ständen melden jeweils identische Zählwerte.
+
+| Beobachtung je Lauf | Anzahl |
+|---|---:|
+| Primärereignisse | 23.383.575 |
+| X-Flanken | 10.648.989 |
+| Y-Flanken | 18.450.182 |
+| Y-Richtungswechsel | 21.361 |
+| Wiederholte Segmente mit und ohne Y zusammen | 298 |
+| Davon mit Y | 250 |
+| Y-Wenden am Eingang eines Paares oder direkt nach einem Paar | 82 |
+
+**Die drei untersuchten Füllbereiche auf Schicht 20 enthalten keine Wiederholung.** Die vier Paare und zwei angrenzenden Y-Wenden dieser Schicht liegen außerhalb. Je Quellstand wurden sieben ausgelassene Y-Flanken und sieben falsch zurückgelesene Richtungen beim ersten betroffenen Ereignis erkannt. Zu den fünf bisherigen Zeilen kommen 1737 im zweiten Teil eines Paars und 13582 bei einer anschließenden Wende.
+
+Die Pinzugriffe sind simuliert, die Motoren bereit, die Endschalter offen und die Korrekturen null. Nach jedem Ereignis wird der E-Dienst bis zur Ruhe aufgerufen. Der Test verwendet eine geprüfte ganzzahlige Hostwurzel. Er untersucht weder das Zeitverhalten der AVR-Interrupts noch die elektrische Pulsbreite, die Richtungswechselzeit am Treiber oder den mechanischen Schrittverlust. Die ursprünglich verwendete Firmware ist unbekannt. Die Ursache bleibt offen.
