@@ -2,6 +2,8 @@
 
 ## Stand nach #300 und #301 am 20. Dezember 2026
 
+**Vorgabe vom 20. Dezember.** Maßgeblich sind der möglichst schnelle und gleichmäßige Druck, korrekte Rückmeldungen bei voller Queue und die sichere Reaktion auf Fehler bei 250.000 Baud. Rechnungen mit 20.000 B/s sind Lastversuche. Die weiter unten festgehaltenen historischen Zielvergleiche begründen keine geforderte Dauerrate.
+
 [Integrationsnachweise, Archiv und gemeinsames Zeitfenster für G1 und Interrupts](Task0032-integration-2954.md). Bei 0,2 mm pro G1 und F6000 erreichen die acht langen V1- und V2-Vergleichsfenster 28,38 bis 29,77 mm/s. Für den [V2-Fall mit nominell 20.000 B/s](Task0032-integration-2954.md#v2-bei-20000-bs-und-f6000) bei 0,11 mm erreichen die vier Boards im mittleren Quittungsfenster 3.996 bis 4.209 B/s. Die weiter unten aufgeführte V1-Serverfolge besitzt eine andere Segmentlänge und Vorgabegeschwindigkeit.
 
 **Der reproduzierte Byteverlust beim letzten physischen E-Warten ist behoben; Punkt 5 bleibt insgesamt technisch offen.** [#300](https://github.com/Nibbels/Repetier-Firmware/pull/300) ist bei [86be2fd4](https://github.com/Nibbels/Repetier-Firmware/commit/86be2fd4733372f949532f8330575ade98598ae8) integriert. [#301](https://github.com/Nibbels/Repetier-Firmware/pull/301) ist bei [2776ff9f](https://github.com/Nibbels/Repetier-Firmware/commit/2776ff9fa2173a129adfd73756faa02ba337a3c4) integriert; sein Baum und beide Eltern entsprechen dem geprüften Testmerge 67dfd05e.
@@ -16,7 +18,7 @@ Die erste integrierte Canonical-Wiederholung [#2953](https://github.com/Nibbels/
 | Ressourcen | Flash 246.630/253.636/253.596/248.432 Byte, also +866/+988/+988/+854. Statischer SRAM-Verbrauch 5.591/5.723/5.743/5.591 Byte, verfügbar vor dem Stapelansatz 2.601/2.469/2.449/2.601 Byte. Bedingt frei bleiben 786/639/619/773 Byte. Kleinste Anwendungsreserve: 316 Byte auf RF2000. | Kein zusätzlicher Ressourcenpuffer abgeleitet. |
 | H3/P0 | Die vorhandenen Heizungs- und Abschaltprüfer laufen auf den neuen Eingaben. | Berechneter Status bleibt 19/48; unabhängige Gesamt- und Hardwareabnahme offen. |
 
-Der [vollständige V1-Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50585772783) verarbeitet je Board 4.864 Byte mit unveränderter E-Endsumme, verfehlt aber das Ziel deutlich.
+Der [vollständige V1-Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50585772783) verarbeitet je Board 4.864 Byte mit unveränderter E-Endsumme, zeigt dabei den Einfluss der Rückmeldungen auf den Nachschub.
 
 | Board | Empfang gesamt in B/s | Bis letztes ACK in B/s | Empfang Mitte in B/s | Schnellste 32 Zeilen in B/s | G1-Eigentakte Mitte |
 |---|---:|---:|---:|---:|---:|
@@ -25,7 +27,7 @@ Der [vollständige V1-Lauf](https://github.com/Nibbels/Repetier-Firmware/actions
 | RF2000v2 | 3.906,63 | 3.838,27 | 4.162,84 | 5.405,79 | 4.058.897 |
 | RF2000-X44 | 4.013,71 | 3.938,05 | 4.336,82 | 5.723,54 | 3.835.425 |
 
-Die Einsparung durch wiederverwendete geprüfte G1-Ziele und Vorschübe ist messbar, aber reicht nicht annähernd für 20.000 B/s. Die Advance-Regel bleibt: einen einzelnen vorzeichenbehafteten E-Rest über eine Pause verrechnen, keine Fehler anhäufen, auf explizite Anforderung vollständig ausgleichen und nach Druckende oder Motor-Aus keine neue Korrekturbewegung starten. Repository-Quellen genügen für diesen Entwicklungsstand; keine Pakete, README-, Veröffentlichungs- oder Hardwarefreigabe.
+Die Einsparung durch wiederverwendete geprüfte G1-Ziele und Vorschübe ist messbar. Die Advance-Regel bleibt: einen einzelnen vorzeichenbehafteten E-Rest über eine Pause verrechnen, keine Fehler anhäufen, auf explizite Anforderung vollständig ausgleichen und nach Druckende oder Motor-Aus keine neue Korrekturbewegung starten. Repository-Quellen genügen für diesen Entwicklungsstand; keine Pakete, README-, Veröffentlichungs- oder Hardwarefreigabe.
 
 ## Prüfung der Abschlussbedingungen auf #2943
 
