@@ -120,6 +120,16 @@ def sites(z, board, g, ins, sync):
         assert {y[0] for x in g if x[0]==p+8 for y in g.predecessors(x)} == {p+4}
         assert all(dict(x[4]).get(1) == 0 for x in g if x[0] == p+4)
         extra[p+8] = 16
+    # Optional tighter class when the panel has no brake request.
+    # Retain ui_check_keys(), all edge transitions and compensation.
+    brake, = {x[0] for x in g if ins[x[0]][1] == 'call'
+              and 'PrintLine::hasStoppableDirectMove()' in ins[x[0]][2]}
+    assert 'if (jogKeys_.braking() && PrintLine::hasStoppableDirectMove())' in z.read(
+        board+'/build/sketch/Ui.cpp').decode()
+    assert ins[brake-2][1] == 'breq' and ins[brake-4][1:] == ('and','r24, r24')
+    assert ins[brake-8][1] == 'lds' and '<uid+' in ins[brake-8][2]
+    assert {y[0] for x in g if x[0]==brake for y in g.predecessors(x)} == {brake-2}
+    extra[brake] = 256
     return extra
 
 
@@ -173,10 +183,10 @@ def check(z, board, q, tables, extended, services, parts):
     # on dual-extruder boards when compensation and publication coincide
     # with a TOV3 handling, assume every requested channel is enabled,
     # has 5..12500 ticks left at the snapshot and no pending expiry.
-    assert not any(m>>5 for m,n in extended if n == 0)
+    assert not any(m&224 for m,n in extended if n == 0)
     def eligible(m):
         need_live = m&6 == 6 and board in ('RF2000','RF2000v2')
-        return m&9 != 9 and not (m&4 and m&9) and (not need_live or (m>>5).bit_count() <= 1)
+        return m&9 != 9 and not (m&4 and m&9) and (not need_live or (m&224).bit_count() <= 1)
 
     live = max(v for (m,n),v in extended.items() if n <= 1 and eligible(m))
     aligned = max(v for m,v in tables[1].items() if not (m&4 and m&9))
@@ -264,6 +274,18 @@ def check(z, board, q, tables, extended, services, parts):
     if board != 'RF1000':
         assert last['all'][0][0] + occupied-ordinary >= 2*byte
     assert max(data[0][0] for data in last.values()) <= 1266
+    assert all(m&8 for m,n in extended if m&256)
+    no_panel_brake = max(v for (m,n),v in extended.items()
+                         if not m&(4|256) and m&9 != 9 and not (m&16 and m&8))
+    assert no_panel_brake == occupied-24
+    assert no_panel_brake + 37 + read < byte
+    assert no_panel_brake + 3*(37+rx) < 2*byte
+    both = chain(no_panel_brake,cmp=True)
+    overhang = chain(no_panel_brake,cmp=True,carry_a=True)
+    assert max(both[0][0],overhang[0][0]) <= 1268
+    print('UART_PANEL',board,'no ADC or panel brake',no_panel_brake,
+          'occupied read',no_panel_brake+fg+read,
+          'CMP',both,overhang,'releaseProof=False',flush=True)
     print('UART_CHAIN',board,'A/TX',a,tx,'B/O response',response_b,response_o,
           'occupied B/grant',occupied,allowance,'live B',live,
           'steady with/without A',steady,no_a,'fresh CMP',last,'releaseProof=False',flush=True)
