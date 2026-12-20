@@ -51,6 +51,7 @@ unsigned heaterRequests = 0, extrusionRequests = 0;
 unsigned periodicVisits = 0, pendingOutputVisits = 0;
 struct EmergencyReached {};
 bool replayBlockingWait = false;
+bool queueWaitDOR = false;
 bool heatWaitParticipantLoss = false;
 void dropBlockingHeater();
 bool primeSerialProbe = false;
@@ -222,6 +223,11 @@ void checkForPeriodicalActions(FirmwareState state) {
         ++clockMs;
         assert(++blockingWaitVisits <= 127);
         if (!arrivingDuringWait.empty()) {
+            if (queueWaitDOR) {
+                UCSR0A = _BV(DOR0);
+                UDR0 = 0;
+                USART0_RX_vect();
+            }
             rxFeed(arrivingDuringWait);
             arrivingDuringWait.clear();
         }
@@ -272,6 +278,21 @@ void printErrorFLN(const char* text) { print(tError); printFLN(text); }
 
 // Real receiver, M111 handler and dispatch entry; downstream command effects
 // are represented by counters, not physical hardware.
+// Keep the real MoveQueue wait and periodic service prefix. Timer1's
+// retirement is a fixture event after three visits, not a timing claim.
+namespace MotionWaitReplay {
+bool active = false;
+struct MoveQueue {
+#include "serial-queue-capacity.inc"
+    unsigned visits = 0;
+    uint8_t count() {
+        assert(visits == blockingWaitVisits && visits <= 3);
+        return capacity - (visits++ == 3);
+    }
+} queue;
+struct PrintLine { static bool waitForFreeLine(); };
+#include "serial-queue-wait.inc"
+}
 namespace GCodeCommands {
 namespace BlockingWait {
 struct TemperatureController {
@@ -289,6 +310,10 @@ void dispatchMotion(GCode* code) {
     if (checkPanelDuringHost) {
         assert(GCodeInput::peekCurrentCommand() == code);
         assert(!Commands::panelJogEntryAllowed());
+    }
+    if (MotionWaitReplay::active) {
+        assert(code->G == 1 && code->N == 1 && code->hasX() && code->X == 1);
+        if (!MotionWaitReplay::PrintLine::waitForFreeLine()) return;
     }
     if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;

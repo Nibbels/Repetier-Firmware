@@ -85,6 +85,10 @@ def main():
     periodic = command_loop.split("void Commands::checkForPeriodicalActions(enum FirmwareState state) {", 1)[1]
     scan_periodic = periodic[:periodic.index("    serviceStrainGauge();")]
     periodic = periodic.split("    const bool scanTickDue", 1)[0]
+    moves = (firmware / "Motion.cpp").read_text(encoding="utf-8")
+    queue = (firmware / "MoveQueue.h").read_text(encoding="utf-8")
+    move_wait = moves[moves.index("bool PrintLine::waitForFreeLine() {"):moves.index("} // waitForFreeLine")+1]
+    move_capacity, = re.findall(r"static constexpr uint8_t capacity = \d+;", queue)
     motion = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     dwell = motion[motion.index("void dwellMilliseconds("):motion.index("void homeAxes(")]
     thermal = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
@@ -117,6 +121,8 @@ def main():
         build = Path(directory)
         (build / "serial-periodic-prefix.inc").write_text(periodic, encoding="utf-8")
         (build / "serial-periodic-scan.inc").write_text(scan_periodic, encoding="utf-8")
+        (build / "serial-queue-capacity.inc").write_text(move_capacity, encoding="utf-8")
+        (build / "serial-queue-wait.inc").write_text(move_wait, encoding="utf-8")
         (build / "serial-wait-owner.inc").write_text(wait_owner, encoding="utf-8")
         (build / "serial-blocking-waits.inc").write_text(wait_result + dwell + wait_heaters, encoding="utf-8")
         (build / "serial-heater-policy.inc").write_text(heater_policy, encoding="utf-8")
@@ -180,6 +186,9 @@ def main():
                          "id-m117-alias", "id-t-alias", "id-t-param-alias", "id-m206-t-alias",
                          "id-m112-alias", "id-oversized"):
             subprocess.run([str(replay),scenario],check=True,timeout=10)
+        for mode in ("good", "resend", "loss", "emergency"):
+            subprocess.run([replay, "rx-move-" + mode], check=True, timeout=10)
+        print("Full move queue and command FIFO: busy, ordered resend, DOR and M112 PASS")
         cases = tuple(recovery_cases())
         assert len(cases) == len(set(cases)) == 328
         for case in cases:
