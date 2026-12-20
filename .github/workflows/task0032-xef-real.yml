@@ -1,15 +1,15 @@
-name: Task0032 real XEF frame timing and linked X speed
+name: Task0032 XEF interrupt and G1 costs in the same time window
 on:
   push:
     branches: [task/Task0032-e-wait-checks]
-    paths: ['.github/workflows/task0032-xef-real.yml', 'tools/task0032-xef-real.py']
+    paths: ['.github/workflows/task0032-xef-real.yml', 'tools/task0032-xef-real.py', 'tools/task0032-xef-window.py']
 permissions:
   contents: read
   actions: read
 env:
-  CANONICAL: '17348667456'
-  TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
-  ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
+  CANONICAL: '17355946626'
+  TARGET_SHA: 'a8ccf704d3a0b89a9efc15d030996fe2ae566db9'
+  ZIP_SHA: 'b576c50070afc874728677cc15e256d8b070b794abe768e4e481d0b3b5c04f8b'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -37,4 +37,4 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
-          python3 "$GITHUB_WORKSPACE/tools/task0032-xef-real.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}
+          python3 "$GITHUB_WORKSPACE/tools/task0032-xef-window.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}
