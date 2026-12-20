@@ -8,7 +8,7 @@ permissions:
   actions: read
 env:
   BASE: 'e85202a6b448db744b06d07fcbdf8ec6d21c3ccf'
-  CANDIDATE: 'ad576442c8c9f0f836c51a27762f39fc308b0424'
+  CANDIDATE: 'bab44f808aac1b41ac08cf2ff8ed40b404997d8f'
 jobs:
   compare:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -38,6 +38,14 @@ jobs:
           done
           python3 diagnostics/tools/task0032-g1-feed.py base/Repetier/Printer.cpp candidate/Repetier/Printer.cpp
           python3 diagnostics/tools/task0032-g1-destination.py base/Repetier/Printer.cpp candidate/Repetier/Printer.cpp
+      - name: Reproduce the old rejection and check all sixteen reviewed inputs
+        run: |
+          if python3 base/tests/task0032-refill-arrival.py --root candidate > stale.log 2>&1; then
+            echo 'Unreviewed source was accepted'
+            exit 1
+          fi
+          grep -F 'AssertionError: review changed source before transferring the lemma' stale.log
+          python3 candidate/tests/task0032-refill-arrival.py
       - name: Load the original X44 watchdog audit failure
         env:
           GH_TOKEN: ${{ github.token }}
