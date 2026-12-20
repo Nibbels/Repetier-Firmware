@@ -1,6 +1,6 @@
 # Task0032 · Start der Heizung und Timer0-Überlauf
 
-**17.12.2026 · Entwicklungsstand [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Die Firmware startet weiterhin mit OCR0B = 64. Der alternative Startwert 95 bleibt ein [Versuch im Modell](Task0032-timer-phase.md). Punkt 5 bleibt offen.
+**20.12.2026 · Entwicklungsstand [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Die Firmware startet weiterhin mit OCR0B = 64. Der alternative Startwert 95 bleibt ein [Versuch im Modell](Task0032-timer-phase.md). Die [Rechnung für kurze Wiederholungen](#kurze-timer1-wiederholungen-und-wartezustände) ergänzt die Startprüfung vom 17.12. Punkt 5 bleibt offen.
 
 ## Vom Start zur ersten Heizflanke
 
@@ -18,7 +18,7 @@ Die 256 Vorab-Aufrufe sind eine Belastungsprobe für den ausgeschalteten Zustand
 
 ## Timer0-Überlauf unter überlagerten Interrupts
 
-Die [neue Rechnung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007783566) erweitert den Kreis der zulässigen Timer1-Pfade. Die strengere alte Grenze von 14.422 Takten bleibt für die [bisherige reine Queue-Bedingung](Task0032-planner-cost.md) erhalten. Die Werte unten gelten für den größeren Bereich. Sie sind obere Rechengrenzen bis zur Bestätigung des Überlaufs in CPU-Takten.
+Die [Rechnung vom 17.12.](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007783566) erweitert den Kreis der zulässigen Timer1-Pfade. Die strengere alte Grenze von 14.422 Takten bleibt für die [bisherige reine Queue-Bedingung](Task0032-planner-cost.md) erhalten. Die Werte unten gelten für den größeren Bereich. Sie sind obere Rechengrenzen bis zur Bestätigung des Überlaufs in CPU-Takten.
 
 | Board | Bei höchstens 11 E-Diensten | Bei 12 E-Diensten | Kleinste Reserve vor 16.384 |
 |---|---:|---:|---:|
@@ -41,4 +41,30 @@ Die [neue Rechnung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50
 
 Die [unabhängig vorgegebene Anzahl der Dienste](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50006790099) und die [gemeinsame Pfadauswertung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007328783) sind getrennt nachprüfbar. Die 68 Takte sind keine allgemeine Reserve für zusätzliche Firmwarearbeit und keine UART-Reserve.
 
-**Weiterarbeit.** Im vollständigen Graphen gibt es auch vollständige Aufrufe ohne offene Instruktion. Prüfen, welche kurzen Wiederholungen, blockierten Einträge und Aufwärmfolgen tatsächlich hintereinander erreichbar sind. Die neue Überlaufrechnung erweitert nicht automatisch die bisherige PWM-Grenze von 3.738 Takten auf diese Übergänge. Vor einem Wechsel auf 95 die PWM-Neuprogrammierung und den RX-Zugriff auch dort nachweisen. Dauerhafte E-Bedienung, Rückstandsalter, realer Host unter Last, P0 und unabhängige Prüfung bleiben offen. Keine Hardwarefreigabe.
+## Kurze Timer1-Wiederholungen und Wartezustände
+
+**20.12.2026 · Für den regulären Queue-Betrieb auf #2943 ist die Wartezeit bis zur Bestätigung des Timer0-Überlaufs auch bei wiederholten kurzen Aufrufen begrenzt.** Die Rechnung benötigt weder eine vorgegebene Aufrufzahl noch die Dreierbedingung. Sie erlaubt beliebige Mischungen der unten erfassten Pfade. Die Werte sind obere Rechengrenzen in CPU-Takten. Am Code des Druckers hat sich nichts geändert.
+
+| Board | Höchstens ein Timer1-Aufruf | Mehrere Aufrufe | Reserve vor 16.384 |
+|---|---:|---:|---:|
+| RF1000 | 9.775 | 14.546 | 1.838 |
+| RF2000 | 10.618 | 15.362 | 1.022 |
+| RF2000v2 | 10.618 | 15.362 | 1.022 |
+| RF2000-X44 | 9.885 | 14.706 | 1.678 |
+
+**Welche Aufrufe zählen.** Es gelten die obigen Annahmen zu Timerbetrieb, E-Periode, Vorrang, Stack, gültigem Kontrollfluss und einem Slot. Von den beiden Zusatzbedingungen zur Aufrufzahl wird keine übernommen. Jeder angeschnittene Aufruf muss mit seinem vollständigen Weg zu einer der folgenden Gruppen gehören, auch an beiden Fensterrändern. Der aktive Eintrag bleibt während der Auswahl stabil und zählt zur Queue. Ausgeschlossen sind Fehlerzustände, Rückzug, Direktbetrieb, Pause, Bremsen und das Verwerfen einer vorbereiteten Bewegung.
+
+- **Kein aktiver Eintrag.** Vor dem Zugriff auf die Queue liegt die Leerlaufkorrektur mit mindestens acht offenen Instruktionen. Das deckt eine leere Queue, ein blockiertes erstes Element, den unterfüllten oder abgeschlossenen Warmup und einen erneuten Versuch nach `releaseFront()` ab. Der Prüfer vergleicht beide Adressbytes des aktiven Zeigers und die Freigabewege im verknüpften Code. Auch eine CMP-Fortsetzung besitzt mindestens acht Öffnungen.
+- **Aktiver Eintrag.** Planung, Start und Abschluss des Energieprofils sowie der gesamte Queue-Schritt sind erfasst. Der Einstieg in den Schritt zählt auch dann, wenn die Z- oder E-Prüfung ihn vor der ersten Flanke zurückstellt. Dafür reichen im Graphen zwei Öffnungen.
+- **Warten auf den E-Rest.** Nach dem letzten logischen Schritt kann ein neuer Aufruf den aktiven Eintrag behalten. Der geprüfte Rücksprung bei ausstehenden E-Schritten liefert 1.000 und führt ohne CMP-Fortsetzung über den kurzen Vergleichspfad. Schon eine Öffnung reicht aus. Bei einer Öffnung kostet der Rumpf höchstens 539 Takte, mit weiteren Öffnungen höchstens 540. Der Eintritt kommt hinzu. Der Rückgabewert begründet keinen Mindestabstand zum nächsten Aufruf. Ein altes Vergleichsflag darf eine Fortsetzung auslösen.
+
+### Warum kurze Aufrufe die Frist einhalten
+
+1. Der erste Timer1-Aufruf darf bei Sichtbarkeit des Überlaufs bereits laufen. Ab dem zweiten Aufruf braucht jede ausgeführte offene Timer1-Instruktion die Rückkehr aus einem vorrangigen E- oder PWM-Dienst. Andernfalls wäre der Überlauf bereits ausgewählt. Timer1 kann sich selbst nicht unterbrechen.
+2. Vor dem siebten solchen Dienst in einem neu begonnenen Aufruf gab es höchstens sechs Rückkehrmöglichkeiten. Bis dahin zeigt der Graph keinen E-Neustart. Bei `a` E- und `b` PWM-Auswahlen müssen mindestens `max((a−1)·2304, (b−2)·4096)` Takte verstrichen sein. Für PWM dürfen ein altes und ein sofort folgendes neues Flag zusammentreffen. Für alle Aufteilungen mit höchstens fünf PWM-Diensten fehlen mindestens 1.872 Takte bis zur siebten Auswahl. Der siebte Dienst entfällt damit ebenso wie ein E-Neustart in diesen Aufrufen.
+3. Über die gesamte Folge ab dem zweiten Aufruf ist auch die zehnte Auswahl ausgeschlossen. Vorher sind höchstens neun Öffnungen in Timer1 und neun im Vordergrund möglich. Eine Vordergrundöffnung benötigt einen dort unterbrechenden Dienst oder einen zurückgekehrten Timer1-Aufruf, der selbst mindestens einen Dienst benötigte. Der Prüfer kombiniert vollständige Aufrufe mit einem letzten Anfangsstück. Eine zweite Rechnung zählt alle 1.023 Verteilungen für null bis neun Öffnungen auf und vergleicht die Maxima je Aufrufzahl. Beim RF2000 und v2 rechnet der Prüfer mit 5.273 Takten Timer1-Arbeit, 1.305 Vordergrundtakten, 90 Takten Zuschlag und den früheren Diensten. Zur zehnten Auswahl fehlen selbst dann mindestens 220 Takte. Der letzte Dienst darf seine eigene Auswahl nicht mit seiner Laufzeit begründen.
+4. Vor einem zwölften E-Dienst wären höchstens 18 Timer1-Öffnungen möglich. Nur das erste Teilstück kann neu starten, dort höchstens zweimal. Acht lange Abstände benötigen bereits 18.432 Takte. Damit sind höchstens elf E-Dienste möglich. Schneiden mehrere Timer1-Aufrufe das Fenster, muss der erste bis RETI laufen. Dieses Endstück hat bei höchstens 18 Öffnungen maximal einen Startversuch. Dadurch sinkt die Grenze auf zehn E-Dienste. Die gemeinsame Zeitrechnung enthält auch die Sichtbarkeit, den PWM-Überhang, den Vordergrund und den Eintritt zur Überlaufbestätigung.
+
+[Prüfer mit Pfadkontrollen](https://github.com/Nibbels/Repetier-Firmware/blob/35d3a4bfa1802bda463c1c28c01e9252caaeb35a/tools/task0032-timer-waits.py) · [Vier Boardprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50558669987) · [Start- und Überhangkontrollen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50558395828). Alle verwenden das oben bezeichnete Archiv #2943. Die Abstände von 1.872 und 220 Takten dienen dem Ausschluss weiterer Dienste. Sie sind keine zusätzlichen Reserven.
+
+**Weiterarbeit.** Die PWM-Neuprogrammierung und den RX-Zugriff über dieselben Übergänge prüfen. Die Grenze von 3.738 Takten für PWM gilt weiter nur im bisherigen Bereich. OCR0B bleibt bei 64. Dauerhafte E-Bedienung, Rückstandsalter, realer Host unter Last, P0 und unabhängige Prüfung bleiben offen. Keine Hardwarefreigabe.

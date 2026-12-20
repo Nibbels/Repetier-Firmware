@@ -1,22 +1,22 @@
 # Task0032 · Entscheidung zu Punkt 5
 
-## Teilabschluss am 17. Dezember 2026
+## Teilabschluss am 20. Dezember 2026
 
 **Abgeschlossen sind die Startprüfungen und die bedingte Überlaufrechnung für den Entwicklungsstand [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Punkt 5 bleibt insgesamt offen. Der Entwicklungszweig verwendet [#298](https://github.com/Nibbels/Repetier-Firmware/pull/298) mit dem Startwert 64 für OCR0B und einer PWM-Periode von 4.096 CPU-Takten.
 
 | Teilprüfung | Ergebnis auf RF1000, RF2000, RF2000v2 und RF2000-X44 | Grenze der Aussage |
 |---|---|---|
 | [Heizungsstart und Watchdog](Task0032-timer-startup.md) | Bei 4.096 PWM-Aufrufen ohne Freigabe blieben die Heizpins aus. Alle 20 erwarteten Einschaltflanken traten auf. 80 Gegenproben unterdrückten die Flanke. | Getrennte Abschnitte des verknüpften AVR-Codes mit vorgegebenen ADC- und Timerzuständen. Keine elektrische Prüfung. |
-| [Überlauf bis Bestätigung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) | Höchstens 16.316 von 16.384 Takten im erweiterten Bereich. Die Rechnung umfasst den zwölften E-Dienst. | Die Grundannahmen des Berichts gelten. Es dürfen höchstens vier Timer1-Aufrufe überlappen oder je drei ganze innere Aufrufe müssen zusammen mindestens 20 offene Instruktionen enthalten. |
+| [Überlauf bei kurzen Timer1-Wiederholungen](Task0032-timer-startup.md#kurze-timer1-wiederholungen-und-wartezustände) | Höchstens 15.362 von 16.384 Takten auch bei wiederholtem E-Warten, abgelehnten Schritten, blockierter Queue und Warmup. | Regulärer Queue-Betrieb mit den beschriebenen Pfaden und E-Zeitbedingungen. Die Anzahl der Timer1-Aufrufe muss nicht mehr vorgegeben werden. |
 | [Empfang nach Sendepause](Task0032-timer-phase.md) | Kleinste Reserve für das erste Byte auf #2943 weiterhin acht Takte. Im Versuch mit Startwert 95 waren es 175. | Bei RF2000v2 mit 64 Befehlen fällt die Reserve von 296 auf 214 Takte. Die erste PWM-Anforderung kann beim Start früher eintreffen. Der Versuch bleibt separat. |
 
-Die 68 Takte bis zum nächsten Überlauf und die acht Takte bis zur Empfangsgrenze betreffen verschiedene Fristen. Die bisherige Grenze von 14.422 Takten gilt weiterhin für den engeren Bereich der regulären Bewegungspfade. Die höhere Grenze folgt aus der Erweiterung auf zusätzliche Pfade bei unveränderter Firmware. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
+Die kleinste Überlaufreserve beträgt für diese Pfade 1.022 Takte. Für die [Rechnung mit Aufrufgrenze oder Dreierbedingung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) bleiben es 68 Takte, für den engeren Bewegungstest gilt weiter die Grenze von 14.422 Takten. Die Firmware ist unverändert. Die acht Takte beim Empfang betreffen eine eigene Frist. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
 
-**Nächste Prüfung für H2.** Zulässige Dreierfolgen von Timer1-Aufrufen bei blockierten Einträgen, Wiederholungen und Anlauf der Bewegungsqueue ermitteln. Die geprüften Bewegungs- und Leerlaufpfade liefern jeweils mindestens acht offene Instruktionen. Zwei davon zusammen mit einem dritten Pfad mit mindestens vier offenen Instruktionen erfüllen die Bedingung. Bei kürzeren Kombinationen muss die Erreichbarkeit ausgeschlossen oder die Laufzeit gesondert begrenzt werden. PWM-Neuprogrammierung und UART-Zugriff über dieselben Übergänge bleiben eigenständige Nachweise.
+**Nächste Prüfung für H2.** Die PWM-Neuprogrammierung und den UART-Zugriff über dieselben kurzen Timer1-Pfade nachweisen. Beim Warten auf die letzten E-Schritte reicht im Graphen eine offene Instruktion, bei einer Wiederholung vor der Schrittfreigabe reichen zwei. Deshalb die vollständigen Aufrufe einschließlich der Randstücke klassifizieren. OCR0B bleibt bis zur gesonderten Prüfung bei 64.
 
 Für H1 fehlen weiterhin die dauerhafte E-Bedienung und zulässige Rückstände. Für H2 fehlen auch die zugesicherten 20.000 B/s und die Hostprüfung unter Last. H3 und H4 bleiben bis zur P0-Auswertung, unabhängigen Abnahme und Klärung der Werkzeugverteilung offen. Keine Freigabe zum Flashen.
 
-**Nachweise zum Wiederaufnehmen.** [Startprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007328726), [vollständige Timer1-Graphen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007783566) und [feste Empfangszeitpunkte](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50000728880) sind getrennt überprüfbar. Die [Prüfprogramme](https://github.com/Nibbels/Repetier-Firmware/tree/f60387718fbcad8b0b137a77ddc4c7c056a9f688/tools) bleiben an den Diagnose-Commit gebunden. Artefakt und Prüfsumme stehen im [Startbericht](Task0032-timer-startup.md).
+**Nachweise zum Wiederaufnehmen.** [Wartepfade](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50558669987), [Startprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007328726), [vollständige Timer1-Graphen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007783566) und [feste Empfangszeitpunkte](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50000728880) sind getrennt überprüfbar. Die [Prüfprogramme](https://github.com/Nibbels/Repetier-Firmware/tree/35d3a4bfa1802bda463c1c28c01e9252caaeb35a/tools) bleiben an den Diagnose-Commit gebunden. Artefakt und Prüfsumme stehen im [Startbericht](Task0032-timer-startup.md).
 
 ## Historische Prüfung vom 16. Dezember 2026 auf #2935
 
