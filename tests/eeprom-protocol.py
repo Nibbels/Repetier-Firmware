@@ -166,7 +166,7 @@ struct LiveSettings{
     }
     void finishMotion(){++finishes;}
 };
-struct Extruder { float stepsPerMM=100, maxAcceleration=1000; static Extruder* current; static void applyCurrentSettings(){++finishes;} } extruder[NUM_EXTRUDER];
+struct Extruder { float stepsPerMM=100, maxAcceleration=1000, maxFeedrate=25; static Extruder* current; static void applyCurrentSettings(){++finishes;} } extruder[NUM_EXTRUDER];
 Extruder* Extruder::current=extruder;
 struct GCode{
     int32_t P=0,S=0;uint8_t T=0;float X=0;

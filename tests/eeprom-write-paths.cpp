@@ -64,7 +64,7 @@ namespace Drv8711 {
         modes[i]=modes[i+1]=modeValue(mode);
     }
 }
-struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
+struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; float maxFeedrate; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
 std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
 namespace Printer {
@@ -105,12 +105,13 @@ bool waitForMotion(MotionWait,PauseWait){
 }
 #include "UiSettingIncrement.h"
 #include "EepromZonePatch.h"
+#include "PhysicalEClock.h"
 #include "EepromZoneCodec.h"
 using namespace EepromZones;
 // Exercise actual runtime's typed field selection and durable block intent.
 // Checked storage and unrelated-field preservation are covered separately on all boards.
 static bool invalidateMeshes(){assert(!masked && driveDisabled && panelExcluded);++meshInvalidations;return true;}
-enum class Result { Ok, NeedsRecovery };
+enum class Result { Ok, NeedsRecovery, AdmissionRejected };
 static bool loaded=true,settingsFaultLatched=false;
 static void failSettings(Result){assert(false && "invalid microstep group in admitted UI");}
 static bool accept(Result r){assert(r==Result::Ok);return true;}
@@ -126,6 +127,10 @@ static bool validBlock(uint8_t id,const uint8_t* data,uint8_t n){
     return data[offset]>=4 && data[offset]<=6;
 }
 struct SessionStub {
+    Result checkToolClock(uint8_t tool,bool changeSteps,float value){
+        assert(!masked && panelExcluded && tool<NUM_EXTRUDER && changeSteps);
+        return PhysicalEClock::prepareInterval(25,value)?Result::Ok:Result::AdmissionRejected;
+    }
     Result read(uint8_t id,uint8_t* data,uint8_t n,uint32_t& alerts){
         assert(!masked && panelExcluded && n==length(id));
         memcpy(data,durable[slot(id)],n);alerts=0;return Result::Ok;
@@ -197,7 +202,7 @@ static void setup() {
     for (auto& m:Drv8711::modes) m=5;
     Drv8711::modes[Z_AXIS]=4;
     for (auto& s:Printer::steps) s=100;
-    for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
+    for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f,25.0f};
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
     Printer::pause.parked[0]=0;Printer::pause.parked[1]=100.25f;Printer::pause.parked[2]=1.125f;
     Printer::layers.start=100;Printer::layers.resets=0;

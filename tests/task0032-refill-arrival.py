@@ -234,6 +234,9 @@ UNIT = 1 << 23
 # interval and endpoints for identical inputs. The producer still owns
 # the draft and only commits after validation. The nominal E manifest
 # and terminal-prefix rule transfer, actual queue depth and timing do not.
+# Task0032: only retries of an exhausted queued slot change. No change
+# to manifest, vMax, slot or E demand. This envelope does not bound the
+# physical service or retirement time.
 PINS = {
     'Repetier/MoveQueue.cpp': '0ba9f5e753cd089fe81557248ee236258f79578e7e49071d1d221446494599a8',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
@@ -272,7 +275,7 @@ PINS = {
     # Reuse of the same armed period now precedes the call into the
     # energy calculation. Nominal base counts and E admission are unchanged.
     # A positive horizon <= remaining AFTER the slot leaves the cap unbounded.
-    'Repetier/StepExecutor.cpp': '88c196a853b4dac337231c91ee71fae91aeaeb330751ed627477b83dbc989e0d',
+    'Repetier/StepExecutor.cpp': 'cca05985c4baa87340793813a384e02ac5b1e6d030e9bcb4480792c108675516',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',

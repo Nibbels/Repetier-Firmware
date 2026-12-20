@@ -157,8 +157,13 @@ int main(){
         PrintLine::queue.activateFront();queuedExitEnergy=10000;pendingE=true;
         assert(completedTail(&a,100,0)==1000&&PrintLine::queue.active()==&a&&!oldMask);
         if(visit){
-            // Actual subsequent exhausted-entry visit does mark the gap.
-            assert(exhaustedVisit(&a)==1000&&oldMask==1);
+            // The first wait stays at 1000. On a new masked Timer1 entry
+            // the physical-E retry must preserve its reservation, mark the
+            // gap and admit other vectors on the way back to setMotionTimer.
+            HAL::forbidInterrupts();
+            assert(exhaustedVisit(&a)==1280&&oldMask==1);
+            assert(interruptsEnabled&&PrintLine::queue.active()==&a);
+            HAL::forbidInterrupts();
             pendingE=false;assert(exhaustedVisit(&a)==2345&&PrintLine::queue.active()==&b&&oldMask==9);
         }
         check(!visit,false);

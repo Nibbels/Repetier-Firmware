@@ -310,7 +310,7 @@ bool EEPROM::update(GCode* com) {
         return saved;
     }
     LiveSettings live;
-    auto admit=[&](uint8_t id,uint32_t,const Patch* edits,uint8_t count){
+    auto admit=[&](uint8_t id,uint32_t,const Patch* edits,uint8_t count,float proposedClockField){
         if(Printer::printJob.machineFaulted() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
@@ -326,11 +326,16 @@ bool EEPROM::update(GCode* com) {
                 if(f!=steps && f!=accel)continue;
                 const float value=MotionNumericDomain::floatFromBits(edits[0].bits);
                 const auto& e=extruder[tool];
+                if(f==steps && !PhysicalEClock::prepareInterval(e.maxFeedrate,value))return false;
                 valid=MotionNumericDomain::toolCalibration(f==steps?value:e.stepsPerMM,
                     f==accel?value:e.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM);
                 break;
             }
             if(!valid)return false;
+        } else if(id==Extruder0Motion || id==Extruder1Motion) {
+            const uint8_t tool=id-Extruder0Motion;
+            if(tool>=NUM_EXTRUDER ||
+               !PhysicalEClock::prepareInterval(proposedClockField,extruder[tool].stepsPerMM))return false;
         }
         if(id==Geometry && !invalidateMeshes())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
@@ -485,8 +490,13 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
                 if(Printer::stepsPerMm(X_AXIS)!=Printer::stepsPerMm(Y_AXIS) ||
                    !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(X_AXIS),0) ||
                    !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(Y_AXIS),0))return false;
-            } else if(!MotionNumericDomain::toolCalibration(steps,extruder[member].maxAcceleration,
-                       DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))return false;
+            } else {
+                if(!MotionNumericDomain::toolCalibration(steps,extruder[member].maxAcceleration,
+                       DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM) ||
+                   !PhysicalEClock::prepareInterval(extruder[member].maxFeedrate,steps))return false;
+                const auto checked=s.checkToolClock(member,true,steps);
+                if(checked==Result::AdmissionRejected || !accept(checked) || !admitted())return false;
+            }
             e.f32(f,steps);
             edits[1+member]=Patch::real(f,steps);
         }
@@ -623,6 +633,13 @@ bool EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
         if(!admitted())return false; // service during read can latch a fault
         BlockEncoder e(id,proposed,n);e.f32(f,v);
         if(!validBlock(id,proposed,n))return false;
+    }
+    if(setting==ToolMotionSetting::Steps || setting==ToolMotionSetting::Feedrate) {
+        const bool steps=setting==ToolMotionSetting::Steps;
+        const auto& e=extruder[tool];
+        if(!PhysicalEClock::prepareInterval(steps?e.maxFeedrate:v,steps?v:e.stepsPerMM))return false;
+        const auto checked=s.checkToolClock(tool,steps,v);
+        if(checked==Result::AdmissionRejected || !accept(checked) || !admitted())return false;
     }
     const Patch patch=Patch::real(f,v);
     auto publish=[&](uint8_t block,const uint8_t* data,uint8_t size,uint32_t,const Patch*,uint8_t){

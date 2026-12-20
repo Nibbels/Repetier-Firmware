@@ -6,6 +6,7 @@
 #include "EepromZoneRecovery.h"
 #include "EepromZoneValidation.h"
 #include "EepromZoneHostAccess.h"
+#include "PhysicalEClock.h"
 
 namespace EepromZones {
 enum class Result : uint8_t { Ok, Busy, Invalid, TransportFault, NeedsRecovery, PublishRejected, ReadOnly, AdmissionRejected };
@@ -30,6 +31,29 @@ public:
         :busy_(busy),profile_(profile),device_(device) {}
 
 private:
+    static Result readCheckedOwned(IO& io,Store& store,uint8_t id,uint8_t* data,uint32_t& alerts) {
+        const uint8_t n=length(id);
+        const bool ok=store.readCommittedBlock(id,data,n,alerts);
+        if(!io.good())return Result::TransportFault;
+        return ok && validBlock(id,data,n)?Result::Ok:Result::NeedsRecovery;
+    }
+    // Steps/mm and the configured maximum feed live in different blocks.
+    // Check the persisted companion even when the live tool has an override.
+    static Result checkToolClockOwned(IO& io,Store& store,uint8_t tool,bool changeSteps,float value) {
+        const uint8_t id=changeSteps?uint8_t(Extruder0Motion+tool):uint8_t(ECalibration);
+        const Field other=changeSteps?shifted(Field::F_E0_MAX_FEEDRATE,tool*SlotSize)
+                                     :shifted(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride);
+        uint8_t data[MaxPayload];
+        uint32_t alerts=AllAlerts;
+        const auto read=readCheckedOwned(io,store,id,data,alerts);
+        if(read!=Result::Ok)return read;
+        BlockDecoder d(id,data,length(id));
+        const float paired=d.f32(other);
+        if(!d.good())return Result::NeedsRecovery;
+        return PhysicalEClock::prepareInterval(changeSteps?paired:value,changeSteps?value:paired)
+            ?Result::Ok:Result::AdmissionRejected;
+    }
+
     template<class Provider> Result saveChecked(IO& io,Store& store,uint32_t mask,Provider& provider) {
         CheckedProvider<Provider> checked{provider};
         if(!mask || (mask & ~Active) || (mask & blockBit(BedSafety))) return Result::Invalid;
@@ -42,6 +66,14 @@ private:
         return ok?Result::Ok:Result::NeedsRecovery;
     }
 public:
+    Result checkToolClock(uint8_t tool,bool changeSteps,float value) {
+        SessionGuard guard(busy_);
+        if(!guard.entered())return Result::Busy;
+        if(tool>=NUM_EXTRUDER)return Result::Invalid;
+        IO io(device_);Store store(io,profile_);
+        return checkToolClockOwned(io,store,tool,changeSteps,value);
+    }
+
     template<class Provider> Result save(uint32_t mask,Provider& provider) {
         SessionGuard guard(busy_);
         if(!guard.entered()) return Result::Busy;
@@ -64,9 +96,7 @@ public:
         if(!guard.entered()) return Result::Busy;
         if(!id || id>Last || !data || n!=length(id)) return Result::Invalid;
         IO io(device_);Store store(io,profile_);
-        const bool ok=store.readCommittedBlock(id,data,n,alerts);
-        if(!io.good()) return Result::TransportFault;
-        return ok && validBlock(id,data,n)?Result::Ok:Result::NeedsRecovery;
+        return readCheckedOwned(io,store,id,data,alerts);
     }
 
 private:
@@ -83,8 +113,8 @@ private:
             if(!(mask&blockBit(id))) continue;
             uint32_t alerts=AllAlerts;
             const uint8_t n=length(id);
-            if(!store.readCommittedBlock(id,data,n,alerts) || !validBlock(id,data,n) || !io.good())
-                return io.good()?Result::NeedsRecovery:Result::TransportFault;
+            const auto read=readCheckedOwned(io,store,id,data,alerts);
+            if(read!=Result::Ok)return read;
             if(!publish(id,data,n,alerts,edits,count)) return Result::PublishRejected;
         }
         return Result::Ok;
@@ -115,8 +145,8 @@ public:
         IO io(device_);Store store(io,profile_);
         const uint8_t id=blockOf(edits[0].pos),n=length(id);
         uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
-        if(!store.readCommittedBlock(id,data,n,alerts) || !validBlock(id,data,n) || !io.good())
-            return io.good()?Result::NeedsRecovery:Result::TransportFault;
+        const auto read=readCheckedOwned(io,store,id,data,alerts);
+        if(read!=Result::Ok)return read;
         const uint8_t offset=edits[0].pos-address(id)-PayloadOffset;
         bool different=false;
         uint32_t bits=edits[0].bits;
@@ -141,7 +171,25 @@ public:
             ++count;
         }
         if(!patchMask(edits,count) || !validBlock(id,data,n)) return Result::Invalid;
-        if(!admit(id,alerts,edits,count)) return Result::AdmissionRejected;
+        float proposedClockField=0;
+        if(id==ECalibration || id==Extruder0Motion || id==Extruder1Motion) {
+            const bool steps=id==ECalibration;
+            const uint8_t tool=steps?(edits[0].pos-address(Field::F_E0_STEPS_PER_MM))/CalibrationStride
+                                    :id-Extruder0Motion;
+            if(tool>=NUM_EXTRUDER)return Result::Invalid;
+            // M206 publishes only one calibration field, but any change
+            // to tool motion republishes the entire stored motion block.
+            const Field f=steps?shifted(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride)
+                               :shifted(Field::F_E0_MAX_FEEDRATE,tool*SlotSize);
+            if(!steps || edits[0].pos==address(f)) {
+                BlockDecoder d(id,data,n);
+                proposedClockField=d.f32(f);
+                if(!d.good())return Result::Invalid;
+                const auto checked=checkToolClockOwned(io,store,tool,steps,proposedClockField);
+                if(checked!=Result::Ok)return checked;
+            }
+        }
+        if(!admit(id,alerts,edits,count,proposedClockField)) return Result::AdmissionRejected;
         return patchAndPublishOwned(io,store,edits,count,publish);
     }
 
@@ -176,6 +224,20 @@ public:
         if(!state.headerValid || !state.masterValid || !state.clean || !state.alertsValid ||
            state.invalid || state.uncertain || invalid) return Result::NeedsRecovery;
         uint8_t data[MaxPayload];
+        // A legacy image can pass both individual domain checks and
+        // still overflow the physical E period. Reject it before the
+        // first consumer can apply a driver setting. Never pass this
+        // cross-block error to single-block factory recovery.
+        const uint8_t size=length(ECalibration);
+        if(!store.readBlock(ECalibration,data,size) || !io.good())
+            return io.good()?Result::NeedsRecovery:Result::TransportFault;
+        BlockDecoder calibration(ECalibration,data,size);
+        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+            const float steps=calibration.f32(shifted(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride));
+            if(!calibration.good())return Result::Invalid;
+            const auto checked=checkToolClockOwned(io,store,tool,true,steps);
+            if(checked!=Result::Ok)return checked;
+        }
         for(uint8_t id=1;id<=Last;++id) {
             const uint8_t n=length(id);
             if(!store.readBlock(id,data,n) || !io.good()) return io.good()?Result::NeedsRecovery:Result::TransportFault;

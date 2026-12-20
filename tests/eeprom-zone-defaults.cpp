@@ -102,7 +102,7 @@ struct GCode {
     bool hasS()const{return true;}bool hasX()const{return true;}
 };
 struct Extruder {
-    float stepsPerMM=1,maxAcceleration=1;
+    float stepsPerMM=1,maxAcceleration=1,maxFeedrate=25;
     static Extruder* current;
     static void applyCurrentSettings(){assert(false);}
 } extruder[NUM_EXTRUDER];
@@ -257,7 +257,7 @@ static void preheatRecoveryReplay(FactoryDefaults& defaults) {
     assert(s.restore(defaults,state)==Result::Ok);
     assert(s.acknowledge(AllAlerts)==Result::Ok && s.commission(90)==Result::Ok);
     unsigned admitted=0,published=0;
-    auto admit=[&](uint8_t id,uint32_t alerts,const Patch*,uint8_t count){
+    auto admit=[&](uint8_t id,uint32_t alerts,const Patch*,uint8_t count,float){
         assert(id==Preheat && !alerts && count==1);++admitted;return true;
     };
     auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t count){
@@ -504,7 +504,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
     // pair is rejected at Geometry ingress, not at a later command.
     const Patch badAxis=Patch::real(Field::F_ZAXIS_STEPS_PER_MM,2.0f);
     assert(session.patch(&badAxis,1)==Result::Invalid && dev.programs==writes);
-    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t,float)->bool {assert(false);return false;};
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
@@ -671,7 +671,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.save(blockBit(Hotend0),tuned)==Result::Ok);
     unsigned admissions=0,applies=0;
     bool allow=true;
-    auto admit=[&](uint8_t id,uint32_t pending,const Patch* p,uint8_t count){
+    auto admit=[&](uint8_t id,uint32_t pending,const Patch* p,uint8_t count,float){
         assert(busy && id==Hotend0 && !pending && p && count>=1 && count<=2);
         ++admissions;return allow;
     };
@@ -1015,7 +1015,7 @@ static void idlePreferenceSessionReplay(FactoryDefaults& defaults) {
     assert(length(System)==2);
     readSystem(6,6);
     const auto before=dev.bytes;const unsigned reads=dev.reads,writes=dev.programs;
-    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t,float)->bool{assert(false);return false;};
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
     unsigned denied=0;
     for(int32_t pos=0x0aa3;pos<=0x0aae;++pos)for(int32_t wire=0;wire<5;++wire)
@@ -1091,7 +1091,7 @@ static void retiredDigitCmpSessionReplay(FactoryDefaults& defaults) {
     };
     readSense(0,7500,180);
     const auto pristine=dev.bytes;const auto reads=dev.reads,writes=dev.programs;
-    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t,float)->bool{assert(false);return false;};
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
     for(int32_t wire=0;wire<5;++wire)for(int32_t value=0;value<=255;++value) {
         assert(hostAccess(0x09c9,uint8_t(wire))==HostAccess::Unknown);

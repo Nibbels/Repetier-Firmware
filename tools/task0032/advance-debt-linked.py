@@ -573,6 +573,8 @@ def replay_board(task):
     img=mod.Image(archive,board)
     assert board_irq["17"]["conditionalOwnCpuBudget"]["elfSha256"]==metadata["elf_sha256"]
     assert rx_transport['elf_sha256']==metadata['elf_sha256']
+    from queued_e_wait import replay_queued_e_wait
+    queued_e_wait = replay_queued_e_wait(mod, img, board_irq, rx_transport)
     # Decide this small phase-sensitive startup proof before the expensive
     # chain/peripheral matrix. A changed binary can alter the arm phase.
     reset_start_cases = replay_reset_start(mod, img) if board == 'RF2000v2' else None
@@ -638,7 +640,8 @@ def replay_board(task):
     stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
     hardware_order_failure = evidence/'task0032'/f'hardware-order-failure-{board}.json'
     hardware_order_failure.unlink(missing_ok=True)
-    result=dict(meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
+    result=dict(queuedEWaitRxCases=queued_e_wait,
+                meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
         meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,meshContinuousPairCases=mesh_pair,
         meshPoweredCases=mesh_powered,
         meshFaultAdmissionCases=mesh_fault,meshPoweredFaultCases=mesh_powered_fault,

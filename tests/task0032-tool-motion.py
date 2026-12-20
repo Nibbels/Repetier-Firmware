@@ -34,7 +34,7 @@ def extract(source, out):
     fw = source / "Repetier"
     texts = {name: (fw / name).read_text() for name in (
         "Extruder.cpp", "Extruder.h", "Printer.cpp", "Printer.h", "Eeprom.h",
-        "UiSettings.cpp", "Ui.h", "HAL.h", "RMathBounds.h", "EepromZoneRuntime.cpp")}
+        "EepromZoneLive.cpp", "UiSettings.cpp", "Ui.h", "HAL.h", "RMathBounds.h", "EepromZoneRuntime.cpp")}
     assert "bool EEPROM::storeToolMotion(" in texts["EepromZoneRuntime.cpp"], "Candidate bool storeToolMotion is not available yet"
     getter = re.search(r"static\s+(?:(?:INLINE|inline)\s+)?float\s+motionJerk\(\)", texts["Extruder.h"])
     assert getter, "Candidate motionJerk getter is not available yet"
@@ -45,7 +45,13 @@ def extract(source, out):
     tool_offsets = extruder_header[extruder_header.index("class ToolOffsets {"):extruder_header.index("class Extruder;")]
     ui_tool = function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting(")
     assert ui_tool.count("EEPROM::storeToolMotion(") == 5
+    live = texts["EepromZoneLive.cpp"]
+    start = live.index("    case ECalibration: {", live.index("bool LiveSettings::applyBlock("))
     parts = {
+        "load-full.inc": function(runtime, "bool loadFull("),
+        "m206.inc": function(runtime, "bool driveOnly(") + "\n" + function(runtime, "bool motionBlock(")
+                   + "\n" + function(runtime, "bool EEPROM::update("),
+        "publish-tool.inc": live[start:live.index("    case Hotend0:", start)],
         "apply-current.inc": function(texts["Extruder.cpp"], "void Extruder::applyCurrentSettings()"),
         "tool-offsets.inc": tool_offsets,
         "select-tool.inc": "#if NUM_EXTRUDER > 1\n" + function(texts["Extruder.cpp"], "__attribute__((noinline)) int32_t ToolOffsets::steps(")
@@ -112,6 +118,8 @@ def run(source, out, extract_only):
     common = ["ui-c1-feed", "ui-high-feed", "ui-subunit-down", "ui-subunit-up", "panel-e-calibration", "repeat-apply",
               "cache-transition", "reject-invalid", "corrupt-stored", "transport-fault", "write-fault",
               "terminal-before-publish", "preflight-terminal", "thermal-during-apply", "unrepresentable-period",
+              "companion-ui-corrupt", "companion-host-corrupt", "companion-mode-corrupt",
+              "companion-ui-terminal", "companion-host-terminal", "companion-mode-terminal",
               "ui-wait-rejected", "ui-steps-busy", "ui-feed-busy-warm", "preexisting-terminal",
               "invalid-cache", "uninitialized-cache", "tool-switch", "tool-switch-wait-rejected",
               "tool-switch-hbs", "tool-switch-hbs-during-wait", "tool-switch-zos", "tool-switch-zos-during-wait"]
@@ -138,6 +146,12 @@ def run(source, out, extract_only):
                      "micro-xy-second-calibration", "micro-xy-live-y-travel", "micro-xy-resolution"]
         cases = [(name, 0, 0) for name in common + microstep]
         for tool in (0, 1):
+            # Test invalid live, persisted and shared pairs independently, plus the
+            # first admissible binary32 neighbor on each affected publication path.
+            cases += [("clock-legacy", tool, pair) for pair in (0, 3)]
+            for path in ("ui-steps", "ui-feed", "mode", "host-steps", "host-feed", "host-advance"):
+                for pair in ((1, 3) if path == "host-advance" else range(4)):
+                    cases.append(("clock-" + path, tool, pair))
             for field in range(5):
                 cases += [("store-field", tool, field), ("ui-field", tool, field), ("ui-fault-field", tool, field)]
         for name, tool, field in cases:
