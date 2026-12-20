@@ -3,7 +3,8 @@
 
 Input is generated only, including the 256-frame arrival fixture. X starts at
 1432 steps. Other unused spatial axes remain at zero. Time here is the sum of
-requested primary periods. There is no host, UART, IRQ duration or wall clock.
+requested primary periods. The two feeder clocks drive the rate estimator only. There is no
+host feedback, UART, IRQ duration or physical wall clock in this part.
 """
 from hashlib import sha256
 from pathlib import Path
@@ -40,7 +41,7 @@ def assemble(root, harness, work):
     h = runpy.run_path(str(harness))
     events = h['EVENTS']
     for old, new in [
-        ('inject=drop;', '''inject=drop;
+        ('inject=drop;', '''inject=0;
 setXAxisSteps(1432,1432/scale[0]);
 cartesianPlanner.setAxisSteps(0,1432);
 moveTarget.setMachineMM(0,1432/scale[0]);
@@ -60,8 +61,10 @@ unsigned requested=0;'''),
                 (unsigned long long)ticks,unsigned(bool(ring.active())));
             const unsigned turn=''')]:
         events = h['once'](events, old, new)
+    prod = h['once'](h['PRODUCE'],'    ++g1;', '''    if(drop) clockMs=1000+g1*19000u/unsigned(drop);
+    ++g1;''')
     build=h['build']
-    build.__globals__.update(EVENTS=events, EVENT_CHECKS='', SUMMARY='''
+    build.__globals__.update(PRODUCE=prod, EVENTS=events, EVENT_CHECKS='', SUMMARY='''
 assert((g1==256 || g1==2560) && sent==g1 && sent==used && !zero && !resets && warm==4);
 assert(done[0]==std::lround(float(g1)*scale[0]/16) && !done[1] && !done[2] && done[3]==int(g1/256)*280);
 assert(!extrusionPlanner.stepRemainder() && nslot==unsigned(1422+done[0]-10));
@@ -70,8 +73,8 @@ return 0;
     return build(root, work, h['PRINTER'][1], events=True)
 
 
-def measure(exe, limit, count):
-    payload = (f'{limit} 0\n'+''.join(series(count))).encode()
+def measure(exe, limit, count, rate=0):
+    payload = (f'{limit} {rate}\n'+''.join(series(count))).encode()
     out = subprocess.check_output([exe,'queue-grid'],input=payload)
     rows = [tuple(map(int,r.split())) for r in out.splitlines()]
     assert len(rows)==count
@@ -89,6 +92,12 @@ def measure(exe, limit, count):
     speed = 16_000_000*slots/(ticks*152.38)
     assert slots==1219 and sum(r[2] for r in mid)==140 and all(r[7] and r[10] for r in mid)
     assert sum(r[8] for r in mid)==6
+    if rate:
+        assert rate in (4000,20000)
+        if limit in (7,15,26,28,33,40):
+            print('SUPPLY',rate,limit,ticks,round(16_000_000*128*19/ticks,2),
+                  min(r[4] for r in mid),max(r[4] for r in mid),flush=True)
+        return rows
     assert (ticks<=budget)==(limit>=26) and (ticks==slots*1401)==(limit>=32)
     if count==256 and limit in (5,10,11,20,24,25,26,32,40):
         print('HOST',limit,slots,ticks,budget,round(16_000_000*128*19/ticks,2),round(speed,3),flush=True)
@@ -215,11 +224,15 @@ if __name__=='__main__':
             short=measure(exe,limit,256)
             long=measure(exe,limit,2560)
             assert short[64:192]==long[64:192]
-            clocks,chars,rate=ceiling(long,bounds['RF2000'])
+            clocks,chars,rate_ceiling=ceiling(long,bounds['RF2000'])
+            for rate in (4000,20000):
+                paced=measure(exe,limit,2560,rate)
+                assert [r[:3] for r in paced]==[r[:3] for r in long]
+                assert ceiling(paced,bounds['RF2000'])==(clocks,chars,rate_ceiling)
             try:
                 ceiling(long,0)
             except AssertionError:
                 pass
             else:
                 raise AssertionError('no entry charge should be inconclusive')
-        print('RF2000 conditional only',sha,clocks,chars,round(rate,2),'releaseProof=False')
+        print('RF2000 conditional only',sha,clocks,chars,round(rate_ceiling,2),'releaseProof=False')
