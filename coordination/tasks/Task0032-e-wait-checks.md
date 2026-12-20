@@ -46,6 +46,17 @@ Die [gesonderte Zeitrechnung](https://github.com/Nibbels/Repetier-Firmware/actio
 
 Die [14 V2-Aufträge](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50583526758) und [19 weiteren Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50583526776) bestanden. Die neue Suche auf v2 ergibt 93 Takte kleinste FIFO-Reserve bei 64 vorangehenden Befehlen. In 15 früheren positiven Vergleichsfällen bleiben mindestens 442 Takte Reserve, die Endsalden sind null. Der Intervalltest auf jedem Board umfasst 65.024 Fälle, davon 32.372 mit Korrektur. Keine daraus abgeleitete Garantie für beliebige Eingaben.
 
+Die [Phasensuche auf dem verknüpften AVR-Programm](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50583509964) umfasst 3.001 Timer1-Phasen je Board, Eingangsart und Lastzustand. Zwei Eingangsarten und drei Lastzustände auf vier Boards ergeben 72.024 untersuchte Kombinationen. Höchste beobachtete Taktzahlen vom ersten RX-Abschluss bis zur Lesung im untersuchten Abschnitt ab 617 Takten nach der letzten fallenden X-Flanke bis zum ersten Leerlaufeintritt, in der Reihenfolge der drei Lastfälle des jeweiligen Protokolls.
+
+| Board | Vorbereitete Einträge | Einträge aus dem G1-Planer | Frühere Auswahl, größter abgeleiteter Wert | Kleinste Reserve im untersuchten Abschnitt |
+|---|---:|---:|---:|---:|
+| RF1000 | 1.100 / 1.173 / 1.183 | 1.101 / 1.173 / 1.183 | 1.049 | 97 |
+| RF2000 | 1.121 / 1.210 / 1.220 | 1.123 / 1.210 / 1.220 | 1.071 | 60 |
+| RF2000v2 | 1.121 / 1.209 / 1.219 | 1.122 / 1.209 / 1.219 | 1.071 | 61 |
+| RF2000-X44 | 1.117 / 1.196 / 1.206 | 1.119 / 1.196 / 1.206 | 1.067 | 74 |
+
+Der Zeitvergleich sucht die ungünstigste Gelegenheit zur Auswahl der Empfangsroutine. Je Maximum wurde eine vollständige Folge aus vier Bytes nachgespielt. Alle 24 Folgen sind verlustfrei. In den drei unveränderten RF2000-Fehlerfällen aus der Tabelle oben beträgt die Antwort jetzt 33 Takte. Zusätzlich 144 gezielte Kontrollen je Board. Die sieben zusätzlichen Timer1-Zustände je Board verändern in der gesonderten Graphprüfung die bisherigen Maxima von #2947 nicht. Die Reserve von 60 Takten betrifft diese Suche. In der separaten bedingten Obergrenze für den E-Helfer sind es zehn. Außerhalb dieser Bereiche ist keine Mindestreserve abgeleitet.
+
 ### Bewegungsfolgen und Endsaldo
 
 Der [Vergleich von 400 Ketten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50584037550) mit #2943 lässt alle 264 Z- und 64 verschachtelten E-Projektionen unverändert. Von 72 seriellen E-Fällen ändern 25 die Zeitspanne zwischen den äußeren Primärflanken, maximal +832 Takte in Fall 7 auf RF2000v2. Der [Prüfer](../../tools/task0032-ew-chains.py) bindet jede geänderte Größe je Fall, kontrolliert die angeforderten Abstände und verwirft acht einzelne Änderungen. Die Bilanzen bleiben gleich. Die 20.104 Takte maximale beobachtete E-Compare-Antwort enthalten den absichtlich verzögerten Fall 5.
@@ -62,6 +73,12 @@ Der [V2-Versuch mit Sendepause](../../tools/task0032-g1-resume.py) erreicht dens
 | v2 N38 | 8.544.062 | 137 | 7 | 17.977 | 20.643 |
 
 Alle Zeiten in CPU-Takten. Insgesamt 119 bzw. 133 nominale und jeweils vier zusätzliche E-Schritte. Die größte Abweichung entsteht beim abschließenden Abbau von sechs Vorlaufschritten bei schon vorhandenem −1. Bei 256 Schritten/mm entsprechen sieben Schritte rechnerisch 0,02734 mm am Filament. Kein X- oder Y-Puls in den Abschnitten ab zwei offenen Schritten, ein Z-Korrekturschritt bei X44 N34. Diese Beobachtung legt keine mechanische Toleranz fest.
+
+### M400 und Quittung
+
+Der [erste Zusatzlauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50583509941) enthält 18 erfolgreiche Vergleiche. Der damalige X44-Prüfer erkannte die bereits dokumentierte frühe Quittung nach dem erneuten Linken nicht mehr. Die [Wiederholung aller 19 Aufträge](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50584028323) besteht. Die 15 neuen Phasen haben mindestens 93 Takte FIFO-Reserve. Alle 18 zuvor grünen Vergleichsausgaben sind inhaltlich identisch. Für die X44-Ausnahme verlangt der [Prüfer](../../tools/task0032-m400-probe.py) das exakte ELF und die gesamte frühere Abfolge.
+
+Auf X44 ist die Quittung bei 8.015.616 Takten angekommen. Der letzte E-Rückschritt steigt bei 8.016.052 und fällt 31 Takte später. Der Ausgleich bestätigt den leeren Zustand bei 8.039.932 und die Ausführung kehrt bei 8.040.174 zurück. Damit liegt die Empfangsbestätigung 436 Takte vor der Flanke, die Rückkehr 24.122 Takte danach. Auf v2 liegt die Bestätigung 655 Takte nach der Flanke. In beiden Fällen sind Saldo und Vorlauf bei Rückkehr null. Die serielle Empfangsbestätigung allein eignet sich nicht als mechanische Endmeldung.
 
 ### Durchsatz und Laufzeit
 
