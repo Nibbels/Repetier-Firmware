@@ -127,6 +127,18 @@ def run(archive,accepted,board):
         edges=runpy.run_path(str(Path(__file__).with_name('task0032-wait-edges.py')))
         q=irq['boards'][board]
         events=runpy.run_path(str(Path(__file__).with_name('task0032-wait-events.py')))
+        stream=runpy.run_path(str(Path(__file__).with_name('task0032-wait-stream.py')))
+        profile,services={},{}
+        heads={int(r[0],16):int(r[3].split('_')[-1])
+               for r in (line.split() for line in z.read(board+'/symbols.txt').decode().splitlines())
+               if len(r)==4 and r[3] in ('__vector_21','__vector_26')}
+        old_blocked=namespace['admission_blocked_states']
+        def capture(graph,ins):
+            root=next(iter(graph))
+            if root[0] in heads:
+                v=heads[root[0]]
+                services[v]=stream['service'](graph,root,ins,src['cost'],src['target'],q[str(v)],v)
+            return old_blocked(graph,ins)
         result=[]
         pwms=[]
         tables=[]
@@ -135,7 +147,8 @@ def run(archive,accepted,board):
             assert len(g)==q['22']['states']
             assert json.loads(json.dumps(event))==q['22']['eventCostDiagnostic']
             pwms.append(edges['pwm'](z,board,g,root,ins,cost,target,event))
-            tables.append(events['costs'](z,board,g,root,ins,cost,target,q['22']))
+            tables.append(events['costs'](z,board,g,root,ins,cost,target,q['22'],
+                                          stream=stream,profile=profile))
             return event
         def inspect(graph,root,ins):
             verified=original(graph,root,ins)
@@ -144,15 +157,18 @@ def run(archive,accepted,board):
             return verified
         namespace['timer1_exclusion']=inspect
         namespace['event_costs']=inspect_pwm
+        namespace['admission_blocked_states']=capture
         try:
             src['inventory'](z,board,constant_pwm=True)
         finally:
             namespace['timer1_exclusion']=original
             namespace['event_costs']=old_pwm
+            namespace['admission_blocked_states']=old_blocked
         assert len(result)==len(pwms)==len(tables)==1
         rx=runpy.run_path(str(Path(__file__).with_name('task0032-wait-rx.py')))
         assert max(tables[0][2][m] for m in (0,8))==pwms[0]
         rx['check'](z,board,q,result[0],pwms[0],tables[0],events['fifo'])
+        stream['check'](z,board,q,tables[0],profile,services,result[0])
 
 
 if __name__=='__main__':

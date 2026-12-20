@@ -4,7 +4,7 @@ from graphlib import TopologicalSorter
 from pwm_sample_state import edge_cycles, timer3_prerequisite
 
 
-def costs(z, board, g, root, ins, cost, target, q):
+def costs(z, board, g, root, ins, cost, target, q, *, stream=None, profile=None):
     """Keep exact event sets and count observed Timer3 wrap handlings.
 
     The caller has already checked the event graph and the healthy
@@ -51,6 +51,11 @@ def costs(z, board, g, root, ins, cost, target, q):
         assert returns.intersection(x[1]) and g.out_degree(x)
         todo.extend(g.successors(x))
 
+    if stream is not None:
+        extra = stream['sites'](z, board, g, ins, sync)
+        assert not set(extra) & set(marks) and min(extra.values()) >= 16
+        marks.update(extra)
+
     # Entry paid once. Never turn a cut edge into a completed vector.
     paths = {root: {(0, 0): 10}}
     ends = {}
@@ -68,6 +73,14 @@ def costs(z, board, g, root, ins, cost, target, q):
             for y, charge in edges:
                 d = paths.setdefault(y, {})
                 d[state] = max(d.get(state, 0), clocks + charge)
+    if stream is not None:
+        # Project away the independent stream tags before computing the
+        # original tables. Do not narrow any earlier proof or control.
+        profile.update(ends)
+        ends = {}
+        for (m, n), clocks in profile.items():
+            key = (m & 15, n)
+            ends[key] = max(ends.get(key, 0), clocks)
     assert {m for m, n in ends} == set(range(16))
     assert {n for m, n in ends} == set(range(4))
     # No key scan at the heater boundary under the pinned phase proof.

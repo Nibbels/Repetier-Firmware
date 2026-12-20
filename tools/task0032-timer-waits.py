@@ -183,7 +183,8 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths, tail):
     inactive = complete_path_subgraph(normal, root, {
         x for x in normal if x[0] in busy_marks or x[0] == wait})
     empty, restarts = bounds(inactive, {idle})
-    continuation, _ = bounds(normal, {cmp_gate})
+    continuation, cmp_arms = bounds(normal, {cmp_gate})
+    assert max(cmp_arms[1][:8]) == 0
     assert continuation[3][:8] == [None]*8
     front, _ = bounds(normal, {idle, cmp_gate})
     assert front[3][:8] == [None]*8 and front[3][8] is not None
