@@ -42,6 +42,10 @@ def queue_dispatch(normal, root, ins, target, idle, start, marks):
     for pc, addr in ((start+88, active+1), (start+92, active)):
         assert ins[pc][1] == 'sts' and ins[pc][2].startswith(f'0x{addr:04X}, r1\t')
     assert 'MoveQueue::retireFront()' in ins[start+150][2]
+    # The fulfilled warmup returns 100000 even though TOP is 16-bit.
+    for i, byte in enumerate((100000).to_bytes(4, 'little')):
+        _, op, arg = ins[start+154+2*i]
+        assert op == 'ldi' and arg.split(';')[0].strip() == f'r{22+i}, 0x{byte:02X}'
 
     def stop_at(seeds, stops):
         todo = list(seeds)
@@ -142,13 +146,15 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
     inactive = complete_path_subgraph(normal, root, {
         x for x in normal if x[0] in busy_marks or x[0] == wait})
     empty, restarts = bounds(inactive, {idle})
+    continuation, _ = bounds(normal, {cmp_gate})
+    assert continuation[3][:8] == [None]*8
     front, _ = bounds(normal, {idle, cmp_gate})
     assert front[3][:8] == [None]*8 and front[3][8] is not None
     assert empty[3][:8] == [None]*8 and empty[3][8] is not None
     assert starts[2][12] == b[2][12] == 0 and restarts[2][12] <= 1
     assert t[1][1] < w[1][1]
     result = merge(t, w), merge(a, b)
-    parts = dict(active=merge(busy, w), empty=empty, regular=t, wait=w, front=front)
+    parts = dict(active=merge(busy, w), empty=empty, regular=t, wait=w, front=front, continuation=continuation)
     # Short invocation fragments at arbitrary RX phases. Only Timer1
     # can activate a queued move. An already active tail or retry cannot
     # pass through the inactive-queue gate on its way to dispatch.

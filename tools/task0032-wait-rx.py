@@ -76,6 +76,35 @@ def check(z, board, q, parts):
         return (10 + parts[kind][0][count] + 5 + 5*count
                 + 5 + sum(competitors) + read)
 
+    def retired_warmup(count):
+        # Both outcomes of CompareDeadline::remaining are positive:
+        # 100001 when sticky, otherwise 100000 - actual (uint16).
+        # Even with intervening services the next T1 is a continuation
+        # and cannot finish. No foreground code discards the remainder.
+        deadline_source = z.read(board + '/build/sketch/CompareDeadline.h').decode()
+        assert 'nominalTop > programmedTop ? nominalTop - programmedTop : 0' in deadline_source
+        assert 'static constexpr long warmupDelayTicks = 100000L;' in z.read(
+            board + '/build/sketch/MoveQueue.h').decode()
+        fragment, _, suffix, full = parts['warmup']
+        assert full[count+1] is None
+        prefix = parts['continuation'][1]
+        # Independently allow a free initial open, or charge that first
+        # opcode at five clocks. Both bounds cover the same initial cut.
+        def first(curve, k):
+            return min(curve[k+1], 5 + curve[k])
+        worst = 10 + first(fragment, count)
+        # Reaching RETI from hardware entry would require a complete
+        # invocation with <=count+1 opens, excluded above. Returning
+        # suffixes therefore started after entry was already paid.
+        for inside in range(count+1):
+            for between in range(count-inside+1):
+                # One mandatory foreground instruction on T1 return,
+                # one more after each competitor selected in foreground.
+                remaining = count-inside-between
+                work = first(suffix, inside) + 5*(1+between) + 10 + prefix[remaining]
+                worst = max(worst, work)
+        return worst + 5*(count+1) + read
+
     cases = {}
     for kind in ('release', 'warmup', 'etail', 'retry', 'fast_retry'):
         cases[kind] = [during(kind, 0), during(kind, 1)]
@@ -90,6 +119,8 @@ def check(z, board, q, parts):
     # one of each named kind, not two copies of the more expensive one.
     rows = dict(release_base=cases['release'][1]+base,
                 release_pair=during('release', 2)+a+ovf,
+                warmup_pair=retired_warmup(2)+a+ovf,
+                warmup_base=retired_warmup(1)+base,
                 warmup_A=cases['warmup'][1]+a,
                 tail_base=cases['etail'][1]+base,
                 fast_retry_base=cases['fast_retry'][1]+base,
@@ -97,15 +128,17 @@ def check(z, board, q, parts):
                 clean_retry_A=clean('retry', a),
                 clean_warmup_pair=clean('warmup', a, ovf),
                 clean_tail_key=clean('etail', key))
-    uncovered = dict(warmup_pair=during('warmup', 2)+a+ovf,
-                     all_retry_A=cases['retry'][1]+a,
+    # Replacing the CMP requirement with the idle/CMP union loses
+    # the proof. Keep that looser calculation as a negative control.
+    assert during('warmup', 2)+a+ovf >= deadline
+    uncovered = dict(all_retry_A=cases['retry'][1]+a,
                      tail_key=cases['etail'][1]+key)
     # These are failed sufficient criteria, not observed overruns.
     assert min(uncovered.values()) >= deadline
     limit = max(*rows.values(), *gate.values())
     assert limit < deadline
-    assert limit == {'RF1000': 1240, 'RF2000-X44': 1240,
-                     'RF2000': 1256, 'RF2000v2': 1256}[board]
+    assert limit == {'RF1000': 1249, 'RF2000-X44': 1269,
+                     'RF2000': 1267, 'RF2000v2': 1267}[board]
     print('WAIT_RX', board, 'phase', rows, 'first gate', gate, 'open', uncovered,
           'releaseProof=False', flush=True)
     return rows, gate
