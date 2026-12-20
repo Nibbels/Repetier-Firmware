@@ -28,7 +28,10 @@ uint16_t lastAdvanceRate=0;
 bool pulseBoundaryPending=false;
 bool scanRunning = false, queueOccupied = false, driverEnabled = true;
 int scanCancelAt = -1, scanThermalAt = -1, scanDriverAt = -1, scanReferenceAt = -1;
-unsigned scanTicks = 0;
+unsigned scanTicks = 0, scanLookups = 0;
+float scanFeedLimit = 40;
+uint16_t expectedScanRate = 0;
+uint32_t expectedScanPeriod = 0;
 constexpr int32_t upper = 1000;
 class InterruptProtectedBlock {
     const bool previous_ = interruptsEnabled;
@@ -89,6 +92,8 @@ bool heaterLeaseFault() { return false; }
 uint32_t timeInMilliseconds() { return 0; }
 uint32_t CPUDivU2(uint16_t v) {
     assert(v && interruptsEnabled);
+    ++scanLookups;
+    if (expectedScanRate) assert(v == expectedScanRate);
     if(v<512) return 16000000UL/v;
     const uint32_t width=v<8192?32:4096, base=v/width*width;
     const uint32_t a=16000000UL/base, b=16000000UL/(base+width);
@@ -175,7 +180,7 @@ bool isAxisHomed(uint8_t) { return homed; }
 bool zStepperEnabled() { return driverEnabled; }
 bool needsCMPwait() { return false; }
 float stepsPerMm(uint8_t axis) { assert(axis==Z_AXIS); return 100; }
-float axisMaxFeedrate(uint8_t axis) { assert(axis==Z_AXIS); return 40; }
+float axisMaxFeedrate(uint8_t axis) { assert(axis==Z_AXIS); return scanFeedLimit; }
 bool isMinEndstopHit(uint8_t axis) { return minContact(axis); }
 bool isXYMaxEndstopHitLocked(uint8_t axis) { return physical[axis] >= upper; }
 bool getXDirectionIsPos() { return positive[X_AXIS]; }
@@ -244,9 +249,23 @@ void Commands::checkForPeriodicalActions(int state) {
     const unsigned before=pulses;
     {
         InterruptProtectedBlock lock;
-        if (!Printer::injectedFault || PrintLine::mechanicalRetreatActive())
-            StepExecutor::performDirectMove();
-        else
+        if (!Printer::injectedFault || PrintLine::mechanicalRetreatActive()) {
+            const unsigned publications = advancePublications;
+            const long delay = StepExecutor::performDirectMove();
+            if (expectedScanRate) {
+                // Initial half-period, two full pulse intervals, then
+                // the settled check retires without publishing a third pulse.
+                assert(StepExecutor::guardedIntervalTicks == expectedScanPeriod);
+                if (scanTicks <= 3) {
+                    assert(delay == long(scanTicks == 1 ? expectedScanPeriod / 2 : expectedScanPeriod));
+                    assert(advancePublications == publications+1 && lastAdvanceRate == expectedScanRate);
+                    assert(pulses == scanTicks-1);
+                } else {
+                    assert(scanTicks == 4 && pulses == 2 && advancePublications == publications);
+                    assert(!PrintLine::directMoveActive());
+                }
+            }
+        } else
             assert(false);
     }
     assert(pulses-before<=1 && !high[Z_AXIS] && !high[X_AXIS] && !high[Y_AXIS]);
@@ -472,7 +491,31 @@ void scanReplay() {
     result=PrintLine::runScanMove(500,true);
     assert(result.status==S::Cancelled && result.positionSteps==9 && pulses==9);
 }
+void scanPeriods() {
+    static_assert(guardedCalibrationNominalRate == 5000, "review the scan rate domain");
+    // HAL arithmetic itself is checked exhaustively in task0025-period-table.py.
+    // Fractional limits avoid rounding ambiguity at the integer rate boundary.
+    for (unsigned rate = 0; rate <= guardedCalibrationNominalRate+1U; ++rate) {
+        scanReady(100);
+        scanFeedLimit = (rate + 0.25f) / Printer::stepsPerMm(Z_AXIS);
+        expectedScanRate = std::min<unsigned>(rate, guardedCalibrationNominalRate);
+        if (rate) expectedScanPeriod = HAL::CPUDivU2(expectedScanRate);
+        const unsigned lookups = scanLookups, reads = Printer::digitCompensation.reads;
+        const auto result = PrintLine::runScanMove(2);
+        assert(Printer::digitCompensation.reads == reads);
+        if (!rate) {
+            assert(result.status == GuardedMoveStatus::Denied && !scanTicks && !pulses && scanLookups == lookups);
+            continue;
+        }
+        assert(result.status == GuardedMoveStatus::PositionReached && result.positionSteps == 2);
+        assert(scanTicks == 4 && pulses == 2 && scanLookups == lookups+1);
+    }
+    expectedScanRate = 0;
+    scanFeedLimit = 40;
+    std::puts("5000 scan rates plus floor rejection and cap, preparation and period publication PASS");
+}
 int main() {
+    scanPeriods();
     scanReplay();
     // Ordinary direct energy profile emits one slot per compare; each
     // completed pulse slot opens the non-Timer1 IRQ boundary.
