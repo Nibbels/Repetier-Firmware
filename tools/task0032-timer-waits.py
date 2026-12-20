@@ -133,7 +133,27 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
         return tuple(tuple(max((v for v in pair if v is not None), default=None)
                            for pair in zip(x, y)) for x, y in zip(first, second))
 
-    return merge(t, w), merge(a, b)
+    # Partition by the complete invocation, even for an interrupted
+    # suffix. A queue activation retained across RETI must run the
+    # energy start. A rejected or retired front leaves no active slot.
+    # A CMP service can retain an active slot, so keep it with busy.
+    busy_marks = regular - {idle}
+    busy, starts = bounds(normal, busy_marks)
+    inactive = complete_path_subgraph(normal, root, {
+        x for x in normal if x[0] in busy_marks or x[0] == wait})
+    empty, restarts = bounds(inactive, {idle})
+    assert empty[3][:8] == [None]*8 and empty[3][8] is not None
+    assert starts[2][12] == b[2][12] == 0 and restarts[2][12] <= 1
+    assert t[1][1] < w[1][1]
+    result = merge(t, w), merge(a, b)
+    parts = dict(active=merge(busy, w), empty=empty, regular=t, wait=w)
+    for i in range(4):
+        for k in range(13):
+            values = [parts[key][i][k] for key in ('active', 'empty')]
+            assert max((v for v in values if v is not None), default=None) == result[0][i][k]
+    print('DISPATCH', board, 'active/empty suffix', parts['active'][2][:4],
+          empty[2][:4], 'non-tail prefix', t[1][:2], 'releaseProof=False', flush=True)
+    return result, parts
 
 
 def fresh_chain(prefix, full, slots=9):

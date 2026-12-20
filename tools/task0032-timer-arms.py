@@ -104,7 +104,7 @@ def count(z,board,src,graph,root,ins,t1):
     transitions(z,board,src,graph,root,ins,t1,blocked,arm,limit)
     waits=runpy.run_path(str(Path(__file__).with_name('task0032-timer-waits.py')))
     paths=runpy.run_path(str(Path(__file__).with_name('task0032-arrival-cover.py')))['paths']
-    curves=waits['classes'](z,board,src,graph,root,ins,t1,blocked,arm,paths)
+    curves,parts=waits['classes'](z,board,src,graph,root,ins,t1,blocked,arm,paths)
     q=json.loads(z.read('task0032/irq-cpu.json'))['boards'][board]
     waits['check'](board,q,curves,(fixed,shared,fg),periodic)
     return by_count
