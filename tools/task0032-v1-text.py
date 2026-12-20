@@ -38,6 +38,10 @@ def resolver(text):
 
 def own_time(seq, end, nested, name):
     """Charge pre-instruction times and remove all nested durations."""
+    # The interpreter records the interrupted PC once more at RETI.
+    # This snapshot at the deadline is not another instruction.
+    if seq[-1][0] == end:
+        seq = seq[:-1]
     gaps = sorted(nested, reverse=True)
     t0 = seq[0][0]
     assert 0 < t0 <= 10
@@ -96,6 +100,7 @@ def controls():
     seq = [(5,68),(8,76),(22,78)]
     name = lambda pc: str(pc)
     assert own_time(seq,24,[(10,22)],name) == {'entry':5,'68':3,'76':2,'78':2}
+    assert own_time(seq+[(24,0x36c2a)],24,[(10,22)],name) == own_time(seq,24,[(10,22)],name)
     for bad in ([],[(7,9)],[(10,22),(11,19)],[(10,22),(24,25)]):
         try:
             own_time(seq,24,bad,name)
@@ -124,6 +129,8 @@ if __name__ == '__main__':
                 nested = [(r['start']-entry,r['end']-entry)
                           for group in (clock.records,clock.rx_records,clock.tx_records,clock.peripheral_records)
                           for r in group]
+                assert tuple(clock.c.timeline[-1][:2]) == (end-entry,clock.stop_pc) or (
+                    clock.c.timeline[-1][0] < end-entry)
                 parts = own_time(clock.c.timeline,end-entry,nested,lookup)
                 rows.append((entry,end,parts))
             return end
