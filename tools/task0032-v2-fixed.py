@@ -81,7 +81,7 @@ def held(evidence, archive, board):
 
 def drain(evidence, archive, board):
     path = Path(stream.__file__).parent.parent / 'task0032-m400-probe.py'
-    assert sha256(path.read_bytes()).hexdigest() == 'f4c403dc1d5355761786fea3744888a436ea0fbbbe6e5423f5c64f991cf7266a'
+    assert sha256(path.read_bytes()).hexdigest() == '37b8499e2cdbf63fe41be886553f3ca77797401e06de457323f3a41694daa60d'
     spec = importlib.util.spec_from_file_location('fixed_m400', path)
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)

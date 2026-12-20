@@ -214,8 +214,9 @@ def verify(r,key,elf):
     receipt=h['acknowledgements'][-1]
     ack=receipt['receivedAt']
     assert receipt['line']==34 and receipt['wireComplete']==ack-640
-    if elf=='d888d5a00ef5150c6e5afbf18b063f77feffb7535cf4014b9511f48d3dea6a50':
-        # X44 #2946. The admission ACK finishes before the pulse. Bind
+    if elf in ('d888d5a00ef5150c6e5afbf18b063f77feffb7535cf4014b9511f48d3dea6a50',
+               'b0d264367b8022de6dd4062f49a91d51010dfeab787e6ae01941549e2db35a2c'):
+        # X44 #2946/#2947 and #2952. The admission ACK finishes before the pulse. Bind
         # the full observed order; the separate drain still has to finish.
         assert board=='RF2000-X44'
         assert (ack,pulse['cycle'],pulse['fall'],drains[-1]['end'],m['end'])==(
