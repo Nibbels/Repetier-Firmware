@@ -61,6 +61,7 @@ public:
     FSTRINGVAR(tSpeedMultiply)
     FSTRINGVAR(tFlowMultiply)
     FSTRINGVAR(tPrintingIsInProcessError)
+    FSTRINGVAR(tZOffsetRejected)
     FSTRINGVAR(tFanspeed)
     FSTRINGVAR(tSpace)
     FSTRINGVAR(tSpaceChamber)

@@ -215,6 +215,7 @@ const char ui_text_emergency_pause[] = "";
 const char ui_text_output_object[] = "";
 
 struct Com {
+    static constexpr const char* tZOffsetRejected = "Z-offset edit rejected";
     static constexpr const char* tSenseOffsetDisabled = "SenseOffset disabled";
     static constexpr const char* tLinearLColon = "Linear L:";
     static const char* lastLine;

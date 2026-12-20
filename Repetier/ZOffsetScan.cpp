@@ -32,6 +32,10 @@ FSTRINGVALUE(ui_text_statusmsg, UI_TEXT_STATUSMSG)
 
 namespace {
 
+const char* zOffsetScanTitle() {
+    return PSTR(UI_TEXT_DO_MHIER_BED_SCAN);
+}
+
 constexpr int zOffsetScanContactPressureDelta = 33;
 constexpr int zOffsetScanRetryPressureDelta = 30;
 constexpr millis_t zOffsetScanRetryDelayMs = 1000;
@@ -117,7 +121,7 @@ void ZOffsetScan::startOrCancel(bool fromHost) {
         return;
     }
     if (!activeBedMeshSlot()) {
-        Calibration::showAbortScanReason(PSTR(UI_TEXT_DO_MHIER_BED_SCAN), ScanAbort::MissingMesh);
+        Calibration::showAbortScanReason(zOffsetScanTitle(), ScanAbort::MissingMesh);
         return;
     }
     {
@@ -171,7 +175,7 @@ void ZOffsetScan::initialize() {
         return;
     if (!loaded) {
         DiagnosticHistory::recordScan(ScanAbort::MissingMesh, DiagnosticHistory::ScanKind::ZOffset);
-        Calibration::showAbortScanReason(PSTR(UI_TEXT_DO_MHIER_BED_SCAN), ScanAbort::MissingMesh);
+        Calibration::showAbortScanReason(zOffsetScanTitle(), ScanAbort::MissingMesh);
         discard();
         return;
     }
@@ -179,7 +183,7 @@ void ZOffsetScan::initialize() {
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();
-    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
+    Calibration::printScanUnloadHint();
     phase_ = Phase::HomeForProbe;
 }
 
@@ -245,11 +249,7 @@ void ZOffsetScan::retreatForRetry() {
 void ZOffsetScan::waitForStability() {
     const auto result = Calibration::scanPressure.waitForStability();
     if (result == PressureResult::Pending) {
-        if (Calibration::scanPressure.driftWaiting()) {
-            UI_STATUS("Relax or wait");
-        } else {
-            UI_STATUS("Checking DMS");
-        }
+        Calibration::showPressureStatus();
         return;
     }
     if (result != PressureResult::Stable) {
@@ -332,7 +332,7 @@ void ZOffsetScan::commitMeshCorrection() {
     if (Printer::printJob.emergencyLocked())
         return;
     if (!saved) {
-        showError(PSTR(UI_TEXT_DO_MHIER_BED_SCAN), ui_text_mesh_save_failed);
+        showError(zOffsetScanTitle(), ui_text_mesh_save_failed);
         discard();
         return;
     }
@@ -363,7 +363,7 @@ void ZOffsetScan::abort() {
     phase_ = Phase::Aborting;
     const auto reason = Calibration::scanSession.takeAbort();
     DiagnosticHistory::recordScan(reason,DiagnosticHistory::ScanKind::ZOffset);
-    Calibration::showAbortScanReason(PSTR(UI_TEXT_DO_MHIER_BED_SCAN), reason);
+    Calibration::showAbortScanReason(zOffsetScanTitle(), reason);
 
     // the search has been aborted
     Com::printFLN(PSTR("Z-offset scan aborted"));

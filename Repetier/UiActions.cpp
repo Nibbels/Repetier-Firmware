@@ -36,13 +36,13 @@ void UIDisplay::senseOffsetDownAction() {
 void UIDisplay::zOffsetPlusAction() {
     if (isAnyScanRunning()) return;
     if (!BedMesh::adjustManualOffset(Z_OFFSET_BUTTON_STEPS))
-        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
+        Com::printErrorFLN(Com::tZOffsetRejected);
 }
 
 void UIDisplay::zOffsetMinusAction() {
     if (isAnyScanRunning()) return;
     if (!BedMesh::adjustManualOffset(-Z_OFFSET_BUTTON_STEPS))
-        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
+        Com::printErrorFLN(Com::tZOffsetRejected);
 }
 
 void UIDisplay::pressPlay() {

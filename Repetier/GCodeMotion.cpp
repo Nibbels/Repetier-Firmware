@@ -115,9 +115,10 @@ static bool scanOwnsCoordinates() {
 
 void setLogicalPosition(GCode* com) {
     if (scanOwnsCoordinates()) return;
+    const char* const invalidPosition = PSTR("G92: invalid position");
     // Reject the whole coordinate transaction before changing any offset.
     if (com->hasE() && !MotionNumericDomain::finite(com->E)) {
-        Com::printErrorFLN(PSTR("G92: invalid position"));
+        Com::printErrorFLN(invalidPosition);
         return;
     }
     if (!com->hasNoXYZ()) {
@@ -135,7 +136,7 @@ void setLogicalPosition(GCode* com) {
 
         if (!MotionNumericDomain::finite(xOff) || !MotionNumericDomain::finite(yOff) ||
             !MotionNumericDomain::finite(zOff)) {
-            Com::printErrorFLN(PSTR("G92: invalid position"));
+            Com::printErrorFLN(invalidPosition);
             return;
         }
         Printer::setOrigin(xOff, yOff, zOff);
@@ -220,7 +221,7 @@ void setManualZOffset(GCode* pCommand) {
     }
 
     if (!BedMesh::setManualOffset(nTemp))
-        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
+        Com::printErrorFLN(Com::tZOffsetRejected);
 }
 
 void testHomingRepeatability(GCode* pCommand) {

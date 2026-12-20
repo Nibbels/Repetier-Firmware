@@ -3,6 +3,10 @@
 
 static void reportMeshWriteFailure() { printBedMeshMessage(PSTR("EEPROM write failed")); }
 
+static void reportUnavailableProfile() {
+    printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
+}
+
 static bool meshEditAllowed() {
     if (!requireNoScan())
         return false;
@@ -76,7 +80,7 @@ bool WorkingBedMesh::loadSector(unsigned int base, bool bootEye) {
     if (status == ProfileResult::TransportFault)
         EEPROM::meshTransferFault();
     else
-        printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
+        reportUnavailableProfile();
     return false;
 }
 
@@ -257,7 +261,7 @@ bool WorkingBedMesh::selectSlot(char slot) {
     slot_ = uint8_t(slot);
     if (status != ProfileResult::Ok || !publishProfile(profile, 0)) {
         abandonProfile();
-        printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
+        reportUnavailableProfile();
     } else {
         Printer::enableCMPnow();
     }

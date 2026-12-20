@@ -21,6 +21,8 @@ bool moveZ(int32_t steps, bool emergencyRetreat = false);
 bool homeAndLiftForScan(bool homeXY);
 bool moveXY(float dx, float dy, float feedrate);
 bool moveXYSteps(int32_t dx, int32_t dy, float feedrate);
+void printScanUnloadHint();
+void showPressureStatus();
 // scanName is static near-flash text, as for the panel message API.
 void showAbortScanReason(const char* scanName, ScanAbort reason);
 

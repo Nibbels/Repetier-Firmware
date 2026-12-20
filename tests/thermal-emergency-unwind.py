@@ -14,7 +14,8 @@ motion=extract("GCodeMotion.cpp","void dwellMilliseconds(","void homeAxes(")
 wait_owner=extract("Commands.cpp","void MachineInactivity::WaitOwner::admit()","bool Commands::waitForMotion(")
 motors=extract("Printer.h","    static void disableAllSteppersNow() {","} // disableAllSteppersNow") + "}"
 bed=extract("HeatBedScan.cpp","void HeatBedScan::abort()","void HeatBedScan::discard()")
-offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort() {","} // namespace")
+offset=extract("ZOffsetScan.cpp","const char* zOffsetScanTitle()","constexpr int zOffsetScanContactPressureDelta")
+offset+=extract("ZOffsetScan.cpp","void ZOffsetScan::abort() {","} // namespace")
 prelude=r"""
 #include <cassert>
 #include <cstdint>
