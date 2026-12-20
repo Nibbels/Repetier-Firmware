@@ -107,6 +107,8 @@ def count(z,board,src,graph,root,ins,t1):
     curves,parts=waits['classes'](z,board,src,graph,root,ins,t1,blocked,arm,paths)
     q=json.loads(z.read('task0032/irq-cpu.json'))['boards'][board]
     waits['check'](board,q,curves,(fixed,shared,fg),periodic)
+    rearm=runpy.run_path(str(Path(__file__).with_name('task0032-wait-pwm.py')))
+    rearm['check'](board,q,curves,parts,fg,periodic,waits)
     return by_count
 
 
