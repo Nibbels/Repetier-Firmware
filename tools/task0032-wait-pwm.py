@@ -21,7 +21,7 @@ def check(board, q, curves, parts, fg, pwm, waits):
     assert waits['crossing'](7, pwm, a, 10 + prefix[6] + 30) > 0
     chains = list(waits['fresh_chain'](prefix, full, slots=6))
     assert arms[0][12] <= 2
-    assert parts['empty'][3][:8] == [None]*8
+    assert parts['front'][3][:8] == [None]*8
     results = []
     # Back up to the earliest of at most two preceding B flags whose
     # service overlaps the next flag. At depth two admit an older B
@@ -63,7 +63,7 @@ def check(board, q, curves, parts, fg, pwm, waits):
                     # finish within the fresh budget or take a tail wait.
                     if n:
                         continue
-                    row = [v+10 for v in parts['regular'][1]]
+                    row = [v+10 for v in parts['front'][1]]
                 for used in range(min(k, events)+1):
                     if row[used] is None:
                         continue

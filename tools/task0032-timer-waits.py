@@ -142,11 +142,13 @@ def classes(z, board, src, graph, root, ins, t1, blocked, arm, paths):
     inactive = complete_path_subgraph(normal, root, {
         x for x in normal if x[0] in busy_marks or x[0] == wait})
     empty, restarts = bounds(inactive, {idle})
+    front, _ = bounds(normal, {idle, cmp_gate})
+    assert front[3][:8] == [None]*8 and front[3][8] is not None
     assert empty[3][:8] == [None]*8 and empty[3][8] is not None
     assert starts[2][12] == b[2][12] == 0 and restarts[2][12] <= 1
     assert t[1][1] < w[1][1]
     result = merge(t, w), merge(a, b)
-    parts = dict(active=merge(busy, w), empty=empty, regular=t, wait=w)
+    parts = dict(active=merge(busy, w), empty=empty, regular=t, wait=w, front=front)
     for i in range(4):
         for k in range(13):
             values = [parts[key][i][k] for key in ('active', 'empty')]
