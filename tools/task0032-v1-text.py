@@ -86,10 +86,32 @@ def report(detail, row, rows):
         for i in ids[1:-1]:
             groups[i] = 'interior'
     totals = defaultdict(Counter)
-    for i, ((a,b,own,_), (first,last,parts)) in enumerate(zip(timer,rows)):
+    activated = {a['generation']:a for a in row['actualPlanner']['activations']}
+    successor = {ids[-1]:g+1 for g,ids in events.items()}
+    horizons = Counter()
+    quotients = Counter()
+    for i, ((a,b,own,_), (first,last,parts,h)) in enumerate(zip(timer,rows)):
         assert (a,b,own) == (first,last,sum(parts.values()))
         if min(groups) <= i <= max(groups):
             totals[groups.get(i,'noX')].update(parts)
+            if i in successor:
+                act = activated[successor[i]]
+                if not a <= act['cycle'] < b:
+                    horizons['deferred'] += 1
+                    continue
+                ceiling = act['maximumRate']**2
+                drop = 2*act['acceleration']
+                assert 1 <= ceiling <= 31250**2 and 0 < drop < 2048000000
+                exact = (ceiling-1)//drop+1
+                quotients[exact] += 1
+                fits = 0 < h < 4096 and drop < 1<<20
+                if fits:
+                    assert 0 < h*drop < 1<<32
+                    assert (0 <= h*drop-ceiling < drop) == (h == exact)
+                key = ('no_hint' if not fits else 'hit' if h == exact else 'miss')
+                horizons[key] += 1
+    assert sum(horizons.values()) == 128
+    print('HORIZON',row['board'],dict(horizons),'exact',dict(quotients),flush=True)
     assert {k:sum(v.values()) for k,v in totals.items()} == expected['motionOwn']
     for k,v in totals.items():
         print('TEXT_COST',row['board'],k,expected['motionCalls'][k],
@@ -124,6 +146,8 @@ if __name__ == '__main__':
         rows = []
 
         def observe(clock, vector, entry, *rest, **kw):
+            if vector == 17:
+                prior = clock.c.symget('StepExecutor::stepClocks',4,15)
             end = original(clock,vector,entry,*rest,**kw)
             if vector == 17:
                 nested = [(r['start']-entry,r['end']-entry)
@@ -132,7 +156,7 @@ if __name__ == '__main__':
                 assert tuple(clock.c.timeline[-1][:2]) == (end-entry,clock.stop_pc) or (
                     clock.c.timeline[-1][0] < end-entry)
                 parts = own_time(clock.c.timeline,end-entry,nested,lookup)
-                rows.append((entry,end,parts))
+                rows.append((entry,end,parts,prior))
             return end
 
         with patch.object(stream.NestedE,'run',observe):
