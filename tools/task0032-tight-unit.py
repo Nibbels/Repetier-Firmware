@@ -38,7 +38,9 @@ class SweepDone(Exception):
     pass
 
 
-def check(evidence, archive, board, *, centered=False):
+def check(evidence, archive, board, *, centered=False, matched=False):
+    if matched:
+        assert board == 'RF2000v2' and not centered
     n, first, read, queued, earlier, ack, frame_hash = CASES[board]
     if centered:
         assert board == 'RF2000v2'
@@ -76,7 +78,11 @@ def check(evidence, archive, board, *, centered=False):
             # is still in the future. No other wire events remain.
             assert now < first-616 and self.rx.last_cycle < first-616
             assert self.credit == 127 and self.peak == 126 and self.frame_period == 18*800
-            assert len(self.scheduled) == n+1 and self.scheduled[n]['queued'] == queued
+            assert len(self.scheduled) == n+1
+            if matched:
+                assert 0 < self.scheduled[n]['queued'] <= now
+            else:
+                assert self.scheduled[n]['queued'] == queued
             assert self.scheduled[n]['wireStart'] == first-616
             assert self.next_start == first-616+self.frame_period
             assert self.scheduled[n-1]["wireStart"]+self.frame_period <= first-616
@@ -129,7 +135,7 @@ def check(evidence, archive, board, *, centered=False):
             observed_ack = self.received[-1]['receivedAt']
             assert not self.outstanding and self.peak == 126
             assert observed_ack > command['lastFrameComplete']
-            if not centered:
+            if not centered and not matched:
                 assert observed_ack == ack
             info = receiver_result(fade.c, fade.clock)
             assert info['udrReads'] == info['softwareRingConsumedBytes'] == offset+18
@@ -141,7 +147,7 @@ def check(evidence, archive, board, *, centered=False):
             assert [x['complete'] for x in tail] == [at+640*i for i in range(18)]
             slacks = [b['complete']-a['readComplete'] for a,b in zip(tail, tail[2:])]
             assert 0 < fifo['minimumObservedPairSlackCycles'] <= min(slacks)
-            if not centered:
+            if not centered and not matched:
                 assert tail[0]['readComplete'] == read
                 assert fifo['minimumObservedPairSlackCycles'] == min(slacks) == slacks[0] == base_slack+self.phase
             assert min(slacks[1:]) > 0
@@ -155,6 +161,21 @@ def check(evidence, archive, board, *, centered=False):
         try:
             stream.trial(mod, img, irq, transport, name, UsartTx(), slope=fade)
         except SweepDone:
+            if matched:
+                # The input phases are fixed. Queue, read and ACK times are outputs
+                # of the new binary. Preserve all per-phase wire and FIFO checks.
+                assert len(results) == phases == 84
+                assert [r['phase'] for r in results] == list(range(84))
+                worst = min(results, key=lambda r: r['slack'])
+                assert worst['slack'] > 0
+                print('MATCHED84', json.dumps(dict(image=summary['sha'], board=board,
+                    first=first, last=first+83, phases=84, worst=worst,
+                    laterMin=min(r['later'] for r in results),
+                    fifoSlack=min(r['fifo'] for r in results),
+                    belowOldFirst=sum(r['slack'] < base_slack+r['phase'] for r in results),
+                    digest=sha256(json.dumps(results,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
+                    prefixHash=frame_hash, releaseProof=False), sort_keys=True))
+                return
             if centered:
                 assert len(results) == phases == 84
                 for i, row in enumerate(results):
@@ -181,5 +202,6 @@ def check(evidence, archive, board, *, centered=False):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Python assertions required')
-    source, archive, board = sys.argv[1:]
-    check(Path(source), Path(archive), board)
+    source, archive, board, *args = sys.argv[1:]
+    assert args in ([], ['matched'])
+    check(Path(source), Path(archive), board, matched=bool(args))

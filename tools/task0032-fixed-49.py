@@ -39,7 +39,7 @@ def check(evidence,archive,variant,mode):
     assert sha256(archive.read_bytes()).hexdigest()==digest
     board,n,at=control.KEY
     assert (board,n,at)==('RF2000',48,6684453)
-    read,prior,publish,lead,retired,align,rise,ack,confirmation,slack=CASES[variant]
+    assert variant in CASES or variant == 'matched'
     with ZipFile(archive) as z:
         for path in ('summary.json','task0032/irq-cpu.json','task0032/linked-transport.json',
                      board+'/symbols.txt',board+'/disassembly.txt'):
@@ -54,18 +54,24 @@ def check(evidence,archive,variant,mode):
         assert key==control.KEY
         p,e,h,c=[row[k] for k in ('actualPlanner','extrusion','hostCredit','actualCommands')]
         stats=lf.analyze(json.loads(json.dumps(row)),board,name)
-        assert row['actualRx']['byteReads'][18*n]['readComplete']==read
-        assert stats['fifoSlack']==slack and e['maximumObservedPending']==7
-        assert p['retirements'][-2]['cycle']==prior<at<publish<lead<retired<control.START
-        assert p['retirements'][-1]['cycle']==retired
+        read=row['actualRx']['byteReads'][18*n]['readComplete']
+        prior,retired=(q['cycle'] for q in p['retirements'][-2:])
+        publish=p['publications'][-1]['cycle']
+        lead=e['publications'][-1]['cycle']
+        slack=stats['fifoSlack']
+        if variant != 'matched':
+            expected=CASES[variant]
+            assert (read,prior,publish,lead,retired,slack)==expected[:5]+expected[-1:]
+        assert at<read<at+1280 and slack>0 and e['maximumObservedPending']==7
+        assert prior<at<publish<lead<retired<control.START
         x=p['publications'][-1]
-        assert x['generation']==49 and x['cycle']==publish
+        assert x['generation']==49
         assert (x['countBefore'],x['maximumRate'],x['leadGain'])==(0,124,611)
         assert x['deltaSigned']==[5,0,0,2] and x['startRate']==x['endRate']==0
         assert e['publications'][-1]==dict(kind='lead',cycle=lead,delta=-1)
         result=dict(image=sha,variant=variant,mode=mode,at=at,prior=prior,publish=publish,
             lead=lead,retirement=retired,rate=x['maximumRate'],occupancy=x['countBefore'],
-            frameHash=control.FRAMES,releaseProof=False)
+            frameHash=control.FRAMES,read=read,slack=slack,releaseProof=False)
         if mode=='m400':
             assert h['commands'][49]['wireStart']==control.START==8000000
             assert h['acknowledgements'][48]['receivedAt']<control.START
@@ -80,17 +86,25 @@ def check(evidence,archive,variant,mode):
             pulse,=[v for v in e['pulses'] if v['cycle']>=control.START]
             direction,=[v for v in e['alignments'] if v['cycle']>=control.START]
             assert pulse['sign']==direction['direction']==-1
-            assert direction['cycle']==align and pulse['cycle']==rise and pulse['fall']==rise+31
+            align,rise=direction['cycle'],pulse['cycle']
+            ack=h['acknowledgements'][-1]['receivedAt']
+            confirmation=last['end']
+            if variant != 'matched':
+                assert (align,rise,ack,confirmation)==expected[5:9]
+            assert pulse['fall']==rise+31
             assert control.START<m['start']<first['start']<first['end']<align and rise-align>=2560
             irqs=[v['vector'] for v in row['irqSpans'] if m['start']<v['start']<m['end']]
             assert irqs.count(21)==3 and set(irqs)=={17,21,22,23,26}
             received=h['acknowledgements'][-1]
-            assert received['receivedAt']==ack and received['wireComplete']==ack-640
-            if variant=='unit':
+            assert received['wireComplete']==ack-640
+            if variant=='matched':
+                # Admission may precede the pulse. Only the drain confirms it.
+                assert align<rise<pulse['fall']<last['start']<confirmation<m['end']
+                assert control.START<ack-640<ack<m['end']
+            elif variant=='unit':
                 assert align<ack-640<ack<rise<pulse['fall']<last['start']<confirmation<m['end']
             else:
                 assert align<ack-640<rise<pulse['fall']<ack<last['start']<confirmation<m['end']
-            assert last['end']==confirmation
             result.update(rise=rise,fall=rise+31,setup=rise-align,ack=ack,ackAfterRise=ack-rise,
                 confirmed=confirmation,done=m['end'],drainCalls=2)
         else:
