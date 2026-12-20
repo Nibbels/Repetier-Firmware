@@ -37,4 +37,5 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/task0032-planner:$GITHUB_WORKSPACE/tools/task0032:$GITHUB_WORKSPACE/tools/task0032-point5"
+          python3 "$GITHUB_WORKSPACE/tools/task0032/pwm_direct.py"
           python3 "$GITHUB_WORKSPACE/tools/task0032-print-flow.py" evidence firmware.zip ${{ matrix.board }} ${{ matrix.mode }}

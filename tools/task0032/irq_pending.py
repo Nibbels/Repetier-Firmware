@@ -112,7 +112,11 @@ def check(name, z, irq, row, serial, advance):
     # T1 cannot consume any open opcode. Do not apply to arbitrary 2xT1.
     split = (5+t[0]+2*ENTRY+fg[5]+own[21]+ep['entryPrefix'][0]+ENTRY+
              phase['bodyThroughOcr0bWriteUpperCycles'])
-    assert max(rearm,split)<deadline
+    # The same entry and carry restrictions also bound a direct
+    # T1 -> T1 handoff. No E service or resumed instruction due to E.
+    # Retain the five foreground opportunities from the larger shape.
+    direct = split - own[21]
+    assert 0 < direct < split and max(rearm,split)<deadline
 
     def wrap(n, e, b, frequency=False):
         # One possible lower nonnesting carry-in, no fresh lower vector.
@@ -141,7 +145,7 @@ def check(name, z, irq, row, serial, advance):
     assert advance['flagToRearmOrDisarmUpperCycles'] < advance['flagToNextUnchangedEqualityCycles']
     print(name, 'vectors', active, 'blocked',masked,'foreground',fg[0],
           'T1_start_no_T1_carry',start1, 'E_flag_to_rearm_or_disarm',advance['flagToRearmOrDisarmUpperCycles'],
-          'PWM_rearm',rearm, 'PWM_split',split,'PWM_min_margin',deadline-max(rearm,split), 'wrap',wraps,
+          'PWM_rearm',rearm, 'PWM_split',split,'PWM_direct',direct,'PWM_min_margin',deadline-max(rearm,split), 'wrap',wraps,
           'RX_idle_and_TX_carry', [bare_rx,tx_blocks_rx], 'TX_with_30_RX',tx,
           'conditional_lease',row['conditionalLeaseResponse']['fromCompareEqualityCycles'])
 
@@ -172,10 +176,23 @@ def coverage(row):
             elif counts.get(17,0)>1:
                 parts=sorted((r['start'],r['end'],r['vector'],r['nested']) for r in s
                              if r['start']<hi and lo<r['end'])
-                assert [v for a,b,v,child in parts]==[17,21,17]
-                assert all(not child for a,b,v,child in parts)
-                x,y,w=parts
-                assert x[0]<lo<x[1]<=y[0]<y[1]<=w[0]<hi<w[1]
+                if [v for a,b,v,child in parts]==[17,17]:
+                    # #2959, RF2000v2 V1. Both T1 invocations must be
+                    # top level. B becomes visible in the first and must
+                    # be selected inside the second, with no intervening
+                    # service. Reconcile the entire target handler too.
+                    x,w=parts
+                    assert not x[3] and not w[3]
+                    assert x[0]<lo<x[1]<=w[0]<hi<r['rearm']<=r['end']<=w[1]
+                    assert any(u['vector']==22 and u['nested'] and
+                               (u['start'],u['end'])==(hi,r['end']) for u in s)
+                    print('PWM direct T1 carry/gap/prefix/service',lo,
+                          x[1]-lo,w[0]-x[1],hi-w[0],r['rearm']-hi)
+                else:
+                    assert [v for a,b,v,child in parts]==[17,21,17]
+                    assert all(not child for a,b,v,child in parts)
+                    x,y,w=parts
+                    assert x[0]<lo<x[1]<=y[0]<y[1]<=w[0]<hi<w[1]
                 split+=1
     return wraps,pwm,split
 
