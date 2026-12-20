@@ -1,0 +1,55 @@
+name: Task0032 independent E wait and interrupt bounds
+on:
+  push:
+    branches: [task/Task0032-e-wait-checks]
+    paths: ['.github/workflows/task0032-ew-irq.yml', 'tools/task0032-h3-irq.py', 'tools/task0032-last-search.py']
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CANONICAL: '17346421003'
+  TARGET_SHA: '89714f1a2b943adc41dd272ca5531eb0da54297a'
+  ZIP_SHA: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
+jobs:
+  replay:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 38
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [RF1000, RF2000, RF2000v2, RF2000-X44]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          path: accepted
+          persist-credentials: false
+      - name: Require exact candidate and verify AVR inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANONICAL/zip" > firmware.zip
+          echo "$ZIP_SHA  firmware.zip" | sha256sum --check
+      - name: Expand Timer1 counters and independently cost PWM and UDRE
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -m venv "$RUNNER_TEMP/analysis"
+          "$RUNNER_TEMP/analysis/bin/python" -m pip install networkx==3.4.2
+          export PYTHONPATH="$GITHUB_WORKSPACE/accepted/tools/task0032"
+          "$RUNNER_TEMP/analysis/bin/python" "$GITHUB_WORKSPACE/tools/task0032-h3-irq.py" \
+            firmware.zip "$GITHUB_WORKSPACE/accepted" "$TARGET_SHA" "$ZIP_SHA" ${{ matrix.board }}
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 5cc702ee69c6d565bbd2a21b0ac8667c643df2d4
+          path: regression
+          persist-credentials: false
+      - name: Replay the original overrun and controls
+        run: |
+          python3 -B regression/tools/task0032/queued_e_wait.py "$RUNNER_TEMP/firmware.zip" --checkout regression --board ${{ matrix.board }} --expect-overrun
+          python3 -B tools/task0032-last-search.py "$RUNNER_TEMP/firmware.zip" "$TARGET_SHA" "$ZIP_SHA" regression --board ${{ matrix.board }} --reference --stride 100
