@@ -1,18 +1,18 @@
 name: Task0032 planner paired firmware and release assertions
 on:
   push:
-    branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-planner-pair.yml', 'tools/task0032-grant-planner.py']
+    branches: [task/Task0032-e-wait-checks]
+    paths: ['.github/workflows/task0032-planner-pair.yml']
 permissions:
   contents: read
   actions: read
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  CANONICAL: '17346421003'
-  MERGE: '89714f1a2b943adc41dd272ca5531eb0da54297a'
-  DIGEST: '11c459288b3e82786a6cda0813e5d16c82138ce0788aaf4268fcb97d41fda0fe'
-  NATIVE: '17345552989'
-  NATIVE_DIGEST: 'e7f359617f78ee895baa3204d3becf490e33fd8eb0f5e698b41c7cd0487f3afc'
+  CANONICAL: '17348667456'
+  MERGE: '67dfd05ec956c7ec7939debe17346897646fde0e'
+  DIGEST: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
+  NATIVE: '17348347486'
+  NATIVE_DIGEST: '19c03747d13b6b9ffa6d336568f5407768f9627ab3f600b0bcb4127c1cced739'
 jobs:
   qualification:
     if: github.repository == 'Nibbels/Repetier-Firmware'
@@ -44,13 +44,19 @@ jobs:
             -e "s/a7d6488d5dd2bdac00bffd73adefd21d5c228613525b31022f20a1b4dd65d400/$DIGEST/g" \
             -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
             diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
-      - name: Recompute heater shutdown and both rearm barriers on this exact pair
+      - name: Recompute exact GPIO cutoff, persistent inhibition and shared RGB writes
         run: |
           sed -i -e "s/32aaa27be99367a2d2836580fc2b2e042d80c9e8/$MERGE/g" \
-            -e "s/e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870/$DIGEST/g" \
-            diagnostics/tools/task0032-p0-cut.py
+            -e "s/e19fcbb3ca9a244423fba8005ae640c6f735ca6f5fab251f85fe06eef7e9f870/$DIGEST/g" diagnostics/tools/task0032-p0-cut.py
           python3 diagnostics/tools/task0032-p0-cut.py firmware.zip
           python3 diagnostics/tools/task0032-p0-rearm.py firmware.zip
+          TARGET_SHA="$MERGE" ZIP_SHA="$DIGEST" python3 diagnostics/tools/task0032-p0-rgb.py firmware.zip
+          TARGET_SHA="$MERGE" ZIP_SHA="$DIGEST" python3 diagnostics/tools/task0032-p0-pending.py firmware.zip
+          TARGET_SHA="$MERGE" ZIP_SHA="$DIGEST" python3 diagnostics/tools/task0032-p0-step-pin.py firmware.zip accepted
+      - name: Check serial setup and UART, ADC and TWI control data
+        run: TARGET_SHA="$MERGE" ZIP_SHA="$DIGEST" python3 diagnostics/tools/task0032-p0-irq-values.py firmware.zip accepted
+      - name: Check ECMP coverage with the candidate's TX and ADS alternatives
+        run: PYTHONPATH=accepted/tools/task0032 python3 diagnostics/tools/task0032-ecmp-domain.py firmware.zip
       - name: Check bootloader, application, input and library identities
         run: python3 diagnostics/tools/task0032-point5/distribution_inputs.py firmware.zip native.zip
       - name: Locate live fixture users and check build dependencies
@@ -96,7 +102,7 @@ jobs:
             -e "s/f883b12283c7a83d2e4e6a93d20972f39a61fa66dd83712382adb342f207e184/$NATIVE_DIGEST/g" \
             diagnostics/tools/task0032-arrival-cover.py diagnostics/tools/task0032-point5/{candidate_consumers,distribution_inputs,grant_paths,queue_e_bounds}.py
           echo "$NATIVE_DIGEST  native.zip" | sha256sum --check
-          cp diagnostics/tools/task0032/{stack_2929,direct_2929,ownership_2929,math_2929,root_2929,pair_2929,grant_idle,irq_pending}.py accepted/tools/task0032/
+          cp diagnostics/tools/task0032/{h3_control,stack_2929,direct_2929,ownership_2929,math_2929,root_2929,pair_2929,grant_idle,irq_pending}.py accepted/tools/task0032/
           cp diagnostics/tools/task0032-grant-planner.py accepted/tools/task0032/grant_idle.py
           # Only replace the immutable input IDs in the historical diagnostics.
           sed -i -e "s/5d4b3a188efc128fde2696e277eb536787b5f308/$MERGE/g" \
@@ -108,6 +114,7 @@ jobs:
           python3 accepted/tools/task0032/pair_2929.py firmware.zip native.zip
           python3 accepted/tools/task0032/irq_pending.py firmware.zip
           python3 accepted/tools/task0032/direct_2929.py firmware.zip
+          python3 -B accepted/tools/task0032/h3_control.py firmware.zip
       - name: Recompute both PWM branch encodings and negative controls
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
