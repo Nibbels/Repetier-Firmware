@@ -1,0 +1,46 @@
+name: Task0032 checked admission and native EventLog controls
+on:
+  push:
+    branches: [task/Task0032-joint-closeout]
+    paths: ['.github/workflows/task0032-g1-controls.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE: 'e85202a6b448db744b06d07fcbdf8ec6d21c3ccf'
+  CANDIDATE: 'ad576442c8c9f0f836c51a27762f39fc308b0424'
+jobs:
+  compare:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: diagnostics
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: base
+          persist-credentials: false
+          ref: ${{ env.BASE }}
+      - uses: actions/checkout@v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+          ref: ${{ env.CANDIDATE }}
+      - name: Check both production functions with identical domain and coordinate headers
+        run: |
+          test "$(git -C base rev-parse HEAD)" = "$BASE"
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
+          for file in MotionNumericDomain.h WobbleCorrection.h MoveTarget.h DirectPosition.h Constants.h; do
+            cmp "base/Repetier/$file" "candidate/Repetier/$file"
+          done
+          python3 diagnostics/tools/task0032-g1-feed.py base/Repetier/Printer.cpp candidate/Repetier/Printer.cpp
+          python3 diagnostics/tools/task0032-g1-destination.py base/Repetier/Printer.cpp candidate/Repetier/Printer.cpp
+      - name: Load the original X44 watchdog audit failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17341173453/zip" > native.zip
+      - name: Check the real jump table and reject twelve altered listings
+        run: python3 diagnostics/tools/task0032-g1-event.py candidate/tools/task0034/recovery-link.py native.zip
