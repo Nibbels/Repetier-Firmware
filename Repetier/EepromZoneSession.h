@@ -224,6 +224,20 @@ public:
         if(!state.headerValid || !state.masterValid || !state.clean || !state.alertsValid ||
            state.invalid || state.uncertain || invalid) return Result::NeedsRecovery;
         uint8_t data[MaxPayload];
+        // A legacy image can pass both individual domain checks and
+        // still overflow the physical E period. Reject it before the
+        // first consumer can apply a driver setting. Never pass this
+        // cross-block error to single-block factory recovery.
+        const uint8_t size=length(ECalibration);
+        if(!store.readBlock(ECalibration,data,size) || !io.good())
+            return io.good()?Result::NeedsRecovery:Result::TransportFault;
+        BlockDecoder calibration(ECalibration,data,size);
+        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+            const float steps=calibration.f32(shifted(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride));
+            if(!calibration.good())return Result::Invalid;
+            const auto checked=checkToolClockOwned(io,store,tool,true,steps);
+            if(checked!=Result::Ok)return checked;
+        }
         for(uint8_t id=1;id<=Last;++id) {
             const uint8_t n=length(id);
             if(!store.readBlock(id,data,n) || !io.good()) return io.good()?Result::NeedsRecovery:Result::TransportFault;

@@ -134,7 +134,7 @@ static void loadJerk() {
     Printer::updateDerivedParameter();
 }
 static Result host(Field f,float value) {
-    auto admit=[](uint8_t id,uint32_t,const Patch*,uint8_t){return id==Jerk||id==Geometry;};
+    auto admit=[](uint8_t id,uint32_t,const Patch*,uint8_t,float){return id==Jerk||id==Geometry;};
     auto publish=[](uint8_t id,const uint8_t* data,uint8_t n,uint32_t,const Patch*,uint8_t){
         if(id==Jerk) {
             if(!publishJerk(id,data,n))return false;

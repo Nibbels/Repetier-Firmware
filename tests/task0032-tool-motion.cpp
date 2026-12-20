@@ -619,10 +619,12 @@ namespace AccessoryOutputs {
     void initializeCaseLight(){assert(false);}
 }
 TemperatureController& controller(uint8_t){assert(false);return heatedBedController;}
+unsigned loadedBlocks=0;
 struct LiveSettings {
     uint8_t bedCutoff() const {return 0;}
     bool applyDriveLimits(uint8_t,const uint8_t*,uint8_t,const Patch*,uint8_t){assert(false);return false;}
     bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t){
+        ++loadedBlocks;
         assert(validBlock(id,data,n));
         BlockDecoder d(id,data,n);
         switch(id){
@@ -664,13 +666,13 @@ void runLegacy(uint8_t tool,bool valid){
     const auto prior=device.bytes;
     const bool ready=loadFull(false,true);
     if(valid){
-        assert(ready && loaded && outputsAdmitted && prior==device.bytes);
+        assert(ready && loaded && outputsAdmitted && prior==device.bytes && loadedBlocks==Last);
         if(tool)assert(Extruder::selectExtruderById(tool));
         assert(Printer::extrusionOutput.interval==PhysicalEClock::prepareInterval(feed,2));
         assertHealthy();
     }else{
         // No default rewrite or output admission for a cross-block fault.
-        assert(!ready && !loaded && settingsFaultLatched && prior==device.bytes);
+        assert(!ready && !loaded && settingsFaultLatched && prior==device.bytes && !loadedBlocks && !driverWrites);
         assertTerminal();
     }
 }

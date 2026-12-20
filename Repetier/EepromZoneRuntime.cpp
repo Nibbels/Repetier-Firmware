@@ -115,12 +115,6 @@ bool loadFull(bool reset,bool startup) {
         return live.applyBlock(id,data,n,alerts);
     };
     if(!accept(s.load(consumer,state)))return false;
-    // Legacy images may contain individually valid blocks whose combined
-    // E period does not fit. Inhibit outputs before any tool is selected.
-    for(uint8_t i=0;i<NUM_EXTRUDER;++i)
-        if(!PhysicalEClock::prepareInterval(extruder[i].maxFeedrate,extruder[i].stepsPerMM)) {
-            failSettings(Result::Invalid);return false;
-        }
     if(Printer::printJob.emergencyLocked())return false;
     live.finishMotion();
     if(Printer::printJob.emergencyLocked())return false;

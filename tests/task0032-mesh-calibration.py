@@ -28,6 +28,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     #include <algorithm>
     #include <cstdio>
     #include "MotionNumericDomain.h"
+    #include "PhysicalEClock.h"
     #include "EepromZonePatch.h"
     #define DEFAULT_MANUAL_MM_E 0.25f
     #define SCRIPT_RETRACT_MM 1.0f
@@ -50,7 +51,9 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     uint8_t durable[2][MaxPayload];
     unsigned reads=0,saves=0,driverWrites=0,derivedCalls=0,toolApplies=0;
     bool loaded=true,settingsFaultLatched=false,failed=false,terminalAtCommit=false;
-    enum class Result {Ok,TransportFault,Invalid,NeedsRecovery,PublishRejected};
+    enum class Result {Ok,TransportFault,Invalid,NeedsRecovery,PublishRejected,AdmissionRejected};
+    float storedFeed;
+    unsigned clockChecks;
     unsigned groupSlot(uint8_t id){assert(id==Geometry || id==ECalibration);return id==Geometry?0:1;}
     namespace Drv8711 {
     uint8_t modes[5]={5,5,4,5,5};
@@ -65,9 +68,9 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         modes[first]=modes[first+1]=modeValue(mode);driverWrites+=2;
     }
     }
-    struct Extruder { uint8_t id;float stepsPerMM,maxAcceleration;static Extruder* current;
+    struct Extruder { uint8_t id;float stepsPerMM,maxAcceleration,maxFeedrate;static Extruder* current;
         static void applyCurrentSettings() { assert(driveDisabled && panelExcluded && !cmpActive);++toolApplies; } };
-    Extruder extruder[1]={{0,100,1000}};
+    Extruder extruder[1]={{0,100,1000,25}};
     Extruder* Extruder::current=extruder;
     namespace Printer {
     PrintLayers layers{100};
@@ -107,6 +110,11 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
             MotionNumericDomain::toolCalibration(steps,accel,0.25f,1.0f) && d.good();
     }
     struct CalibrationSession {
+        Result checkToolClock(uint8_t tool,bool changeSteps,float steps){
+            assert(tool==0 && changeSteps && panelExcluded && !driveDisabled && !saves);
+            ++clockChecks;
+            return PhysicalEClock::prepareInterval(storedFeed,steps)?Result::Ok:Result::AdmissionRejected;
+        }
         Result read(uint8_t id,uint8_t* data,uint8_t n,uint32_t& alerts){
             assert(panelExcluded && !driveDisabled && n==length(id));
             memcpy(data,durable[groupSlot(id)],n);alerts=0;++reads;
@@ -157,6 +165,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         Printer::axisStepsPerMM[X_AXIS]=Printer::axisStepsPerMM[Y_AXIS]=40000.0f;
         Printer::axisStepsPerMM[Z_AXIS]=100.0f;
         extruder[0].stepsPerMM=100;extruder[0].maxAcceleration=1000;
+        extruder[0].maxFeedrate=storedFeed=25;clockChecks=0;
         BlockEncoder geometry(Geometry,durable[0],length(Geometry));
         geometry.f32(Field::F_XYAXIS_STEPS_PER_MM,Printer::stepsPerMm(X_AXIS));
         geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,Printer::stepsPerMm(Z_AXIS));
@@ -195,6 +204,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         prepare();ui.edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(Printer::stepsPerMm(X_AXIS)==80000 && Printer::stepsPerMm(Y_AXIS)==80000 && Printer::stepsPerMm(Z_AXIS)==100);
         assert(saves==1 && reads==1 && driverWrites==2 && derivedCalls==1 && !failed);
+        assert(!clockChecks);
         assert(Drv8711::modes[X_AXIS]==6 && Drv8711::modes[Y_AXIS]==6 && Drv8711::modes[Z_AXIS]==4);
         assert(!workingMesh.available() && !cmpActive && !panelExcluded);
         assert(!workingMesh.reload());
@@ -220,8 +230,21 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         ui.edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(Printer::stepsPerMm(X_AXIS)==40000 && saves==0 && reads==0 && driverWrites==0 && !failed);
         assert(workingMesh.available() && cmpActive && !panelExcluded && !driveDisabled);
+        // Halving the resolution makes a previously representable E interval
+        // overflow. Check the live and durable companion independently.
+        assert(PhysicalEClock::prepareInterval(1e-6f,100) && !PhysicalEClock::prepareInterval(1e-6f,50));
+        for(unsigned durableOnly=0;durableOnly<2;++durableOnly){
+            prepare();
+            (durableOnly?storedFeed:extruder[0].maxFeedrate)=1e-6f;
+            ui.edit(UI_ACTION_MICROSTEPS_E,-1);
+            assert(reads==1 && clockChecks==durableOnly && !failed && loaded);
+            assert(!saves && !driverWrites && !toolApplies && !derivedCalls && !driveDisabled);
+            assert(workingMesh.available() && cmpActive && !panelExcluded);
+            assert(extruder[0].stepsPerMM==100 && durable[1][0]==5 && Drv8711::modes[E_AXIS]==5);
+        }
         // E calibration shares no XY geometry/mesh recovery unit.
         prepare();ui.edit(UI_ACTION_MICROSTEPS_E,1);
+        assert(clockChecks==1);
         assert(workingMesh.available() && !cmpActive && !failed && saves==1 && driverWrites==2 && toolApplies==1);
         assert(extruder[0].stepsPerMM==200 && durable[1][0]==6 && durable[0][4]==5);
         assert(Drv8711::modes[E_AXIS]==6 && Drv8711::modes[E_AXIS+1]==6 && !derivedCalls);
