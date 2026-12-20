@@ -1,20 +1,29 @@
 # Task0032 · Entscheidung zu Punkt 5
 
-## Stand am 20. Dezember 2026
+## Stand nach #300 und #301 am 20. Dezember 2026
 
-**Abgeschlossen sind die Startprüfungen sowie die bedingten Rechnungen für Überlauf, PWM und die erste UART-Lesung bei den untersuchten Wartepfaden auf [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Punkt 5 bleibt insgesamt offen. Der Entwicklungszweig verwendet [#298](https://github.com/Nibbels/Repetier-Firmware/pull/298) mit dem Startwert 64 für OCR0B und einer PWM-Periode von 4.096 CPU-Takten.
+**Der reproduzierte Byteverlust beim letzten physischen E-Warten ist behoben; Punkt 5 bleibt insgesamt technisch offen.** [#300](https://github.com/Nibbels/Repetier-Firmware/pull/300) ist bei [86be2fd4](https://github.com/Nibbels/Repetier-Firmware/commit/86be2fd4733372f949532f8330575ade98598ae8) integriert. [#301](https://github.com/Nibbels/Repetier-Firmware/pull/301) ist bei [2776ff9f](https://github.com/Nibbels/Repetier-Firmware/commit/2776ff9fa2173a129adfd73756faa02ba337a3c4) integriert; sein Baum und beide Eltern entsprechen dem geprüften Testmerge 67dfd05e.
 
-| Teilprüfung | Ergebnis auf RF1000, RF2000, RF2000v2 und RF2000-X44 | Grenze der Aussage |
+Die erste integrierte Canonical-Wiederholung [#2953](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50586341407) erreichte zweimal ausschließlich das frühere 60-Minuten-Joblimit im letzten Replay; Native #1389 und Simulation #1909 waren grün. [a8ccf704](https://github.com/Nibbels/Repetier-Firmware/commit/a8ccf704d3a0b89a9efc15d030996fe2ae566db9) erhöht ausschließlich dieses Workflowlimit auf 90 Minuten. Der exakte Push [#2954](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50597711526), [#1390](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50597711507) und [#1910](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50597711508) ist vollständig grün. Beide geprüften Archive nennen `a8ccf704`, enthalten keine Fehler; ZIP-SHA-256 sind `b576c500…c04f8b` und `144864e1…3234`, das kanonische Archiv enthält exakt die vier qualifizierten ELF-Prüfsummen.
+
+| Teilprüfung | Belegtes Ergebnis | Verbleibende Grenze |
 |---|---|---|
-| [Heizungsstart und Watchdog](Task0032-timer-startup.md) | Bei 4.096 PWM-Aufrufen ohne Freigabe blieben die Heizpins aus. Alle 20 erwarteten Einschaltflanken traten auf. 80 Gegenproben unterdrückten die Flanke. | Getrennte Abschnitte des verknüpften AVR-Codes mit vorgegebenen ADC- und Timerzuständen. Keine elektrische Prüfung. |
-| [Überlauf bei kurzen Timer1-Wiederholungen](Task0032-timer-startup.md#kurze-timer1-wiederholungen-und-wartezustände) | Höchstens 15.362 von 16.384 Takten auch bei wiederholtem E-Warten, abgelehnten Schritten, blockierter Queue und Warmup. | Regulärer Queue-Betrieb mit den beschriebenen Pfaden und E-Zeitbedingungen. Die Anzahl der Timer1-Aufrufe muss nicht mehr vorgegeben werden. |
-| [PWM bei kurzen Timer1-Aufrufen](Task0032-timer-startup.md#pwm-bei-kurzen-timer1-aufrufen) | Bis zu 3.977 von 4.032 Takten bis zum Schreiben von OCR0B. Kleinste Reserve 55 Takte. | Dieselben regulären Wartepfade mit sauberem Vergleichsraster und den beschriebenen Besitzregeln. |
-| [Erste UART-Lesung bei Wartepfaden](Task0032-timer-startup.md#erstes-uart-byte-während-einer-wartephase) | Schrittwiederholung mit E bis 1.232, E-Rest mit PWM und Tasten bis 1.274 von 1.280 Takten. Kleinste Reserve sechs Takte auf RF2000-X44. | Auch mit altem Vergleichsflag und Dienst im Vordergrund. Leerer FIFO, regulärer Druckbetrieb und die jeweils genannte Konkurrenz. Keine Aussage über die gesamte Zeile. |
-| [Empfang nach Sendepause](Task0032-timer-phase.md) | Kleinste Reserve für das erste Byte auf #2943 weiterhin acht Takte. Im Versuch mit Startwert 95 waren es 175. | Bei RF2000v2 mit 64 Befehlen fällt die Reserve von 296 auf 214 Takte. Die erste PWM-Anforderung kann beim Start früher eintreffen. Der Versuch bleibt separat. |
+| Letztes E-Warten | Auf #2943 und #2947 ging Byte 3 auf allen vier Boards verloren. [#301](Task0032-queued-e-wait.md) liest während des aktiven Wartens weiter; 40/40 kanonische RX-Kontrollen behalten jedes Byte. Erster Wartewert 1.000, weitere offene Wiederholungen 1.280 Takte. | Modellierter verknüpfter Code, keine reale USB- oder Druckermessung. |
+| RX-Phasen und IRQ | [Acht Jobs mit zusammen 72.024 Kombinationen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50583509964) passieren. Die späteste erste Lesung benötigt 1.220 von 1.280 Takten; keine geprüfte Phase erreicht 1.280, kein Byte fällt aus. | Endliche vorbereitete/geplante Folgen; kein allgemeiner Beweis für jede Interruptfolge. |
+| E-Summe und Bewegung | Der vorzeichenbehaftete Rest wird über Sendepausen fortgeführt. Held-Step-Neustart und M400 passieren. Von 400 Z/E-Projektionen bleiben 397 vollständig gleich; nur nominalDebtRetries sinkt in Fall 2 auf RF2000 3.130→3.129, X44 3.127→3.126 und v2 3.219→3.218. | Größere dynamische Rückstände und mechanisch sichtbare Abweichungen sind nicht freigegeben. Keine Korrektur nach Druckende oder Motor-Aus. |
+| Ressourcen | Flash 246.630/253.636/253.596/248.432 Byte, also +866/+988/+988/+854. Statisches SRAM 5.591/5.723/5.743/5.591 und bedingter Stack 2.601/2.469/2.449/2.601 bleiben unverändert. Kleinste Anwendungsreserve: 316 Byte auf RF2000. | Kein zusätzlicher Ressourcenpuffer abgeleitet. |
+| H3/P0 | Die vorhandenen Heizungs- und Abschaltprüfer laufen auf den neuen Eingaben. | Berechneter Status bleibt 19/48; unabhängige Gesamt- und Hardwareabnahme offen. |
 
-Die kleinste Überlaufreserve beträgt für diese Pfade 1.022 Takte. Für die [Rechnung mit Aufrufgrenze oder Dreierbedingung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) bleiben es 68 Takte, für den engeren Bewegungstest gilt weiter die Grenze von 14.422 Takten. Die Firmware ist unverändert. Die acht Takte aus der Phasensuche beziehen sich auf andere Lastfolgen als die sechs Takte aus der Wartepfadrechnung. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
+Der [vollständige V1-Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50585772783) verarbeitet je Board 4.864 Byte mit unveränderter E-Endsumme, verfehlt aber das Ziel deutlich.
 
-**Nächster technischer Schritt.** Doppelte Rechenarbeit bei XYZ-Zielen und Vorschub isoliert prüfen. Beim Vergleich dieselben Ankunftszeiten und zusätzlich die neuen ungünstigsten Phasen verwenden. Die bestehende Verrechnung eines einzelnen E-Rückschritts erhalten. OCR0B bleibt bei 64.
+| Board | Empfang gesamt in B/s | Bis letztes ACK in B/s | Empfang Mitte in B/s | Schnellste 32 Zeilen in B/s | G1-Eigentakte Mitte |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 4.008,58 | 3.936,04 | 4.310,31 | 5.640,49 | 3.846.814 |
+| RF2000 | 3.996,49 | 3.920,84 | 4.297,97 | 5.664,88 | 3.886.240 |
+| RF2000v2 | 3.906,63 | 3.838,27 | 4.162,84 | 5.405,79 | 4.058.897 |
+| RF2000-X44 | 4.013,71 | 3.938,05 | 4.336,82 | 5.723,54 | 3.835.425 |
+
+Die Einsparung durch wiederverwendete geprüfte G1-Ziele und Vorschübe ist messbar, aber reicht nicht annähernd für 20.000 B/s. Die Advance-Regel bleibt: einen einzelnen vorzeichenbehafteten E-Rest über eine Pause verrechnen, keine Fehler anhäufen, auf explizite Anforderung vollständig ausgleichen und nach Druckende oder Motor-Aus keine neue Korrekturbewegung starten. Repository-Quellen genügen für diesen Entwicklungsstand; keine Pakete, README-, Veröffentlichungs- oder Hardwarefreigabe.
 
 ## Prüfung der Abschlussbedingungen auf #2943
 
