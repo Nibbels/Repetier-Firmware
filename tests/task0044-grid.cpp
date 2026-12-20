@@ -734,28 +734,51 @@ static void supplyWindows() {
     assert(supply.windowStart==4 && supply.continues(X_AXIS,8,13));
     assert(supply.continues(X_AXIS,8,1004) && !supply.continues(X_AXIS,8,1005));
     assert(!supply.continues(Y_AXIS,8,5));
-    // A total of 256 fits exactly, 257 must retire the estimate before
-    // a rate can wrap. The next valid command starts an empty window.
-    for (unsigned i=1;i<=8;++i) record(32,4+i/2);
+    // At 192 there is still room for the largest command. A full
+    // 256-step sample in four ms must cap without wrapping.
+    for (unsigned i=1;i<=3;++i) record(64,4+i);
+    assert(supply.count==4 && supply.steps==192 && supply.rate==15500);
+    record(64,8);
     assert(supply.count==1 && supply.rate==17468); // 15500 + (31250 - 15500) / 8
-    for (unsigned i=1;i<=7;++i) record(32,8+i/2);
-    record(33,12);
+    // At 193 the old 257-step sequence now splits before overflow.
+    for (unsigned n : {64,64,63}) record(n,9);
+    record(2,12);
+    assert(supply.count==1 && !supply.steps && supply.rate==19190);
+    record(64,12);
+    assert(supply.count==2 && supply.steps==64 && supply.rate==19190);
+    record(65,12);
     assert(!supply.count && !supply.continues(X_AXIS,8,12));
     record(8,13);
     assert(supply.count==1 && !supply.rate && !supply.steps && supply.windowStart==13);
     record(38,13); // No elapsed time. Do not count staging as supply.
     assert(supply.count==1 && !supply.steps && !supply.rate);
-    for (unsigned i=1;i<=8;++i) record(38,13+(i+1)/2);
+    // Six intervals at 38 steps close in just 3 ms, too short to learn.
+    for (unsigned i=1;i<=6;++i) record(38,13+(i+1)/2);
     assert(supply.count==1 && !supply.rate);
-    record(65,18);
+    for (unsigned i=1;i<=6;++i) record(38,16+i);
+    assert(supply.count==1 && supply.rate==31250);
+    record(65,22);
     assert(!supply.count);
 
+    // Two fast arrivals are not a shortage if the reserved sample
+    // meets the current ceiling. Keep the second as the time anchor.
+    for (unsigned maximum : {303,438,439}) {
+        record(8,0);
+        auto next=segment(7,maximum);
+        next.joinFlags=FLAG_JOIN_HOST;
+        next.primaryAxis=X_AXIS;
+        HAL::nowMs=14;
+        MotionPlanner::recordSupply(next);
+        assert(supply.count==1 && supply.windowStart==14 && !supply.steps);
+        assert(supply.rate==(maximum>438 ? 500 : 0));
+        record(65,15);
+    }
     // A seed must be measurable. Slow starts use at most one eighth
     // of the normal horizon. Never apply a partial estimate at depth two.
-    record(2,20);
-    record(2,23);
+    record(2,22);
+    record(2,25);
     assert(supply.count==2 && supply.steps==2 && !supply.rate);
-    record(65,24);
+    record(65,25);
     record(2,25);
     record(2,29);
     assert(supply.count==1 && supply.rate==500);
@@ -812,6 +835,46 @@ static void supplyWindows() {
     record(8,164);
     assert(!supply.count);
     q.clear();
+    // The timer consumed the previous move before the next admission.
+    // Learn the interval at zero depth too, across a clock wrap.
+    record(2,UINT32_MAX-100);
+    record(2,24);
+    assert(supply.count==1 && supply.rate==16);
+    assert(supply.ceiling(2,0)==14 && supply.ceiling(64,0)==448);
+    assert(supply.ceiling(64,13)==448 && supply.ceiling(64,14)==512);
+    assert(supply.ceiling(64,beforeDeep)==512 && supply.ceiling(64,beforeDeep+1)==576);
+    assert(supply.rate==16 && supply.continues(X_AXIS,64,1024));
+    record(64,1025);
+    assert(supply.count==1 && supply.rate==0 && supply.steps==0);
+    record(2,1151);
+    assert(supply.count==2 && !supply.rate);
+    record(65,1152);
+    assert(!supply.count);
+
+    // Two entries until the last interval. On a drain, keep both
+    // intervals and seed on the exact mean limit, but not one ms later.
+    for (unsigned elapsed : {250,251}) {
+        q.publishTask(QueueTask::Pause);
+        q.publishTask(QueueTask::Pause);
+        record(16,0);
+        record(17,130);
+        assert(supply.count==2 && !supply.rate);
+        q.clear();
+        record(16,elapsed);
+        if (elapsed==250) assert(supply.count==1 && supply.rate==132);
+        else assert(supply.count==3 && !supply.rate);
+        record(65,252);
+    }
+    // A five-interval 200-step window can include waiting for prior Z
+    // and travel moves. Do not start a slow estimate with ample reserve.
+    for (unsigned depth : {13,14}) {
+        while (q.count()<depth) q.publishTask(QueueTask::Pause);
+        for (unsigned i=0;i<=5;++i) record(40,i*60);
+        assert(supply.count==1 && !supply.steps);
+        assert(supply.rate==(depth==13 ? 666 : 0));
+        record(65,301);
+        q.clear();
+    }
     HAL::nowMs=0;
 }
 

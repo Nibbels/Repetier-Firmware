@@ -71,6 +71,7 @@ class Calls(list):
 class AdmissionCPU(TimedCPU):
     legacy_reentry = False
     diagonal = False
+    low_fill_steps = (7, 8, 38, 39)
     primary_scale = 152.38
     timer = None
     recording = False
@@ -161,13 +162,17 @@ class AdmissionCPU(TimedCPU):
         # Current timestamp anchors a whole window. The historical one
         # records the most recent admission.
         fresh = age <= (8 if self.legacy_reentry else 1000)
-        eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < end and fresh)
-        reserve = rate // (32 if self.legacy_reentry else 8)
-        cap = rate - reserve if depth < 14 else rate
+        eligible = bool(rate and self.get(self.supply + 9) and short and fresh
+                        and int(self.legacy_reentry) <= depth < end)
+        # A current 2..64-step window can span an empty queue. Bound the
+        # effect of an old chord by one admission per 125 ms before reserve.
+        local = rate if self.legacy_reentry else max(rate, n * 1000 // 125)
+        reserve = local // (32 if self.legacy_reentry else 8)
+        cap = local - reserve if depth < 14 else local
         if self.legacy_reentry and depth > 26:
             cap += rate // 32
         if depth >= 32 and not self.legacy_reentry:
-            cap = rate + rate // 8
+            cap = local + reserve
         maximum = self.get(slot + pl.V_MAX, 2)
         # Both profiles use 60 mm/s and the test's axis ceilings permit it.
         applied = self.throttle and eligible
@@ -177,7 +182,7 @@ class AdmissionCPU(TimedCPU):
                 # The XY path length dominates E on these profiles.
                 # Independently derive the existing low-fill interval
                 # before taking the smaller of the two integer ceilings.
-                assert n in ((5, 6) if self.diagonal else (7, 8, 38, 39))
+                assert n in ((5, 6) if self.diagonal else self.low_fill_steps)
                 requested = CPU_HZ * n / (self.primary_scale * 60)
                 paced = requested + (250000 - requested) * 3 / (depth + 1)
                 cap = min(cap, CPU_HZ // int(paced / n))
@@ -345,6 +350,82 @@ def check_binding_scale(img):
     assert len(c.ticks_costs) == 1 and c.ticks_costs[0][1] > 0, c.ticks_costs
 
 
+def check_refill_transition(img):
+    # Two short admissions learn a slow rate. Drain the actual queue
+    # before the jump, without touching the planner state or elapsed clock.
+    c, x0 = admission["warm"](img, 20, AdmissionCPU)
+    timer = c.timer = MotionTimer(c, run_clock=True, hold_motion=True)
+    c.low_fill_steps = (2, 64)
+    g1 = G1Input(img)
+    total = 0
+    for line, steps in enumerate((2, 2, 64, 64, 64, 64), 1):
+        if line == 2:
+            timer.advance_to(c.cy + 110 * CPU_HZ // 1000)
+        if line == 3:
+            timer.start_motion()
+            timer.finish()
+            assert timer.depth == 0 and len(timer.x_edges) == 4
+        total += steps
+        distance = total / c.primary_scale
+        g1.decode(c, line, x0 + distance, distance / 25, True)
+        c.run(g1.execute, limit=1_000_000)
+        g1.pop(c)
+        c.recording = False
+        row = c.estimate
+        assert c.publication is not None and row["steps"] == steps
+        if line == 2:
+            window_start = c.get(c.supply, 4)
+            seed = c.get(c.supply + 4, 2)
+            assert 16 <= seed <= 20, seed
+        if line == 3:
+            assert row["depth"] == 0, row
+        if line >= 3:
+            assert row["rate"] == seed and row["applied"] and row["maximum"] == 448, row
+    # The fourth 64-step admission must publish a new estimate, not just
+    # restart the counters. The elapsed time includes the actual drain.
+    assert c.get(c.supply + 9) == 1 and c.get(c.supply + 6, 2) == 0
+    elapsed = (c.get(c.supply, 4) - window_start) & 0xFFFFFFFF
+    assert 4 <= elapsed <= 1000, elapsed
+    sample = min(31250, 256000 // elapsed)
+    expected = seed + (sample - seed) // 8
+    assert expected > seed and c.get(c.supply + 4, 2) == expected, (seed, elapsed, expected)
+    timer.finish()
+    assert len(timer.x_edges) == 260 and sum(s for _, s in timer.e_edges) == 17
+    assert timer.stopped()
+    print("Refill after drain: 2 to 64 steps, 448 steps/s, 260 X and 17 net E PASS")
+
+
+def check_refill_burst(img):
+    # No staged G1. The first interval in each group is much faster than
+    # the complete sequence. Observe actual X edges through the long gaps.
+    c, x0 = admission["warm"](img, 20, AdmissionCPU)
+    timer = c.timer = MotionTimer(c, run_clock=True, hold_motion=False)
+    g1 = G1Input(img)
+    for i in range(96):
+        due = (i * 15 + i // 4 * 80) * CPU_HZ // 1000
+        if due > c.cy:
+            timer.advance_to(due)
+        assert timer.depth < pl.QUEUE_CAPACITY
+        distance = (i + 1) / 20
+        g1.decode(c, i + 1, x0 + distance, distance / 25, True)
+        c.run(g1.execute, limit=1_000_000)
+        g1.pop(c)
+        c.recording = False
+        assert c.publication is not None
+        if i == 2:
+            assert c.estimate["depth"] == 2 and not c.estimate["applied"], c.estimate
+    last = c.publication
+    timer.finish()
+    assert timer.stopped() and not c.grid.open and not c.grid.expected
+    assert len(timer.x_edges) == 731 and sum(s for _, s in timer.e_edges) == 49
+    assert all(s == 1 for _, s in timer.e_edges)
+    empty = sum(t < last for t in timer.empty_at)
+    inner = motion_metrics(timer, distance, c.primary_scale)
+    assert empty <= 2 and inner["nominalZeroPulses"] <= 6, (empty, inner)
+    print("Refill groups of four: 96 G1, 731 X, 49 E, drains", empty,
+          "inner zeros", inner["nominalZeroPulses"], "PASS")
+
+
 def trial(img, args, *, cpu_type=AdmissionCPU):
     if args.expect_single_scale:
         check_binding_scale(img)
@@ -505,6 +586,9 @@ def main():
         p.error("The gap must precede the final G1")
     linked = admission["linked"]
     image = admission["prepare_image"](admission["avr"], linked["image"](args.artifacts, "RF1000"))
+    if args.expect_single_scale and not args.gap_after and args.mode == "normal":
+        check_refill_transition(image)
+        check_refill_burst(image)
     cpu = trial(image, args)
     if args.max_reverse is not None:
         reverse = sum(sign < 0 for _, sign in cpu.timer.e_edges)

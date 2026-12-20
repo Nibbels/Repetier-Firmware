@@ -43,21 +43,34 @@ inline float MotionPlanner::safeSpeed(PrintLine& move) {
     return RMath::min(safe, move.fullSpeed);
 } // safeSpeed
 
-// Foreground only. Time eight accepted short commands, not physical
-// slots (a repeated command shares storage). A different primary motor,
-// empty queue, long move or expired window cancels the estimate. No Timer1 work.
+// Foreground only. Time up to eight accepted short commands, not physical
+// slots (a repeated command shares storage). A drain can be the best
+// evidence of slow supply. Keep timing qualifying admissions across it.
 namespace {
 struct ShortRun {
     uint32_t windowStart;
     uint16_t rate, steps;
     uint8_t axis, count;
 
-    // Bridge isolated longer chords, but keep the eight-interval
-    // budget at 256 steps. A sustained longer run leaves this policy.
-    static bool accepts(uint32_t n) { return n>=2 && n<=64; }
+    static constexpr uint16_t maxSteps=64;
+    static constexpr uint8_t reserveDepth=14;
+    static bool accepts(uint32_t n) { return n>=2 && n<=maxSteps; }
 
     bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
         return count && axis==motor && accepts(n) && uint32_t(now-windowStart)<=1000;
+    }
+
+    static uint16_t withReserve(uint16_t value) { return value-value/8; }
+
+    uint16_t ceiling(uint16_t n, uint8_t queued) const {
+        // A 2-step sample at 125 ms must not stretch a subsequent
+        // 64-step move to four seconds. Apply the same slowest sampled
+        // command cadence (8/s) to this move before the queue reserve.
+        // Only called for n=2..64 with a measured rate of 1..31250.
+        uint16_t limit=RMath::max(rate,uint16_t(n*8U));
+        if (queued<reserveDepth) return withReserve(limit);
+        if (queued>=MoveQueue::capacity-8) limit+=limit/8;
+        return limit;
     }
 } supply;
 }
@@ -71,7 +84,7 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
     // admissions delayed by the consumer.
     const bool deep=queued>=MoveQueue::capacity-8;
     if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
-        || !ShortRun::accepts(n) || !queued
+        || !ShortRun::accepts(n)
         || (deep && (!supply.count || !supply.rate || supply.rate>=move.stepProfile.vMax))) {
         supply.count=0;
         return;
@@ -83,23 +96,33 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         supply.rate=0;
         supply.axis=motor;
     } else {
-        supply.steps+=n;
-        // Before rejection at most 256 + 64 steps can accumulate.
-        if (supply.steps>256) {
-            supply.count=0;
-            return;
-        }
-        // A single queued entry may run out before eight arrivals. Seed
-        // once from the first interval, with the same minimum sample rate
-        // as a full window (2 steps / 125 ms = 16 steps / 1000 ms).
+        // The new arrival completes one interval for each prior entry.
+        const uint8_t intervals=supply.count;
+        const uint16_t steps=supply.steps+uint16_t(n);
         const uint16_t elapsed=uint16_t(now-supply.windowStart);
-        const bool seed=!supply.rate && queued==1 && supply.count==1 && elapsed>=4 && elapsed<=125;
-        if (++supply.count<9 && !seed) return;
-
-        // Include delayed admissions in the average. Sub-4 ms observations
-        // lack clock resolution. At most 256 steps / 4 ms fits uint16_t.
-        uint16_t sample=elapsed>=4 ? uint32_t(supply.steps)*1000/elapsed : 0;
+        // Keep only windows that can take another 64 steps. At depth
+        // one the first interval can seed the rate. A drain can use
+        // any partial window averaging at most 125 ms per command.
+        if (intervals<8 && steps<=256-ShortRun::maxSteps) {
+            const bool seed=!supply.rate && (!queued || (queued==1 && intervals==1))
+                && elapsed>=4 && elapsed<=125U*intervals;
+            if (!seed) {
+                supply.steps=steps;
+                ++supply.count;
+                return;
+            }
+        }
+        // A shortened window can be dominated by waiting for an earlier
+        // move. With ample reserve require all eight intervals to learn
+        // a new shortage. A measured rate can still be updated.
+        const bool usable=elapsed>=4 && (intervals==8 || queued<ShortRun::reserveDepth || supply.rate);
+        // At most 256 steps / 4 ms fits uint16_t.
+        uint16_t sample=usable ? uint32_t(steps)*1000/elapsed : 0;
         if (sample>31250) sample=31250;
+        // One interval cannot reach the step or count limit. Only a
+        // seed can get here with one interval and a nonempty queue.
+        // Keep its timestamp alone if it already covers this move.
+        if (intervals==1 && queued && ShortRun::withReserve(sample)>=move.stepProfile.vMax) sample=0;
         // Approach a shortage twice as fast as a burst. Both operands
         // are at most 31250. Subtract the smaller before shifting.
         if (sample && supply.rate) {
@@ -206,12 +229,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // leave 1/8 for refilling. Use up to 1/8 extra when nearly full.
     // These local ceilings fit uint16_t and never feed back into the filter.
     uint16_t refill=0;
-    if (ordinaryHost && supply.rate && queuedEntries && !move.isZMove() &&
-        supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
-        refill=supply.rate;
-        if (queuedEntries<14) refill-=refill/8;
-        else if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
-    }
+    if (ordinaryHost && supply.rate && !move.isZMove() &&
+        supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds()))
+        refill=supply.ceiling(uint16_t(primarySteps),queuedEntries);
     // Keep the low-fill time floor even with a valid supply estimate.
     const float timeForMove = floorHost ? float(F_CPU) * primarySteps :
         paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);

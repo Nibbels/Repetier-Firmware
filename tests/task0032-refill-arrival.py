@@ -254,10 +254,11 @@ PINS = {
     'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # The exact one-step projection can change lead, not the rounded
     # base E or publication order. No timing or lead transfer here.
-    # A deep queue may now retain a higher measured short XY rate.
+    # A short XY window can span a drain. Its local ceiling accounts
+    # for the current number of steps before applying the queue reserve.
     # Both low-fill and supply ceilings still precede publication. Use the
     # actual manifest vMax and geometry. No supply, service or timing reuse.
-    'Repetier/MotionPlanner.cpp': '7a0e2ed49eafba81a80a9396ac51fef7aef6515ff3fb78b7822d1180a0dd2c09',
+    'Repetier/MotionPlanner.cpp': '25f5957888483770590cc475dc13225904043516a58a13e0f2ca88307bf506f6',
     # Shared rest-cap search, same adjacent endpoints and projections.
     # No assumption of identical foreground timing.
     'Repetier/MotionNumericDomain.h': '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f',
