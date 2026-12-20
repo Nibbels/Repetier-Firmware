@@ -1,15 +1,17 @@
 """Independent #2943 instruction checks from the canonical ELF and application HEX.
 
-From handler entry to the last fitted heater PORT clear. Assumes the
-configured pads, normal ATmega2560 semantics, valid stack and no aliases.
+Check from handler entry through PORT clears, duty zero and TIMSK3 off.
+Assume zero r1 on the foreground ABI path, configured pads, normal
+ATmega2560 semantics, valid stack and no aliases.
 For priority fallback the enabled expiry is already visible at the read.
 No claim about earlier admission, later writes, terminal-path dominance,
 electrical response, host approval or the software release decision.
 """
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
-from struct import unpack_from
+from struct import pack, unpack_from
 import sys
 from zipfile import ZipFile
 
@@ -52,12 +54,52 @@ def flash(z, name, board):
     return image
 
 
-def check(code, name, board):
+def cut_symbols(elf, fitted):
+    """Bind the leaf and its volatile owners from the actual ELF32 symbol table."""
+    shoff, = unpack_from('<I', elf, 32)
+    stride, count = unpack_from('<HH', elf, 46)
+    assert stride == 40
+    sections = [unpack_from('<10I', elf, shoff+stride*i) for i in range(count)]
+    table, = [s for s in sections if s[1] == 2]  # SHT_SYMTAB
+    assert table[9] == 16 and table[5] % 16 == 0
+    strings = sections[table[6]]
+    assert strings[1] == 3  # SHT_STRTAB
+    names = elf[strings[4]:strings[4]+strings[5]]
+    expected = {'heaterLeaseFailed': 1, 'heaterGrantProgress': 1, 'requestedDuty': fitted+2}
+    symbols = {}
+    for at in range(table[4], table[4]+table[5], 16):
+        ix, value, size, info, _, section = unpack_from('<IIIBBH', elf, at)
+        symbol = names[ix:names.index(b'\0', ix)].decode()
+        match = re.fullmatch(r'_ZN12_GLOBAL__N_1(\d+)([a-zA-Z]+)E(v?)(?:\.lto_priv\.\d+)?', symbol)
+        if not match:
+            continue
+        length, key, args = match.groups()
+        if key not in expected and key != 'failHeaterLease':
+            continue
+        assert int(length) == len(key) and key not in symbols and size > 0
+        owner = sections[section]
+        assert owner[3] <= value < value+size <= owner[3]+owner[5]
+        if key in expected:
+            assert not args and info & 15 == 1 and owner[2] & 3 == 3
+            value -= 0x800000
+            assert size == expected[key] and 0x200 <= value <= 0x2200-size
+        else:
+            assert args == 'v' and info & 15 == 2 and owner[2] & 6 == 6
+        symbols[key] = (value, size)
+    assert symbols.keys() == set(expected) | {'failHeaterLease'}
+    assert len({symbols[k][0]+i for k,n in expected.items() for i in range(n)}) == sum(expected.values())
+    return symbols
+
+
+def check(code, name, board, symbols):
     pins = PINS[name]
     fitted = len(pins)
     gpio = board['leaseGpio']
     terminal = board['foregroundMask']['terminalHeaterOffProof']
-    mutations, results = set(), {}
+    mutations, results, masked = set(), {}, {}
+    leaf, leaf_size = symbols['failHeaterLease']
+    assert terminal['leaf'] == leaf
+    duties = symbols['requestedDuty'][0]
 
     def jump(pc, op):
         first, low = unpack_from('<HH', code, pc)
@@ -65,12 +107,12 @@ def check(code, name, board):
         return 2 * ((first & 1)*65536 + low)
 
     def cut(pc, elapsed, inline):
-        # LDI r24,1 / STS flag,r24 / STS progress,r1. Both stores
-        # address ordinary SRAM and cannot alias a port or interrupt mask.
+        # The ISR prologue clears r1. The terminal C++ caller follows the ABI.
+        origin = pc
         assert code[pc:pc+4] == bytes.fromhex('81e0 8093')
         assert code[pc+6:pc+8] == bytes.fromhex('1092')
-        for where in (pc+4, pc+8):
-            assert 0x200 <= unpack_from('<H', code, where)[0] < 0x2200
+        assert unpack_from('<H', code, pc+4)[0] == symbols['heaterLeaseFailed'][0]
+        assert unpack_from('<H', code, pc+8)[0] == symbols['heaterGrantProgress'][0]
         elapsed += 5
         pc += 10
         lows = {}
@@ -89,7 +131,30 @@ def check(code, name, board):
             pc += len(expected)
             mutations.add(pc-2)
             lows[pin] = elapsed
-        return lows
+        # COMPA stores directly. The shared leaf loads the duty address
+        # into Z, then stores r1 at offsets 0..fitted-1. Fans follow.
+        if inline:
+            for channel in range(fitted):
+                assert code[pc:pc+4] == pack('<HH', 0x9210, duties+channel)
+                pc += 4
+        else:
+            def ldi(reg, value):
+                return 0xe000 | ((value & 0xf0)<<4) | ((reg-16)<<4) | (value & 15)
+            assert code[pc:pc+4] == pack('<HH', ldi(30, duties), ldi(31, duties>>8))
+            pc += 4
+            elapsed += 2
+            for channel in range(fitted):
+                assert unpack_from('<H', code, pc)[0] == 0x8210+channel
+                pc += 2
+        elapsed += 2*fitted
+        assert code[pc:pc+4] == bytes.fromhex('1092 7100')  # STS TIMSK3,r1
+        pc += 4
+        if not inline:
+            assert origin == leaf and pc+2 == leaf+leaf_size
+            assert code[pc:pc+2] == bytes.fromhex('0895')
+            mutations.add(pc)
+        mutations.update(range(origin, pc, 2))
+        return lows, elapsed+2
 
     # Decode the actual vector table without symbol or disassembly addresses.
     for vec in (17, 21, 22, *range(32, 32+fitted)):
@@ -122,7 +187,7 @@ def check(code, name, board):
             pc = jump(pc, 0x940e)
             assert pc == terminal['leaf']
             cycles += 5
-        lows = cut(pc, cycles, vec == 21)
+        lows, masked[vec] = cut(pc, cycles, vec == 21)
         assert lows == stored
         results[vec] = max(lows.values())
 
@@ -134,9 +199,10 @@ def check(code, name, board):
     assert 0x200 <= unpack_from('<H', code, call-2)[0] < 0x2200
     assert jump(call, 0x940e) == terminal['leaf']
     mutations.add(call)
-    end = max(cut(terminal['leaf'], 15, False).values())
+    ports, masked['terminal'] = cut(leaf, 15, False)
+    end = max(ports.values())
     assert end == terminal['entryToAllLowCycles']
-    return results, end, mutations
+    return results, end, masked, mutations
 
 
 def main(path):
@@ -154,15 +220,30 @@ def main(path):
             print('P0_STATUS', label, len(checks)-len(missing), 'positive, open', sorted(missing))
         for name, board in a['boards'].items():
             code = flash(z, name, board)
-            result, end, sites = check(code, name, board)
+            symbols = cut_symbols(z.read(name + '/build/Repetier.ino.elf'), len(PINS[name]))
+            result, end, masked, sites = check(code, name, board, symbols)
             for site in sorted(sites):
                 mutant = code.copy()
                 mutant[site:site+2] = b'\0\0'
                 try:
-                    check(mutant, name, board)
+                    check(mutant, name, board, symbols)
                 except AssertionError:
                     continue
                 raise AssertionError(('accepted mutation', name, hex(site)))
+            # Wrong but in-range SRAM addresses passed the old range test.
+            # Exchange the valid one-byte owners at each instruction sequence.
+            origins = (symbols['failHeaterLease'][0],
+                       int(board['leaseGpio']['priorityFallback']['21']['flagReadSite'], 16)+12)
+            for origin in origins:
+                mutant = code.copy()
+                mutant[origin+4:origin+6], mutant[origin+8:origin+10] = (
+                    code[origin+8:origin+10], code[origin+4:origin+6])
+                try:
+                    check(mutant, name, board, symbols)
+                except AssertionError:
+                    continue
+                raise AssertionError(('accepted owner swap', name, hex(origin)))
+            print('P0_MASK', name, masked, 'rejected swaps', len(origins))
             print('P0_CUT', name, result, 'terminal', end, 'rejected', len(sites), 'releaseProof=False')
 
 
