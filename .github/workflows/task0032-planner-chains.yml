@@ -18,11 +18,11 @@ jobs:
       - name: Bind the two Canonical archives and check all 400 matching rows
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: '67dfd05ec956c7ec7939debe17346897646fde0e'
-          ZIP_SHA: '7ed778c405b22d910d14942b8dd51c26f961fa066162a5cfdee9d37c0e33de52'
+          TARGET_SHA: 'a8ccf704d3a0b89a9efc15d030996fe2ae566db9'
+          ZIP_SHA: 'b576c50070afc874728677cc15e256d8b070b794abe768e4e481d0b3b5c04f8b'
         run: |
           cd "$RUNNER_TEMP"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17075476178/zip" > reference.zip
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17348667456/zip" > candidate.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17355946626/zip" > candidate.zip
           python3 "$GITHUB_WORKSPACE/tools/task0032-ew-chains.py" reference.zip candidate.zip
           python3 "$GITHUB_WORKSPACE/tools/task0032-domain.py" candidate.zip
