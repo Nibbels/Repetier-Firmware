@@ -29,6 +29,7 @@ with TemporaryDirectory(prefix="rfx-guarded-") as directory:
                         "-Wall", "-Wextra", "-Werror",
                         "-I", str(firmware), "-I", str(build),
                         "-DMOTHERBOARD=DEVICE_TYPE_" + model.split("-")[0],
+                        *(["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"] if model == "RF2000-X44" else []),
                         str(tests / "task0034-guarded-drive.cpp"), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
         print(model + " guarded drive replay passed", flush=True)
