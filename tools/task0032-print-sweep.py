@@ -34,6 +34,15 @@ def cases():
                 for gap in (2000, 4000, 8000, 10000, 16000, 22000, 28000):
                     yield 'delayed', chord, 60, us, batch, gap, 'straight', 20
 
+    # Separate long interruptions. Keep the 1000-move replay under its
+    # existing 500,000-call watchdog. Bound added pause time to 11 s.
+    for chord in (50, 110, 150):
+        for us in (1100, 3200, 8125, 16000, 22000):
+            for batch in (8, 32, 128, 256):
+                for gap in (40000, 72000, 120000, 240000, 500000, 950000, 1010000):
+                    if gap*1000 // batch <= 11000000:
+                        yield 'pause', chord, 60, us, batch, gap, 'straight', 20
+
 
 def stimulus(case):
     _, chord, feed, us, batch, gap, path, advance = case
@@ -49,7 +58,7 @@ def run(root):
     sys.path.insert(0, str(Path(root).resolve() / 'research/task0044-lookahead'))
     from trace_replay import replay
     trials = list(cases())
-    assert len(trials) == 1717
+    assert len(trials) == 2017
     result = replay((), capacity=40, schedules=map(stimulus, trials))
     rows = [list(map(int, line.split()[1:])) for line in result.splitlines() if line.startswith('pace ')]
     assert len(rows) == len(trials)
@@ -75,6 +84,7 @@ def compare(first, second):
             second = sum(y[index] for _, y in rows)
             print(name, first, second, 'increased', sum(y[index]>x[index] for x, y in rows))
         print('motion_delta_pct', 100 * (second/first - 1))
+        print('worst_time_ratio', max(y[18] / x[18] for x, y in rows))
 
 
 if __name__ == '__main__':
