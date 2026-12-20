@@ -2,7 +2,7 @@ name: Task0032 conditional E, local heater cut and distribution inventory
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-audit-2943.yml', 'tools/task0032-point5/queue_e_2943.py', 'tools/task0032-point5/queue_e_bounds.py', 'tools/task0032-point5/pair_2943.py', 'tools/task0032-point5/distribution_inputs.py', 'tools/task0032-p0-cut.py']
+    paths: ['.github/workflows/task0032-audit-2943.yml', 'tools/task0032-point5/queue_e_2943.py', 'tools/task0032-point5/queue_e_bounds.py', 'tools/task0032-point5/pair_2943.py', 'tools/task0032-point5/distribution_inputs.py', 'tools/task0032-p0-cut.py', 'tools/task0032-v1-density.py']
 permissions:
   contents: read
   actions: read
@@ -24,6 +24,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17074457045/zip" > native.zip
       - name: Check conditional E service and density counterexamples
         run: python3 tools/task0032-point5/queue_e_2943.py "$RUNNER_TEMP/firmware.zip"
+      - name: Check short V1 geometry across all 32 rounding phases
+        run: PYTHONPATH=tools/task0032-point5 python3 tools/task0032-v1-density.py "$RUNNER_TEMP/firmware.zip"
       - name: Verify local heater paths, mutations and open P0 criteria
         run: python3 tools/task0032-p0-cut.py "$RUNNER_TEMP/firmware.zip"
       - name: Verify archive inventory and production dependency lists
