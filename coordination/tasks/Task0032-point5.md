@@ -1,6 +1,6 @@
 # Task0032 · Entscheidung zu Punkt 5
 
-## Teilabschluss am 20. Dezember 2026
+## Stand am 20. Dezember 2026
 
 **Abgeschlossen sind die Startprüfungen sowie die bedingten Rechnungen für Überlauf, PWM und die erste UART-Lesung bei den untersuchten Wartepfaden auf [#2943](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49956613411).** Punkt 5 bleibt insgesamt offen. Der Entwicklungszweig verwendet [#298](https://github.com/Nibbels/Repetier-Firmware/pull/298) mit dem Startwert 64 für OCR0B und einer PWM-Periode von 4.096 CPU-Takten.
 
@@ -14,9 +14,60 @@
 
 Die kleinste Überlaufreserve beträgt für diese Pfade 1.022 Takte. Für die [Rechnung mit Aufrufgrenze oder Dreierbedingung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) bleiben es 68 Takte, für den engeren Bewegungstest gilt weiter die Grenze von 14.422 Takten. Die Firmware ist unverändert. Die acht Takte aus der Phasensuche beziehen sich auf andere Lastfolgen als die sechs Takte aus der Wartepfadrechnung. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
 
-**Nächste Prüfung für H2.** Die RX-Prüfung auf ADC-Veröffentlichung, Heizrahmen, Kompensationswechsel, längere Vordergrundsperren und belegten FIFO ausweiten. OCR0B bleibt bei 64.
+**Nächster technischer Schritt.** Die mittleren G1-Ausführungen nach Vorbereitung, Lookahead und Nachschub aufteilen. Bei der Endsumme die Abschaltung durch Inaktivität und Panel getrennt vom erfolgreichen Abschluss verfolgen. OCR0B bleibt bei 64.
 
-Für H1 fehlen weiterhin die dauerhafte E-Bedienung und zulässige Rückstände. Für H2 fehlen auch die zugesicherten 20.000 B/s und die Hostprüfung unter Last. H3 und H4 bleiben bis zur P0-Auswertung, unabhängigen Abnahme und Klärung der Werkzeugverteilung offen. Keine Freigabe zum Flashen.
+## Prüfung der Abschlussbedingungen auf #2943
+
+**Punkt 5 bleibt technisch offen.** Der [Durchsatztest](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562899274) verfehlt das Ziel auch im mittleren Teil der Fahrt. Für P0 sind 19 von 48 Kriterien positiv. Die Tests sichern den Befund und die Grenzen der Rechnung. Sie geben keine Hardware frei.
+
+### H1 · Ein E-Mikroschritt und die Endsumme
+
+**Vorgabe vom 20. Dezember.** Ein einzelner zurückgehaltener E-Mikroschritt ist auch im Stillstand zulässig, sofern sich kein Fehler aufsummiert, die Endsumme beim regulären Abschluss stimmt und kein sichtbarer Layerversatz entsteht. Diese Toleranz gilt für den einzelnen Richtungswechsel. Sie legt keine zulässige Höhe für größere, dynamische Rückstände fest.
+
+Der [Summenprüfer](https://github.com/Nibbels/Repetier-Firmware/blob/557e0d6df905d35184b540d534fb15cc413dd3c9/tools/task0032-e-sum.py) verwendet die unveränderten gemeinsamen C++-Quellen mit nachgebildeten Registern und einem gültigen, aktiven Extruder. Er prüft während der Ausführung die Gleichung
+
+**Gebuchte Basisschritte einschließlich Korrekturen = ausgegebene Nettoschritte + offener Saldo − Advance-Vorlauf.**
+
+Ein neuer Vorlauf ändert den Saldo um genau dieselbe Differenz. Ein Puls verändert die Nettoausgabe und den Saldo entgegengesetzt. Bei Vorlauf null kann ein offener Gegenimpuls mit einem neuen Vorwärtsschritt verrechnet werden. Fordert der nächste Auftrag ebenfalls einen Rückschritt, werden beide ausgeführt. Beim erfolgreichen expliziten Abschluss sind Vorlauf und Saldo null.
+
+- Bei 256 und 280 Schritten/mm bleiben nach je 4.096 gleichen Folgen 8.193 Nettoschritte bei 8.192 Soll. Nach dem Abschluss sind es genau 8.192. Ein weiterer Abschluss erzeugt keinen Puls. Je Kalibrierung bestanden außerdem 100.000 wechselnde Buchungen und Vorlaufänderungen.
+- [Die drei verknüpften M400-Fälle](Task0032-planner-cost.md#ausstehender-rückschritt) bestätigen den Abbau unter Last. Das ACK kann vor dem letzten Puls eintreffen. Der reguläre Druckabschluss und das direkte Abschaltkommando M84 ohne Zeitparameter warten ebenfalls auf alle Ausgänge. Die Prüfung dieser Aufrufstellen ersetzt keinen vollständigen Ablauf jeder Bedienfolge.
+- **Gegenprobe beim Abschalten.** Ein direkter Aufruf von `inhibit(MotorsDisabled)` mit Saldo −1 meldet und verwirft den Schritt. Ein danach leerer Saldo beweist keine korrekte Endsumme. Die automatische Abschaltung nach Inaktivität und die direkte Panelabschaltung können die Motoren ohne den Wartepfad abschalten. Ob dort ein offener Schritt im vollständigen Ablauf ankommt, ist separat zu prüfen. Sicherheitsabschaltungen bleiben vorrangig. Die Prüfung misst keine Rotorbewegung oder Schichtlage.
+
+**Bedingte Dienstgrenzen.** Der [Prüfer für #2943](https://github.com/Nibbels/Repetier-Firmware/blob/557e0d6df905d35184b540d534fb15cc413dd3c9/tools/task0032-point5/queue_e_2943.py) übernimmt die [Annahmen der Saldenrechnung](#e-dienst-bei-beliebig-langen-folgen-von-warteschlangensegmenten) einschließlich festem Werkzeug, intaktem Timer, gleicher Kalibrierung, einem Slot je Aufruf und der bedingten COMPA-Bedienung. Ohne Advance reichen bei bis zu zwei Pulsen höchstens 26.881 Takte. Für Advance gelten folgende hinreichende Grenzen.
+
+| Ganze E-Basisschritte je Primärschritt | ECMP | Zusatzbedingung | Betrag des Saldos |
+|---|---|---|---:|
+| bis 1/15 | bis 419.431 Q23-Einheiten | keine zusätzliche Profilgrenze | ≤ L + 5 |
+| bis 1/27 | bis 100 % | keine zusätzliche Profilgrenze | ≤ L + 5 |
+| bis 5/38 | wie oben für 5 % bzw. 100 % | mindestens 38 Slots, Profilwurzeln höchstens 15.000 bzw. 8.000 | ≤ L + 6 |
+
+L ist der maximale Vorlauf. Für die letzte Zeile bleibt die Restzeit aller Vergleiche erhalten. Auch die wiederverwendeten und Ruheperioden erfüllen die Untergrenze. Bei N beitragenden Slots fallen zwei Randintervalle weg. Unter den übrigen sind höchstens ⌈(N−2)/38⌉ letzte Slots ohne Mindestdauer. Damit ist N ≤ 3 + t/M mit M = 37/38 der Mindestperiode in Takten.
+
+Der [Kurzsegmenttest](https://github.com/Nibbels/Repetier-Firmware/blob/557e0d6df905d35184b540d534fb15cc413dd3c9/tools/task0032-v1-density.py) prüft den vollständigen 256er-Datenstrom und alle 32 Rundungsphasen. Für gleichbleibende Anforderungen von 1/256 mm E je Segment, mindestens neun Slots, Q16-Verstärkung bis 160 und fortgeführten Rest ergibt sich eine entsprechende Grenze mit M = 8/9 der Mindestperiode. Bei 280 Schritten/mm kommen in S Segmenten höchstens ⌈3S/32⌉ zusätzliche Basisschritte vor. Bei 256 entfällt dieser Zusatz. Für N Slots sind höchstens 2 + N/9 Segmente beteiligt. Mit beiden Profilwurzeln bis 12.000 und 5 % ECMP ist der Saldo im Betrag höchstens 36, bei 7.000 und voller ECMP höchstens 26. Diese konservativen Modellwerte sind keine mechanisch erlaubten Abweichungen. Die Profilbedingungen gelten nicht automatisch für jede Fahrt.
+
+### H2 · Empfang und tatsächliche Verarbeitung
+
+Die [neuen Empfangsketten](Task0032-timer-startup.md#empfangsketten-und-belegter-fifo) decken bis zu vier Zeichen unter den genannten Dienstgrenzen ab. Bei einem bereits ungelesenen Zeichen bleiben auf X44 im geprüften PWM-Fall drei Takte. Für beliebige Interruptfolgen fehlt weiter ein durchgehender Nachweis.
+
+Der [V1-Test](https://github.com/Nibbels/Repetier-Firmware/blob/71ae6eb0a88f7bd9cc38760b11f14ff13b66eb60/tools/task0032-v1-rate.py) bietet 256 Zeilen zu 19 Byte an. Der echte Server lieferte den Inhalt. ACK-Rückkopplung, Wärme- und Bewegungszustand und Versandzeiten sind modelliert. Die mittleren 128 Zeilen N79–206 haben bei 20.000 B/s zusammen 1.945.600 Takte. Die letzte Spalte zählt nur die G1-Eigenzeit ohne Interrupts.
+
+| Board | Empfang gesamt in B/s | Bis letztes ACK in B/s | Empfang Mitte in B/s | Schnellste 32 Zeilen in B/s | G1-Eigentakte Mitte |
+|---|---:|---:|---:|---:|---:|
+| RF1000 | 3.963,83 | 3.892,94 | 4.241,04 | 5.531,30 | 3.973.811 |
+| RF2000 | 3.940,81 | 3.871,86 | 4.249,88 | 5.617,57 | 3.988.893 |
+| RF2000v2 | 3.858,70 | 3.790,68 | 4.121,31 | 5.347,97 | 4.182.939 |
+| RF2000-X44 | 3.956,66 | 3.887,19 | 4.251,42 | 5.507,04 | 3.983.048 |
+
+Alle 4.864 Bytes je Lauf wurden gelesen und dem Softwarering entnommen. 248 Sendestarts je Board lagen wegen der Kreditsteuerung später als im Zielraster. Die G1-Eigenzeit allein beträgt das 2,04- bis 2,15-Fache des Budgets. Selbst eine vollständige Beseitigung der IRQ-Kosten aus dieser Rechnung würde nicht genügen. Die Werte betreffen diese Spur. Die [erste Messung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562711078) verwendete auf v2 irrtümlich den alten ganzzahligen Advance-Vergleich. Der [vollständige Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562899274) prüft dort zusätzlich die bestehende Projektion und die Rückpulse. Der reale Betrieb über USB bleibt ungemessen.
+
+### H3 und H4 · Abschaltung und Weitergabe
+
+Der [separate Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/557e0d6df905d35184b540d534fb15cc413dd3c9/tools/task0032-p0-cut.py) vergleicht Anwendungs-HEX und ELF und dekodiert die Befehle ab 22 Vektoreintritten und vier terminalen Abschaltpfaden. Alle 70 veränderten Befehlsstellen wurden als Gegenproben erkannt. Ab der ersten ISR-Instruktion bis zum letzten PORT-Low ergeben sich über alle Boards höchstens 86 Takte für Timer1, 55 für COMPA, 92 für COMPB und 56 für Timer3. Der Ablauf der Freigabe muss beim Lesen bereits sichtbar sein. Die Wartezeit davor, alle späteren Schreiber, die elektrische Wirkung und die unabhängige Gesamtabnahme bleiben offen. Die [sieben offenen Kriterien je Board](#heizfreigabe-und-unabhängige-gegenprüfung) und das gemeinsame Inventar sind auf #2943 erneut negativ.
+
+**Für die Entwicklung genügt das Repository.** Der Eigentümer hat am 20. Dezember keine zusätzliche Auslieferung beauftragt. README und Benutzeranleitung folgen erst nach getesteter Firmware. Die [Bestandsprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/557e0d6df905d35184b540d534fb15cc413dd3c9/tools/task0032-point5/pair_2943.py) bestätigt die beiden Archive #2943 und #1379, 512 Abhängigkeitsdateien und 74 oder 75 eingebundene Bibliotheksmitglieder je Board. Die sieben abweichenden Herstellerheader bleiben in der [Herkunftsliste](Task0039-distribution.md) dokumentiert. Eine eventuelle separate Binärveröffentlichung ist eine spätere Entscheidung. Die Nachweise bleiben erhalten. Keine alten Prüfhilfen entfernt.
+
+[Gemeinsame Nachprüfung mit Summenbilanz](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50564104107) · [V1-Empfang](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562899274) · [UART-Ketten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50563422737) · [Historische Kontrollläufe](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562987708). Alle neuen Prüfungen liegen auf dem Diagnosezweig. Das integrierte AVR-Programm ist unverändert.
 
 **Nachweise zum Wiederaufnehmen.** [PWM und UART](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562201276), [Wartepfade](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50558669987), [Startprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007328726), [vollständige Timer1-Graphen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50007783566) und [feste Empfangszeitpunkte](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50000728880) sind getrennt überprüfbar. Die [Prüfprogramme](https://github.com/Nibbels/Repetier-Firmware/tree/43c6022705dab19d05115a5e326857d01ff269e7/tools) bleiben an den Diagnose-Commit gebunden. Artefakt und Prüfsumme stehen im [Startbericht](Task0032-timer-startup.md).
 
