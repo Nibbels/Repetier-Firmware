@@ -260,6 +260,10 @@ def check_board(z,board,row,target):
         from h3_timer01 import verify as check_timers
         check_timers(board,row,ins,labels,code,out,pred,reject)
 
+    if os.environ.get('H3_PORTS')=='1':
+        from h3_ports import verify as check_ports
+        check_ports(board,row,code,ins,labels,pred,out,img,reject)
+
     # Save r28 twice instead of saving r28/r29. Keep listing and ELF
     # consistent. The unchanged stack count alone cannot detect this.
     pos=int(crt['constructor'],16)+2
