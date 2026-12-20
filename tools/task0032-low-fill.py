@@ -29,7 +29,7 @@ def cases(group):
             for us in (1100,4000,8000,15000,24000,25000,30000,50000,80000,125000):
                 for batch in (2,3,4,5,8,16,32):
                     for gap in (0,16000,64000,80000,100000,120000,150000,200000,250000,500000):
-                        yield 'burst',steps,60,us,batch,gap,'straight',20
+                        yield 'unprimed',steps,60,us,batch,gap,'straight',20
     if group=='basic':
         yield from SWEEP['cases']()
     if group=='extended':
@@ -66,7 +66,7 @@ def cases(group):
 
 
 def stimulus(case):
-    if case[0]=='burst':
+    if case[0]=='unprimed':
         _,steps,_,us,batch,gap,_,adv=case
         mm=steps*0.0065625
         pts=' '.join(f'{10+i*mm} 10 {i*mm/25} 3600' for i in range(1,97))
