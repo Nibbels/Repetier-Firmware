@@ -14,7 +14,7 @@
 
 Die kleinste Überlaufreserve beträgt für diese Pfade 1.022 Takte. Für die [Rechnung mit Aufrufgrenze oder Dreierbedingung](Task0032-timer-startup.md#timer0-überlauf-unter-überlagerten-interrupts) bleiben es 68 Takte, für den engeren Bewegungstest gilt weiter die Grenze von 14.422 Takten. Die Firmware ist unverändert. Die acht Takte aus der Phasensuche beziehen sich auf andere Lastfolgen als die sechs Takte aus der Wartepfadrechnung. [Durchsatz und Extrusionsbilanz](Task0032-planner-cost.md) beziehen sich ebenfalls auf #2943.
 
-**Nächster technischer Schritt.** Die mittleren G1-Ausführungen nach Vorbereitung, Lookahead und Nachschub aufteilen. Die bestehende Verrechnung eines einzelnen E-Rückschritts erhalten. OCR0B bleibt bei 64.
+**Nächster technischer Schritt.** Den übrigen G1-Aufwand und die einzelnen Interruptquellen in N79–206 getrennt messen. Die bestehende Verrechnung eines einzelnen E-Rückschritts erhalten. OCR0B bleibt bei 64.
 
 ## Prüfung der Abschlussbedingungen auf #2943
 
@@ -62,6 +62,17 @@ Der [V1-Test](https://github.com/Nibbels/Repetier-Firmware/blob/71ae6eb0a88f7bd9
 | RF2000-X44 | 3.956,66 | 3.887,19 | 4.251,42 | 5.507,04 | 3.983.048 |
 
 Alle 4.864 Bytes je Lauf wurden gelesen und dem Softwarering entnommen. 248 Sendestarts je Board lagen wegen der Kreditsteuerung später als im Zielraster. Die G1-Eigenzeit allein beträgt das 2,04- bis 2,15-Fache des Budgets. Selbst eine vollständige Beseitigung der IRQ-Kosten aus dieser Rechnung würde nicht genügen. Die Werte betreffen diese Spur. Die [erste Messung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562711078) verwendete auf v2 irrtümlich den alten ganzzahligen Advance-Vergleich. Der [vollständige Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50562899274) prüft dort zusätzlich die bestehende Projektion und die Rückpulse. Der reale Betrieb über USB bleibt ungemessen.
+
+**Wo die Zeit bleibt.** Der [Wiederholungslauf auf allen vier Boards](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50564694697) zerlegt die Zeit zwischen der Rückkehr aus N78 und N206. Je Board sind genau 128 Aufrufe von `prepareCheckedMove` und 128 von `updateLookahead` enthalten. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/864d4fd6a1e7fc3cac8b3c30822568f06468cf19/tools/task0032-v1-rate.py) zählt die Interrupts einschließlich Schachtelung nur einmal. Die fünf Zeitanteile in Takten ergeben jeweils die letzte Spalte.
+
+| Board | Vorbereitung | Lookahead | Übrige G1-Arbeit | Interrupts | Übriger Vordergrund | Gesamt |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 797.047 | 1.029.332 | 2.147.432 | 3.639.820 | 1.455.795 | 9.069.426 |
+| RF2000 | 796.313 | 1.010.743 | 2.181.837 | 3.583.651 | 1.481.978 | 9.054.522 |
+| RF2000v2 | 1.000.416 | 1.032.946 | 2.149.577 | 3.608.147 | 1.486.863 | 9.277.949 |
+| RF2000-X44 | 796.300 | 1.034.826 | 2.151.922 | 3.613.672 | 1.461.505 | 9.058.225 |
+
+Bereits die übrige G1-Arbeit überschreitet auf jedem Board das gesamte Budget von 1.945.600 Takten. Die Interrupts für sich genommen ebenfalls. Daraus folgt keine Untergrenze für einen geänderten Ablauf. Enthaltene Wartearbeit und vom Compiler integrierte Nachschubberechnungen sind nicht einzeln aufgelöst. Vor einer Änderung die restliche G1-Arbeit weiter aufteilen und den Anteil des Timer1 von E, UART und PWM trennen.
 
 ### H3 und H4 · Abschaltung und Weitergabe
 
