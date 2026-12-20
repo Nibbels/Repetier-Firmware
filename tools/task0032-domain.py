@@ -14,7 +14,7 @@ SOURCE = "d56ab22eb3976d4f30ecfa49f450d7d867bdff16a93abf61473854c7850f8333"
 # interval arithmetic and the paired speed/energy inputs do not.
 E_WAIT_SOURCE = "2087ba365f9b8d3abca1def5d39139f55e806a900686e4005798649d5efe2e75"
 # Short XY pacing changes the admission ceiling outside the extracted interval arithmetic.
-FLOW_SOURCE = "5e07bef8f6f45883133d8f3b24776698884eddb093cfb2a30865cefdf8368a49"
+FLOW_SOURCE = "73faef2809a5fc632fb003c24544eba891d9853396370d26f16083a01dbacd0a"
 ARCHIVE = "3806c8612c7bb21cf4fe53bb0e3126d6b23653dee58542ed6c54bd4a1b9b1529"
 SHA = "bab44f808aac1b41ac08cf2ff8ed40b404997d8f"
 FLAGS = {b: "-DMOTHERBOARD=DEVICE_TYPE_" + b.split("-")[0]

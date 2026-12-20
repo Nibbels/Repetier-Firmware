@@ -7,9 +7,9 @@ permissions:
   contents: read
   actions: read
 env:
-  CANONICAL: '17362061621'
-  TARGET_SHA: '4089b896557c45624ee89cce12ea11d2558c959b'
-  ZIP_SHA: 'cbb6e5c3cb34fd62a9335785054a39bbb878fad382d7b5dd5a9e700b23f5d568'
+  CANONICAL: '17363607326'
+  TARGET_SHA: 'f9c7bb70e9d1e6a865d6de1d10010ad5ebe2cc8b'
+  ZIP_SHA: 'bc49a4f951e6df42a3f08f43a768913bc444bdce4f483ca35086de2176d835e4'
 jobs:
   replay:
     if: github.repository == 'Nibbels/Repetier-Firmware'

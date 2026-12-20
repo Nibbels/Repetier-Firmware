@@ -106,16 +106,28 @@ def run():
                               self.c.get(address+9)))
         return ret
 
-    def capture(*args, **kwargs):
-        row = trial(*args, **kwargs)
-        output.extend(measure(row, mode, snapshots))
+    def capture(mod, image, irq, transport, name, tx, **kwargs):
+        # A TX completion tied with a UDR store aborts discovery and the
+        # replay owner restarts from reset in both possible orders.
+        snapshots.clear()
+        row = trial(mod, image, irq, transport, name, tx, **kwargs)
+        measurements = list(measure(row, mode, snapshots))
+        assert len(measurements) == 3
+        output.append((tx.tied_store, measurements))
         return row
 
     with patch.object(stream, 'trial', capture), patch.object(gw.ManifestPlannerForeground, 'store', observe):
         runpy.run_path(str(Path(__file__).with_name('task0032-xef-real.py')), run_name='__main__')
-    assert len(output) == 3
-    for metrics in output:
-        print('FLOW', json.dumps({k:round(v, 4) if isinstance(v, float) else v for k,v in metrics.items()}), flush=True)
+    if len(output) == 1:
+        assert output[0][0] is None
+    else:
+        first, second = [tie for tie, _ in output]
+        assert first[:2] == second[:2]
+        assert (first[2], second[2]) == ('complete-before-store', 'store-before-complete')
+    for tie, rows in output:
+        for metrics in rows:
+            metrics['txTie'] = tie
+            print('FLOW', json.dumps({k:round(v, 4) if isinstance(v, float) else v for k,v in metrics.items()}), flush=True)
 
 
 if __name__ == '__main__':
