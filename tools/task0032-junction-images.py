@@ -76,6 +76,24 @@ def resources(z,name,target,gate):
     return [size,target['flash_bytes'],target['global_sram_bytes'],gate['conditionalFreeBytes']]
 
 
+def scan_shape(ref,board,ranges):
+    # Derive the new fingerprint from the pinned reference and exactly
+    # two reviewed sets of relative offsets, never from candidate data.
+    ctl=h3.ctl
+    read=lambda n:ref.read(board+'/'+n)
+    img=ctl.CRT['elf_text'](read('build/Repetier.ino.elf'))
+    ins,tables,labels=ctl.FG.decode_linked(read('disassembly.txt').decode(),board,img)
+    cert=ctl.SWITCH['prove_tables'](ins,tables,labels,ctl.FG.target)
+    rows=ctl.shape_rows(cert,ranges,ins,labels)
+    assert ctl.shape_digest(rows)==ctl.SHAPE[board]
+    scan=[r for r in rows if r[0]=='dispatchScanWork(bool)']
+    assert [r[1:5] for r in scan]==[['u8',10,-16,-3206],['u8',21,-16,-162]]
+    scan[0][4:]=[-2652,[24,146,214,390,408,478,518,582,3438,3558]]
+    scan[1][4:]=[248,[186,300,314,440,510,690,980,1136,1146,1156,1222,
+                      1232,1246,1252,1274,52,1774,1846,1850,2358,2486]]
+    return ctl.shape_digest(rows)
+
+
 def compare(ref,path,sha,digest,scan_text):
     assert sha256(ref.read_bytes()).hexdigest()==BASE
     assert sha256(path.read_bytes()).hexdigest()==digest
@@ -106,18 +124,22 @@ def compare(ref,path,sha,digest,scan_text):
             print(name,'search bytes/flash/static/conditional free',
                   resources(old,name,t0[name],a0[name]),resources(new,name,t[name],a[name]),flush=True)
             compare_caps(r0[name],r[name])
-            h3.ctl.check_board(new,name,a[name],t[name])
+            shapes={}
+            if scan_text:
+                shapes[name]=scan_shape(old,name,a0[name]['verifiedSwitchTableRanges'])
+            with patch.dict(h3.ctl.SHAPE,shapes):
+                h3.ctl.check_board(new,name,a[name],t[name])
             before=h3.scan(old,name,False)
             # Pinned candidate archive + exact reviewed source delta.
             # scan recomputes ELF, source fingerprint and write identities.
             with patch.object(h3,'ELF',{name:t[name]['elf_sha256']}), \
                  patch.object(h3,'FLOW',a[name]['sourceOwnershipFingerprint']):
-                # RF1000 uses 1196/1197 again. Only the junction-only
-                # build needs the reviewed X44 owner renumbering.
                 # Only the two named X44 owners move back to 1206/1207
                 # on the paired-G1 image, as they did in the junction PR.
                 renumbered=sha in JUNCTION or (expected.get('MotionPlanner.cpp')==PAIR and not scan_text)
                 clones=None if sha==REFERENCE else ({'RF2000-X44':(1213,1206)} if renumbered else {})
+                if scan_text:
+                    clones={'RF1000':(1196,1197),'RF2000':(1227,1228),'RF2000v2':(1227,1228),'RF2000-X44':(1213,1207)}
                 after=h3.scan(new,name,False,clones)
             if before!=after:
                 print('removed',before-after,'added',after-before,flush=True)

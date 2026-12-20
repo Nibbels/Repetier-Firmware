@@ -98,7 +98,7 @@ def controls(flash,ins,tables,labels):
     return code,out,special
 
 
-def shape(board,cert,ranges,ins,labels):
+def shape_rows(cert,ranges,ins,labels):
     keys=sorted(labels)
     rows=cert['tables']
     assert Counter(row['kind'] for row in rows)=={'u8':12,'sign8':1}
@@ -116,7 +116,15 @@ def shape(board,cert,ranges,ins,labels):
         parsed.append([row['owner'].split(' [clone ',1)[0],row['kind'],row['count'],
                        guard-pc,fallback-pc,[int(t,16)-pc for t in row['targets']]])
     assert data==ranges and sum(row['count'] for row in rows)==269
-    assert sha256(json.dumps(sorted(parsed),separators=(',',':')).encode()).hexdigest()==SHAPE[board]
+    return sorted(parsed)
+
+
+def shape_digest(rows):
+    return sha256(json.dumps(rows,separators=(',',':')).encode()).hexdigest()
+
+
+def shape(board,cert,ranges,ins,labels):
+    assert shape_digest(shape_rows(cert,ranges,ins,labels))==SHAPE[board]
 
 
 def interior(pred,lo,hi):
