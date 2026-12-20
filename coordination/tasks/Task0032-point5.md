@@ -1,5 +1,9 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand nach #302 am 20. Dezember 2026
+
+[Die neuen Vergleiche](Task0032-print-flow.md) ersetzen die Durchsatzbewertung durch die tatsächlich gefahrenen X-Abstände, die Wartezeit bei voller Queue und die Reaktion auf Übertragungsfehler. Für den weiteren Ausbau sind gleichzeitige G1- und Interruptkosten entscheidend. Die unteren Lastversuche bleiben historische Belege. Einzelne E-Reste bei Sendepausen behalten die vereinbarte Semantik.
+
 ## Stand nach #300 und #301 am 20. Dezember 2026
 
 **Vorgabe vom 20. Dezember.** Maßgeblich sind der möglichst schnelle und gleichmäßige Druck, korrekte Rückmeldungen bei voller Queue und die sichere Reaktion auf Fehler bei 250.000 Baud. Rechnungen mit 20.000 B/s sind Lastversuche. Die weiter unten festgehaltenen historischen Zielvergleiche begründen keine geforderte Dauerrate.
