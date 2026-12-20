@@ -1,0 +1,105 @@
+"""Linked junction comparison on the four canonical images, not release proof.
+
+Supply #2962, test archive, exact candidate commit and ZIP SHA-256.
+Use PYTHONPATH=tools/task0032:tools/task0034. Only the reviewed rest
+search may differ in the 200 retained sketch inputs. Nothing here
+establishes indirect register writes, a stack proof or a WCET.
+"""
+from hashlib import sha256
+from pathlib import Path
+from statistics import median
+from unittest.mock import patch
+from zipfile import ZipFile
+import json
+import os
+import sys
+import h3_flow as h3
+import irq_pending
+
+REFERENCE = '7b837f331805219ab5162a3d00baf919281d3099'
+BASE = 'bd70c66991aa5f4f55c595b81de1572428250aca973e1caeadeabd481f559b6a'
+SOURCE = '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f'
+
+
+def inspect(z,sha):
+    summary,gate,ramp = [json.loads(z.read(n+'.json')) for n in
+                         ('summary','a73-linked','task0032/linked-ramp')]
+    assert len(z.namelist()) == len(set(z.namelist()))
+    assert sha==summary['sha']==gate['merge']==ramp['candidate_sha']
+    assert not summary['failures'] and not gate['archiveFailures']
+    assert set(ramp['boards'])==set(gate['boards'])==set(summary['targets'])==set(h3.ctl.BOARDS)
+    p0=gate['p0SoftwareGate']
+    checks=list(p0['sharedChecks'].values())+[v for b in p0['boardChecks'].values() for v in b.values()]
+    print(sha,'P0',sum(checks),len(checks),'releaseProof',gate['releaseProof'],flush=True)
+    return summary['targets'],gate['boards'],ramp['boards']
+
+
+def compare_caps(a,b):
+    x,y = a['quantizedCaps'],b['quantizedCaps']
+    assert len(x)==len(y)==135
+    for p,q in zip(x,y):
+        for k in ('input','resultBits','resultRate','clipped','specializedZeroAnchor'):
+            assert p[k]==q[k],(k,p,q)
+    for clipped in (False,True):
+        costs = []
+        for rows in (x,y):
+            selected=[r for r in rows if r['clipped']==clipped]
+            times=[r['cycles'] for r in selected]
+            costs.append([len(times),min(times),median(times),max(times),sum(times),
+                          max(r['stack'] for r in selected),max(r['maxMaskedCycles'] for r in selected)])
+        print('clipped',clipped,'count/min/median/max/total/stack/masked',costs,flush=True)
+
+
+def resources(z,name,target,gate):
+    sym=[s.split(None,3) for s in z.read(name+'/symbols.txt').decode().splitlines()]
+    size,=[int(v[1],16) for v in sym if len(v)==4 and v[3].startswith('MotionNumericDomain::limitRestProfileSpeed(')]
+    return [size,target['flash_bytes'],target['global_sram_bytes'],gate['conditionalFreeBytes']]
+
+
+def compare(ref,path,sha,digest):
+    assert sha256(ref.read_bytes()).hexdigest()==BASE
+    assert sha256(path.read_bytes()).hexdigest()==digest
+    irq_pending.main(path,merge=sha,digest=digest)
+    with ZipFile(ref) as old, ZipFile(path) as new:
+        t0,a0,r0=inspect(old,REFERENCE)
+        t,a,r=inspect(new,sha)
+        for group in ('REVOKE','CLOCKS','TIMER01','PORTS'):
+            os.environ['H3_'+group]='1'
+        h3.ctl.SWITCH['self_test']()
+        for name in h3.ctl.BOARDS:
+            u,v=h3.sources(old,name),h3.sources(new,name)
+            assert len(u)==200 and u.keys()==v.keys()
+            changed = [k for k in u if u[k]!=v[k]]
+            assert changed==([] if sha==REFERENCE else ['MotionNumericDomain.h'])
+            header=v['MotionNumericDomain.h'].split(b'\n',1)[1]
+            if sha!=REFERENCE:
+                assert sha256(header).hexdigest()==SOURCE
+            print(name,'search bytes/flash/static/conditional free',
+                  resources(old,name,t0[name],a0[name]),resources(new,name,t[name],a[name]),flush=True)
+            compare_caps(r0[name],r[name])
+            h3.ctl.check_board(new,name,a[name],t[name])
+            before=h3.scan(old,name,False)
+            # Pinned candidate archive + exact reviewed source delta.
+            # scan recomputes ELF, source fingerprint and write identities.
+            with patch.object(h3,'ELF',{name:t[name]['elf_sha256']}), \
+                 patch.object(h3,'FLOW',a[name]['sourceOwnershipFingerprint']):
+                # RF1000 returns to the numbering before #302. X44
+                # changes only the two reviewed private owner numbers.
+                clones=None if sha==REFERENCE else {'RF2000-X44':(1213,1206)}
+                after=h3.scan(new,name,False,clones)
+            if before!=after:
+                print('removed',before-after,'added',after-before,flush=True)
+            h3.check(before,after)
+            site=next(k for k in after if k[-1])
+            for i,wrong in enumerate(('unknown',site[1]+2,'other','mov','0000',False)):
+                changed=after.copy()
+                del changed[site]
+                changed[site[:i]+(wrong,)+site[i+1:]]=1
+                h3.ctl.reject(h3.check,before,changed)
+            print(name,'117 direct sites, 6 controls, releaseProof=False',flush=True)
+
+
+if __name__=='__main__':
+    if not __debug__:
+        raise SystemExit('Python assertions required')
+    compare(Path(sys.argv[1]),Path(sys.argv[2]),*sys.argv[3:])

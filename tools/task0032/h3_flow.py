@@ -30,7 +30,7 @@ def sources(z,board):
             if f.startswith(prefix) and f.endswith(('.cpp','.h','.c','.ino','.hpp','.S'))}
 
 
-def scan(z, board, prior):
+def scan(z, board, prior, clones=None):
     row=json.loads(z.read('a73-linked.json'))['boards'][board]
     def read(name):return z.read(board+'/'+name)
     exe=read('build/Repetier.ino.elf')
@@ -46,8 +46,11 @@ def scan(z, board, prior):
     # Retain exact symbol signatures and offsets. These two private
     # clone numbers are the only owner name changes in the four pairs.
     owners={}
-    if not prior and board=='RF1000':
-        for name,old,new in [('cutMachineOutputsForReset',1196,1203),('failHeaterLease',1197,1204)]:
+    if clones is None:
+        clones={'RF1000':(1196,1203)}
+    if not prior and board in clones:
+        first,second=clones[board]
+        for name,old,new in [('cutMachineOutputsForReset',first,second),('failHeaterLease',first+1,second+1)]:
             label='(anonymous namespace)::'+name+'() [clone .lto_priv.%d]'
             assert list(labels.values()).count(label%new)==1 and label%old not in labels.values()
             owners[label%new]=label%old
