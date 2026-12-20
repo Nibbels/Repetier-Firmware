@@ -1,6 +1,7 @@
 """Linked junction comparison on the four canonical images, not release proof.
 
 Supply #2962, test archive, exact candidate commit and ZIP SHA-256.
+Append --shared-text only for the additional ten reviewed text changes.
 Use PYTHONPATH=tools/task0032:tools/task0034. Only the reviewed rest
 search and (after #304) the pinned admission filter may differ. Nothing here
 establishes indirect register writes, a stack proof or a WCET.
@@ -25,6 +26,19 @@ EARLY_REFILL = '55a223425c069efd233bc2d09a13604f26657381cb99b0dd90b72fe684589ad9
 REFILL = '25f5957888483770590cc475dc13225904043516a58a13e0f2ca88307bf506f6'
 REFILL_REVISIONS = ('a7355261de652fdf140f37fff2fe000dc4ca0934','3f93190bb518096c79cf6f79a84b6de1cb41835e')
 PAIR = 'f9efe7185492cd7b98799c2176cec1596ab3bfb058699ede890cb94187e5d020'
+
+SCAN_TEXT = {
+    'BedMeshStorage.h': '022822baa9e3e8829983ef2f0062321af04d329fed157c042dc3376bfc112a42',
+    'Communication.cpp': 'a56e3d7ee969e71d058223f65bdb2707a7a1565f945dcd1d523bb2c9e827567c',
+    'Communication.h': '507501f6225dc959e5ab79b17e6c12ea0a71fcdabe55f231be9de52925ae027d',
+    'GCodeMotion.cpp': '6d743e3b34adb6c287618bae5bf5384e94e4492d36e4da85813e82dc56ee28b6',
+    'HeatBedScan.cpp': 'e6914c61ad26ab663441dfb59d0e37e2eb2a22aeaf0a38c987da7cdf8ba59111',
+    'ScanProbe.cpp': '30680c910f67ac7afa35bac79aad961873769583d18aae6364d68f50aa9fe2f3',
+    'ScanProbe.h': 'ea3f784d4fd3134c290e89dc8e2134f10dde0299a7fc24c2e42e98f73dbc3a9e',
+    'UiActions.cpp': '29cb5d070da5f62c52f6065e40540a6b2b2773d157b38df0ac219accc5a0bb85',
+    'UiSettings.cpp': '55ecf4eb02bc8c74bf4034bf2718eb2e69881aae6b76354d1accdbdfbbe98518',
+    'ZOffsetScan.cpp': '96602a92cb41ad106c4aafe922be1c875cddc1e84f9afb12d0f4bdc90641d87d',
+}
 
 
 def inspect(z,sha):
@@ -62,7 +76,7 @@ def resources(z,name,target,gate):
     return [size,target['flash_bytes'],target['global_sram_bytes'],gate['conditionalFreeBytes']]
 
 
-def compare(ref,path,sha,digest):
+def compare(ref,path,sha,digest,scan_text):
     assert sha256(ref.read_bytes()).hexdigest()==BASE
     assert sha256(path.read_bytes()).hexdigest()==digest
     irq_pending.main(path,merge=sha,digest=digest)
@@ -83,6 +97,9 @@ def compare(ref,path,sha,digest):
                     expected['MotionPlanner.cpp']=REFILL
                 else:
                     expected['MotionPlanner.cpp']=PAIR
+            if scan_text:
+                assert expected.get('MotionPlanner.cpp')==PAIR
+                expected.update(SCAN_TEXT)
             assert {k for k in u if u[k]!=v[k]}==set(expected)
             for key,source in expected.items():
                 assert sha256(v[key].split(b'\n',1)[1]).hexdigest()==source
@@ -97,7 +114,10 @@ def compare(ref,path,sha,digest):
                  patch.object(h3,'FLOW',a[name]['sourceOwnershipFingerprint']):
                 # RF1000 uses 1196/1197 again. Only the junction-only
                 # build needs the reviewed X44 owner renumbering.
-                clones=None if sha==REFERENCE else ({'RF2000-X44':(1213,1206)} if sha in JUNCTION else {})
+                # Only the two named X44 owners move back to 1206/1207
+                # on the paired-G1 image, as they did in the junction PR.
+                renumbered=sha in JUNCTION or (expected.get('MotionPlanner.cpp')==PAIR and not scan_text)
+                clones=None if sha==REFERENCE else ({'RF2000-X44':(1213,1206)} if renumbered else {})
                 after=h3.scan(new,name,False,clones)
             if before!=after:
                 print('removed',before-after,'added',after-before,flush=True)
@@ -114,4 +134,7 @@ def compare(ref,path,sha,digest):
 if __name__=='__main__':
     if not __debug__:
         raise SystemExit('Python assertions required')
-    compare(Path(sys.argv[1]),Path(sys.argv[2]),*sys.argv[3:])
+    shared = sys.argv[5:]==['--shared-text']
+    if not shared and len(sys.argv)!=5:
+        raise SystemExit(__doc__)
+    compare(Path(sys.argv[1]),Path(sys.argv[2]),*sys.argv[3:5],shared)
