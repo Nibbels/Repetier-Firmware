@@ -246,6 +246,10 @@ def check_board(z,board,row,target):
 
     start=min(local)
     contexts(mask,proof,labels,start)
+    if os.environ.get('H3_IDENTITY')=='1':
+        from h3_identity import verify as check_identity
+        check_identity(z,board,row,exe,writes,ins,code,reject)
+
     if os.environ.get('H3_REVOKE')=='1':
         from h3_revoke import verify
         verify(board,row,target,ins,labels,pred,img,reject)
