@@ -7,7 +7,7 @@ arbitrary pointers, other peripherals, absolute time or physical switching.
 from bisect import bisect_right
 from collections import Counter
 import re
-from struct import unpack_from
+from struct import pack_into, unpack_from
 from direct_2929 import short
 
 
@@ -33,6 +33,7 @@ def verify(board, writes, ins, labels, pred, raw, symbols, reject):
     reset5, arm5 = matches('main','TIMSK5')
     ack, = matches('synchronizeHeaterSamples','TIFR3')
     renew, = matches('tryThermalWatchdogFeed','OCR5AH')
+    live, = [p for p in pcs if owner(p)=='watchdogProgressLive']
     assert reset3 < reset5 < arm3 < arm5
     assert Counter(owner(p) for p,_ in watched if owner(p)!='main') == {
         'HAL::setHeaterDuty':8, 'revokeHeaterLocked':1, 'Commands::emergencyStop':1,
@@ -112,7 +113,35 @@ def verify(board, writes, ins, labels, pred, raw, symbols, reject):
         assert p+6+2*(word(p+4)&4095)==target
         assert incoming[p]=={p-2} and incoming[p+2]=={p} and incoming[p+4]=={p+2}
         assert incoming[p+6]=={p+2}
-        block(p+6, [0x524c,0x4c5f,0x9350,0x129,0x9340,0x128])
+        # A redirect of BOTH failures by one word could still skip OCR
+        # yet feed the watchdog. Bind the actual restore and both tests.
+        assert target == renew+54
+        block(target,[0xbf0f,0x91df,0x91cf,0x911f,0x910f,0x9508])
+        assert word(target-2)==0x95a8
+        call = [0x940e | (live>>17), (live>>1)&65535, 0x2388]
+        for pc in (renew-46,renew+8):
+            assert block(pc,call+[0xf001 | ((target-pc-8)//2)<<3])==pc+8
+            assert incoming[pc+8]=={pc+6}
+        block(p+6,[0x524c,0x4c5f,0x9350,0x129,0x9340,0x128])
+        assert incoming[renew+8]=={renew+4}
+        # Live reads OCR5A and TCNT5 L/H. An expired window returns 0,
+        # otherwise return !OCF5A. Neither path clears the sticky flag.
+        block(live,[0x9180,0x128,0x9190,0x129,0x9120,0x124,0x9130,0x125,
+                    0x9705,0x1b82,0x0b93,0x3d80,0x4390,0xf430,0xb38a,
+                    0x9586,0x7081,0xe091,0x2789,0x9508])
+        block(live+40,[0xe080,0x9508])
+        assert incoming[live+40]=={live+26}
+        # Walk every predecessor of WDR backwards through both cookie
+        # paths. No way in except the successful post-write BREQ fallthrough.
+        todo,remaining = [target-2],set()
+        while todo:
+            pc=todo.pop()
+            if pc in remaining:continue
+            remaining.add(pc)
+            assert renew+16<=pc<=renew+100 and owner(pc)=='tryThermalWatchdogFeed'
+            assert incoming[pc]
+            if pc!=renew+16:todo.extend(incoming[pc])
+        assert renew+16 in remaining
     def zero(base,mask):
         return sum(([0x9210,p] for p in [mask,base+1,base,base+2,base+5,base+4]),[])
     def out(a,r):
@@ -120,12 +149,22 @@ def verify(board, writes, ins, labels, pred, raw, symbols, reject):
     labels_inv = {n:p for p,n in labels.items()}
     check(raw,pred)
     bad_sites = [reset3+24, reset5+26, arm3-2,arm3+24,arm3+48,arm3+52,arm3+60,arm5-6,arm5+24,arm5+38,
-                 arm5+40,arm5+54,ack-2,renew-22,renew-14,renew-10,renew-8,renew-4,renew+6]
+                 arm5+40,arm5+54,ack-2,renew-22,renew-14,renew-10,renew-8,renew-4,renew+6,
+                 renew-44,renew-40,renew+10,renew+14,renew+52,renew+54,live+26,live+28,live+40]
     for pc in bad_sites:
         changed = bytearray(raw)
         changed[pc] ^= 1
         reject(check,changed,pred)
     for pc in (arm3,arm5,ack,renew,renew+4):
         reject(check,raw,{**pred,pc:pred[pc]|{0}})
-    print(board,'57 Timer3/5 direct writes, clock startup, TOV3 and progress renewal,',
-          len(bad_sites)+5,'controls rejected, releaseProof=false',flush=True)
+    # Mutate both opcodes and the corresponding decoded edges together.
+    diverted=bytearray(raw)
+    wdr=renew+52
+    wrong={renew-10,renew-6}
+    for pc,delta in ((renew-10,8),(renew-6,1)):
+        pack_into('<H',diverted,pc,unpack_from('<H',raw,pc)[0]-delta)
+    assert wrong <= pred[wdr+2]
+    reject(check,diverted,{**pred,wdr:pred[wdr]|wrong,wdr+2:pred[wdr+2]-wrong})
+    reject(check,raw,{**pred,wdr:pred[wdr]|{0}})
+    print(board,'57 Timer3/5 direct writes, clock startup, TOV3 and progress renewal and WDR,',
+          len(bad_sites)+7,'controls rejected, releaseProof=false',flush=True)
