@@ -55,6 +55,34 @@ def measure(row):
     # dispatch returns. IRQ cost and queue stalls are not inferred.
     own = sum(w['ownCycles'] for w in work[64:192])
     assert 0 < own <= span(dispatch)
+    # Partition exactly N79..N206, not the longer ACK span. Count
+    # foreground-only helper time. A distinct refill measurement is
+    # impossible where the compiler has inlined it into preparation.
+    calls = row['actualPlanner']['completedCalls']
+    parts = {'prepare': 0, 'lookahead': 0}
+    count = dict.fromkeys(parts, 0)
+    names = {'MotionPlanner::prepareCheckedMove(': 'prepare',
+             'MotionPlanner::updateLookahead(': 'lookahead'}
+    for command in work[64:192]:
+        selected = sorted((c for c in calls if c['line'] == command['line']
+                           and c['kind'] in names), key=lambda c: c['start'])
+        cursor = command['start']
+        assert sum(c['kind'] == 'MotionPlanner::prepareCheckedMove(' for c in selected) == 1
+        for c in selected:
+            assert cursor <= c['start'] < c['end'] <= command['end']
+            cursor = c['end']
+            key = names[c['kind']]
+            parts[key] += c['ownBodyCycles']
+            count[key] += 1
+    assert count['prepare'] == 128 and count['lookahead'] > 0
+    residual = own - sum(parts.values())
+    assert residual >= 0
+    costs = stream.attribute_window(row['actualForeground'], row['actualCommands'],
+                                    row['irqSpans'], dispatch[63], dispatch[191])['exclusiveObservedCycles']
+    assert costs['g1Execution'] == own and sum(costs.values()) == span(dispatch)
+    print('MIDDLE', json.dumps(dict(board=row['board'], calls=count, own=parts,
+          otherG1=residual, partition=costs, total=span(dispatch),
+          budget=128*PERIOD, releaseProof=False), sort_keys=True), flush=True)
     gaps = [b-a-PERIOD for a,b in zip(rx,rx[1:])]
     assert min(gaps) >= 0 and sum(gaps) == rx[-1] - rx[0] - 255*PERIOD
     fastest = min(rx[i+32]-rx[i] for i in range(224))
