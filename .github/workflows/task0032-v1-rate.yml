@@ -2,7 +2,7 @@ name: Task0032 heated V1 arrival and dispatch rates
 on:
   push:
     branches: [task/Task0032-joint-closeout]
-    paths: ['.github/workflows/task0032-v1-rate.yml', 'tools/task0032-v1-rate.py']
+    paths: ['.github/workflows/task0032-v1-rate.yml', 'tools/task0032-v1-rate.py', 'tools/task0032-v1-detail.py']
 permissions:
   contents: read
   actions: read

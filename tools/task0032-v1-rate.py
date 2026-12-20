@@ -83,6 +83,8 @@ def measure(row):
     print('MIDDLE', json.dumps(dict(board=row['board'], calls=count, own=parts,
           otherG1=residual, partition=costs, total=span(dispatch),
           budget=128*PERIOD, releaseProof=False), sort_keys=True), flush=True)
+    detail = runpy.run_path(str(Path(__file__).with_name('task0032-v1-detail.py')))
+    detail['measure'](row, parts, residual, costs)
     gaps = [b-a-PERIOD for a,b in zip(rx,rx[1:])]
     assert min(gaps) >= 0 and sum(gaps) == rx[-1] - rx[0] - 255*PERIOD
     fastest = min(rx[i+32]-rx[i] for i in range(224))
