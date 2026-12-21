@@ -129,7 +129,8 @@ def trials():
                       (3,10,.05,1100),(2,10,2.5,50),(1,60,0,9000)]
     for lead,rest in [(216,32768),(216,32900),(235,35500)]:
         for us,pause in product([1800,3500,25000,50000],[0,150000,500000]):
-            yield 'raw',(1,lead,0,rest,us,16,pause,20),(0,3)
+            modes = (0,1,3) if rest==35500 else (0,3)
+            yield 'raw',(1,lead,0,rest,us,16,pause,20),modes
     for case,us,pause in product([(1,216,0,32769),(1,216,0,1)],
                                  [1800,3500,25000,50000],[0,150000,500000]):
         yield 'long',(*case,us,16,pause,20),(0,1,2,3)
