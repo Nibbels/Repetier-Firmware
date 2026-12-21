@@ -163,6 +163,8 @@ class WarmPeripherals:
             'temperatureAdcPosition', 'temperatureAdcReady', 'temperatureAdcValues',
             'temperatureAdcPublishedAt', 'heaterSampleState', 'requestedDuty',
             'scanTick', 'compensationTick', 'featureTick', 'temperatureTick')}
+        # The linked addresses are fixed for this image. Read the live bytes on every check.
+        self.addresses = {n: c.img.addr(symbol) for n, symbol in self.names.items()}
         for name in ('watchdogActive', 'watchdogStarted', 'heaterLeaseReady'):
             c.symput(self.names[name], 1)
         # Explicit already-running clocks; hardware OC pins are disconnected.
@@ -273,11 +275,13 @@ class WarmPeripherals:
         assert math.isfinite(temperature) and temperature >= 50.0
 
     def get(self, name, size=1):
-        return self.c.symget(self.names[name], size)
+        return self.c.get(self.addresses[name], size)
 
     def advance(self, now):
-        for device in (self.t0, self.t3, self.t5, self.adc):
-            device.advance(now)
+        self.t0.advance(now)
+        self.t3.advance(now)
+        self.t5.advance(now)
+        self.adc.advance(now)
         if self.power is not None:self.power.check_live()
         if self._masked_start_shadow is not None:
             shadow, row = self._masked_start_shadow

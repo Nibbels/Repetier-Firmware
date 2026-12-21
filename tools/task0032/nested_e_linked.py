@@ -606,10 +606,11 @@ class NestedE:
                 self.resume=None
                 # Mandatory one instruction after RETI.
                 self.previous=True
-        if (self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None and self.vector==17 and not self.at_return(pc)
+        if (self.vector==17 and self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None and not self.at_return(pc)
                 and c.flag(7) and not self.previous):
             assert not c.mem[0x6f]&2
-            if c.mem[0x6e]&2 and self.due is not None and self.now()>=self.due:
+            due=self.due if c.mem[0x6e]&2 else None
+            if due is not None and self.now()>=due:
                 self.begin_e(pc)
                 pc=c.pc
             elif self.peripherals is not None and self.peripherals.select() in (22,23):
