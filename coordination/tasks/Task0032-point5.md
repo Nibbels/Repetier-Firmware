@@ -1,5 +1,11 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand auf #2982 am 21. Dezember 2026
+
+**Punkt 5 bleibt offen.** [Die Standardprüfungen](Task0032-stack-resume.md#vier-standardprogramme) bestätigen 36 von 48 P0-Bedingungen. Der erweiterte Stacknachweis lässt rechnerisch mindestens 565 Byte frei. Die Firmwaredateien der vier Standardprogramme sind je Bauweg unverändert. Drei Bedingungen je Board und die unabhängige Prüfung stehen aus.
+
+Beim [Wiederanlauf mit einem Hotend](Task0032-stack-resume.md) bleiben im knappsten untersuchten Solo-Fall 21 Takte. Für den gewählten Vorlauf helfen 2 Prozent Tempoabzug mehr als 10 Prozent. Beim X44 schneidet der Ausgangswert am besten ab. Beim [kontinuierlichen Angebot mit 0,20-mm-Segmenten](Task0032-stack-resume.md#kontinuierlicher-nachschub-mit-020-mm-segmenten) hat 99 mm/s in beiden Profilen die größte gemessene UART-Reserve bei verschobener Ankunft des ausgewählten Befehls. Daraus leiten wir keine allgemeine Tempogrenze ab. Die [übernommenen Regressionen](Task0032-stack-resume.md#übernommene-regressionen) ergänzen die regulären Tests. [H1 bis H4](Task0032-stack-resume.md#offene-bedingungen) verlangen weitere Nachweise. Keine Hardwarefreigabe.
+
 ## Stand auf #2980 am 21. Dezember 2026
 
 **Priorität für den ersten Teststand.** Kleine, begründete Tempoabstriche sind zulässig. Spitzenleistung kann warten. Die [Vorschubvergleiche und zusätzlichen Prüfungen](Task0032-speed-reserve.md) belegen eine bedingte Reserve beim Extruderdienst. Die Fristen für Empfang und Abschaltung bleiben unverändert.
