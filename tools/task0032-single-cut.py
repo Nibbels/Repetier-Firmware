@@ -74,6 +74,29 @@ def service(z, harness, board, row, code, fg, irq, masks, tables, ins):
           'releaseProof=False',flush=True)
 
 
+def rearm(harness, board, row, elf, code, progress):
+    # The shorter Single PWM handler reaches the zero block with a
+    # direct BREQ. The X44 image needs the long BRNE/RJMP form.
+    audit = vars(PAIR['adapted'](harness/'tools/task0032-p0-rearm.py',
+                 "if name == 'RF1000':", "if name in ('RF1000', 'RF2000-Single'):",
+                 'single_rearm'))
+    audit['cut']['PINS'][PAIR['SINGLE']] = ('PB4','PE2')
+    owners = audit['owners'](elf, 2)
+    data = dict(row, progressGrantDiagnostic=progress)
+    highs, grant, mutations = audit['check'](code, board, data, owners)
+    for label, (pc, word) in mutations.items():
+        assert audit['word'](code, pc) != word
+        mutant = code.copy()
+        mutant[pc:pc+2] = word.to_bytes(2, 'little')
+        try:
+            audit['check'](mutant, board, data, owners)
+        except AssertionError:
+            continue
+        raise AssertionError(('accepted rearm', board, label))
+    print('REARM', board, 'excluded HIGH', list(map(hex, highs)), 'excluded grant',
+          hex(grant), 'mutations rejected', len(mutations), 'releaseProof=False', flush=True)
+
+
 def analyze(archive, harness, board):
     assert board in PAIR['BOARDS']
     import subprocess
@@ -139,6 +162,7 @@ def analyze(archive, harness, board):
         progress = grants['verify'](ins,labels,fg.target,irq['cost'],m)
         print(board,'progress', {k:v for k,v in progress.items() if k.endswith('Cycles')}, flush=True)
         row['foregroundMask'] = m
+        rearm(harness, board, row, elf, code, progress)
         service(z,harness,board,row,code,fg,irq,masks,tables,ins)
         data = row['interrupts']
         assert data['17']['conditionalOwnCpuBudget']['elfSha256'] == row['hashes']['build/Repetier.ino.elf']

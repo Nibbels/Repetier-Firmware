@@ -46,6 +46,9 @@ jobs:
           for target in RF2000-Single RF2000-X44; do
             "$RUNNER_TEMP/single/bin/python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$target" startup 0 0
           done
+      - name: Compare linked IRQ control flow and cross-check stack peaks directly on both ELFs
+        run: |
+          "$RUNNER_TEMP/single/bin/python" tools/task0032-single-irq.py "$RUNNER_TEMP/pair.zip" instruments
       - name: Check both heater cuts and sweep both firmware images at frame 34
         run: |
           set -euo pipefail
