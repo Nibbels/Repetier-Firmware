@@ -55,6 +55,40 @@ def test(credit):
     return result,[f['complete']+1 for f in hardware.frames]
 
 
+def batched_credit():
+    # A pair of ACKs funds one large frame. The first alone cannot fund
+    # it, even with ample wire time or repeated calls at the same cycle.
+    class TracedHost(CreditHost):
+        def _fill(self, now):
+            calls.append(now)
+            super()._fill(now)
+
+    for credit in (63,127):
+        calls=[]
+        frames=[bytes(21),bytes(credit-21),bytes(credit)]
+        host=TracedHost(rx(),frames,credit=credit,start=1000)
+        tx=SimpleNamespace(completed=[])
+        last=host.scheduled[-1]['lastFrameComplete']
+        for value in b'ok 1\r\nok 2\r\n':
+            last+=640
+            tx.completed.append(dict(id=len(tx.completed),value=value,complete=last))
+        for now in (last+639,last+640,last+640,last+641):
+            host.observe(now,tx)
+        assert calls==[0,last+639,last+640]
+        assert [r['line'] for r in host.received]==[1,2]
+        assert len(host.scheduled)==3 and host.outstanding==credit
+        assert host.scheduled[-1]['wireStart']==last+641
+
+        calls.clear()
+        group=TracedHost(rx(),frames,credit=credit,start=1000)
+        group.observe(last+640,tx)
+        group.observe(last+640,tx)
+        assert calls==[0,last+640]
+        assert group.scheduled==host.scheduled and group.received==host.received
+        assert group.rx.frames==host.rx.frames and group.rx.events==host.rx.events
+    print('Host credit returns with individual and batched ACKs PASS')
+
+
 def fixed_tail_release():
     frames=tuple(bytes([line])*10 for line in range(1,21))
     hardware=rx()
@@ -243,6 +277,7 @@ def fault_program_controls():
 
 
 if __name__=='__main__':
+    batched_credit()
     dms_extension_controls()
     fault_program_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

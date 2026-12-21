@@ -75,6 +75,9 @@ class CreditHost:
                 self.pending.append(dict(line=line,wireComplete=byte['complete'],
                                          receivedAt=byte['complete']+self.ack_delay,bytes=command['bytes']))
                 self.ack_line+=1;self.ack_byte=0
+        # _fill reserves future frame starts immediately. Only returned ACK
+        # credit can make another frame fit after the initial fill.
+        released=False
         while self.pending and self.pending[0]['receivedAt']<=now:
             row=self.pending.popleft()
             assert row['line']==len(self.received)+1
@@ -83,7 +86,8 @@ class CreditHost:
             self.received.append(row)
             self.ledger.append(dict(cycle=now,kind='ackReceived',line=row['line'],delta=-row['bytes'],
                                     wireComplete=row['wireComplete'],receivedAt=row['receivedAt'],outstanding=self.outstanding))
-        self._fill(now)
+            released=True
+        if released:self._fill(now)
 
     def report(self):
         assert len(self.scheduled)==len(self.received)==len(self.frames)
