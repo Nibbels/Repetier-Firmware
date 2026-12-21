@@ -1,8 +1,8 @@
 """Timed X-edge sweeps with 0, 1, 2 or 4 real G1 ahead of the same path.
 
 Pass ROOT to replay the actual source tree, e.g. 59885aba. For overlays,
-pass eaace79a as ROOT and --policy reference, reordered, damped, mean or
-slot3. The first four use pace-common. The last uses pace-floor. The
+pass eaace79a as ROOT and --policy reference, reordered, single, damped,
+mean or slot3. The first five use pace-common. The last uses pace-floor. The
 executor and test fixture are unchanged across these two commits. Each
 case key extends the six standard fields with jitter seed (zero for the
 original profile), prefix length in G1, then 'publication' or 'offer'.
@@ -230,7 +230,7 @@ if __name__=='__main__':
     p=ArgumentParser(description=__doc__)
     p.add_argument('root',type=Path)
     p.add_argument('--policy',default='current',
-                   choices=('current','reference','reordered','mean','damped','slot3'))
+                   choices=('current','reference','reordered','single','mean','damped','slot3'))
     p.add_argument('--work-us',type=int,default=0)
     args=p.parse_args()
     assert 0<=args.work_us<=10000

@@ -17,15 +17,20 @@ import runpy
 
 DRIVER=runpy.run_path(str(Path(__file__).with_name('task0032-pace-depth.py')))
 CURRENT='f605ae95aa912cde195acbcc2383363effb0e1079dcee3e321e328f9607efbcf'
+SINGLE='24eaf6b8a79c00a7b51343243a640588e0caa8c8b8003cb0a83fcb24bcf11a72'
 SLOT3='77039c32bbf4cc97d27606705015afe7a035e9a9357ffa0bda966e5b8ac0b559'
 
 
-def first_limit(n,feed,depth,slot3):
+def first_limit(n,feed,depth,planner):
     # The prefix and first measured G1 arrive together. With no elapsed
     # time the supply estimator cannot be the limiting factor here.
     t=Fraction(n*16_000_000*60*100,feed*15238)
     target=250000
-    if slot3 and depth<2:
+    if planner==SINGLE and depth==1:
+        # X-only fixture. Print and travel both use 1500 mm/s².
+        u=Fraction(n*4096,228570)
+        t=max(t,target,target*(Fraction(3,2)-u/6))
+    elif planner==SLOT3 and depth<2:
         u=1536*n
         t=max(t,u+Fraction(3*(target-u),depth+1))
     elif t<target:
@@ -42,7 +47,7 @@ def read(path):
         digest.update(DRIVER['command'](key,lengths,delays,head['workUs']).encode())
         assert key==tuple(row['case']) and key not in output
         assert row['x']==sum(lengths) and row['net']==round(Fraction(row['x']*42,625))
-        assert row['firstLimit']==first_limit(lengths[0],key[2],key[-2],head['planner']==SLOT3)
+        assert row['firstLimit']==first_limit(lengths[0],key[2],key[-2],head['planner'])
         assert row['q0']==row['drains']+(key[-2]==0)
         assert sum(row[k] for k in ('q0','q1','q2to9','q10plus'))==len(lengths)
         assert row['duration']==row['timeAfterPrefix']+row['prefixTicks']

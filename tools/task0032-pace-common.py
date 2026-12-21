@@ -3,8 +3,11 @@
 Use BASE ROOT POLICY [GROUP] as in task0032-second-exit. BASE provides
 the 4e487094 fixture and ROOT the eaace79a planner. Omit GROUP for rise.
 Additional groups are feeds, edges and phases. Mixed uses the original
-limits. Policies are reference, reordered, mean and damped. The two
-experiments use the original rounding, changing only active short XY
+limits. Use geometric or harmonic to taper the 30% duration correction at
+depth 9 into the 10..13 range for short ordinary host XY moves without Z
+on the reordered planner. Other policies are reference, reordered, mean
+and damped. The single policy tries an acceleration-dependent lower bound
+at one slot on the reordered planner. The mean and damped experiments use the original rounding, changing only active short XY
 refill at depths 2..9. The reordered overlay must reproduce the exact
 59885aba planner. Host replays only. No timing or release qualification.
 """
@@ -33,6 +36,45 @@ def experiment(text, policy):
 '''+text[end:]
         assert sha256(text.encode()).hexdigest()=='f605ae95aa912cde195acbcc2383363effb0e1079dcee3e321e328f9607efbcf'
         return text
+
+    if policy in ('geometric','harmonic'):
+        text=experiment(text,'reordered')
+        pace='paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);'
+        prepare='bool MotionPlanner::prepareMove('
+        assert text.count(pace)==text.count(prepare)==1
+        divisor='float(1u<<(q-9))' if policy=='geometric' else '(q-8)'
+        code="""static float taper(float t, uint8_t q) {
+    if (t>=LOW_TICKS_PER_MOVE) return t;
+    if (q<10) return paceShortMove(t,q);
+    if (q>=14) return t;
+    const float d = (LOW_TICKS_PER_MOVE-t)*0.3f;
+    return t+d/"""+divisor+""";
+}
+"""
+        select='(ordinaryHost && !move.isZMove() && move.primaryAxis<=Y_AXIS && ShortRun::accepts(primarySteps))'
+        call=select+' ? taper(float(F_CPU) * lookahead.distance / feedrate,queuedEntries) : '
+        return text.replace(prepare,code+prepare).replace(pace,call+pace)
+    if policy=='single':
+        # Keep the reordered interpolation elsewhere. For one command
+        # ahead, start at 3T/2. Allow half of the travel time at the
+        # reference speed a*3T. T=1/64 s, a is primary steps/s².
+        text=experiment(text,'reordered')
+        prepare='bool MotionPlanner::prepareMove('
+        pace='paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);'
+        assert text.count(prepare)==text.count(pace)==1
+        text=text.replace(prepare,'''static float singlePace(float ticks, uint32_t n, uint32_t accel) {
+    if (!accel) return paceShortMove(ticks,1);
+    const float u=float(n)*4096.0f/accel;
+    const float floor=LOW_TICKS_PER_MOVE*RMath::max(1.0f,1.5f-u/6.0f);
+    return RMath::max(ticks,floor);
+}
+
+'''+prepare)
+        return text.replace(pace,'''(ordinaryHost && queuedEntries==1 && move.primaryAxis<=Y_AXIS &&
+             !move.isZMove() && ShortRun::accepts(primarySteps)) ?
+            singlePace(float(F_CPU)*lookahead.distance/feedrate,primarySteps,
+                Printer::accelerationSteps(requestedESteps && *requestedESteps>0)[move.primaryAxis]) :
+            '''+pace)
 
     target = {
         'mean':'float(LOW_TICKS_PER_MOVE) * n / length',
