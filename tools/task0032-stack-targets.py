@@ -1,4 +1,4 @@
-"""Path-specific stack on canonical #2977. Pass PROBE_ROOT and CANONICAL_ZIP.
+"""Path-specific stack on #2977 and #2979. Pass PROBE_ROOT and CANONICAL_ZIP.
 
 Reuse A73 local frames, source guards and the linked table proof. Recompute
 caller prefixes by forward propagation, separate serial and panel contexts,
@@ -15,8 +15,10 @@ import sys
 from unittest.mock import patch
 from zipfile import ZipFile
 
-SHA = 'f3eb2e0e0b90f65de5eb040e3f81317a1f583374'
-ZIP = '2ea7914b817afb25c22cbf0f65a5710eb5c69aea96fc82b444815b492f253c44'
+ARCHIVES = {
+    '2ea7914b817afb25c22cbf0f65a5710eb5c69aea96fc82b444815b492f253c44': 'f3eb2e0e0b90f65de5eb040e3f81317a1f583374',
+    '603e8777ccf658782f001115544146e39b1a86b62dc7db5257ced113befa94e8': '59885aba669f4b4db54c445fd3282ee34936eda3',
+}
 STOP = 'Commands::emergencyStop()'
 PREVIEW = 'GCodeInput::serviceEmergencyInput()'
 
@@ -237,12 +239,12 @@ def controls(trace,names,local,prefix,mask,code,tables,proof):
 
 
 def main(probe,path):
-    assert sha256(path.read_bytes()).hexdigest()==ZIP
+    commit=ARCHIVES[sha256(path.read_bytes()).hexdigest()]
     sys.path.insert(0,str(probe/'tools/task0032'))
     import stack_2929 as helpers
     with ZipFile(path) as z:
         a = json.loads(z.read('a73-linked.json'))
-        assert a['merge']==SHA and a['releaseProof'] is False and not a['archiveFailures']
+        assert a['merge']==commit and a['releaseProof'] is False and not a['archiveFailures']
         assert set(a['boards'])==set(helpers.BOARDS)
         for name,row in a['boards'].items():
             board(z,name,row,helpers)
