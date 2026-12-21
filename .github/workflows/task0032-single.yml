@@ -1,0 +1,50 @@
+name: Task0032 RF2000 single hotend comparison
+on:
+  push:
+    branches: [task/Task0032-rf2000-single]
+    paths:
+      - '.github/workflows/task0032-single.yml'
+      - 'tools/task0032-single.py'
+      - 'tools/task0032-single-ports.py'
+      - 'tools/task0032-single-replay.py'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TZ: UTC
+      SOURCE_DATE_EPOCH: '1797850005'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require the reviewed production tree from 78c4bc44
+        run: |
+          test "$(git rev-parse HEAD:Repetier)" = 00dea210577717792a7f58148a0b890bec3867f5
+          test "$(git rev-parse HEAD:tools/task0034)" = 36681851dca7c336d93f16cbf3da508697742c37
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 0e71ea8a15103c89ce9c47b9260db9541e0947a2
+          path: instruments
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Capture single-tool recovery pair and verify application bytes
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          python3 -m venv "$RUNNER_TEMP/single"
+          "$RUNNER_TEMP/single/bin/python" -m pip install networkx==3.4.2
+          python3 tools/task0032-single.py build "$RUNNER_TEMP/pair" > "$RUNNER_TEMP/build.log" || { tail -100 "$RUNNER_TEMP/build.log"; exit 1; }
+          "$RUNNER_TEMP/single/bin/python" tools/task0032-single.py reports "$RUNNER_TEMP/pair"
+      - name: Check accessory initialization, case fan, assigned cooler and linked restart
+        run: python3 tools/task0032-single-ports.py "$RUNNER_TEMP/pair"
+      - name: Verify the two linked startup paths
+        run: |
+          for target in RF2000-Single RF2000-X44; do
+            "$RUNNER_TEMP/single/bin/python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$target" startup 0 0
+          done
