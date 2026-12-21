@@ -13,6 +13,7 @@ import shlex
 import struct
 from lease_response_bound import compose
 import linked_structure
+import linked_stack
 
 # Flash, static SRAM, foreground stack, nested IRQ, response clocks.
 REVIEWED_LIMITS = {
@@ -60,6 +61,10 @@ def board_checks(board, row, target, elf, recovery):
     # not a reason to suppress every other independently computed check.
     progress = row.get("progressGrantBound")
     flash, static, foreground, nested, response = REVIEWED_LIMITS[board]
+    # Only the stack envelope is updated. The reviewed response limit
+    # and the publication/ownership requirements are separate.
+    if linked:
+        flash, static, foreground, _, nested, _ = linked_stack.LIMITS[board]
     ram = [sections[n] for n in (".data", ".bss", ".noinit")]
     ram_end = 0x800200
     contiguous = True
@@ -119,7 +124,9 @@ def board_checks(board, row, target, elf, recovery):
             and not fg["phaseHypothesesApplied"] and not fg["reviewedLifetimeCallers"]
             and fg["diagnosticBytes"] == foreground and actual_nesting == nested
             and row["conditionalInterruptBytes"] == nested
-            and row["conditionalFreeBytes"] == 8192-static-foreground-nested > 0,
+            and row["conditionalFreeBytes"] == 8192-static-foreground-nested > 0
+            and (linked_structure.startup(board, row) and linked_stack.accepted(board, row, irq)
+                 if linked else historical),
         "recoveryAndWatchdog": recovery == {"status":"verified","recovery":True}
             and recovery_detail["entry_byte_address"] == "0x20000"
             and int(recovery_detail["last_application_byte"],16) < 0x3e000
@@ -251,6 +258,8 @@ def self_test(z, report):
             def check(data):
                 return board_checks(board, data, target, elf, recovery)
             count += linked_structure.self_test(row, check)
+            if "conservativeStack" in row:
+                count += linked_stack.self_test(row, check)
     if not gate["releaseProof"]:
         return count
     mutations = [

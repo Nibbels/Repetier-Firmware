@@ -55,6 +55,8 @@ def generate(archive, archive_hash, merge, allow_failed_replays=False):
 
 def linked_analysis(archive, report, reviewed_owners):
     import runpy
+    import linked_stack
+    import linked_structure
     from lease_gpio_latency import gpio_latency
     from lease_response_bound import compose, self_test
     self_test()
@@ -71,11 +73,13 @@ def linked_analysis(archive, report, reviewed_owners):
     foreground_masks["self_test"](irq)
     fg = context["fg"]
     with zipfile.ZipFile(archive) as z:
+        board_targets = json.loads(z.read("summary.json"))["targets"]
         for board, row in report["boards"].items():
             base = board + "/"
             listing = z.read(base + "disassembly.txt").decode()
             symbols = z.read(base + "symbols.txt").decode()
-            image = startup["elf_text"](z.read(base + "build/Repetier.ino.elf"))
+            elf = z.read(base + "build/Repetier.ino.elf")
+            image = startup["elf_text"](elf)
             row["crt"] = startup["verify"](board, image, listing, symbols, fg)
             instructions, tables, labels = fg.decode_linked(listing, board, image)
             row["leaseGpio"] = gpio_latency(board, instructions, labels, fg.target, require_priority_fallback=True)
@@ -119,6 +123,9 @@ def linked_analysis(archive, report, reviewed_owners):
             row["conditionalFreeBytes"] = row["staticFree"] - envelope - row["foreground"]["diagnosticBytes"]
             row["reviewedConditionalFreeBytes"] = (None if row["reviewedForeground"] is None else
                 row["staticFree"] - envelope - row["reviewedForeground"]["diagnosticBytes"])
+            if linked_structure.matches(board, row, board_targets[board], elf):
+                row["conservativeStack"] = linked_stack.verify(
+                    z, board, row, elf, symbols, instructions, labels, fg)
     report["reviewedOwners"] = reviewed_owners
     with zipfile.ZipFile(archive) as z:
         report["p0SoftwareGate"] = gate["qualify"](z,report)
