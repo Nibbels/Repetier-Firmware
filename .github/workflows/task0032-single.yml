@@ -49,6 +49,9 @@ jobs:
       - name: Compare linked IRQ control flow and cross-check stack peaks directly on both ELFs
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-irq.py "$RUNNER_TEMP/pair.zip" instruments
+      - name: Check indirect stores, bounded address ranges and conditional motion pointers
+        run: |
+          "$RUNNER_TEMP/single/bin/python" tools/task0032-single-stores.py "$GITHUB_WORKSPACE/instruments" "$RUNNER_TEMP/pair.zip"
       - name: Check both heater cuts and sweep both firmware images at frame 34
         run: |
           set -euo pipefail
@@ -63,6 +66,25 @@ jobs:
           probe RF2000-Single &
           single=$!
           probe RF2000-X44 &
+          control=$!
+          failure=0
+          wait "$single" || failure=1
+          wait "$control" || failure=1
+          exit "$failure"
+      - name: Bound the first read after 32 frames and sweep the next 18 bytes
+        run: |
+          set -euo pipefail
+          python="$RUNNER_TEMP/single/bin/python"
+          sweep() {
+            local board="$1"
+            local log="$RUNNER_TEMP/$board-pause"
+            "$python" tools/task0032-single-resume.py instruments "$RUNNER_TEMP/pair" "$board" 32 0 0 || return 1
+            "$python" tools/task0032-single-pause-phase.py instruments "$RUNNER_TEMP/pair" "$board" > "$log" || return 1
+            grep -F "$board 640 center" "$log" || return 1
+          }
+          sweep RF2000-Single &
+          single=$!
+          sweep RF2000-X44 &
           control=$!
           failure=0
           wait "$single" || failure=1

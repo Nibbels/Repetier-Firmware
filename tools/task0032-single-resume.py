@@ -16,11 +16,13 @@ loader = runpy.run_path(str(D/'task0032-single-replay.py'))
 pair = loader['PAIR']
 
 
-def run(harness, evidence, board, count, at, restart):
+def run(harness, evidence, board, count, at, restart, probe=None):
     archive = evidence.with_suffix('.zip')
-    assert board in pair['BOARDS'] and count in (34,38)
+    assert board in pair['BOARDS'] and count in (32,34,38)
     assert restart in (0,8000000,12800000)
-    assert at in (0,6422282)
+    if at == 8388554:
+        assert count == 34 and restart == 0
+    assert at in ((0, 6422282, 6422182) if board == 'RF2000-Single' else (0, 6422282, 6422528, 8388554))
     with TemporaryDirectory() as work:
         tools = loader['specialize'](Path(work), harness, archive)
         sys.path.insert(0,str(tools/'task0032-planner'))
@@ -39,6 +41,37 @@ def run(harness, evidence, board, count, at, restart):
         grants = 9 if restart>8000000 else 6
         stream.CASES[name]=dict(count=count,xQuantum=8.,eQuantum=3.5,prefixSlots=144,
             start=85*16000,finishMs=grants*100+50,scopeMs=grants*100+90,thermalPasses=grants)
+
+        if count == 32:
+            # Remove the tail. Until the first RX selection its arrival
+            # cannot change CPU state in this model. Bound the first read
+            # over the entire remaining finite observation, including idle.
+            assert at == restart == 0 and probe is None
+            assert transport['rx'] and all(x['first_read']==[33] and x['reads']==1 for x in transport['rx'])
+            lf.self_test()
+            def prefix(tx):
+                fade = lf.Fade(40,grants)
+                with observe_warmups():
+                    row = stream.trial(mod,img,irq,transport,name,tx,slope=fade)
+                heat = lf.common(row)
+                assert heat['rx'] == 32*18 and heat['grants'] == grants
+                assert len(row['hostCredit']['acknowledgements']) == 32
+                slots = fade.clock.rx_slot
+                result = lf.first_read(row,slots)
+                local = lf.frontier(slots.gaps,6422282-320,6422282+319)
+                expected = ((6422182,21) if board=='RF2000-Single' else (8388554,291))
+                assert (result['complete'],result['slack']) == expected
+                assert (local['complete'],local['slack']) == (
+                    (6422182,21) if board=='RF2000-Single' else (6422528,374))
+                if board == 'RF2000-Single':
+                    assert (6422181,6423408) in slots.gaps
+                    activation, = [e for e in row['actualForeground']['interruptAdmissions']
+                                   if e['cycle'] == 6422547]
+                    assert activation['vector'] == 17
+                    print('SOLO_GAP', slots.longest, activation, flush=True)
+                print('FIRST',board,result,'local',local,'releaseProof=false',flush=True)
+                return result
+            return lf.replay_store_orders(prefix)
 
         class Late(lf.CreditHost):
             def __init__(self,*args,**kw):
@@ -60,7 +93,7 @@ def run(harness, evidence, board, count, at, restart):
 
         def replay(tx):
             observed.clear()
-            with patch.object(stream,'CreditHost',Late),observe_warmups(resume_at=34),patch.object(WarmQueue,'begin',begin):
+            with patch.object(stream,'CreditHost',Late),observe_warmups(resume_at=33 if at==8388554 else 34),patch.object(WarmQueue,'begin',begin):
                 row=stream.trial(mod,img,irq,transport,name,tx,slope=lf.TailFade(40,grants))
             heat=lf.common(row)
             stats=lf.analyze(json.loads(json.dumps(row)),board,name)
@@ -76,13 +109,24 @@ def run(harness, evidence, board, count, at, restart):
                 assert h['commands'][32]['wireStart']==at-lf.OFFSET
             if restart:
                 assert h['commands'][33]['wireStart']==restart
-            result=dict(board=board,count=count,at=at,restart=restart,wire=row['inputFrameSha256'],heat=heat,stats=stats,
+            rx = row['actualRx']['byteReads']
+            spans = row['actualForeground']['jointSpans']
+            def latency(read):
+                a, b = read['complete'], read['readComplete']
+                overlap = [[s['vector'],s['start'],s['end'],s['nested']] for s in spans
+                           if s['start'] < b and s['end'] > a]
+                return [read['id'],a,b,overlap]
+            window = [latency(r) for r in rx[32*18:33*18]]
+            assert window[0][0] == 32*18 and (not at or window[0][1] == at)
+            result=dict(window=window,board=board,count=count,at=at,restart=restart,wire=row['inputFrameSha256'],heat=heat,stats=stats,
                 nominal=p['signedNominalXYZ'],actual=p['signedPhysicalXYZ'],e=e,queue=p['countEvents'],resume=observed,
                 ack=h['acknowledgements'],commands=h['commands'],tx=row['actualTx'].get('emptyCompletionStore'),
                 x=[(v['cycle'],v['generation']) for v in p['physicalXYZEdges'] if v['value'] and v['axis']=='X'],
                 releaseProof=False)
             print('TRIAL',json.dumps(result,separators=(',',':')),flush=True)
         observed=[]
+        if probe is not None:
+            return lf.replay_store_orders(lambda tx: probe(Late, tx, replay))
         lf.replay_store_orders(replay)
 
 

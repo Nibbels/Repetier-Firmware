@@ -20,6 +20,7 @@ WIRE = {
 }
 # Frame 33 first byte completion or normal credit, frame 34 earliest start.
 TIMINGS = ((0, 0), (0, 8000000), (6422282, 8000000), (6422282, 12800000))
+WORST = {'RF2000-Single': (6422182, 21), 'RF2000-X44': (6422528, 374)}
 SCRIPT = Path(__file__).with_name('task0032-single-resume.py')
 
 
@@ -44,6 +45,28 @@ def check(row, key):
     if restart:
         assert row['commands'][33]['wireStart'] == restart
 
+    # The latest X44 maximum follows an already idle prefix. In this case
+    # commands 33 and 34 arrive together under the normal credit spacing.
+    late = at == 8388554
+    if late:
+        assert key == ('RF2000-X44',34,8388554,0)
+        assert row['commands'][33]['wireStart'] == at-616+18*800
+    if late or at == WORST[board][0]:
+        assert len(row['window']) == 18
+        # Probe each vector on its own time base. A child interval is
+        # already contained in Timer1, so only assign it once.
+        byte, a, b, intervals = row['window'][0]
+        assert byte == 576 and a == at and a+1280-b == h['slack'] == (291 if late else WORST[board][1])
+        partition = Counter()
+        for clock in range(a,b):
+            owners = [v for v,start,end,nested in intervals if start <= clock < end]
+            assert len(owners) < 2 or (len(owners)==2 and owners[0]==17)
+            partition[owners[-1] if owners else 0] += 1
+        expected = ({0:365,17:227,22:554,23:80,25:33} if board == BOARDS[0] else
+                    {0:1,17:226,22:566,23:80,25:33})
+        if late:
+            expected = {0:6,17:302,22:568,23:80,25:33}
+        assert partition == expected, partition
     # A queue entry may merge several commands. Count generations at X rises.
     x = [t for t, _ in row['x']]
     assert x == sorted(set(x)) and row['nominal'] == [len(x), 0, 0]
@@ -55,8 +78,12 @@ def check(row, key):
         assert a['cycle'] < b['cycle'] and 0 <= b['count'] <= 40
         assert b['count'] - a['count'] == {'publish':1, 'warmup-publish':1,
                                               'retire':-1, 'warmup-retire':-1}[b['kind']]
+    line = 33 if late else 34
+    split = 432+8*(line-1)
+    resumed = at-616 if late else restart
+    residual = int(bool(at and not late))
     kinds = Counter(r['kind'] for r in q)
-    assert kinds['warmup-publish'] == kinds['warmup-retire'] == (4 if restart else 0)
+    assert kinds['warmup-publish'] == kinds['warmup-retire'] == (4 if resumed else 0)
     empty = [r['cycle'] for r in q if not r['count']]
     assert len(empty) == 1 + bool(restart) + bool(at) and empty[-1] > x[-1]
 
@@ -65,11 +92,11 @@ def check(row, key):
     events += [(r['cycle'], 'dir', r['direction']) for r in e['alignments']]
     assert len(set(t for t, _, _ in events)) == len(events)
     assert all(r['cycle'] < r['fall'] for r in e['pulses'])
-    if restart:
+    if resumed:
         state, = row['resume']
         begin = state[1]
-        assert empty[-2] < restart < begin < x[432+33*8]
-        assert state == [34, begin, -int(bool(at)), 0, 1 if at else -1, 0, 0, None]
+        assert empty[-2] < resumed < begin < x[split]
+        assert state == [line, begin, -residual, 0, 1 if residual else -1, 0, 0, None]
         events.append((begin, 'resume', 0))
     else:
         assert not row['resume']
@@ -88,14 +115,14 @@ def check(row, key):
         prev = pending
         if waiting:
             assert (kind, delta) == ('base', 1)
-            assert cycle < x[432+33*8]
-            held = cycle - last_event if at else 0
+            assert cycle < x[split]
+            held = cycle - last_event if residual else 0
             waiting = False
         if kind == 'resume':
-            assert (base, correction, net) == (115, 4, 119+bool(at))
+            assert (base, correction, net) == (112 if late else 115, 4, (116 if late else 119)+residual)
             assert (pending, lead, direction) == tuple(state[2:5])
-            assert last < restart and x[432+33*8-1] < restart
-            if at:
+            assert last < resumed and x[split-1] < resumed
+            if residual:
                 assert previous_event == ("lead", -1, 0)
             last_event = last
             waiting = True
@@ -178,6 +205,8 @@ if __name__ == '__main__':
     if not __debug__ or len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
     cases = [(board, count, *timing) for board, count, timing in product(BOARDS, WIRE, TIMINGS)]
+    cases.extend((board, 34, WORST[board][0], 8000000) for board in BOARDS)
+    cases.append((BOARDS[1], 34, 8388554, 0))
     results = {}
     total = negatives = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -190,5 +219,5 @@ if __name__ == '__main__':
         early = results[board, count, *TIMINGS[2]]
         late = results[board, count, *TIMINGS[3]]
         assert early['held'] > 0 and late['held'] - early['held'] > 4500000
-    assert len(results) == 16 and total == 24 and negatives == 32
-    print('16 resume cases, 24 TX paths, 32 negative controls PASS, releaseProof=false')
+    assert len(results) == 19 and total == 28 and negatives == 32
+    print('19 resume cases, 28 TX paths, 32 negative controls PASS, releaseProof=false')
