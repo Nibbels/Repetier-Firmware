@@ -1,6 +1,6 @@
 """Mixed lengths on the ideal 40-slot host replay. Compare X over 5..45 mm.
 
-Twenty G1 are staged. Each later interval starts after the last admission.
+Regular profiles stage twenty G1. Timed profiles start with one 10 mm lead. Each later interval starts after the last admission.
 This isolates the planner from parser, competing services and IRQ jitter.
 """
 import random
@@ -29,6 +29,28 @@ def path(period, longer):
     return distance, " ".join(values)
 
 
+def timed_path(mode, initial, interval, offset):
+    # Positive extrusion at 17.5 microsteps per mm of X. Offer times are
+    # relative to the preceding successful publication, including after stalls.
+    fields = [1, 256, 0, 20, 10, 10, 0, 0, 0, 0]
+    distance = 10
+    for i in range(256):
+        if i:
+            delay = initial if i <= 16 else interval
+            if i > 16 and (i+offset) % 64 == 0:
+                delay += 150000
+            fields.append(delay)
+            if mode == "alternating":
+                distance += .05 if i % 2 else .20
+            elif mode == "blocks":
+                distance += .05 if ((i-1)//32) % 2 else .20
+            else:
+                assert mode == "short"
+                distance += .0625
+        fields.extend((10+distance, 10, distance*17.5/256, 6000))
+    return " ".join(map(str, fields)) + "\n"
+
+
 def main():
     if not __debug__:
         raise SystemExit("Assertions required")
@@ -38,7 +60,21 @@ def main():
             d, commands = path(period, longer)
             inputs.append(f"1 1000 0 20 10 10 0 {us} 1000 0 {commands}\n")
             expected.append((us, period, longer, d))
+    # X, net E, then upper bounds for reverse pulses, premature drains,
+    # interior zero rates, longest post-lead gap and motion duration (cycles).
+    profiles = [
+        (("alternating", 8000, 2500, 1), (6369, 732, 29, 0, 1, 108000, 26200000)),
+        (("blocks", 4000, 2500, 31), (6392, 734, 28, 1, 4, 404000, 22000000)),
+        (("short", 8000, 1300, 0), (3952, 454, 27, 2, 3, 1571000, 21000000)),
+    ]
+    inputs.extend(timed_path(*case) for case, _ in profiles)
     result = replay((), capacity=40, schedules=inputs)
+    timed = [tuple(map(int, line.split()[1:])) for line in result.splitlines() if line.startswith("timed ")]
+    assert len(timed) == len(profiles)
+    for (case, limits), actual in zip(profiles, timed):
+        print(case, actual, flush=True)
+        assert len(actual) == len(limits) and actual[:2] == limits[:2]
+        assert all(0 <= v <= cap for v, cap in zip(actual[2:], limits[2:])), (case, actual, limits)
     rows = [line.split()[1:] for line in result.splitlines() if line.startswith("pace ")]
     assert len(rows) == len(expected)
     print("us period hundredths valleys reverse variation_mm_s retire_ms X E empty stops")

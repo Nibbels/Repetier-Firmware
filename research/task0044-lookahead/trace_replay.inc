@@ -43,7 +43,12 @@ static void trace(bool paced) {
     // placeholders before the first timer service. Start and end at rest.
     for (unsigned i=0;i<MOVE_CACHE_LOW;++i) ring.publishTask(QueueTask::Pause);
     unsigned interval=0,burst=0,pause=0;
-    if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
+    if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3);
+    // A zero burst selects explicit per-G1 delays after one lead-in move.
+    const bool timedPath=paced && !burst;
+    const unsigned staged=timedPath ? 1 : 20;
+    unsigned leadX=0,innerStops=0,lastStop=0;
+    uint64_t previousX=0,worstGap=0;
     unsigned slots=0,grid=0,packed=0,pairs=0,omitted=0,zeroE=0,leadChanges=0;
     unsigned empty=0,warmups=0,previousRate=0,low=UINT16_MAX,high=0,samples=0;
     unsigned stops=0,valleys=0;
@@ -64,6 +69,18 @@ static void trace(bool paced) {
         leadChanges+=prior!=Printer::extrusionOutput.leadSteps_;
         if (paced && xyPulseRise[X_AXIS]!=rises) {
             assert(xyPulseRise[X_AXIS]==rises+1);
+            if (timedPath) {
+                // A zero exit can survive refilling when its successor was
+                // already reserved. Counting empty queues alone misses it.
+                if (rises>=leadX) {
+                    worstGap=std::max(worstGap,elapsedCpu-previousX);
+                    if (!StepExecutor::queuedRate) {
+                        ++innerStops;
+                        lastStop=rises+1;
+                    }
+                }
+                previousX=elapsedCpu;
+            }
             // Completed primary rate, not the clock's next prepared root.
             // Compare the same 5..45 mm X interval for all paced strokes.
             const float distance=xyPulseRise[X_AXIS]/scale[X_AXIS];
@@ -109,11 +126,13 @@ static void trace(bool paced) {
     int32_t x=x0step, y=y0step;
     for (unsigned i=0;i<n;++i) {
         while (ring.count() && ring.slot(ring.readIndex()).queueTaskId()==QueueTask::Pause
-               && (ring.count()==MoveQueue::capacity || (paced && i>=20))) removePlaceholder();
-        // Timed runs start with exactly 20 real commands at t=0. One decoded
-        // command can wait on a full ring. No catch-up debt at the producer.
-        if (paced && i>=20) {
-            const uint64_t due=elapsedCpu+uint64_t(interval+(i%burst?0:pause))*(F_CPU/1000000);
+               && (ring.count()==MoveQueue::capacity || (paced && i>=staged))) removePlaceholder();
+        // One decoded command can wait on a full ring. No catch-up debt.
+        if (paced && i>=staged) {
+            unsigned delay;
+            if (timedPath) assert(std::scanf("%u",&delay)==1);
+            else delay=interval+(i%burst?0:pause);
+            const uint64_t due=elapsedCpu+uint64_t(delay)*(F_CPU/1000000);
             while (elapsedCpu+nextTimer1<=due) tick(); // timer wins ties
             const uint32_t partial=uint32_t(due-elapsedCpu);
             if (!ring.count()) idleTicks+=partial;
@@ -125,6 +144,7 @@ static void trace(bool paced) {
         assert(std::scanf("%f%f%f%f",&c.X,&c.Y,&c.E,&c.F)==4);
         x=std::lround(c.X*scale[X_AXIS]);
         y=std::lround(c.Y*scale[Y_AXIS]);
+        if (!i) leadX=x-x0step;
         lastE=c.E;
         const unsigned calls=timer1Calls;
         if (!Printer::queueGCodeCoordinates(&c)) ++omitted;
@@ -147,8 +167,17 @@ static void trace(bool paced) {
     assert(Extruder::stepPulses==Extruder::trailingEdges);
     assert(advance || (!peakLead && !tool.reversePulses));
     if (paced) {
-        assert(samples && empty && n==1000 && !omitted && !xyPulseRise[Y_AXIS]);
+        assert(samples && empty && !omitted && !xyPulseRise[Y_AXIS]);
         assert(!StepExecutor::queuedRate);
+        if (timedPath) {
+            assert(leadX && xyPulseRise[X_AXIS]>leadX && worstGap);
+            innerStops-=lastStop==xyPulseRise[X_AXIS]; // exclude final rest
+            std::printf("timed %u %d %u %u %u %llu %llu\n",xyPulseRise[X_AXIS],int(e),
+                        tool.reversePulses,empty-1,innerStops,
+                        (unsigned long long)worstGap,(unsigned long long)motionTicks);
+            return;
+        }
+        assert(n==1000);
         if (!limit) assert(xyPulseRise[X_AXIS]==7619 && e==512);
         else assert(limit==1); // mixed_refill.py checks both absolute endpoints
         std::printf("pace %u %u %u %u %u %u %u %u %llu %u %u %u %u %llu %u %d %u %u %llu %llu\n",
