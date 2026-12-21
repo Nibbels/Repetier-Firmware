@@ -90,6 +90,26 @@ jobs:
           wait "$single" || failure=1
           wait "$control" || failure=1
           exit "$failure"
+      - name: Check one, two and ten percent lower feed at the tightest arrival
+        run: |
+          set -euo pipefail
+          check_feed() {
+            local board="$1" count feed
+            for feed in 99 98 90 ; do
+              for count in 32 34 ; do
+                "$RUNNER_TEMP/single/bin/python" tools/task0032-single-resume.py \
+                  instruments "$RUNNER_TEMP/pair" "$board" "$count" 0 0 "$feed" || return 1
+              done
+            done
+          }
+          check_feed RF2000-Single &
+          single=$!
+          check_feed RF2000-X44 &
+          control=$!
+          failure=0
+          wait "$single" || failure=1
+          wait "$control" || failure=1
+          exit "$failure"
       - name: Replay hot delivery pauses and account for every E pulse on both targets
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-balance.py instruments "$RUNNER_TEMP/pair"

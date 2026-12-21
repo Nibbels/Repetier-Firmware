@@ -2,11 +2,16 @@
 
 Arguments: pinned harness, pair directory, board, count, first byte completion of command 33
 (or 0 for normal credit), earliest restart of command 34 in CPU clocks.
+Append 99, 98 or 90 to set a warm feed in tenths of a mm/s. In this mode
+use count 32 for the bound or 34 for a full replay and pass both times as
+zero. Only the modal speed of the queued commands changes. The prepared
+three-segment carry-in and the bytes on the wire remain identical.
 """
 from pathlib import Path
 import json
 import runpy
 import sys
+import struct
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -16,13 +21,32 @@ loader = runpy.run_path(str(D/'task0032-single-replay.py'))
 pair = loader['PAIR']
 
 
-def run(harness, evidence, board, count, at, restart, probe=None):
+# First/last eligible byte completion, tightest completion and remaining
+# cycles for the first byte. The full 34-command replay checks that read.
+FEEDS = {
+    ('RF2000-Single', 99): (2825385, 10402304, 2883460, 109),
+    ('RF2000-Single', 98): (2824873, 10404951, 5504861, 214),
+    ('RF2000-Single', 90): (2824425, 10400583, 3014419, 109),
+    ('RF2000-X44', 99): (2823658, 10402585, 2883575, 206),
+    ('RF2000-X44', 98): (2823209, 10405314, 5504878, 202),
+    ('RF2000-X44', 90): (2823018, 10401718, 3014392, 97),
+}
+WIRE32 = 'cbc6a907597eae6ebd22e27bb7da1d8490788b204288418f11c0f46fd6b0ceaa'
+WIRE34 = '5c473ad98f4421f7dd83a7cbe1034a7d3fa88293b9ac8608b4da12dd3f267abd'
+
+
+def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100):
     archive = evidence.with_suffix('.zip')
     assert board in pair['BOARDS'] and count in (32,34,38)
     assert restart in (0,8000000,12800000)
     if at == 8388554:
         assert count == 34 and restart == 0
     assert at in ((0, 6422282, 6422182) if board == 'RF2000-Single' else (0, 6422282, 6422528, 8388554))
+    if feed10 != 100:
+        assert count in (32,34) and not (at or restart) and probe is None
+        first, last, arrival, reserve = FEEDS[board,feed10]
+        if count == 34:
+            at = arrival
     with TemporaryDirectory() as work:
         tools = loader['specialize'](Path(work), harness, archive)
         sys.path.insert(0,str(tools/'task0032-planner'))
@@ -42,6 +66,25 @@ def run(harness, evidence, board, count, at, restart, probe=None):
         stream.CASES[name]=dict(count=count,xQuantum=8.,eQuantum=3.5,prefixSlots=144,
             start=85*16000,finishMs=grants*100+50,scopeMs=grants*100+90,thermalPasses=grants)
 
+        def trial(tx, fade):
+            from planner_foreground import fget, fput
+            init = stream.initialize_planner
+
+            def preset(c, *args, **kw):
+                initial = init(c, *args, **kw)
+                assert fget(c, 'Printer::feedrate') == 10 and c.symget('Printer::feedrateMultiply',2) == 100
+                if feed10 != 100:
+                    fput(c, 'Printer::feedrate', feed10/10)
+                return initial
+
+            with patch.object(stream, 'initialize_planner', preset):
+                row = stream.trial(mod,img,irq,transport,name,tx,slope=fade)
+            modal = row['actualCommands']['modalState']
+            assert modal['Printer::feedrate'] == struct.pack('<f', feed10/10).hex()
+            if count in (32,34):
+                assert row['inputFrameSha256'] == (WIRE32 if count == 32 else WIRE34)
+            return row
+
         if count == 32:
             # Remove the tail. Until the first RX selection its arrival
             # cannot change CPU state in this model. Bound the first read
@@ -52,12 +95,17 @@ def run(harness, evidence, board, count, at, restart, probe=None):
             def prefix(tx):
                 fade = lf.Fade(40,grants)
                 with observe_warmups():
-                    row = stream.trial(mod,img,irq,transport,name,tx,slope=fade)
+                    row = trial(tx, fade)
                 heat = lf.common(row)
                 assert heat['rx'] == 32*18 and heat['grants'] == grants
                 assert len(row['hostCredit']['acknowledgements']) == 32
                 slots = fade.clock.rx_slot
                 result = lf.first_read(row,slots)
+                if feed10 != 100:
+                    assert (result['firstEligible'],result['lastEligible']) == (first,last)
+                    assert (result['complete'],result['slack']) == (arrival,reserve)
+                    print('MODAL BOUND', board, feed10, result, 'releaseProof=false', flush=True)
+                    return result
                 local = lf.frontier(slots.gaps,6422282-320,6422282+319)
                 expected = ((6422182,21) if board=='RF2000-Single' else (8388554,291))
                 assert (result['complete'],result['slack']) == expected
@@ -93,8 +141,8 @@ def run(harness, evidence, board, count, at, restart, probe=None):
 
         def replay(tx):
             observed.clear()
-            with patch.object(stream,'CreditHost',Late),observe_warmups(resume_at=33 if at==8388554 else 34),patch.object(WarmQueue,'begin',begin):
-                row=stream.trial(mod,img,irq,transport,name,tx,slope=lf.TailFade(40,grants))
+            with patch.object(stream,'CreditHost',Late),observe_warmups(resume_at=33 if at==8388554 or feed10!=100 else 34),patch.object(WarmQueue,'begin',begin):
+                row=trial(tx, lf.TailFade(40,grants))
             heat=lf.common(row)
             stats=lf.analyze(json.loads(json.dumps(row)),board,name)
             h,p,e=(row[k] for k in ('hostCredit','actualPlanner','extrusion'))
@@ -118,6 +166,13 @@ def run(harness, evidence, board, count, at, restart, probe=None):
                 return [read['id'],a,b,overlap]
             window = [latency(r) for r in rx[32*18:33*18]]
             assert window[0][0] == 32*18 and (not at or window[0][1] == at)
+            if feed10 != 100:
+                assert window[0][2] == arrival + 1280 - reserve
+                assert [v[1] for v in window] == [arrival + 640*j for j in range(18)]
+                assert e['signedPhysicalSteps'] == 123 and heat['rx'] == 612
+                print('MODAL READ', board, feed10, 'first', reserve, 'all', stats['fifoSlack'],
+                      'net', e['signedPhysicalSteps'], 'releaseProof=false', flush=True)
+                return
             result=dict(window=window,board=board,count=count,at=at,restart=restart,wire=row['inputFrameSha256'],heat=heat,stats=stats,
                 nominal=p['signedNominalXYZ'],actual=p['signedPhysicalXYZ'],e=e,queue=p['countEvents'],resume=observed,
                 ack=h['acknowledgements'],commands=h['commands'],tx=row['actualTx'].get('emptyCompletionStore'),
@@ -131,6 +186,7 @@ def run(harness, evidence, board, count, at, restart, probe=None):
 
 
 if __name__=='__main__':
-    if not __debug__ or len(sys.argv)!=7:
+    if not __debug__ or len(sys.argv) not in (7,8):
         raise SystemExit(__doc__)
-    run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3], *map(int,sys.argv[4:]))
+    run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3], *map(int,sys.argv[4:7]),
+        feed10=int(sys.argv[7]) if len(sys.argv)==8 else 100)
