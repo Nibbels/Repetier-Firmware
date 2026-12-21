@@ -10,7 +10,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       TZ: UTC
       SOURCE_DATE_EPOCH: '1797850005'
@@ -68,6 +68,9 @@ jobs:
           wait "$single" || failure=1
           wait "$control" || failure=1
           exit "$failure"
+      - name: Replay hot delivery pauses and account for every E pulse on both targets
+        run: |
+          "$RUNNER_TEMP/single/bin/python" tools/task0032-single-balance.py instruments "$RUNNER_TEMP/pair"
       - uses: actions/checkout@v7.0.1
         with:
           ref: 78c4bc44597ed8ea0174f674d6e748c8dc36bdff
