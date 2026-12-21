@@ -5,6 +5,10 @@ no CPU or transport costs. A single foreground admission cannot overlap a tick.
 Mode 0 with nonzero divisor limits the output per G1. Mode 1 keeps the prior
 supply ceiling for the deep reset comparison. Mode 2 limits the upward
 filter update once per sample window, with no change to publication.
+Mode 3 eases the filter limit when the new sample is at least twice the
+old estimate. Mode 4 eases it at 1.5 times (a control equal to fixed
+1/4). Mode 5 raises the limit gradually above double the estimate.
+Rate and sample are <=31250.
 Each input has one 10 mm lead and 255 short positive X moves with extrusion.
 """
 
@@ -27,7 +31,7 @@ LIMIT = """
     if (queuedEntries>=MoveQueue::capacity-8 && refill && refill==original &&
         supply.rate>primarySteps*8 && original==supply.rate+supply.rate/8) {
         ++deepForTest;
-        if (methodForTest!=2 && previousForTest && divisorForTest && original>previousForTest) {
+        if (methodForTest<2 && previousForTest && divisorForTest && original>previousForTest) {
             uint8_t idx=PrintLine::queue.writeIndex();
             MoveQueue::previousIndex(idx);
             const auto& a=PrintLine::queue.slot(idx);
@@ -60,10 +64,17 @@ static unsigned methodForTest,resetsForTest;
 ''' + key)
     key='        if (sample>rate) return rate+(sample-rate)/8;'
     body=sub(body,key,"""
-        if (methodForTest==2 && sample>rate && queued>=MoveQueue::capacity-8) {
-            const unsigned change=std::min(unsigned((sample-rate)/8),
-                std::max(1U,unsigned(rate/(divisorForTest/8))));
-            limitedForTest+=change<unsigned((sample-rate)/8);
+        if (methodForTest>=2 && sample>rate && queued>=MoveQueue::capacity-8) {
+            // Fixed filters use 1/4 to 1/128. Adaptive modes allow at
+            // most a 1/4 increase during fast recovery, 1/16 otherwise.
+            const bool recover=(methodForTest==3 && sample>=2U*rate) ||
+                (methodForTest==4 && sample>=rate+(rate+1U)/2);
+            const unsigned divisor=recover ? 4 : divisorForTest/8;
+            unsigned cap=std::max(1U,unsigned(rate/divisor));
+            if (methodForTest==5 && sample>2U*rate)
+                cap=std::min(std::max(1U,unsigned(rate/4)),cap+(sample-2U*rate)/8);
+            const unsigned change=std::min(unsigned((sample-rate)/8),cap);
+            limitedForTest+=(change<unsigned((sample-rate)/8));
             return rate+change;
         }
 """ + key)
@@ -156,8 +167,9 @@ def main():
     mixed=list(product(['alternating','blocks'],[4000,8000],[1300,2500,4000,8000],
                        [150000],[0,20],[1,17,31]))
     modes=[(0,0,0),*product([128,256,512,1024],[0,1],[0,1])]
-    modes.extend((d,0,2) for d in (128,256,512,1024))
-    filters=[m for m in modes if not m[0] or m[2]==2]
+    modes.extend((d,0,2) for d in (32,64,128,256,512,1024))
+    modes.extend([(128,0,3),(128,0,4),(128,0,5)])
+    filters=[m for m in modes if not m[0] or m[2]>=2]
     cases=[(t,modes) for t in trials]+[(t,filters) for t in mixed]
     jobs=[stimulus(t,m) for t,variants in cases for m in variants]
     with tempfile.TemporaryDirectory() as temp:
@@ -177,6 +189,7 @@ def main():
             output=trace_replay.replay((),schedules=jobs)
     rows=[line.split()[1:] for line in output.splitlines() if line.startswith('rise ')]
     assert len(rows)==len(jobs)
+    assert len(trials)==len(mixed)==96 and len(rows)==3456
     print('mm seed_us next_us pause_us L offset divisor hold method eligible limited held packed X E reverse drains ticks gap jump jump8 resetRisk matched')
     it=iter(rows)
     for trial,variants in cases:
@@ -192,8 +205,14 @@ def main():
             if not mode[1]:
                 assert not int(row[5])
             assert 0<=int(row[-1])<=int(row[5])
-            if mode[2]==2:
+            if mode[2]>=2:
                 assert not int(row[-2])
+                if mode==(32,0,2):
+                    quarter=row
+                # Below 1.5x, the normal 1/8 update is already <= rate/16.
+                # At or above it mode 4 uses the same limit as the 1/4 case.
+                if mode[2]==4:
+                    assert row[3:]==quarter[3:]
             elif not mode[2]:
                 feedback=row
             elif not int(feedback[-2]):
