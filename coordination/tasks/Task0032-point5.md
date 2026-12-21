@@ -1,5 +1,9 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand auf #2976 am 21. Dezember 2026
+
+Das [aktuelle Hostinventar](Task0032-ci-runtime.md) ist bestätigt. Die gemeinsame Prüfung `reviewedHostInventory` ist jetzt erfüllt. Alle sieben offenen Einzelbedingungen je Board bestehen fort. Die [E-Flanken](Task0032-horizon.md) und die [Schrittzeiten bei hoher Belegung](Task0032-step-times.md) ergänzen H1 und H2. Keine Freigabe.
+
 ## Stand nach #302 am 20. Dezember 2026
 
 [Die neuen Vergleiche](Task0032-print-flow.md) ersetzen die Durchsatzbewertung durch die tatsächlich gefahrenen X-Abstände, die Wartezeit bei voller Queue und die Reaktion auf Übertragungsfehler. Für den weiteren Ausbau sind gleichzeitige G1- und Interruptkosten entscheidend. Die unteren Lastversuche bleiben historische Belege. Einzelne E-Reste bei Sendepausen behalten die vereinbarte Semantik.
