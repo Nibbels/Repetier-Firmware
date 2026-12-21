@@ -2,8 +2,9 @@
 
 Use a directory with board-mode-feed-frame logs, latch-X4[245] logs and
 cut-board logs. Commands 34/64/92 are one-based frame indices, not G-code
-numbers. Only the first 20 bytes in each frame have both future bytes
-inside the same train. The phase experiment stops after 22 reads.
+numbers. A normal phase sweep covers the first 20 deadlines. With
+--follow the observer also reads the next two bytes, across any host gap.
+The optional "margins" check expects full and --follow logs at 90/98/99/100.
 """
 from pathlib import Path
 from hashlib import sha256
@@ -21,9 +22,43 @@ SINGLE, CONTROL = PAIR['BOARDS']
 MODES = [('v2-100',6000),('v2-100',5400),('v2-20k',6000),('v2-75',4500),('v2-75',2700)]
 
 
-def phase(path, board, frame):
+def tightest(wire, event):
+    """The slowest read need not have the closest second successor."""
+    index = event['id']
+    by_id = {r['id']: r for r in event['bytes']}
+    assert 0 <= index < wire['bytes']-2 and len(by_id) == len(event['bytes'])
+    current = by_id[index]
+    assert (event['ready'], event['read']) == (current['complete'], current['readComplete'])
+    assert event['read'] - event['rx']['start'] == 33
+    assert 0 < event['read'] - event['ready'] <= wire['udr']
+    assert 0 < event['slack'] == by_id[index+2]['complete'] - event['read'] == wire['fifoSlack']
+    return index//22+1
+
+
+def split_regression(path):
     lines = path.read_text().splitlines()
-    assert lines[0] == f'INPUT {board} v2-100 6000 caab37c7418bade8ec0832794347cc7d50cc7a762680058ade815ee2791d9d39'
+    assert lines[0] == f'INPUT {SINGLE} v2-100 5940 19e84a502b6069053946c2bf2c234d6aaa28731c048dbcae1d96e5b702ce5fcc'
+    event, = [json.loads(l[6:]) for l in lines if l.startswith('PHASE ')]
+    data, = [json.loads(l[9:]) for l in lines if l.startswith('JUNCTION ')]
+    wire = data['wire']
+    assert data['sha'] == PAIR['BASE'] and data['motion'][0]['ACKs_all'] == 256
+    assert wire['board'] == SINGLE and wire['bytes'] == 5632
+    assert tightest(wire,event) == 62 and event['id'] == 1347 and event['slack'] == 409
+    assert wire['udr'] == 931 and wire['worst']['id'] == 2023
+    for altered in (dict(event, id=2023), dict(event, slack=408), dict(event, read=event['read']+1)):
+        try:
+            tightest(wire,altered)
+        except (AssertionError, KeyError):
+            continue
+        raise AssertionError('inconsistent FIFO witness accepted')
+    print('Minimum FIFO margin at command 62, longest read at 92, three negative controls PASS')
+
+
+def phase(path, board, frame, *, expected=None, follow=False):
+    lines = path.read_text().splitlines()
+    if expected is None:
+        expected = f'INPUT {board} v2-100 6000 caab37c7418bade8ec0832794347cc7d50cc7a762680058ade815ee2791d9d39'
+    assert lines[0] == expected
     assert lines[-1]=='COMPLETE 640'
     branch, = [l.split() for l in lines if l.startswith('BRANCH ')]
     first = int(branch[2])
@@ -36,13 +71,23 @@ def phase(path, board, frame):
         local = index - 22*(frame-1)
         assert 0<=local<20 and complete==first+row['delay']+640*local+616
         assert gap==1280+complete-end and 0<gap<1280
+        if follow:
+            assert len(row['cross']) == 2 and row['shift'] == 0
+            assert row['following'] >= first + row['delay'] + 22*640 + 616
+            for i,(delta,idx,at,done) in enumerate(row['cross']):
+                assert idx == 22*(frame-1)+20+i
+                assert at == first + row['delay'] + (20+i)*640 + 616 and done > at
+                assert 0 < delta == row['following'] + i*640 - done
+                gap = min(gap, delta)
+        else:
+            assert 'cross' not in row
         minima.append(gap)
     print('FRAME',board,frame,'base',minima[0],'min',min(minima),'at',minima.index(min(minima)),
           'max',max(minima),'shift',max(r['shift'] for r in readings))
     return minima[0]
 
 
-def check(logs, archive, harness):
+def check(logs, archive, harness, margins=False):
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=harness,text=True).strip()=='0e71ea8a15103c89ce9c47b9260db9541e0947a2'
     assert not subprocess.check_output(['git','status','--porcelain'],cwd=harness)
     for folder in ('task0032','task0032-planner','task0032-point5','task0034'):
@@ -57,16 +102,22 @@ def check(logs, archive, harness):
         for board in (SINGLE,CONTROL):
             assert sha256(z.read(board+'/build/Repetier.ino.hex')).hexdigest()==PAIR['EXPECTED'][board]
             assert sha256(z.read(board+'/build/Repetier.ino.elf')).hexdigest()==summary['targets'][board]['elf_sha256']
-    geometry, results = {}, {}
+    geometry, results, targets = {}, {}, {}
     samples = [(f'{SINGLE}-{mode}-{f}-0',SINGLE,mode,f) for mode,f in MODES]
     samples.append((f'{CONTROL}-v2-100-6000-0',CONTROL,'v2-100',6000))
+    if margins:
+        for b in (SINGLE,CONTROL):
+            for f in (5940,5880,5400):
+                if b != SINGLE or f != 5400:
+                    samples.append((f'{b}-v2-100-{f}-0',b,'v2-100',f))
     samples.extend(('latch-'+pin,SINGLE,'v2-100',6000) for pin in ('X42','X44','X45'))
     for label, board, mode, f in samples:
         lines = (logs/label).read_text().splitlines()
         expected = sha256(reserve['replay']['frames'](mode,f)).hexdigest()
         assert lines[0] == f'INPUT {board} {mode} {f} {expected}'
         reports = [json.loads(l[9:]) for l in lines if l.startswith('JUNCTION ')]
-        assert len(reports) in (1,2)
+        phases = [json.loads(l[6:]) for l in lines if l.startswith('PHASE ')]
+        assert len(reports) in (1,2) and len(phases)==len(reports)
         assert [((r['work']['txOrder'] or {}).get('order')) for r in reports] in (
             [None], ['complete-before-store','store-before-complete'])
         if label.startswith('latch-'):
@@ -74,7 +125,8 @@ def check(logs, archive, harness):
         response, = [int(l.split()[3]) for l in (logs/('cut-'+board)).read_text().splitlines()
                      if l.startswith('SERVICE '+board+' response ')]
         block, setup = reserve['service'](36,response)
-        for data in reports:
+        targets[label] = []
+        for data, event in zip(reports, phases):
             assert data['zip']==digest and data['sha']==PAIR['BASE']
             assert data['elf']==summary['targets'][board]['elf_sha256']
             full, body, _ = data['motion']
@@ -95,8 +147,9 @@ def check(logs, archive, harness):
                 budget = ceil(Fraction(10*(reserve['UNIT']+ratio)*block,9*reserve['UNIT']))
                 price = reserve['price'](data,block,setup,ratio,budget)
                 prices.append((budget,price['cap'],price['profileCovered'],price['permilleFree']))
+            targets[label].append(tightest(wire,event))
             print(label,round(body['X_mm_s'],3),round(body['cv8_pct'],3),body['max_us'],wire['fifoSlack'],
-                  wire['worst']['id']//22+1,full['E_net_all'],full['E_back_all'],full['vmax_max'],prices)
+                  targets[label][-1],full['E_net_all'],full['E_back_all'],full['vmax_max'],prices)
         results[label] = reports
     baseline, = results[f'{SINGLE}-v2-100-6000-0']
     for port in ('X42','X44'):
@@ -105,15 +158,31 @@ def check(logs, archive, harness):
         normal, = results[f'{b}-v2-100-6000-0']
         for frame in (34,64,92):
             start = phase(logs/f'{b}-v2-100-6000-{frame}', b, frame)
-            if frame==normal['wire']['worst']['id']//22+1:
+            if [frame]==targets[f'{b}-v2-100-6000-0']:
                 assert start==normal['wire']['fifoSlack']
+    if margins:
+        split_regression(logs/f'{SINGLE}-v2-100-5940-0')
+        for b in (SINGLE,CONTROL):
+            for f in (6000,5940,5880,5400):
+                label = f'{b}-v2-100-{f}-0'
+                frame, = set(targets[label])
+                header = (logs/label).read_text().splitlines()[0]
+                first = phase(logs/'follow'/f'{b}-v2-100-{f}-{frame}',b,frame,expected=header,follow=True)
+                assert all(first == r['wire']['fifoSlack'] for r in results[label])
+        print('8 selected commands with all 22 deadlines, 5120 partial phases PASS')
     print('CASES',len(results),'orders',sum(map(len,results.values())),'partial phases',6*640,'releaseProof=False')
 
 
 if __name__ == '__main__':
-    if not __debug__ or len(sys.argv) not in (4,5):
+    if not __debug__ or len(sys.argv) not in (3,4,5):
         raise SystemExit(__doc__)
-    if len(sys.argv)==5:
+    if len(sys.argv)==3 and sys.argv[1]=='split':
+        split_regression(Path(sys.argv[2]))
+    elif len(sys.argv)==5 and sys.argv[1]=='margins':
+        check(*(Path(x).resolve() for x in sys.argv[2:]), margins=True)
+    elif len(sys.argv)==3:
+        raise SystemExit(__doc__)
+    elif len(sys.argv)==5:
         assert sys.argv[1]=='phase'
         phase(Path(sys.argv[2]),sys.argv[3],int(sys.argv[4]))
     else:

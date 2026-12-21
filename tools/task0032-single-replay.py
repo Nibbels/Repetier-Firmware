@@ -3,6 +3,8 @@
 Only add the RF2000 single-tool layout and pair evidence to the roster.
 The actual code, helper verification, peripheral checks, clocks and
 assertions still run against each image. No X44 pin for Single.
+Append --follow to a phase sweep to check the final two FIFO deadlines
+against the next command's actual arrivals, even across a credit pause.
 """
 from pathlib import Path
 import runpy
@@ -66,8 +68,27 @@ def specialize(root, harness, archive):
     return tools
 
 
+def follow_next(offset):
+    # A full host window may delay the next frame. Stop only after the
+    # next two reads, keeping the original FIFO and overrun assertions.
+    edit(offset, 'len(self.reads)<START+22', 'len(self.reads)<START+24')
+    edit(offset, 'first+50000','first+2000000')
+    edit(offset, 'slack = [(self.frames', """more=self.reads[START+22:START+24]
+    assert len(rows)==22 and len(more)==2 and not self.dropped
+    assert all(r['id']==START+22+i and r['status']==0 for i,r in enumerate(more))
+    assert more[0]['complete']>=rows[-1]['complete']+640
+    assert more[1]['complete']==more[0]['complete']+640
+    cross=[[self.frames[r['id']+2]['complete']-r['readComplete'],r['id'],r['complete'],r['readComplete']] for r in rows[-2:]]
+    assert all(k[0]>0 for k in cross)
+    slack = [(self.frames""")
+    edit(offset, 'result = dict(delay=delay,', """result = dict(cross=cross,following=more[0]['complete'],delay=delay,""")
+
+
 def replay():
-    harness, evidence, board, mode, f, frame = sys.argv[1:]
+    harness, evidence, board, mode, f, frame = sys.argv[1:7]
+    follow = sys.argv[7:] == ['--follow']
+    if follow:
+        assert mode == 'v2-100' and 6 <= int(frame) < 256
     evidence = Path(evidence).resolve()
     archive = evidence.with_suffix('.zip')
     assert board in PAIR['BOARDS']
@@ -90,11 +111,13 @@ def replay():
                 edit(offset, "runpy.run_path(str(Path(__file__).with_name('task0032-xef-burst.py')))['run']()",
                      "runpy.run_path(str(Path(__file__).with_name('task0032-feed-indexed.py')),run_name='__main__')")
                 edit(offset, 'len(sys.argv)!=5 or sys.argv[-2:]', 'len(sys.argv)!=6 or sys.argv[-3:-1]')
+                if follow:
+                    follow_next(offset)
                 runner = offset
             runpy.run_path(str(runner), run_name='__main__')
 
 
 if __name__ == '__main__':
-    if not __debug__ or len(sys.argv) != 7:
+    if not __debug__ or (len(sys.argv) != 7 and sys.argv[7:] != ['--follow']):
         raise SystemExit(__doc__)
     replay()
