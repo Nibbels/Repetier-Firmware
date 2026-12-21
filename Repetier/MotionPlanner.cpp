@@ -77,7 +77,18 @@ struct ShortRun {
             if (count==8 && sample<=rate && reserved<=maximum) return sample;
         }
         if (!sample || !rate) return sample;
-        if (sample>rate) return rate+(sample-rate)/8;
+        if (sample>rate) {
+            uint16_t rise=(sample-rate)/8;
+            // A burst can fill the ring and leave a faster rate in force
+            // long after the producer pauses. Limit recovery on a complete
+            // eight-interval window. Keep shorter windows responsive to
+            // longer chords. rate <= 31250, so the sum fits uint16_t.
+            if (count==8 && queued>=MoveQueue::capacity-8) {
+                const uint16_t cap=(rate+rate/2)/8; // floor(3*rate/16)
+                if (rise>cap) rise=cap ? cap : 1;
+            }
+            return rate+rise;
+        }
         if (queued>=MoveQueue::capacity-8) return rate;
         return rate-(rate-sample)/4;
     }

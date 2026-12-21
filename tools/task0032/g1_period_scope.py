@@ -47,9 +47,9 @@ LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 PLANNER_SOURCE_BY_SCHEMA = {
-    # The change at one requested E step excludes this quarter-step
-    # witness. Check the current planner and recompute actual periods.
-    queue_witness.LOOKAHEAD_SCHEMA: 'f9efe7185492cd7b98799c2176cec1596ab3bfb058699ede890cb94187e5d020',
+    # The quarter-step witness never reaches two primary steps per
+    # admission. The deep refill filter cannot apply. Recompute periods.
+    queue_witness.LOOKAHEAD_SCHEMA: 'a12ffa57325dd66c60916ec7986a286efdde93176cef6826ee1ed7b69152f024',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }

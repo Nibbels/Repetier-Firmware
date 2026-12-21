@@ -258,9 +258,10 @@ PINS = {
     # base E or publication order. No timing or lead transfer here.
     # A short XY window can span a drain. Its local ceiling accounts
     # for the current number of steps before applying the queue reserve.
-    # Both low-fill and supply ceilings still precede publication. Use the
+    # The deep rise limit changes future supply estimates only. Both
+    # low-fill and supply ceilings still precede publication. Use the
     # actual manifest vMax and geometry. No supply, service or timing reuse.
-    'Repetier/MotionPlanner.cpp': 'f9efe7185492cd7b98799c2176cec1596ab3bfb058699ede890cb94187e5d020',
+    'Repetier/MotionPlanner.cpp': 'a12ffa57325dd66c60916ec7986a286efdde93176cef6826ee1ed7b69152f024',
     # Shared rest-cap search, same adjacent endpoints and projections.
     # No assumption of identical foreground timing.
     'Repetier/MotionNumericDomain.h': '340eaeb706825da4275c78063973696fdb613cce0c5bb9d477d716f210ede14f',

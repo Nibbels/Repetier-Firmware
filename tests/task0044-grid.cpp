@@ -715,7 +715,41 @@ static void straight(bool grid,bool pack) {
     std::printf(" valleys=%u ticks=%u\n",valleys,ticks);
 }
 
+static void deepSupplyRise() {
+    // At 1600 steps/s the increase saturates at 300. Check both edges of
+    // the depth boundary and a window shortened by the step budget.
+    ShortRun window{};
+    window.count=8;
+    window.rate=1600;
+    constexpr uint8_t deep=MoveQueue::capacity-8;
+    assert(window.nextRate(6400,deep-1,9000)==2200);
+    assert(window.nextRate(6400,deep,9000)==1900);
+    assert(window.nextRate(6400,MoveQueue::capacity-1,9000)==1900);
+    assert(window.nextRate(3999,deep,9000)==1899);
+    assert(window.nextRate(4000,deep,9000)==1900);
+    assert(window.nextRate(4008,deep,9000)==1900);
+    assert(window.nextRate(1000,deep,9000)==1600);
+    assert(window.nextRate(0,deep,9000)==0);
+    window.count=7;
+    assert(window.nextRate(6400,deep,9000)==2200);
+
+    // Independent wide arithmetic covers every possible prior estimate.
+    window.count=8;
+    for (uint32_t r=1;r<=31250;++r) {
+        window.rate=uint16_t(r);
+        const uint32_t cap=std::max(uint32_t(1),3*r/16);
+        const uint32_t threshold=r+8*cap;
+        for (auto sample : {r,r+1,threshold-1,threshold,threshold+8,uint32_t(31250)}) {
+            if (sample>31250) continue;
+            const auto update=(sample-r)/8;
+            assert(window.nextRate(sample,deep,32000)==r+std::min(update,cap));
+            assert(window.nextRate(sample,deep-1,32000)==r+update);
+        }
+    }
+}
+
 static void supplyWindows() {
+    deepSupplyRise();
     q.clear();
     q.publishTask(QueueTask::Pause);
     auto record=[](unsigned n, uint32_t now) {
