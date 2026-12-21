@@ -8,12 +8,16 @@ interval, direction setup and natural stream completion remain in place.
 Modes 0 baseline, 1 allow +1 at zero lead, 2 either sign at zero lead,
 3 either sign always, 4 either sign during true E-free host travel,
 5 the same for travel over 64 steps, 6 allow +1 regardless of lead.
+7 allow +1 at a positive host segment ending at rest with no lead
+until the next queue activation. 8 allow either sign on unknown DIR.
 These are disposable host overlays. The travel latch models only a normal
 uninterrupted queue. No cancellation, manual moves or fault transitions.
 
 Columns: group, trial, advance, mode, longest and total held X samples,
 pending just before final drain, net E, X edges, forward and reverse E
-including drain, peak lead, ideal motion ticks, Timer0 A calls incl. drain.
+including drain, peak lead, ideal motion ticks, Timer0 A calls incl. drain,
+attempts at rest and balances still positive by next activation (or
+natural end, reported separately).
 """
 from pathlib import Path
 from itertools import product
@@ -33,10 +37,12 @@ def sub(body, old, new):
 
 def owner(body):
     key='class ExtrusionOutput {'
-    body=sub(body,key,'static unsigned testMode, testTravel;\n'+key)
+    body=sub(body,key,'static unsigned testMode, testTravel, testRest, attempts, late, endRest;\n'+key)
     key='        return !advanceEnabled_ || pending >= 2'
     return sub(body,key,"""        if (testMode==1 && !leadSteps_ && pending>0) return true;
         if (testMode==2 && !leadSteps_) return true;
+        if (testMode==8 && !direction_) return true;
+        if (testRest && pending>0 && !leadSteps_) return true;
         if (testMode==6 && pending>0) return true;
         if (testMode==3 || testTravel) return true;
 """+key)
@@ -44,7 +50,13 @@ def owner(body):
 
 def executor(body):
     key='    updateAdvanceSteps(move,entry);'
-    return sub(body,key,'    testTravel=0;\n'+key+"""
+    body=sub(body,key,"""
+    if (testRest) {
+        late+=Printer::extrusionOutput.pendingSteps()!=0;
+        testRest=0;
+    }
+    testTravel=0;
+""" + key+"""
     // Test only. The real drain flag and admission state are undisturbed.
     {
         InterruptProtectedBlock lock;
@@ -59,12 +71,25 @@ def executor(body):
         }
     }
 """)
+    key="    updateAdvanceSteps(move,0);\n    finishMove(move,true);"
+    return sub(body,key,"""    updateAdvanceSteps(move,0);
+    if (testMode==7 && (move.joinFlags&FLAG_JOIN_HOST) && (move.joinFlags&FLAG_JOIN_EXTRUDING)) {
+        InterruptProtectedBlock lock;
+        auto& out=Printer::extrusionOutput;
+        if (out.advanceEnabled() && out.pendingSteps()==1 && !out.leadSteps_) {
+            assert(!testRest);
+            ++attempts;
+            testRest=1;
+            out.armTimer(1);
+        }
+    }
+    finishMove(move,true);""")
 
 
 def fixture(body):
     body=sub(body,'        GCode c;', '        GCode c; c.explicitE=true;')
     body=sub(body,'    primeMotionFixture=true;',"""
-    assert(std::scanf("%u",&testMode)==1 && testMode<=6);
+    assert(std::scanf("%u",&testMode)==1 && testMode<=8);
     unsigned run=0,longest=0,held=0;
     int previous=0;
     auto& out=Printer::extrusionOutput;
@@ -93,14 +118,16 @@ def fixture(body):
         '        e+=((m.dir&8)?1:-1)*m.delta[E_AXIS]*(1+repeat);')
     body=sub(body,'    const auto motionTicks=elapsedCpu;',"""
     const int atEnd=out.pendingSteps();
+    endRest=testRest;
+    testRest=0;
     testTravel=0;
     const auto motionTicks=elapsedCpu;""")
     body=sub(body,'    assert(advance || (!peakLead && !tool.reversePulses));',r"""
     assert(advance || !peakLead);
     assert(!paced && !omitted && !warmups && empty==1);
-    std::printf("held %u %u %u %d %d %u %u %u %d %llu %u\n",testMode,
+    std::printf("held %u %u %u %d %d %u %u %u %d %llu %u %u %u %u\n",testMode,
         longest,held,atEnd,int(e),xyPulseRise[X_AXIS],tool.forwardPulses,tool.reversePulses,
-        peakLead,(unsigned long long)motionTicks,timer0Calls);""")
+        peakLead,(unsigned long long)motionTicks,timer0Calls,attempts,late,endRest);""")
     return body
 
 
@@ -121,6 +148,7 @@ def trials():
             for de in (-1,1):
                 yield 'reverse',adv,[(32,-2),(16,1),(dx,0),(16,de)]
         yield 'release',adv,[(76,3),(305,0),(16,-1)]
+        yield 'initial',adv,[(16,1),(305,0),(16,-1)]
     for adv,dx in product((20,32),(8,16,30,64,65,76,152,305)):
         for de in (1,2,4):
             yield 'deposition',adv,[(dx,de),(dx,0)]*28
@@ -142,7 +170,7 @@ def main():
     if not __debug__:
         raise SystemExit('Python assertions required')
     series=list(trials())
-    jobs=[stimulus(m,a,moves) for _,a,moves in series for m in range(7)]
+    jobs=[stimulus(m,a,moves) for _,a,moves in series for m in range(9)]
     with tempfile.TemporaryDirectory() as temp:
         tmp=Path(temp)
         (tmp/'research').symlink_to(ROOT/'research')
@@ -171,7 +199,7 @@ def main():
     assert len(rows)==len(jobs)
     it=iter(rows)
     for i,(name,adv,moves) in enumerate(series):
-        for mode in range(7):
+        for mode in range(9):
             row=next(it)
             assert mode==row[0]
             assert abs(row[4]-sum(e for x,e in moves))<1
