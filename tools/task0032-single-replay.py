@@ -32,6 +32,7 @@ def specialize(root, harness, archive):
     (root/'research').symlink_to(harness/'research')
     (root/'Repetier').symlink_to(D.parent/'Repetier')
     tools = root/'tools'
+    sys.path.insert(0, str(tools))  # post-run FIFO phase observer
     fixtures = tools/'task0032'
     for name in ('task0032', 'task0032-point5', 'task0032-planner', 'task0034'):
         sys.path.insert(0, str(tools/name))
@@ -51,6 +52,13 @@ def specialize(root, harness, archive):
     old_sha = digest(witness)
     edit(witness, "'RF2000-X44')", "'RF2000-X44','RF2000-Single')")
     edit(tools/'task0032-feed-indexed.py', old_sha, digest(witness))
+    # The per-window CPU ledger also checks its own board roster. Bind it
+    # to the very ELF the stream loader verifies, not a previous X44 file.
+    from zipfile import ZipFile
+    from hashlib import sha256
+    with ZipFile(archive) as z:
+        elf = sha256(z.read('RF2000-Single/build/Repetier.ino.elf')).hexdigest()
+    edit(tools/'task0032-wire-work.py', 'ELF = {', 'ELF = {\n    "RF2000-Single": "'+elf+'",')
     feed = tools/'task0032-feed-margin.py'
     edit(feed, "'RF2000-X44')", "'RF2000-X44','RF2000-Single')")
     edit(feed, '59885aba669f4b4db54c445fd3282ee34936eda3', PAIR['BASE'])

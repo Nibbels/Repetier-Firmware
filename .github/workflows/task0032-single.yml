@@ -4,9 +4,7 @@ on:
     branches: [task/Task0032-rf2000-single]
     paths:
       - '.github/workflows/task0032-single.yml'
-      - 'tools/task0032-single.py'
-      - 'tools/task0032-single-ports.py'
-      - 'tools/task0032-single-replay.py'
+      - 'tools/task0032-single*.py'
 permissions:
   contents: read
 jobs:
@@ -48,3 +46,22 @@ jobs:
           for target in RF2000-Single RF2000-X44; do
             "$RUNNER_TEMP/single/bin/python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$target" startup 0 0
           done
+      - name: Check both heater cuts and sweep both firmware images at frame 34
+        run: |
+          set -euo pipefail
+          python="$RUNNER_TEMP/single/bin/python"
+          probe() {
+            local board="$1"
+            local log="$RUNNER_TEMP/$board-phase"
+            "$python" tools/task0032-single-cut.py "$RUNNER_TEMP/pair.zip" instruments "$board" || return 1
+            "$python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$board" v2-100 6000 34 > "$log" || return 1
+            "$python" tools/task0032-single-check.py phase "$log" "$board" 34 || return 1
+          }
+          probe RF2000-Single &
+          single=$!
+          probe RF2000-X44 &
+          control=$!
+          failure=0
+          wait "$single" || failure=1
+          wait "$control" || failure=1
+          exit "$failure"
