@@ -5,6 +5,10 @@ this script or supply --edges PATH. Each invocation creates a temporary
 overlay and runs edges, phases or the unchanged mixed_refill checks.
 Use ramp-16 witness to compare repeat eligibility against control
 at G1 number 30 in the 64 ms, Advance 20, rotation 2 block phase.
+Use pair-16 to keep the preceding primary limit when the last published
+unpaired move has the same length and its speed falls in the allowable
+range from the original ceiling to the raised one. This is only a hint.
+All actual checks inside storeRepeat are unchanged.
 Use ref for the original sources and control for the same recording
 without a change in rate. All modes preserve the rate observation
 window, paceShortMove, path, feed, axes, acceleration and brake policy.
@@ -34,7 +38,7 @@ import tempfile
 from unittest.mock import patch
 
 
-POLICIES = ('ref','control','boost-8','ramp-8','ramp-16','ramp-32','ramp-64','plain','mid-16')
+POLICIES = ('ref','control','boost-8','ramp-8','ramp-16','ramp-32','ramp-64','plain','mid-16','pair-16')
 FIXTURE = {
     'Repetier/MoveQueue.cpp':'326e0e693f30a2067e45eb2c3ea0b6d23fb4a4e4e095a0b2ff8ad3190241c3f2',
     'research/task0044-lookahead/mixed_refill.py':'dde64416e708cb94249f047a10eefb0d0473f53ff30d0c565cbd2666ee3c28b9',
@@ -119,6 +123,16 @@ void MotionPlanner::trackTail(const PrintLine& m, bool repeat) {
 
 
 def certificate(name):
+    if name=='pair-16':
+        code=certificate('ramp-16')
+        code=change(code,'uint8_t age[4], confidence;', '''uint8_t age[4], confidence;
+    uint8_t priorN;
+    uint16_t priorV;''')
+        code=change(code,'if (enough(depth)) {','''priorN=!repeat && n<=64 ? n : 0;
+        priorV=v;
+        if (enough(depth)) {''')
+        return change(code,'        assert(limit &&','''        if (limit>current && n==priorN && priorV<limit && priorV>=current) limit=priorV;
+        assert(limit &&''')
     if name=='control':
         return COMMON.replace('@policy@','')
     mode, ratio = ('ramp','8') if name=='plain' else name.split('-')
