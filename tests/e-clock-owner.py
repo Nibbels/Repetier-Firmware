@@ -191,7 +191,76 @@ static void checkDirectionResets() {
     }
     std::printf("E direction reset controls: %u actual-owner cases PASS\n", cases);
 }
+
+// Exercise the real direction gate at arm and at compare. A brief
+// excursion to two steps can disappear before DIR is written. After
+// alignment a remaining single step is already eligible.
+static void checkHeldStep() {
+    unsigned cases = 0;
+    for (unsigned phase=0; phase<64; ++phase)
+    for (uint32_t interval : {36u,40u,255u})
+    for (int sign : {-1,1})
+    for (int known : {0,1})
+    for (int action=0; action<7; ++action) {
+        ExtrusionOutput out;
+        TestTimer::init(phase,0);
+        dir=0; pulses=0; signedPulses=0; lastEdge=lastDirection=0;
+        physicalPeriod=interval;
+        out.setStepInterval(interval);
+        out.setAdvanceEnabled(action!=6);
+        if (known) {
+            out.addSteps(-2*sign);
+            settle(out);
+        }
+        const int oldDir=dir, oldNet=signedPulses;
+        const unsigned oldCount=pulses;
+        assert(oldDir==(known ? -sign : 0));
+        out.addSteps(sign);
+        if (action==6) { // Advance off
+            assert(armed()); settle(out);
+            assert(dir==sign && signedPulses==oldNet+sign && !out.pendingSteps());
+        } else {
+            assert(!armed());
+            out.postponeRelaxation();
+            for(unsigned tick=0;tick<256;++tick) {
+                TestTimer::advance(now+16384);
+                out.onIdleTick();
+                assert(!armed() && out.pendingSteps()==sign && dir==oldDir);
+            }
+            assert(out.relaxDelayElapsed() && out.nominalBalanceLocked()==sign);
+            if(action==0) { // opposite input cancels without a pulse
+                out.addSteps(-sign);
+                assert(!armed() && !out.pendingSteps() && pulses==oldCount);
+            } else if(action==1) { // sustained same-sign addition
+                out.addSteps(sign); assert(armed()); settle(out);
+                assert(!out.pendingSteps() && signedPulses==oldNet+2*sign);
+            } else if(action==2) { // explicit drain
+                assert(!out.drain() && armed()); settle(out);
+                assert(out.drain() && !out.pendingSteps() && signedPulses==oldNet+sign);
+            } else if(action==3) { // brief crossings do not force alignment
+                for(unsigned j=0;j<16;++j) {
+                    out.addSteps(sign); assert(armed() && out.pendingSteps()==2*sign);
+                    out.addSteps(-sign); settle(out);
+                    assert(out.pendingSteps()==sign && dir==oldDir && pulses==oldCount);
+                }
+            } else if(action==4) { // once aligned, a singleton can be served
+                out.addSteps(sign);
+                for(unsigned n=0;dir!=sign;++n) {assert(n<8);service(out);}
+                assert(pulses==oldCount && out.pendingSteps()==2*sign);
+                out.addSteps(-sign); settle(out);
+                assert(!out.pendingSteps() && signedPulses==oldNet+sign);
+            } else { // inhibition explicitly discards, not settlement
+                assert(out.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled)==sign);
+                assert(!out.pendingSteps() && !armed() && pulses==oldCount);
+            }
+        }
+        ++cases;
+    }
+    std::printf("E singleton direction controls %u PASS\n",cases);
+}
+
 int main(){
+    checkHeldStep();
     checkStarts();
     checkDirectionResets();
     services=0;TestTimer::accessDelay=12;TestTimer::retainOld=false;TestTimer::eventWinsClear=false;
