@@ -1,5 +1,11 @@
 # Task0032 · Parallele Replays und offene Freigabe
 
+## Integration auf #2977
+
+[Der gemeinsame Lauf mit dem neuen Nachschubfilter](Task0032-filter.md#laufzeit-auf-github) hat die Simulatoränderung übernommen. Die Advance-Prüfung dauerte rund 133 s weniger. Der Hauptjob war in dieser Stichprobe 31 s länger. Die folgenden Abschnitte halten den früheren Vergleich und die damalige Planung fest.
+
+## Stand auf #2976
+
 Drei kleine Änderungen gingen gemeinsam als Fast-forward von [9fba4849](https://github.com/Nibbels/Repetier-Firmware/commit/9fba48490a9ada8f161c5f97c778fcebc15a611c) auf [4e487094](https://github.com/Nibbels/Repetier-Firmware/commit/4e4870942e02e6897d69dd43316d119885a1c26c). Ein Push auf `ai-firmware-review` löste die drei regulären Prüfgruppen aus. Direkter Elternstand af2322448da8d17cd766dcbfc078f059f225465a, Baum ce811ebadb99fe765951a911118f4aa494856c59. Die Firmwarequellen bleiben unverändert.
 
 - [b56dc01b](https://github.com/Nibbels/Repetier-Firmware/commit/b56dc01b45d0f62c9bd61825b6768301c16d7bf8) verteilt elf voneinander unabhängige AVR-Prüfungen auf vier Gruppen. Sie lesen dieselben Bilder und schreiben getrennte Berichte. Vor dem Vier-Board-Lauf für Advance müssen alle Gruppen erfolgreich beendet sein. Fehler wurden lokal in jeden der elf Befehle einzeln eingespeist. Auch bei Umleitung oder Pipeline schlugen alle elf Versuche wie erwartet fehl. Auf den Bildern von #2975 benötigten die Gruppen lokal 153 s gegenüber 365 s seriell. Alle 20 Ausgaben stimmen nach JSON-Vergleich und Ausklammern der Laufzeitzeile im Tool-Motion-Protokoll überein.

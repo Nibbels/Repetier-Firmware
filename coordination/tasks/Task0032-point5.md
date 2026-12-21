@@ -1,5 +1,9 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand auf #2977 am 21. Dezember 2026
+
+[Die neue Nachschubregel und die Vergleiche mit #2976](Task0032-filter.md) ergänzen H1 und H2. Ein einzelner gegenläufiger E-Auftrag bleibt im langen RF1000-Beispiel über 1.540 X-Schritte offen. Der zusätzliche Interruptvergleich bestätigt die heutigen Kosten je Ereignis und lässt die gesamte Timer1-Laufzeit offen. Die Sprungtabellen und 117 direkten Registerschreibstellen je Board stimmen relativ zum Vorgänger überein. Alle sieben offenen Einzelbedingungen je Board bestehen fort. P0 bleibt bei 20 von 48.
+
 ## Stand auf #2976 am 21. Dezember 2026
 
 Das [aktuelle Hostinventar](Task0032-ci-runtime.md) ist bestätigt. Die gemeinsame Prüfung `reviewedHostInventory` ist jetzt erfüllt. Alle sieben offenen Einzelbedingungen je Board bestehen fort. Die [E-Flanken](Task0032-horizon.md) und die [Schrittzeiten bei hoher Belegung](Task0032-step-times.md) ergänzen H1 und H2. Keine Freigabe.
