@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools/task0032'))
 from g1_period_scope import (AX, BOARDS, board_coverage, declared_oracle,
     review_pacing_source, verify_pacing_and_e_rest, authenticated_lookahead_schema,
-    digest, LEGACY_SINGLE_READ_SCHEMA, SINGLE_GUARD_QUEUE_OBSERVER)
+    digest, pacing_expectations, LEGACY_SINGLE_READ_SCHEMA, SINGLE_GUARD_QUEUE_OBSERVER)
 from g1_queue_witness import LOOKAHEAD_SCHEMA
 from printline_layout import QUEUE_CAPACITY
 
@@ -59,6 +59,15 @@ def main():
     oracles, rows = {}, {}
     for board in BOARDS:
         oracle = declared_oracle(ROOT, board)
+        # With two entries the new numerator is constant. The previous
+        # operation order could miss the 250000-cycle threshold by one tick.
+        prior = pacing_expectations(oracle, legacy=True)
+        for axis in ('x', 'e'):
+            assert oracle['pacing'][axis][2]['interval'] == [250000, 250000]
+            assert all(prior[axis][q]['maximum'] == oracle['pacing'][axis][q]['maximum']
+                       for q in range(QUEUE_CAPACITY+1))
+        assert prior['x'][2]['interval'] == [249999, 250000]
+        assert prior['e'][2]['interval'] == [250000 if board=='RF2000v2' else 249999]*2
         # Fixed binary32 policy goldens, including the q9/q10 discontinuity.
         assert [oracle['pacing']['x'][q]['maximum'] for q in range(11)] == [
             21, 43, 64, 84, 103, 122, 141, 159, 177, 194, 1523]

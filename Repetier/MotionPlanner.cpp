@@ -161,9 +161,11 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
 }
 
 static float paceShortMove(float ticks, uint8_t queuedEntries) {
-    // This admission policy stretches short segments while the queue refills.
+    // Interpolate from the time threshold. For depths 2..9 the signed
+    // weight is in [0,1), so binary32 rounding preserves feed order.
+    // The historical startup weights at depths 0 and 1 remain negative.
     if (queuedEntries < MOVE_CACHE_LOW && ticks < LOW_TICKS_PER_MOVE)
-        ticks += (LOW_TICKS_PER_MOVE - ticks) * 3 / (queuedEntries + 1);
+        ticks = LOW_TICKS_PER_MOVE - ((LOW_TICKS_PER_MOVE - ticks) * (queuedEntries - 2)) / (queuedEntries + 1);
     return ticks;
 }
 

@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # The quarter-step witness never reaches two primary steps per
     # admission. The deep refill filter cannot apply. Recompute periods.
-    queue_witness.LOOKAHEAD_SCHEMA: 'a12ffa57325dd66c60916ec7986a286efdde93176cef6826ee1ed7b69152f024',
+    queue_witness.LOOKAHEAD_SCHEMA: 'f605ae95aa912cde195acbcc2383363effb0e1079dcee3e321e328f9607efbcf',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -146,7 +146,11 @@ def declared_oracle(root, board):
             xPeriods=periods, xBoundaryRoots=roots, eMaximum=me,
             eAcceleration=ae, ePeriod=e_periods[0],
             geometryLower=float(lower), geometryUpper=float(upper)))
-    oracle['pacing'] = pacing_expectations(oracle)
+    # Older 24-slot images used the separately rounded time penalty.
+    planner = digest(root/'Repetier/MotionPlanner.cpp')
+    assert planner in PLANNER_SOURCE_BY_SCHEMA.values(), ('unknown pacing source', planner)
+    legacy = planner != PLANNER_SOURCE_BY_SCHEMA[queue_witness.LOOKAHEAD_SCHEMA]
+    oracle['pacing'] = pacing_expectations(oracle, legacy=legacy)
     return oracle
 
 
@@ -238,14 +242,17 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
                 actualImageCallerReviewRequired=True)
 
 
-def pacing_expectations(oracle):
+def pacing_expectations(oracle, *, legacy=False):
     """Enumerate the declared geometry envelope, never observed profile values."""
     from g1_stream_linked import f32
     from advance_arrival import fixed_profile_slots
     def ticks(distance, count):
         value = f32(f32(16000000. * distance) / 10.)
         if count < 10 and value < 250000.:
-            value = f32(value + f32(f32(f32(250000.-value)*3.) / float(count+1)))
+            if legacy:
+                value = f32(value + f32(f32(f32(250000.-value)*3.) / float(count+1)))
+            else:
+                value = f32(250000. - f32(f32(f32(250000.-value)*(count-2)) / float(count+1)))
         # One primary step: the host floor and F_CPU cap are inactive.
         assert 512 < value < 16000000
         return int(value)
