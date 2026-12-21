@@ -65,3 +65,17 @@ jobs:
           wait "$single" || failure=1
           wait "$control" || failure=1
           exit "$failure"
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 78c4bc44597ed8ea0174f674d6e748c8dc36bdff
+          path: production
+          persist-credentials: false
+      - name: Compare both native images with the Arduino pair
+        run: |
+          package="$HOME/.arduino15/packages/arduino"
+          cp -a "$package/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7" "$RUNNER_TEMP/avr-toolchain"
+          boot="$package/hardware/avr/1.8.6/bootloaders/stk500v2/stk500boot_v2_mega2560.hex"
+          "$RUNNER_TEMP/single/bin/python" tools/task0032-single-native.py production "$RUNNER_TEMP/native" \
+            "$RUNNER_TEMP/avr-toolchain/bin" "$boot" "$RUNNER_TEMP/pair.zip" \
+            > "$RUNNER_TEMP/native.log" || { tail -60 "$RUNNER_TEMP/native.log"; exit 1; }
+          tail -5 "$RUNNER_TEMP/native.log"
