@@ -2,6 +2,8 @@
 
 ## Stand auf #2980 am 21. Dezember 2026
 
+**Priorität für den ersten Teststand.** Kleine, begründete Tempoabstriche sind zulässig. Spitzenleistung kann warten. Die [Vorschubvergleiche und zusätzlichen Prüfungen](Task0032-speed-reserve.md) belegen eine bedingte Reserve beim Extruderdienst. Die Fristen für Empfang und Abschaltung bleiben unverändert.
+
 [Die drei regulären Prüfgruppen und der Binärvergleich](Task0032-irq-pacing.md#ci-und-binärvergleich-auf-2980) bestätigen 32 von 48 P0-Bedingungen. Start und Sprungtabellen, die Reihenfolge der terminalen Abschaltung sowie die getrennten Interruptkosten sind für jedes der vier Programme erneut belegt. Vier Punkte je Board bleiben offen. Die [UART-Phasenprüfung](Task0032-irq-pacing.md#was-aus-169-und-93-takten-folgt) erklärt die 76 Takte. Die [Timer0-Grenzen](Task0032-irq-pacing.md#timer0-und-eeprom) setzen bestimmte Bewegungs- und Interruptzustände voraus.
 
 **Punkt 5 bleibt offen.** Für H1 fehlen unter anderem die Grenzen dynamischer E-Rückstände und die endgültige Pulsgruppierung. H2 verlangt den gemeinsamen Zeitnachweis auch für die übrigen zulässigen Lastkombinationen. H3 umfasst die verbleibenden P0-Bedingungen mit unabhängiger Prüfung. Für H4 stehen die abschließende Prüfung der Werkzeuge und die Übergabe aus. Keine Hardwarefreigabe.
