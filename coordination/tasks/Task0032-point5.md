@@ -1,5 +1,13 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand auf #2978 am 21. Dezember 2026
+
+[Die drei regulären Prüfgruppen](Task0032-ci-runtime.md) bestätigen die unveränderten acht Programme und die umfangreicheren Prüfungen des E-Treibers. P0 bleibt bei 20 von 48. H1 bis H4 sind offen.
+
+- [Einzelne E-Schritte und Abschaltpfade](Task0032-service-checks.md) unterscheiden die Wartezeit bis zur Freigabe von der Zeit bis zum ersten Puls. Die seriellen Heizerausgänge und der Stack sind auf zusätzlichen Pfaden geprüft. Die gemeinsame Reaktionszeit und die indirekten Registerzugriffe bleiben offen.
+- [Die unterbrochene Anlieferung](Task0032-restart.md) erklärt die sechs Auffälligkeiten, die zusätzliche X-Lücke und den E-Rückpuls. Der Zeitpunkt, ab dem der Host weiterliefern kann, beeinflusst die Bewertung.
+- [Die umgekehrte Vorschubwirkung](Task0032-low-depth.md) bleibt reproduzierbar. Die Gegenproben mit längeren Fenstern verschlechtern einzelne Folgen. Der geschützte Anfang der Queue, die bisherigen Bewegungsgrenzen und die Übertragungsregeln bleiben erhalten.
+
 ## Stand auf #2977 am 21. Dezember 2026
 
 [Die neue Nachschubregel und die Vergleiche mit #2976](Task0032-filter.md) ergänzen H1 und H2. Ein einzelner gegenläufiger E-Auftrag bleibt im langen RF1000-Beispiel über 1.540 X-Schritte offen. Der zusätzliche Interruptvergleich bestätigt die heutigen Kosten je Ereignis und lässt die gesamte Timer1-Laufzeit offen. Die Sprungtabellen und 117 direkten Registerschreibstellen je Board stimmen relativ zum Vorgänger überein. Alle sieben offenen Einzelbedingungen je Board bestehen fort. P0 bleibt bei 20 von 48.

@@ -1,5 +1,38 @@
 # Task0032 · Parallele Replays und offene Freigabe
 
+## Integration auf #2978
+
+Die drei Änderungen auf `ai-firmware-review` teilen sich einen Push ab `0e99ac9a`. Die Firmwarequellen bleiben gegenüber [#2977](Task0032-filter.md) unverändert.
+
+- [5946092f](https://github.com/Nibbels/Repetier-Firmware/commit/5946092ff51ae548e3987e6b45992afb234fae67) prüft die Freigabe einzelner E-Pulse im tatsächlichen C++-Treiber an 64 Timerphasen. Die 5.376 Kombinationen decken auch vorübergehende Freigaben ab, die vor der Ausrichtung wieder verschwinden. [Annahmen und Grenzen](Task0032-service-checks.md).
+- [c9af2301](https://github.com/Nibbels/Repetier-Firmware/commit/c9af23014d9d17c86687900feec3b08fe6f8f29a) plant weitere Frames im simulierten Host beim Start und nach zurückgegebenem Kredit ein. Dazwischen kann kein zusätzlicher Frame in das Fenster passen. Die Gegenproben vergleichen einzelne und gemeinsam verarbeitete Bestätigungen bei 63 und 127 Byte. Ein lokaler Vergleich mit dem Vorgänger ergab für 256 Fälle an 14.416 Messpunkten identische Zustände und Endberichte.
+- [eaace79a](https://github.com/Nibbels/Repetier-Firmware/commit/eaace79abba59dc0281380fc203ca679cde49797) löst im AVR-Simulator feste Symboladressen einmal je Bild auf. Die Werte werden weiter aktuell aus dem Speicher gelesen. Die Fortschreibung behält die Reihenfolge Timer0, Timer3, Timer5, ADC bei. Die Entscheidung über fällige Interrupts bleibt an derselben Befehlsgrenze.
+
+### Laufzeit und Abdeckung
+
+Die regulären Prüfungen [#2978](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50771137277/job/156673849990), [#1414](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50771137282/job/156673849991) und [#1934](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50771137261/job/156673850559) bestanden auf `eaace79abba59dc0281380fc203ca679cde49797`. Zehn lokale Testprogramme bestanden ebenfalls. Für acht paarweise verglichene Gruppen mit BedMesh und 127 Byte Kredit oder absichtlich überschrittenem Kredit sank die lokale CPU-Zeit von 149,596 auf 141,698 s, um 5,28 %. Zwei der vier Versuche mit überschrittenem Kredit liefen etwas länger. Die acht JSON-Ergebnisse stimmen mit der Referenz überein.
+
+| Abschnitt des Hauptjobs | [#2977](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50758934700/job/156633220584) | #2978 |
+|---|---:|---:|
+| Host einschließlich der vier Builds | ca. 564 s | ca. 488 s |
+| Advance mit vier parallelen Boards | 1.078,793 s | 828,455 s |
+| Erste bis letzte Protokollzeile | 35 min 58 s | 28 min 18 s |
+
+Die beiden Jobs liegen 7 min 40 s auseinander. Schon die Phasen vor der Advance-Prüfung waren unterschiedlich schnell. Der Vergleich lässt offen, wie viel sich bei anderen Runnern wiederholen lässt. Der native Job wartet auf das erste Archiv und läuft teilweise parallel.
+
+Die 258 Hostbefehle und die Namen der 259 Hostprotokolle stimmen überein. Dazu gehören die volle Bewegungs- und Befehlsqueue, geordnete Wiederholung, UART-Überlauf, M112, 328 Fälle für Übergabe und Ringumlauf sowie 144 Notfallfälle in ASCII, V1 und V2. Beide neuen Prüfausgaben stehen im Archiv. Die vier Boards bestehen je 48 Advance-Fälle. Für den Vergleich des vollständigen `linked-advance-debt.json` mit 778.822.680 Byte wurden genau fünf Felder angeglichen. Der Commit und vier neu berechnete SHA-256-Werte der Disassemblierungen unterscheiden sich. In jeder Disassemblierung unterscheidet sich nur der temporäre Pfad der ELF-Datei in der zweiten Zeile. Alle übrigen Bytes im Bericht stimmen überein. SHA-256 vor dem Abgleich für #2977 ist `df713cab9ccb7daee32b6bcbe162d7db16ff29d1012cbc7ece32176aefe701e9`, für #2978 `9913d198a9fd8f0b43201f3313815043f10af03e59e8607ab36ef372f745a742`.
+
+### Herkunft der Programme
+
+Beide ZIP-Dateien wurden heruntergeladen und gegen Größe, SHA-256 und Commit geprüft. Der native Vergleich verweist auf den Digest des ersten Archivs.
+
+- [#2978 · 17427051378](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50771137277/artifacts/17427051378) · 92.171.371 Byte · `b9b56d1bb39769059271a2687595ed6d6f4129e4454e14165d7efee6276c4c58`
+- [#1414 · 17427197108](https://github.com/Nibbels/Repetier-Firmware/actions/runs/50771137282/artifacts/17427197108) · 31.412.598 Byte · `e07451346f42833e132636194c1f26d733c077f9495f87472add29cacde3d928`
+
+Die je 200 Quelleinträge, Größen, sechs Negativkontrollen und fünf nativen Fahrberichte stimmen mit dem Vorgänger überein. Für alle acht ELF-/HEX-Paare gelten die [bereits gesicherten Einzelprüfsummen und Archivpfade](Task0032-filter.md#gesicherte-referenzen). Damit bleiben die gesicherten Bilder von #2977 und #1413 die Langzeitreferenz. Es gibt keine zweite Archivkopie der neuen CI-Pakete.
+
+Auf dem nativen RF1000 von #1414 wurden [die 24 Vorschubfälle und die unveränderte Folge bei F600 mit 38 X-Schritten](Task0032-low-depth.md) sowie [das Schubprofil ab Angebot mit Advance 20](Task0032-restart.md) erneut ausgeführt. Alle Ergebniszeilen nach dem Herkunftskopf sind identisch zu #1413. Die [gemeinsame Freigabe](Task0032-point5.md) bleibt offen. P0 bleibt bei 20 von 48 und `releaseProof=false`.
+
 ## Integration auf #2977
 
 [Der gemeinsame Lauf mit dem neuen Nachschubfilter](Task0032-filter.md#laufzeit-auf-github) hat die Simulatoränderung übernommen. Die Advance-Prüfung dauerte rund 133 s weniger. Der Hauptjob war in dieser Stichprobe 31 s länger. Die folgenden Abschnitte halten den früheren Vergleich und die damalige Planung fest.
