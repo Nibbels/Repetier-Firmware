@@ -12,6 +12,7 @@ import re
 import shlex
 import struct
 from lease_response_bound import compose
+import linked_structure
 
 # Flash, static SRAM, foreground stack, nested IRQ, response clocks.
 REVIEWED_LIMITS = {
@@ -43,8 +44,14 @@ def elf_sections(data):
             for s in sections}
 
 
-def board_checks(board, row, target, sections, recovery):
+def board_checks(board, row, target, elf, recovery):
+    sections = elf_sections(elf)
+    linked = linked_structure.matches(board, row, target, elf)
     review = row["reviewedImageOwnership"]
+    # Only the historical image/ownership review can use the original
+    # three-byte CRT, two terminal contexts and IRQ layout. Unknown ELFs
+    # must not fall through to those counts.
+    historical = review.get("reviewedImageMatched") is True
     fg = row["foreground"]
     irq = {int(v):d for v,d in row["interrupts"].items()}
     mask = row["foregroundMask"]
@@ -71,18 +78,20 @@ def board_checks(board, row, target, sections, recovery):
         "exactReviewedSourceElfMmio": all(review.get(k) is True for k in (
             "reviewedImageMatched","gpioTablesMatched","allocatorSymbolsAbsent",
             "baselineGuardCallersMatched")) and review.get("additionalLifetimeExclusions") is False,
-        "crtAndSwitchTargets": row["crt"]["preMainStackBytes"] == 3
+        "crtAndSwitchTargets": linked_structure.startup(board, row) if linked else (
+            historical and row["crt"]["preMainStackBytes"] == 3
             and not row["crt"]["interruptsEnabledBeforeMain"]
-            and row["crt"]["mainReturnPcAlreadyCounted"] and row["verifiedSwitchTables"] == 16,
+            and row["crt"]["mainReturnPcAlreadyCounted"] and row["verifiedSwitchTables"] == 16),
         "allForegroundAdmissionComponentsClosed":
             mask["unresolvedContexts"] == mask["changedReturnIContexts"] == 0
             and mask["maskedCalleesAllClosed"]
             and all(not r["unknownRestores"] and not r["unclosedMaskedCalls"]
                     and not r["maskedLocalCycles"] for r in mask["rows"])
             and mask["continuousForegroundHeaterResponseCycles"] is not None,
-        "terminalOffDominance": len(mask["terminalHeaterOffContexts"]) == 2
+        "terminalOffDominance": linked_structure.terminal(board, mask) if linked else (
+            historical and len(mask["terminalHeaterOffContexts"]) == 2
             and all(len(c["sites"]) == 2 for c in mask["terminalHeaterOffContexts"])
-            and mask["terminalHeaterOffProof"]["entryToAllLowCycles"] > 0,
+            and mask["terminalHeaterOffProof"]["entryToAllLowCycles"] > 0),
         "allIrqAdmissionComponentsClosed": set(irq) == VECTORS
             and irq[17]["selfMask"]["statePairs"] > 0
             and all(d["unresolvedAdmissionMaskedCycles"] == 0
@@ -119,12 +128,13 @@ def board_checks(board, row, target, sections, recovery):
             and wdr["direct_recovery_transfers"] == 0 and len(wdr_names) == 3
             and "heaterWatchdogEarlyInit" in wdr_names and "main" in wdr_names
             and sum(n.startswith("tryThermalWatchdogFeed(") for n in wdr_names) == 1,
-        "separateThroughputEvidence": irq[17]["ownCpuBodyCycles"] is None
+        "separateThroughputEvidence": linked_structure.inventory(board, irq) if linked else (
+            historical and irq[17]["ownCpuBodyCycles"] is None
             and irq[17]["unresolvedOwnCpuCycles"] == 25
             and all(d["ownCpuBodyCycles"] is not None and d["unresolvedOwnCpuCycles"] == 0
                     for v,d in irq.items() if v != 17)
             and len(irq[22]["eventCostDiagnostic"]["pathClasses"]) == 16
-            and irq[26]["txEventBodyCycles"] == {"emptyRing":54,"byteDelivered":68},
+            and irq[26]["txEventBodyCycles"] == {"emptyRing":54,"byteDelivered":68}),
     }
     return result
 
@@ -185,8 +195,8 @@ def qualify(z, report):
         if board not in REVIEWED_LIMITS:
             continue
         try:
-            sections = elf_sections(z.read(board+"/build/Repetier.ino.elf"))
-            boards[board] = board_checks(board,row,summary["targets"][board],sections,
+            elf = z.read(board+"/build/Repetier.ino.elf")
+            boards[board] = board_checks(board,row,summary["targets"][board],elf,
                 json.loads(z.read(board+"/verification.json")))
         except (KeyError, ValueError, AssertionError, TypeError, struct.error) as e:
             boards[board] = {"analysisError":False, "errorDetail":str(e)}
@@ -229,8 +239,20 @@ def self_test(z, report):
             controls.append((merge, merge, names, commands.replace(token, b"changed", 1)))
     for case in controls:
         assert not reviewed_host_inventory(*case), "unreviewed host inventory accepted"
+    # Exercise the three structural checks even when the independent
+    # ownership and timing checks are still open.
+    count = len(controls)
+    summary = json.loads(z.read("summary.json"))
+    for board, row in report["boards"].items():
+        elf = z.read(board + "/build/Repetier.ino.elf")
+        target = summary["targets"][board]
+        if linked_structure.matches(board, row, target, elf):
+            recovery = json.loads(z.read(board + "/verification.json"))
+            def check(data):
+                return board_checks(board, data, target, elf, recovery)
+            count += linked_structure.self_test(row, check)
     if not gate["releaseProof"]:
-        return len(controls)
+        return count
     mutations = [
         lambda r:r["boards"]["RF2000v2"]["reviewedImageOwnership"].update(reviewedImageMatched=False),
         lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(unresolvedContexts=1),
@@ -258,4 +280,4 @@ def self_test(z, report):
         def read(self,name):
             return z.read(name)
     assert not qualify(MissingHost(),report)["releaseProof"], "missing heater replay accepted"
-    return len(controls) + len(mutations) + 1
+    return count + len(mutations) + 1
