@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Capture RFx000 host replays and four linked AVR resource inventories."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -28,15 +30,23 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def run(directory, name, command, env=None):
+def record_command(directory, name, command):
     command = [str(arg) for arg in command]
     with (directory / "commands.txt").open("a", encoding="utf-8") as log:
         log.write(shlex.join(command) + "\n")
-    path = directory / (name + ".txt")
     print(f"{name}: {shlex.join(command)}", flush=True)
+    return command
+
+
+def capture(directory, name, command, env=None):
+    path = directory / (name + ".txt")
     with path.open("w", encoding="utf-8") as output:
         subprocess.run(command, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, check=True, env=env)
     return path.read_text(encoding="utf-8", errors="replace")
+
+
+def run(directory, name, command, env=None):
+    return capture(directory, name, record_command(directory, name, command), env)
 
 
 def section_sizes(text):
@@ -49,23 +59,53 @@ def section_sizes(text):
             "sram_remaining_before_stack_bytes": 8192 - sram}
 
 
+def host_workers():
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cpus = os.cpu_count() or 1
+    return max(1, min(4, cpus))
+
+
 def host_tests(out):
     host = out / "host"
     host.mkdir()
     cxx = os.environ.get("CXX", "c++")
-    failures = []
-    jobs = [(path.stem, [sys.executable, path]) for path in sorted((ROOT / "tests").glob("*.py"))]
+
+    results = {}
+
+    @contextmanager
+    def checked(name):
+        # Reserve the discovery position before either logging or starting
+        # the process can fail. The parent alone updates the error ledger.
+        results.setdefault(name, None)
+        try:
+            yield
+        except (OSError, subprocess.CalledProcessError) as error:
+            results[name] = f"host/{name}: {error}"
+
+    def serial(name, command):
+        with checked(name):
+            run(host, name, command)
+
+    serial("compiler-version", [cxx, "--version"])
+    # Only the parent appends commands. Each interpreter has a separate log.
+    pending = []
+    with ThreadPoolExecutor(max_workers=host_workers()) as pool:
+        for path in sorted((ROOT / "tests").glob("*.py")):
+            with checked(path.stem):
+                command = record_command(host, path.stem, [sys.executable, path])
+                pending.append((path.stem, pool.submit(capture, host, path.stem, command)))
+        for name, task in pending:
+            with checked(name):
+                task.result()
+
     for stem in ("machine-inactivity", "z-offset"):
         exe = host / (stem + ".exe")
-        jobs += [(stem + "-compile", [cxx, "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                                      ROOT / "tests" / (stem + ".cpp"), "-o", exe]),
-                 (stem, [exe])]
-    for name, command in [("compiler-version", [cxx, "--version"]), *jobs]:
-        try:
-            run(host, name, command)
-        except (OSError, subprocess.CalledProcessError) as error:
-            failures.append(f"host/{name}: {error}")
-    return failures
+        serial(stem + "-compile", [cxx, "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                                   ROOT / "tests" / (stem + ".cpp"), "-o", exe])
+        serial(stem, [exe])
+    return [failure for failure in results.values() if failure]
 
 
 # Experimental flags are opt-in; ordinary captures preserve the pinned recipes.
