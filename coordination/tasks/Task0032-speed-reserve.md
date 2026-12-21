@@ -4,6 +4,8 @@ Stand 21. Dezember 2026. **Entwicklungsentscheidung** – Die letzten Prozent Du
 
 **Keine pauschale Drosselung.** Bei 0,20 mm auf dem RF2000 ist 90 mm/s der günstigste der geprüften Sollwerte für Tempo und Empfang zusammen. Die kleinste beobachtete UART-Reserve steigt von 93 auf 311 Takte, bei leicht höherer mittlerer Geschwindigkeit und einem zusätzlichen E-Rückpuls. 36 mm/s bleibt die langsamere Gegenprobe. Für die kurze 0,0625-mm-Folge decken 45 mm/s die berechnete Extruderreserve auf allen vier Boards schon anhand der geplanten Geschwindigkeitsgrenze ab. Beide Werte sind Vergleichspunkte für die weitere Prüfung. Aus diesen Läufen folgt keine allgemeine Grenze für andere Geometrien, Interruptphasen oder Drucker.
 
+**Ergänzung für den ersten Teststand.** Die Zeile RF2000 in den folgenden Tabellen bezeichnet den regulären Dual-Build. Für [RF2000 mit einem Hotend ohne feste Kühlerzuweisung](Task0032-rf2000-single.md) sind die eigenen Messungen maßgeblich. Die 90 mm/s werden dort nur als Gegenprobe verwendet.
+
 ## Vorschub und tatsächlicher Ablauf
 
 [Versuchsaufbau und Eingaben](Task0032-irq-pacing.md#prüfstände-und-gesicherte-eingaben) wie bisher auf #2979. ELF und HEX jedes Boards stimmen mit #2980 überein. Im Simulator fahren 256 nummerierte Binary-V2-Befehle je 22 Byte mit X und E = X/16. Die Anfahrt N15 kehrt die X-Richtung um. Danach 255 gleich lange Segmente. Der Host bucht die Bytes gegen 127 Byte Kredit und darf maximal fünf volle Befehle gleichzeitig offen haben. Innerhalb eines Befehls bleiben es 640 Takte je Byte. Geändert werden der F-Wert und die zugehörigen Prüfsummen. Kein veränderter Timer und keine künstliche Pause. Bei 0,20 mm laufen 29 und bei 0,0625 mm 23 Temperaturdurchläufe. Das ist simulierte Heizlast.
