@@ -104,3 +104,29 @@ Der erste nicht verworfene Messwert entsteht auf unterschiedlichen Seiten der Se
 - **Zusammenspiel.** Beim 38er-Fall ergibt `short-slot3` im idealisierten Host einen Leerlauf und drei innere Nullziele. `slot3` hat vier und 27, die Referenz einen und zwei. Das ist keine neue AVR-Messung. Im zusätzlichen Vorschubvergleich verursacht die Kombination in 324 Fällen mehr innere Nullziele als die Referenz.
 
 **Folgerung.** Die zeitliche Begrenzung ist für weitere Untersuchungen interessant. Eine breitere Messung allein rechtfertigt keine Änderung. Insbesondere die Zweier-, Dreier- und Fünfergruppen sowie die Grenze zum Messablauf müssen erhalten bleiben. Die nächste Untersuchung sollte die Dauer bis zum Verbrauch der bereits vorbereiteten Bewegungen bei gleichem Füllstand variieren und die Schätzung des Hostnachschubs getrennt halten.
+
+## Gleiche Belegung und gleicher Restweg
+
+[Der Vergleich am nativen RF1000](https://github.com/Nibbels/Repetier-Firmware/blob/161c7af4c817733eb50d9ad28cc4c2fa2881a27d/tools/task0032-prefix-time.py) führt 20 Fälle auf dem unveränderten [Bild #1414](Task0032-ci-runtime.md) aus. Das Programm erwartet den Quellbaum, das native ZIP, dessen SHA-256 und den geprüften Commit. Es gelten die Eingangsbedingungen des ersten Versuchs mit Advance 20. Der letzte G1 hat immer acht X-Schritte bei F3600 und zwei E-Basisschritte. Die Einträge davor variieren in Länge, Fortschritt, Geschwindigkeit und Reihenfolge. Der Nachschubschätzer setzt keine Grenze. Alle Endpositionen und E-Salden stimmen nach dem Abschluss.
+
+Die Zeiten beginnen beim Eintritt in die Vorbereitung des letzten G1. Der Restweg ergibt sich aus den noch ausstehenden X-Flanken. Das erste Nullziel ist die nächste X-Flanke mit Sollrate null. Die letzte Flanke der vorigen Befehle kann wesentlich später liegen. Ein Nullziel ist kein Nachweis eines mechanischen Stillstands.
+
+| Weg vor dem letzten G1 | Offene X-Schritte | Bis zum ersten Nullziel | Bis zur letzten vorigen X-Flanke | Grenze des neuen G1 in Schritten/s |
+|---|---:|---:|---:|---:|
+| 8 bei F3600 | 8 | 55,650 ms | 55,650 ms | 347 |
+| Ende von 512 bei F3600 | 8 | 8,379 ms | 8,379 ms | 347 |
+| Ende von 512 bei F600 | 8 | 8,422 ms | 8,422 ms | 347 |
+| 512 bei F3600 | 512 | 115,010 ms | 115,010 ms | 347 |
+| 512 bei F600 | 512 | 361,864 ms | 361,864 ms | 347 |
+| 8, dann 512 | 520 | 54,080 ms | 170,415 ms | 512 |
+| 512, dann 8 | 520 | 113,411 ms | 142,634 ms | 512 |
+| Viermal 8 | 32 | 50,389 ms | 110,080 ms | 822 |
+| Dreimal 8, dann 512 | 536 | 50,380 ms | 208,240 ms | 822 |
+
+Bei gleicher Belegung und gleichem Restweg kann sich die Zeit bis zum Nullziel um mehr als den Faktor sechs unterscheiden. Die neu geplante Acht-Schritt-Fahrt ist bereits auf 177 Schritte/s begrenzt. Die lange Fahrt mit F3600 hat eine Obergrenze von 9.142 und bremst vor dem Ende. Eine lange vierte Fahrt fügt hier rund 98 ms Gesamtzeit hinzu, während das erste Nullziel fast gleich liegt. Die zwei geschützten Übergänge liegen davor.
+
+**Günstiger Vergleich.** Für eine einzelne Fahrt mit positiver Obergrenze `vMax` entspricht `rest > (vMax >> 5) + 1` einer nominalen Zeit von mehr als 31,25 ms, wenn man das möglicherweise schon angebrochene erste Intervall ausnimmt. Der Test vergleicht den Ausdruck für jede positive 16-Bit-Rate an fünf Stellen mit der Multiplikation in breiter Arithmetik. Die Grenze ist ein Versuchswert aus der [bisherigen Untersuchung](Task0032-horizon.md). Die Prüfung nutzt die beobachteten Flanken. Sie ist keine Laufzeitgarantie für gespeicherte Schrittzähler.
+
+**Alter des Messwerts.** Bei 9.142 Schritten/s reichen rechnerisch 287 Restschritte für diesen Vergleich. Im Fall `crossing` sind bei der Vorbereitung genau 287 offen, bei Veröffentlichung nur noch 279. Dazwischen liegen 18.556 Takte. Das Ergebnis kippt von wahr auf falsch. Wegen der Bremsung dauert die Fahrt bei der Veröffentlichung tatsächlich noch 61,494 ms. Der Vergleich kann also vorsichtig ausfallen. Die Nachbarn `before` und `after` bleiben jeweils auf derselben Seite der Grenze.
+
+Für eine mögliche Änderung die [durchgehende Fahrzeit](../../docs/motion-timing.md#querying-buffered-motion) nur bis zur nächsten Unterbrechung werten. Die Wirkung einer möglichen Lockerung beginnt erst beim neu geplanten G1. Deshalb zusätzlich die noch veränderbaren Einträge nach dem geschützten Anfang prüfen. Wiederholungen, Aufgaben zwischen den Fahrten, gruppierte Pulse und die Zeit vom Ablesen bis zur Veröffentlichung brauchen eine eigene Prüfung. Keine allgemeine Freigabe über eine feste Schrittzahl und keine neue Abfrage im Interrupt.
