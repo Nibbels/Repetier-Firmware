@@ -9,6 +9,9 @@ The linked division and downstream code do run with the substituted value.
 Optional --slow uses the 38-step F600 control at 20 ms plus 150 ms every
 eight offers. Its nominal move duration is already above the low-fill knee.
 Only the zero-depth preparation can bind any of these projected floors.
+For --slow, supplyRows records the later depth and clock reads during
+recordSupply, then checks the window and rate on all 96 publications.
+The depth and rate in rows are still the earlier prepare values.
 Whole frames 4 ms apart plus 80 ms every two. Anchor at the preceding
 offer or publication. No wire, real TX timing, heater, UI or DMS load.
 """
@@ -64,6 +67,24 @@ def make_cpu(base, n, floor, slow, pl):
             assert not self.calls
             self.calls = Calls(self)
             self.seen = False
+            self.snapshot = []
+
+        def read(self, addr):
+            if (slow and self.collecting and self.estimate is not None
+                    and 'pair' in self.windows and self.publication is None
+                    and addr in (self.count_address, self.clock_ms) and len(self.snapshot)<2):
+                pc = self.timer.instruction
+                if not self.snapshot:
+                    assert addr == self.count_address
+                    size, op, args, _ = self.img.code[pc]
+                    assert (size, op, int(args[1],0)) == (4, 'lds', addr)
+                    assert pc+4 == self.pc and getattr(self,'depth_pc',pc)==pc
+                    self.depth_pc = pc
+                    self.snapshot.append(self.get(addr))
+                else:
+                    assert addr == self.clock_ms
+                    self.snapshot.append(self.get(addr,4))
+            return super().read(addr)
 
         def finish_prepare(self):
             assert self.seen == (self.prepared_depth < 2)
@@ -116,6 +137,49 @@ def make_cpu(base, n, floor, slow, pl):
     return CPU
 
 
+def supply_state(c):
+    tick, rate, steps, axis, count = struct.unpack_from('<IHHBB',c.mem,c.supply)
+    assert axis==0 and 0<=steps<=192 and 0<=count<=8 and 0<=rate<=31250
+    return tick,rate,steps,count
+
+
+def observe_slow(c, previous):
+    # Restricted to this constant 38-step path, single X axis, no deep
+    # queue or age expiry. Record what the image actually published.
+    tick,rate,steps,count = previous
+    depth,now = c.snapshot
+    assert depth < 32 and 0<=now-tick<=1000 and c.estimate['rate']==rate
+    after = supply_state(c)
+    age = now-tick
+    total = steps+38
+    measured = None
+    if not count:
+        expected = (now,0,0,1)
+    else:
+        assert age >= 4
+        seed = not rate and (not depth or (depth==1 and count==1)) and age<=125*count
+        if total<=192 and count<8 and not seed:
+            expected = (tick,rate,total,count+1)
+        else:
+            assert count==8 or depth<14 or rate
+            measured = total*1000//age
+            assert 0<measured<=31250
+            if count==1 and depth==1:
+                assert not rate
+                chosen = measured if measured-measured//8<c.estimate['maximum'] else 0
+            elif not rate or (depth==1 and count==8 and measured<=rate
+                              and rate-rate//8<=c.estimate['maximum']):
+                chosen = measured
+            elif measured>rate:
+                chosen = rate+(measured-rate)//8
+            else:
+                chosen = rate-(rate-measured)//4
+            expected = (now,chosen,0,1)
+    assert after==expected, (previous,c.snapshot,after,expected)
+    return dict(depth=depth,ms=now,measured=measured,start=after[0],
+                rate=after[1],steps=after[2],count=after[3])
+
+
 def run(args):
     tool = Path(__file__).parent
     loader = runpy.run_path(str(tool/'task0032-refill-trace.py'))
@@ -129,7 +193,7 @@ def run(args):
     c,x0 = timed['admission']['warm'](img,20,cpu)
     timer = ledger['observe'](timed['MotionTimer'])(c)
     g1 = timed['G1Input'](img)
-    rows, moves = [], []
+    rows, moves, windows = [], [], []
     anchor = foreground = 0
     frames = sha256()
     def encode(line, fields):
@@ -148,6 +212,8 @@ def run(args):
         offered = c.cy
         distance = (i+1)*n*.0065625
         x,e = x0+distance,distance/25
+        if args.slow:
+            previous = supply_state(c)
         with patch.dict(g1.decode.__globals__, encode_binary_v2_g1=encode):
             start,parsed,_ = g1.decode(c,i+1,x,e,True)
         assert timer.depth<40
@@ -161,6 +227,8 @@ def run(args):
         de = c.get(c.prepared_slot+timed['pl'].PRINT_LINE[1]['delta']+12,4)
         moves.append((n,de))
         assert abs(sum(v for _,v in moves)-e*256)<=.501
+        if args.slow:
+            windows.append(observe_slow(c,previous))
         rows.append([i+1,offered,c.publication,*[c.estimate[k] for k in ('depth','rate','maximum')]])
     admitted = c.cy
     while timer.depth>3:
@@ -181,7 +249,8 @@ def run(args):
         end=c.cy,finalX=xs[-1],maxGap=max(b-a for a,b in zip(xs,xs[1:])),
         empty=len(timer.empty_at)-1,innerZeros=timer.x_completed_rates[len(xs)//10:9*len(xs)//10].count(0),
         reverse=sum(s<0 for _,s in es),peakPending=peak,eNet=round(e*256),
-        rows=rows,releaseProof=False),sort_keys=True))
+        rows=rows,releaseProof=False,
+        **(dict(supplyRows=windows,depthPc=hex(c.depth_pc)) if args.slow else {})),sort_keys=True))
 
 
 if __name__ == '__main__':
