@@ -234,9 +234,9 @@ class WarmTwi:
 
     def advance(self, now):
         assert now >= self.now, ('TWI time reversed', self.now, now)
-        while True:
+        while self.pending or self.status_pending:
             due = [row['cycle'] for row in (self.pending, self.status_pending) if row]
-            if not due or min(due) > now:
+            if min(due) > now:
                 break
             at = min(due)
             self.sensor.advance(at)

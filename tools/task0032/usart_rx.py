@@ -79,9 +79,11 @@ class UsartRx:
 
     def advance(self, cycle):
         assert cycle>=self.last_cycle
-        while self.next_event is not None and self.next_event<=cycle:
+        while True:
             peripheral=self.events[0][0] if self.events else None
             read=self.pending_read[0] if self.pending_read else None
+            if (peripheral is None or peripheral > cycle) and (read is None or read > cycle):
+                break
             if read is not None and (peripheral is None or read<peripheral or
                                       (read==peripheral and not self.peripheral_first)):
                 self.finish_read()

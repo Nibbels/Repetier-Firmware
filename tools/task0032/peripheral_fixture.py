@@ -295,6 +295,8 @@ class WarmPeripherals:
 
     def select(self):
         eligible = self.t0.flags & self.c.mem[0x6e]
+        if not eligible:
+            return None
         return next((v for v in (21, 22, 23) if eligible & VECTOR_BIT[v]), None)
 
     @property

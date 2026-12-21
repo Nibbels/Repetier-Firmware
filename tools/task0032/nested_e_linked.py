@@ -567,12 +567,15 @@ class NestedE:
 
     def boundary(self,pc):
         c=self.c
-        if self.peripherals is not None:self.peripherals.advance(self.now())
-        if self.rx is not None:self.rx.advance(self.now())
-        if self.tx is not None:self.tx.advance(self.now())
+        # These observers sample the same instruction boundary. Dispatch below
+        # can advance the CPU, so later probes still read their own time.
+        now=self.now()
+        if self.peripherals is not None:self.peripherals.advance(now)
+        if self.rx is not None:self.rx.advance(now)
+        if self.tx is not None:self.tx.advance(now)
         mesh=getattr(self.foreground,'mesh_service',None)
-        if mesh is not None:mesh.observe_wire(self.now(),self.tx)
-        if self.foreground is not None:self.foreground.observe_mask(self.now(),c.flag(7))
+        if mesh is not None:mesh.observe_wire(now,self.tx)
+        if self.foreground is not None:self.foreground.observe_mask(now,c.flag(7))
         if self.vector is None and self.foreground is not None:
             self.foreground.boundary(pc)
         if pc is not None and pc in (self.entry_gate,self.cmp_pre_gate,self.cmp_gate):
