@@ -7,6 +7,11 @@ or zero to get a fixed time floor. Use the longer of that floor and t,
 including nominal durations above T to preserve monotonicity at T.
 The slot policies instead use 1..4 times the minimum 512-cycle period
 per primary step as the fixed argument for both floor calculations.
+Prefix a policy with keep- to retain a too-fast first interval for the
+next measurement without publishing it as the initial rate.
+Use half- or bounded- for faster recovery from a low seed once two
+unprotected slots are available, still below reserve depth. Bounded caps
+the rise with the same 3/16 as at high occupancy.
 All other preparations retain the original arithmetic. No AVR timing.
 """
 from pathlib import Path
@@ -15,6 +20,27 @@ import sys
 
 
 def experiment(text, policy):
+    if policy.startswith(('half-', 'bounded-')):
+        recovery, policy = policy.split('-',1)
+        key = '            uint16_t rise=(sample-rate)/8;'
+        assert text.count(key)==1
+        text = text.replace(key, key+'''
+            const bool recovering=count==8 && queued>=4 && queued<reserveDepth;
+            if (recovering) rise=(sample-rate)/2;''')
+        if recovery == 'bounded':
+            key = 'if (count==8 && queued>=MoveQueue::capacity-8) {'
+            assert text.count(key)==1
+            text = text.replace(key,'if (recovering || (count==8 && queued>=MoveQueue::capacity-8)) {')
+    if policy.startswith('keep-'):
+        policy = policy[5:]
+        key = '        supply.rate=supply.nextRate(sample,queued,move.stepProfile.vMax);'
+        assert text.count(key) == 1
+        text = text.replace(key, key+'''
+        if (intervals==1 && queued==1 && sample && !supply.rate) {
+            supply.steps=steps;
+            supply.count=2;
+            return;
+        }''')
     if policy == 'reference':
         return text
     # In all three alternatives the first two floors are at least T.
