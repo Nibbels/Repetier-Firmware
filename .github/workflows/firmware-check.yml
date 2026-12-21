@@ -120,20 +120,40 @@ jobs:
           export PYTHONDONTWRITEBYTECODE=1
           out="$RUNNER_TEMP/firmware-evidence"
           mkdir -p "$out/task0032"
-          python3 tools/task0032/current-ramp-linked.py --evidence "$out" --out "$out/task0032/linked-ramp.json" | tee "$out/task0032/linked-ramp.log"
-          python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$out" --out "$out/task0032/compare-tail.json" | tee "$out/task0032/compare-tail.log"
-          python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out" --out "$out/task0032/linked-energy.json" | tee "$out/task0032/linked-energy.log"
-          python3 tools/task0032/tool-motion-linked.py --evidence "$out" --out "$out/task0032/tool-motion-linked.json" | tee "$out/task0032/tool-motion-linked.log"
-          python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json" | tee "$out/task0032/linked-transport.log"
+          # Four independent groups read the same images and write disjoint
+          # reports. Wait for every group before the four-board debt replay.
           digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
-          python3 tools/task0032/linked-decimal32.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-decimal32.json"
-          cat "$out/task0032/linked-decimal32.json"
-          python3 tools/task0032/linked-fastroot98.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-fastroot98.json"
-          cat "$out/task0032/linked-fastroot98.json"
-          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out" --out "$out/task0032/linked-queue-packs.json" | tee "$out/task0032/linked-queue-packs.log"
-          python3 tools/task0032/current-digitflow-linked.py --evidence "$out" --out "$out/task0032/linked-digitflow.json" | tee "$out/task0032/linked-digitflow.log"
-          python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
-          python3 tools/task0032/current-z-compare-linked.py --z-single --cmp-deadline --prepared-cadence --evidence "$out" --out "$out/task0032/linked-z-chain.json" | tee "$out/task0032/linked-z-chain.log"
+          pids=()
+          (
+            python3 tools/task0032/current-z-compare-linked.py --z-single --cmp-deadline --prepared-cadence --evidence "$out" --out "$out/task0032/linked-z-chain.json" | tee "$out/task0032/linked-z-chain.log"
+          ) &
+          pids+=("$!")
+          (
+            python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out" --out "$out/task0032/linked-energy.json" | tee "$out/task0032/linked-energy.log"
+          ) &
+          pids+=("$!")
+          (
+            python3 tools/task0032/current-ramp-linked.py --evidence "$out" --out "$out/task0032/linked-ramp.json" | tee "$out/task0032/linked-ramp.log"
+            python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$out" --out "$out/task0032/compare-tail.json" | tee "$out/task0032/compare-tail.log"
+            python3 tools/task0032/tool-motion-linked.py --evidence "$out" --out "$out/task0032/tool-motion-linked.json" | tee "$out/task0032/tool-motion-linked.log"
+            python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json" | tee "$out/task0032/linked-transport.log"
+            python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out" --out "$out/task0032/linked-queue-packs.json" | tee "$out/task0032/linked-queue-packs.log"
+            python3 tools/task0032/current-digitflow-linked.py --evidence "$out" --out "$out/task0032/linked-digitflow.json" | tee "$out/task0032/linked-digitflow.log"
+            python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
+          ) &
+          pids+=("$!")
+          (
+            python3 tools/task0032/linked-decimal32.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-decimal32.json"
+            cat "$out/task0032/linked-decimal32.json"
+            python3 tools/task0032/linked-fastroot98.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-fastroot98.json"
+            cat "$out/task0032/linked-fastroot98.json"
+          ) &
+          pids+=("$!")
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          if (( failed )); then exit 1; fi
           python3 tools/task0032/advance-debt-linked.py --evidence "$out" --out "$out/task0032/linked-advance-debt.json" --jobs 4 | tee "$out/task0032/linked-advance-debt.log"
           python3 tools/task0032/joint-chain-window.py --evidence "$out" --out "$out/task0032/joint-chain-window.json"
       - uses: actions/upload-artifact@v7.0.2
