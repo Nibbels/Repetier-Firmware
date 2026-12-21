@@ -21,11 +21,15 @@ with TemporaryDirectory(prefix="rfx-grid-") as tmp:
     (build / "queue.inc").write_text(queue[queue.index("class MoveQueue {"):])
     plan = (fw / "MotionPlanner.cpp").read_text()
     moves = (fw / "MoveQueue.cpp").read_text()
+    defaults = (fw / "RFx000Defaults.h").read_text().splitlines()
+    pacing = [line for line in defaults if line.startswith(("#define MOVE_CACHE_LOW ", "#define LOW_TICKS_PER_MOVE "))]
+    assert len(pacing) == 2
     # Model one admitted logical slot. Reuse production completion,
     # including when to suspend instead of arming a new step from rest.
     (build / "motion.inc").write_text("\n".join((
         moves[moves.index("bool MoveQueue::storeRepeat("):],
-        plan[plan.index("namespace {\nstruct ShortRun"):plan.index("static float paceShortMove(")],
+        *pacing,
+        plan[plan.index("namespace {\nstruct ShortRun"):plan.index("bool MotionPlanner::prepareMove(")],
         plan[plan.index("void MotionPlanner::unfittedRampSteps("):],
         section("StepExecutor::StepClock StepExecutor::stepClocks", "float StepExecutor::nominalFeedrate()"),
         section("static bool queuedBrakeRequested()", "template<uint8_t forQueue>"),

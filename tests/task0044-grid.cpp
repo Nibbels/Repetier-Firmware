@@ -1054,7 +1054,39 @@ static void reference(Path path) {
 
 #include "task0032-ramp.inc"
 
+// Hold the primary geometry and depth fixed. Increasing requested time
+// must not shorten a prepared interval for q >= 2. Compare adjacent
+// binary32 inputs as well as the ideal affine interpolation.
+static void shortMoveOrder() {
+    static_assert(MOVE_CACHE_LOW==10 && LOW_TICKS_PER_MOVE==250000, "review pacing bounds");
+    constexpr float T=LOW_TICKS_PER_MOVE;
+    // The existing startup weights still exceed one below depth two.
+    assert(paceShortMove(14000,0)==722000 && paceShortMove(14000,1)==368000);
+    unsigned checks=0;
+    for (uint8_t depth=2;depth<=MOVE_CACHE_LOW;++depth) {
+        for (unsigned i=1;i<=LOW_TICKS_PER_MOVE;++i) {
+            const float t=float(i);
+            const float before=paceShortMove(std::nextafter(t,0.f),depth);
+            const float at=paceShortMove(t,depth);
+            const float after=paceShortMove(std::nextafter(t,T+1),depth);
+            assert(before<=at && at<=after && at>=t);
+            if (depth==2) assert(at==T);
+            assert(paceShortMove(std::nextafter(t,0.f),depth-1)>=before);
+            assert(paceShortMove(t,depth-1)>=at);
+            const double exact=depth==MOVE_CACHE_LOW ? t : i+3.0*(T-i)/(depth+1);
+            assert(std::fabs(at-exact)<=0.03125);
+            ++checks;
+        }
+    }
+    // Nominal durations of two adjacent binary G1 feed codes on RF1000.
+    const float faster=paceShortMove(16495.9453125f,3);
+    const float slower=paceShortMove(16495.947265625f,3);
+    assert(faster<=slower && 16000000/int(faster/8)>=16000000/int(slower/8));
+    std::printf("Short move order at depths 2..10: %u binary32 triples PASS\n",checks);
+}
+
 int main() {
+    shortMoveOrder();
     rampDifferential();
     for (unsigned path=Straight;path<=Diagonal;++path) reference(Path(path));
     supplyWindows();
