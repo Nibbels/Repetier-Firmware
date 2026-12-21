@@ -1,7 +1,7 @@
 """Measure the tradeoff of joining the second slot in the ideal host only.
 
 Arguments are the 4e487094 fixture checkout, the f3eb2e0e firmware checkout,
-policy (reference, second or lead256), optionally a low-fill group. Without
+policy (reference, second or lead256), optionally a low-fill group or mixed. Without
 a group, emit the 2240 trials of task0032-rise-stops in the same order.
 Temporary instrumentation for synchronized host admissions only. Never
 install these policies. They do not prove reservation, concurrent access,
@@ -45,6 +45,10 @@ def main():
     base, production = map(lambda arg: Path(arg).resolve(), sys.argv[1:3])
     policy = sys.argv[3]
     assert policy in ('reference', 'second', 'lead256')
+    compare(base, production, policy, experiment)
+
+
+def compare(base, production, policy, overlay):
     old = base/'research/task0044-lookahead/trace_replay.inc'
     planner = production/'Repetier/MotionPlanner.cpp'
     assert sha256(old.read_bytes()).hexdigest() == '7d6cf822dba664b9c532cbcceb31db38f931c2bdfa4a224ccc9aae952eccd9c9'
@@ -53,15 +57,25 @@ def main():
     with TemporaryDirectory() as work:
         root = Path(work)
         (root/'tests').symlink_to(production/'tests')
-        (root/'research').symlink_to(base/'research')
+        mixed = sys.argv[4:] == ['mixed']
+        (root/'research').symlink_to((production if mixed else base)/'research')
         (root/'Repetier').mkdir()
         for src in planner.parent.iterdir():
             dst = root/'Repetier'/src.name
             if src == planner:
-                dst.write_text(experiment(planner.read_text(), policy))
+                dst.write_text(overlay(planner.read_text(), policy))
             else:
                 dst.symlink_to(src)
         if len(sys.argv) == 5:
+            if mixed:
+                from unittest.mock import patch
+                # Use the standard limits and matching fixture from production.
+                suite = production/'research/task0044-lookahead'
+                sys.path.insert(0, str(suite))
+                import trace_replay
+                with patch.object(trace_replay, 'ROOT', root):
+                    runpy.run_path(str(suite/'mixed_refill.py'), run_name='__main__')
+                return
             low = runpy.run_path(str(tools/'task0032-low-fill.py'))
             assert sys.argv[4] in (low['SIZES'] | low['UNPRIMED'])
             low['run'](root, sys.argv[4], None)
