@@ -17,6 +17,8 @@ alternative, complete-window alternative and observed rate in primary steps/s,
 then the number of intervals in the sample. zeroAtX uses one-based X pulses.
 maxGapRunning excludes both protected initial exits, starting between the
 first two X pulses of N3. Zero rates are targets, not mechanical stops.
+For intermediate zero targets, stops lists the following G1, its actual
+offer and publication times, queue snapshots and the following X period.
 A busy foreground can delay the offer. No catch-up, wire, RX interrupt, real
 TX drain, heat, UI or DMS load. No hardware or general timing qualification.
 """
@@ -181,6 +183,7 @@ def replay(timed, img, ledger, case, policy, advance=20, overlap=False):
         frames.update(data)
         return data
 
+    offered = []
     offer = 0
     prior = xsum = esum = foreground = waiting = 0
     moves, ends, rises, admissions = [], [], [], []
@@ -190,6 +193,7 @@ def replay(timed, img, ledger, case, policy, advance=20, overlap=False):
             timer.advance_to(due)
         offer = c.cy
         assert offer >= due and offer >= prior
+        offered.append((offer, timer.depth))
         old = state(c)
         with patch.dict(g1.decode.__globals__, encode_binary_v2_g1=frame):
             start, parsed, _ = g1.decode(c, line, x, e, True)
@@ -271,11 +275,24 @@ def replay(timed, img, ledger, case, policy, advance=20, overlap=False):
                              adaptive=ceiling(adaptive), full=ceiling(full)))
     rates = timer.x_completed_rates
     assert len(rates) == len(xs)
+    stops = []
+    for j in range(ends[1], len(xs)-1):
+        if rates[j]:
+            continue
+        i = bisect_left(ends, j+1)
+        assert i >= 2 and ends[i] == j+1
+        when, at_offer = offered[i+1]
+        estimate, at = admissions[i+1]
+        depth = next(n for t, _, n in reversed(timer.queue_events) if t <= xs[j])
+        assert when < at < xs[j+1]
+        stops.append(dict(x=j+1, cycle=xs[j], depth=depth, gap=xs[j+1]-xs[j],
+                          nextLine=i+2, offer=when, atOffer=at_offer,
+                          atPrepare=estimate['depth'], published=at))
     return dict(case=case, policy=policy, frames=256, frameSha256=frames.hexdigest(),
                 geometrySha256=sha256(json.dumps(moves).encode()).hexdigest(),
                 xSteps=xsum, eNet=esum, reverse=len(reverse), reverseAtX=reverse,
                 peakPending=peak, longestSingle=longest,
-                projected=policy in PROJECTIONS, zeroRates=rates.count(0),
+                stops=stops, projected=policy in PROJECTIONS, zeroRates=rates.count(0),
                 zeroAtX=[i+1 for i, v in enumerate(rates) if not v],
                 startEnds=ends[:2], runningZeros=rates[ends[1]:-1].count(0),
                 zeroInner=rates[ends[63]:ends[191]].count(0),
