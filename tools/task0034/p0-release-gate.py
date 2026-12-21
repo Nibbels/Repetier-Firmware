@@ -8,6 +8,8 @@ No optional lifetime pruning or motion throughput assumption is used.
 """
 import hashlib
 import json
+import re
+import shlex
 import struct
 from lease_response_bound import compose
 
@@ -18,7 +20,14 @@ REVIEWED_LIMITS = {
     "RF2000v2": (243292, 6059, 1559, 104, 23329),
     "RF2000-X44": (237726, 5952, 1555, 104, 22740),
 }
-HOST_LOG_INVENTORY = "ab511fb5f19496b76e9063164e6fd3935364c00eaf1c68ba86985de9085ac917"
+# Exact test merges with reviewed positive P0 results. The historical
+# inventory cannot authorize any other image, including a later push.
+HISTORICAL_MERGES = (
+    "69fe79d7fe2a34242281a9f8d64bd1a331e0a6c1",  # #1323
+    "ad56ada4251411d0af5eeadd418c93470cf05605",  # #1327
+)
+HISTORICAL_LOGS = "ab511fb5f19496b76e9063164e6fd3935364c00eaf1c68ba86985de9085ac917"
+HOST_LOG_INVENTORY = "81ff2f310a302efc04d3e3c956f7d44df3f550c1a5b18a9d424d878494517767"
 BOOTLOADER_HEX = "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
 VECTORS = {17, 21, 22, 23, 25, 26, 32}
 
@@ -120,15 +129,54 @@ def board_checks(board, row, target, sections, recovery):
     return result
 
 
+def host_evidence(z):
+    names = sorted(n for n in z.namelist() if n.startswith("host/") and n.endswith(".txt"))
+    commands = z.read("host/commands.txt") if "host/commands.txt" in names else b""
+    return names, commands
+
+
+def reviewed_host_inventory(sha, merge, names, commands):
+    if sha != merge or not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
+        return False
+    digest = hashlib.sha256("\n".join(names).encode()).hexdigest()
+    if merge in HISTORICAL_MERGES:
+        return len(names) == 87 and digest == HISTORICAL_LOGS
+    if len(names) != 259 or digest != HOST_LOG_INVENTORY:
+        return False
+
+    # 253 Python drivers, two C++ compile/run pairs, compiler and command
+    # logs. Match the canonical recipes independently of worker order.
+    try:
+        actual = [shlex.split(line) for line in commands.decode().splitlines()]
+        tests, = [a[1].removesuffix("/bed-mesh.py") for a in actual
+                  if len(a) == 2 and a[1].endswith("/tests/bed-mesh.py")]
+        host, = [a[0].removesuffix("/z-offset.exe") for a in actual
+                 if len(a) == 1 and a[0].endswith("/host/z-offset.exe")]
+    except ValueError:
+        return False
+    if not all(p.startswith("/") and ".." not in p.split("/") for p in (tests, host)):
+        return False
+    fixed = {"compiler-version", "commands"}
+    expected = [["c++", "--version"]]
+    for stem in ("machine-inactivity", "z-offset"):
+        fixed.update((stem, stem + "-compile"))
+        exe = host + "/" + stem + ".exe"
+        expected += [["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                      tests + "/" + stem + ".cpp", "-o", exe], [exe]]
+    stems = {n.removeprefix("host/").removesuffix(".txt") for n in names}
+    expected += [["/usr/bin/python3", tests + "/" + stem + ".py"] for stem in stems - fixed]
+    return sorted(actual) == sorted(expected)
+
+
 def qualify(z, report):
     summary = json.loads(z.read("summary.json"))
-    names = sorted(n for n in z.namelist() if n.startswith("host/") and n.endswith(".txt"))
     shared = {
         "canonicalAllHostAndAvr": summary["host_requested"] is True
             and summary["avr_requested"] is True and summary["build_profile"] == "standard-recovery"
             and "compiler_experiment" not in summary and not summary["failures"]
             and not report["archiveFailures"] and summary["sha"] == report["merge"],
-        "reviewedHostInventory": len(names)==87 and hashlib.sha256("\n".join(names).encode()).hexdigest()==HOST_LOG_INVENTORY,
+        "reviewedHostInventory": summary["host_requested"] is True
+            and reviewed_host_inventory(summary["sha"], report["merge"], *host_evidence(z)),
         "noAdditionalLifetimeExclusions": report["reviewedOwners"] is False,
         "completeBoardSet": set(report["boards"]) == set(summary["targets"]) == set(REVIEWED_LIMITS),
     }
@@ -161,8 +209,28 @@ def qualify(z, report):
 def self_test(z, report):
     """Fail closed on deliberately invalidated evidence, not just green CI."""
     from copy import deepcopy
-    if not qualify(z,report)["releaseProof"]:
-        return 0  # changed images remain diagnostic; no positive fixture
+    gate = qualify(z, report)
+    if not gate["sharedChecks"]["reviewedHostInventory"]:
+        return 0
+    # This gate can be exercised even when independent image reviews are open.
+    names, commands = host_evidence(z)
+    merge = report["merge"]
+    other = "0"*40 if merge in HISTORICAL_MERGES else HISTORICAL_MERGES[0]
+    missing = [n for n in names if n != "host/heater-lease-integrated.txt"]
+    controls = [
+        (merge, merge, missing, commands),
+        (merge, merge, sorted(missing + ["host/commands.txt"]), commands),
+        (merge, merge, sorted(names + ["host/unreviewed.txt"]), commands),
+        (other, merge, names, commands),
+        (other, other, names, commands),
+    ]
+    if merge not in HISTORICAL_MERGES:
+        for token in (b"/usr/bin/python3", b"-Werror", b"/tests/bed-mesh.py", b"/host/z-offset.exe"):
+            controls.append((merge, merge, names, commands.replace(token, b"changed", 1)))
+    for case in controls:
+        assert not reviewed_host_inventory(*case), "unreviewed host inventory accepted"
+    if not gate["releaseProof"]:
+        return len(controls)
     mutations = [
         lambda r:r["boards"]["RF2000v2"]["reviewedImageOwnership"].update(reviewedImageMatched=False),
         lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(unresolvedContexts=1),
@@ -190,4 +258,4 @@ def self_test(z, report):
         def read(self,name):
             return z.read(name)
     assert not qualify(MissingHost(),report)["releaseProof"], "missing heater replay accepted"
-    return len(mutations)+1
+    return len(controls) + len(mutations) + 1
