@@ -19,6 +19,8 @@ static void rampDifferential() {
         q.clear();
         basePulses=0;
         const bool xe=maximum==11428;
+        const bool plateau=maximum==9142;
+        unsigned forced=0, matched=0, atRest=0;
         const uint64_t drop=2*acceleration, ceiling=maximum*maximum;
         uint32_t entry=0;
         for (auto leg : legs) {
@@ -71,16 +73,48 @@ static void rampDifferential() {
                 assert(Timer::queuedRate==root(before) && !clock.epochs);
                 assert(q.active()==m && m->stepsRemaining==int32_t(left));
 
+                if (maximum==10) {
+                    if (index==1 && left<=18) {
+                        // The live target changed. Only one energy is
+                        // reachable and it equals the target just at exit.
+                        assert(scale==1280 && rate==8 && low==high && before>end);
+                        ++forced;
+                        matched+=end==target;
+                    }
+                    if (index==2) {
+                        assert(scale==20480 && !rate);
+                        atRest+=!sum;
+                    }
+                }
+
                 // Commands arrive AFTER this arm. Never recalculate it.
                 // Let the final leg reach the braking envelope, then change
                 // scale and brake while the boundary remains constrained.
-                if (mode && (xe || index==3)) {
+                if (plateau && index==1) {
+                    // G1 43 in the 48-line credit trace. After 23 unchanged
+                    // periods at the exit limit, the live scale must win.
+                    if (left==41) {
+                        assert(before==end && end==exit && end==83576164);
+                        Printer::digitCompensation.scale=1034;
+                    }
+                    if (left==40) assert(clock.peak==9116);
+                    if (left==26) Printer::digitCompensation.scale=0;
+                } else if (maximum==1024) {
+                    // Both endpoints of the first arm after the join have
+                    // root 1000. Reusing its period must not freeze energy.
+                    if (!index && left==1) Printer::digitCompensation.scale=1048;
+                    if (index==1 && left==16) assert(before==1001280 && end==1000440);
+                    if (index==1 && left==15) assert(end==1000000);
+                } else if (mode && !plateau && (xe || index==3)) {
                     const uint16_t scales[]={0,20480,1025,4096,1024,0};
                     const bool vary=left>1 && (exit || left<=110);
                     Printer::digitCompensation.scale=vary ? scales[(left/3)%6] : 0;
                     if (!exit && left<=110) assert(end==cap);
                 }
-                const bool request=mode>=2 && (xe ?
+                if (maximum==10 && index==1 && left<=19)
+                    Printer::digitCompensation.scale=left==1 ? 20480 : 1280;
+                const bool request=mode>=2 && (plateau ?
+                    (index==2 && left<=480 && !resumed) : xe ?
                     (!index && left<=452 && left>300 && !resumed) ||
                     (!exit && left==104) : (index==3 && left==4));
                 Printer::printJob.stop=request && mode==2;
@@ -102,6 +136,7 @@ static void rampDifferential() {
             }
             ++index;
         }
+        if (maximum==10) assert(forced==18 && matched==1 && atRest==28);
         assert(!before && !q.count() && !q.active() && !Timer::queuedRate);
         Printer::digitCompensation.scale=0;
         HAL::allowInterrupts();
@@ -119,12 +154,21 @@ static void rampDifferential() {
         path(2000,6250,{{80,1000000,false},{5,1000000,true},{6,1000000,false},
             {6,950000,true},{6,1000000,true},{80,0,false}},mode);
     }
+    // Enter at full speed, change scale, brake from steady cruise and
+    // re-arm from rest. The last leg only permits reuse above the horizon.
+    for (unsigned mode=2;mode<=4;++mode)
+        path(9142,228570,{{512,83576164,false},{64,83576164,false},
+            {512,83576164,false},{512,0,false}},mode);
+    path(1024,420,{{1192,1001280,false},{16,1001280,true},{1192,0,false}},0);
     // Horizon 2. At remaining == 2 a second acceleration would leave
     // insufficient room for the final stop. One more slot permits it.
     path(2000,1000000,{{3,0,false}},0);
     path(2000,1000000,{{4,0,false}},0);
     path(1,1,{{3,0,false}},0);
     path(31250,1023999999,{{7,0,false}},0);
-    assert(paths==19 && resumes==6);
+    // Change scale on a forced descent to 8 squared, then activate
+    // a sub-unit target. Zero-to-zero slots use the new period floor.
+    path(10,1,{{50,100,false},{24,64,false},{60,0,false}},0);
+    assert(paths==24 && slots==26186 && joins==63 && resumes==9);
     std::printf("PASS %u ramp paths, %u slots, %u joins, %u re-arms\n",paths,slots,joins,resumes);
 }

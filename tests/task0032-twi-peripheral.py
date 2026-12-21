@@ -154,26 +154,81 @@ def status_bit_boundaries():
         assert sensor.byte(2, end+1, end+1441)['value'] == 0x1c
 
 
-def x44_status_bit_overlap():
-    # #2946. Conversion 1 completes 43 clocks into the first status bit.
-    edge = (2079957, 2080000, 2081397)
-    rejects('ADS completion overlaps', lambda:read_frame(WarmTwi(), 2075456))
+def status_bit_overlap(at_start, edge, poll_busy):
+    from twi_peripheral import AdsStatusOverlap
+    start, ready, end = edge
+    try:
+        read_frame(WarmTwi(), at_start)
+    except AdsStatusOverlap as collision:
+        assert collision.args[1] == edge
+    else:
+        raise AssertionError('missing ambiguous ADS status')
+
     for order, value, identity in (('busy', 0x9c, 0), ('ready', 0x1c, 1)):
         sensor = SingleShotAds(status_bit=(edge, order))
         m = WarmTwi(sensor=sensor)
-        at, status_bytes = read_frame(m, 2075456)
+        at, status_bytes = read_frame(m, at_start)
         assert status_bytes == [0x7f, 0xff, value]
         data = m.transactions[0]['received']
         assert [b['resultId'] for b in data] == [0, 0, identity]
         assert data[2]['statusBitOrder'] == order
         assert (data[2]['byteStart'], data[2]['conversionReadyCycle'], data[2]['byteComplete']) == edge
+        if poll_busy and order == 'busy':
+            at, poll = read_frame(m, at+80000)
+            assert poll == [0xfb, 0x2e, 0x1c]
+            assert [b['resultId'] for b in m.transactions[-1]['received']] == [1,1,1]
         _, fresh = read_frame(m, at)
         assert fresh == [0xfb, 0x2e, 0x1c]
-        assert [b['resultId'] for b in m.transactions[1]['received']] == [1,1,1]
+        assert [b['resultId'] for b in m.transactions[-1]['received']] == [1,1,1]
         assert len(sensor.completions) == 1
-        assert sensor.completions[0]['readyCycle'] == edge[1]
+        assert sensor.completions[0]['readyCycle'] == ready
+
+        # Choosing the returned status must not advance conversion time
+        # or permit a data-byte overlap without a discard witness.
+        def probe():
+            return SingleShotAds(status_bit=(edge, order))
+        sample = probe()
+        sample.byte(2, start, end)
+        assert sample.pending and sample.result_id == 0 and sample.raw == 32767
+        sample.advance(ready)
+        assert sample.pending is None and sample.result_id == 1 and sample.raw == -1234
+        for index in (0,1):
+            rejects('ADS completion overlaps', lambda:probe().byte(index, start, end))
+        rejects('', lambda:probe().byte(2, start+1, end+1))
     for bad in ((edge,'wrong'), ((edge[0]+1,*edge[1:]),'busy')):
-        rejects('', lambda:read_frame(WarmTwi(sensor=SingleShotAds(status_bit=bad)),2075456))
+        rejects('', lambda:read_frame(WarmTwi(sensor=SingleShotAds(status_bit=bad)),at_start))
+
+
+def staggered_status_orders():
+    # RF1000, 63-byte credit. The three received bytes are not contiguous.
+    # Replay the peripheral ambiguity, without claiming a mesh publication.
+    from usart_tx import replay_store_orders
+    edge = (2079854, 2080000, 2081294)
+
+    def replay(tx):
+        sensor = SingleShotAds(status_bit=(edge, order))
+        data = [sensor.byte(i, start, start+1440) for i, start in
+                enumerate((2064611, 2072307, edge[0]))]
+        sensor.advance(edge[2])
+        assert [b['value'] for b in data] == [0x7f, 0xff, value]
+        assert [b['resultId'] for b in data] == [0, 0, identity]
+        assert data[-1]['statusBitOrder'] == order
+        assert [c['readyCycle'] for c in sensor.completions] == [edge[1]]
+        # Only the busy branch exercises the separate empty-buffer TX tie.
+        if data[-1]['value'] == 0x9c:
+            tx.write(1, 17)
+            tx.write(704, 23)
+            tx.advance(2000)
+        return tx.report()
+
+    for order, value, identity in (('busy', 0x9c, 0), ('ready', 0x1c, 1)):
+        rows = replay_store_orders(replay)
+        if order == 'busy':
+            assert len(rows) == 2 and all(r['wireBytes'] == [17,23] for r in rows)
+            assert {(r['emptyCompletionStore']['cycle'], r['emptyCompletionStore']['order'])
+                    for r in rows} == {(704, 'complete-before-store'), (704, 'store-before-complete')}
+        else:
+            assert len(rows) == 1 and not rows[0]['wireBytes'] and 'emptyCompletionStore' not in rows[0]
 
 
 def faults_and_cancellation():
@@ -400,7 +455,12 @@ def eeprom_control_read_endpoints():
 
 
 if __name__ == '__main__':
-    x44_status_bit_overlap()
+    # X44 #2946 and the earlier #2921 case. Completion is 43 or 51 clocks
+    # into the first status bit. Only the latter models a delayed poll.
+    status_bit_overlap(2075456, (2079957, 2080000, 2081397), False)
+    status_bit_overlap(2075448, (2079949, 2080000, 2081389), True)
+    staggered_status_orders()
+    print('PASS: ADS first status bit at +43, +51 and +146, both orders and branch-specific TX ties')
     for test in (eeprom_control_read_endpoints,ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; optional EEPROM page programming, busy ACK polling and readback; no hardware timing proof')

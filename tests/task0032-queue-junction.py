@@ -244,7 +244,48 @@ static void check(const PrintLine& p,const PrintLine& n,const Geometry& a,const 
         assert(jump[3]<=eJerk+1e-5);
     }
 }
+
+static void projectionCases(){
+    unsigned compared=0;
+    auto compare=[&](PrintLine p,PrintLine n){
+        PrintLine refP=p,refN=n;
+        referenceJunction(refP,refN);
+        const uint16_t out=MotionPlanner::limitJunction(p,n,uint32_t(p.stepsRemaining));
+        assert(out==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart);
+        assert(!p.stepProfile.vEnd && !n.stepProfile.vEnd);
+        ++compared;
+    };
+    // Exactly 2*a*n == 8000^2. Change just one prepared operand at a
+    // time. Even one ULP of the inverse changes the quantized entry.
+    const PrintLine p=make({{32,0,0,4}},8000,1000000);
+    compare(p,p);
+    PrintLine n=p;
+    --n.stepProfile.vMax; compare(p,n);
+    n=p; n.lookahead.invFullSpeed=std::nextafter(p.lookahead.invFullSpeed,0.f); compare(p,n);
+    n=p; --n.lookahead.accelerationPrim; compare(p,n);
+    n=p; --n.stepsRemaining; compare(p,n);
+
+    // Same projection and envelope with real changes in direction and
+    // material demand. The XY, Z and E budgets must still be applied first.
+    assert(compared==5);
+    const unsigned boundaries=compared;
+    for(int32_t length:{1,24,32,64,INT32_MAX})
+    for(unsigned maximum:{1u,12u,3824u,3825u,9142u,31250u})
+    for(unsigned accel:{62u,228570u,1023999967u})
+    for(unsigned mask=0;mask<16;++mask){
+        Geometry a{{length,length/2,length/4,length/8}},b=a;
+        for(unsigned axis=0;axis<3;++axis)if(mask&(1u<<axis))b.steps[axis]*=-1;
+        if(mask&8)b.steps[3]=0;
+        const PrintLine prev=make(a,maximum,accel),next=make(b,maximum,accel);
+        assert(prev.lookahead.invFullSpeed==next.lookahead.invFullSpeed);
+        compare(prev,next);
+    }
+    assert(compared-boundaries==1440);
+    std::printf("%u shared projections and five single-boundary cases PASS\n",compared-boundaries);
+}
+
 int main(){
+    projectionCases();
     // Independent former binary32 expression. Check every shortcut
     // input below unity, both branch boundaries, and all uint16 maxima.
     using namespace MotionNumericDomain;
