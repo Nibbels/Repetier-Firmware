@@ -3,7 +3,8 @@
 Arguments ROOT NATIVE_ZIP ZIP_SHA256 TESTED_COMMIT. Requires the sibling
 task0032-refill-trace.py and the matching firmware source and timed fixture.
 Each run supplies 0, 1 or 2 same-length F3600 G1 prefixes, then one measured
-G1 with the selected F. Every G1 carries exactly two base E steps. Use linked
+G1 with the selected F. External probes may instead supply explicit prefix
+lengths in X steps. Every G1 carries exactly two base E steps. Use linked
 Binary V2, planning, Timer1 and Timer0 A/overflow. No wire or RX interrupt,
 real TX service, thermal load or unrelated application work. Times are CPU
 cycles. X span measures N-1 observed physical rising edge intervals within
@@ -20,7 +21,7 @@ import sys
 from unittest.mock import patch
 
 
-def measure(timed, img, n, depth, feed):
+def measure(timed, img, n, depth, feed, prefix=None):
     ad, pl = timed['admission'], timed['pl']
     c, x0 = ad['warm'](img, 20, timed['AdmissionCPU'])
     assert c.symget('Printer::extrusionOutput', 1, 4) == 70
@@ -34,8 +35,11 @@ def measure(timed, img, n, depth, feed):
         return encoder(line, dict(fields, f=feed if line == depth + 1 else 3600))
 
     profiles = []
+    lengths = [n]*depth if prefix is None else list(prefix)
+    assert len(lengths)==depth
+    lengths.append(n)
     for line in range(1, depth+2):
-        x, e = x0 + n*line / c.primary_scale, line/128
+        x, e = x0 + sum(lengths[:line]) / c.primary_scale, line/128
         with patch.dict(g1.decode.__globals__, encode_binary_v2_g1=frame):
             start, parsed, _ = g1.decode(c, line, x, e, True)
         c.run(g1.execute, limit=1_000_000)
@@ -44,7 +48,7 @@ def measure(timed, img, n, depth, feed):
         costs, _ = c.costs(start, parsed, timer.foreground_cycle)
         foreground += sum(costs.values())
         r = c.estimate
-        assert r['depth'] == line-1 and r['steps'] == n
+        assert r['depth'] == line-1 and r['steps'] == lengths[line-1]
         assert not r['applied'] and not r['rate'], r
         assert c.get(c.prepared_slot + pl.PRINT_LINE[1]['delta'] + 12, 4) == 2
         assert c.get(c.prepared_slot + pl.V_MAX, 2) == r['maximum']
@@ -53,7 +57,7 @@ def measure(timed, img, n, depth, feed):
     timer.finish()
     assert timer.stopped() and not c.grid.open and not c.grid.expected
     assert c.cy == foreground+timer.irq_cycles+timer.idle_cycles+timer.drain_cycles
-    count = n*(depth+1)
+    count = sum(lengths)
     assert len(timer.x_edges) == count and len(timer.empty_at) == 1
     assert c.symget('Printer::cartesianPlanner', 4) == 1000 + count
     for i in [0, 8]:

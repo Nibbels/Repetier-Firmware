@@ -3,10 +3,11 @@
 Pass ROOT NATIVE_ZIP ZIP_SHA256 TESTED_COMMIT. By default the two replay
 drivers are siblings of this file. Override their directory with --tools.
 Use --arithmetic alone for the scalar checks. Each witness changes the
-positive Binary V2 feed by one binary32 step. Prefixes use F3600. All
+positive Binary V2 feed by one binary32 step. Prefixes use F3600. Except where stated,
 moves have eight X steps and two E base steps, on a warm RF1000 at L20.
-The unchanged image runs with q=2..8. At q=9 the prefix learns a supply
-rate and the timed observer assumes F3600, so q=9 is arithmetic only.
+For q=9 the first of nine prefixes has 65 X steps so the short-command
+estimator starts afresh at the second. Its rate must stay zero throughout
+preparation of the measured G1. The linked supply logic stays active.
 No physical wire, RX interrupt, real TX service, heater, DMS or UI.
 The pinned MotionPlanner source selects the expected rounding. The native
 loader checks the entire source manifest and the archive digest separately.
@@ -131,8 +132,10 @@ def main():
         result = dict(depth=q,firstBits=hex(bits),feed=feeds,nominal=ticks,
                       legacy=old,legacyRate=[first,second],reordered=new,
                       reorderedRate=[rate(t) for t in new])
-        if not args.arithmetic and q<9:
-            a,b = [measure(timed,img,N,q,f) for f in feeds]
+        if not args.arithmetic:
+            prefix = ([65]+[N]*8) if q==9 else [N]*q
+            a,b = [measure(timed,img,N,q,f,prefix) for f in feeds]
+            result['prefixSteps'] = prefix
             assert a['prior']==b['prior']
             result['linkedRate'] = [a['vMax'],b['vMax']]
             assert result['linkedRate']==result[key], result
