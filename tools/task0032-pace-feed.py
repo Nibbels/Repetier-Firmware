@@ -22,9 +22,10 @@ def cases(group):
         yield 'unprimed',n,feed,delay,count,gap,'straight',20
 
 
-def main(base,root,policy):
+def main(base,root,policy,overlay=None):
     tools = Path(__file__).parent
-    pace = runpy.run_path(str(tools/'task0032-pace-floor.py'))
+    if overlay is None:
+        overlay = runpy.run_path(str(tools/'task0032-pace-floor.py'))['experiment']
     low = runpy.run_path(str(tools/'task0032-low-fill.py'))
 
     def stimulus(case):
@@ -46,7 +47,7 @@ def main(base,root,policy):
         for src in planner.parent.iterdir():
             dst=tmp/'Repetier'/src.name
             if src==planner:
-                dst.write_text(pace['experiment'](src.read_text(),policy))
+                dst.write_text(overlay(src.read_text(),policy))
             else:
                 dst.symlink_to(src)
         with patch.dict(low['run'].__globals__, cases=cases,stimulus=stimulus,UNPRIMED={'burst':2880}):
