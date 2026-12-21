@@ -9,6 +9,12 @@ permissions:
   contents: read
 jobs:
   compare:
+    # Each worker verifies the same source trees and both pinned application
+    # images before starting. Keep the 45-minute limit per worker.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [linked, timing, balance]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -40,19 +46,24 @@ jobs:
           python3 tools/task0032-single.py build "$RUNNER_TEMP/pair" > "$RUNNER_TEMP/build.log" || { tail -100 "$RUNNER_TEMP/build.log"; exit 1; }
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single.py reports "$RUNNER_TEMP/pair"
       - name: Check accessory initialization, case fan, assigned cooler and linked restart
+        if: matrix.suite == 'linked'
         run: python3 tools/task0032-single-ports.py "$RUNNER_TEMP/pair"
       - name: Verify the two linked startup paths
+        if: matrix.suite == 'linked'
         run: |
           for target in RF2000-Single RF2000-X44; do
             "$RUNNER_TEMP/single/bin/python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$target" startup 0 0
           done
       - name: Compare linked IRQ control flow and cross-check stack peaks directly on both ELFs
+        if: matrix.suite == 'linked'
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-irq.py "$RUNNER_TEMP/pair.zip" instruments
       - name: Check indirect stores, bounded address ranges and conditional motion pointers
+        if: matrix.suite == 'linked'
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-stores.py "$GITHUB_WORKSPACE/instruments" "$RUNNER_TEMP/pair.zip"
       - name: Check both heater cuts and sweep both firmware images at frame 34
+        if: matrix.suite == 'linked'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/single/bin/python"
@@ -72,6 +83,7 @@ jobs:
           wait "$control" || failure=1
           exit "$failure"
       - name: Bound the first read after 32 frames and sweep the next 18 bytes
+        if: matrix.suite == 'timing'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/single/bin/python"
@@ -91,6 +103,7 @@ jobs:
           wait "$control" || failure=1
           exit "$failure"
       - name: Check one, two and ten percent lower feed at the tightest arrival
+        if: matrix.suite == 'timing'
         run: |
           set -euo pipefail
           check_feed() {
@@ -111,6 +124,7 @@ jobs:
           wait "$control" || failure=1
           exit "$failure"
       - name: Distinguish minimum FIFO margin from maximum read latency at 99 mm/s
+        if: matrix.suite == 'linked'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/single/bin/python"
@@ -118,14 +132,17 @@ jobs:
           "$python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" RF2000-Single v2-100 5940 0 > "$log"
           "$python" tools/task0032-single-check.py split "$log"
       - name: Replay hot delivery pauses and account for every E pulse on both targets
+        if: matrix.suite == 'balance'
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-balance.py instruments "$RUNNER_TEMP/pair"
       - uses: actions/checkout@v7.0.1
+        if: matrix.suite == 'linked'
         with:
           ref: 78c4bc44597ed8ea0174f674d6e748c8dc36bdff
           path: production
           persist-credentials: false
       - name: Compare both native images with the Arduino pair
+        if: matrix.suite == 'linked'
         run: |
           package="$HOME/.arduino15/packages/arduino"
           cp -a "$package/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7" "$RUNNER_TEMP/avr-toolchain"
