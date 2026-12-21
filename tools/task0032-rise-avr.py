@@ -4,8 +4,10 @@ Arguments: ROOT NATIVE_ZIP ZIP_SHA256 TESTED_COMMIT POLICY [CASE ...].
 Replay complete, verified Binary V2 frames at RX, with the time from the
 previous publication to the next offer bounded below by the host interval.
 Image policies are raw, adaptive (method 3), and full (3/16 after 8 intervals at depth 32 or higher).
-Only simulate3 overwrites the baseline rate after dispatch to test method 3
-at zero additional cycles. It is an idealized projection, not a build.
+Projection modes overwrite the rate after dispatch at zero additional cycles.
+simulate3 and simulateFull apply alternatives to a raw image. simulateRaw
+removes the limit on a full image. These idealized projections retain the
+executed image's instructions, memory layout and cycle costs.
 Each rising record in the output lists the current line, actual depth at
 recordSupply, previous rate, raw sample, ordinary updated rate, adaptive
 alternative, complete-window alternative and observed rate in primary steps/s,
@@ -26,6 +28,8 @@ import sys
 from unittest.mock import patch
 
 HZ, XY, FEED = 16_000_000, 152.38, 6000
+# Indices of raw, adaptive and full rates in each observation before line tagging.
+PROJECTIONS = {'simulateRaw': 3, 'simulate3': 4, 'simulateFull': 5}
 CASES = {
     # Initial interval, subsequent interval, pause, earlier pause offset, us.
     'alternating': (8000, 2500, 150000, 1),
@@ -131,7 +135,8 @@ def observe(c, old, policy):
         capped = rate + min(change, ceiling)
     # Compute independently of the AVR shift sequence.
     full = min(raw, rate + max(1, 3 * rate // 16)) if depth >= 32 and count == 8 else raw
-    assert actual == dict(raw=raw, adaptive=capped, full=full, simulate3=raw)[policy], (
+    assert actual == dict(raw=raw, adaptive=capped, full=full, simulate3=raw,
+                          simulateFull=raw, simulateRaw=full)[policy], (
         policy, depth, rate, sample, raw, capped, full, actual)
     return [depth, rate, sample, raw, capped, full, actual, count]
 
@@ -206,14 +211,16 @@ def replay(timed, img, ledger, case, policy):
         update = observe(c, old, policy)
         if update:
             rises.append([line, *update])
-            if policy == 'simulate3' and update[3] != update[4]:
+            value = update[PROJECTIONS.get(policy, 6)]
+            if value != update[6]:
+                assert policy in PROJECTIONS
                 # Post-dispatch, before any subsequent admission. Only the
                 # foreground reads this estimator. Retain the real AVR value
                 # in rising[]. No generated code, timing or layout change.
                 before = state(c)
                 assert before[1] == update[6] and not timer.in_irq
-                c.put(c.supply + 4, update[4], 2)
-                assert state(c) == (before[0], update[4], *before[2:])
+                c.put(c.supply + 4, value, 2)
+                assert state(c) == (before[0], value, *before[2:])
     admission = c.cy
     while timer.depth > 3:
         assert timer.next_due() < admission + 9 * HZ
@@ -234,7 +241,7 @@ def replay(timed, img, ledger, case, policy):
         if line == len(moves):
             continue
         row, published = admissions[line]
-        applied = adaptive if policy == 'simulate3' else actual
+        applied = dict(simulate3=adaptive, simulateFull=full, simulateRaw=raw).get(policy, actual)
         assert row['rate'] == applied
         if raw == full == adaptive:
             continue
@@ -259,7 +266,7 @@ def replay(timed, img, ledger, case, policy):
                 geometrySha256=sha256(json.dumps(moves).encode()).hexdigest(),
                 xSteps=xsum, eNet=esum, reverse=len(reverse), reverseAtX=reverse,
                 peakPending=peak, longestSingle=longest,
-                projected=policy == 'simulate3', zeroRates=rates.count(0),
+                projected=policy in PROJECTIONS, zeroRates=rates.count(0),
                 zeroAtX=[i+1 for i, v in enumerate(rates) if not v],
                 startEnds=ends[:2], runningZeros=rates[ends[1]:-1].count(0),
                 zeroInner=rates[ends[63]:ends[191]].count(0),
@@ -283,7 +290,7 @@ def main():
     p.add_argument('archive', type=Path)
     p.add_argument('sha256')
     p.add_argument('commit')
-    p.add_argument('policy', choices=('raw', 'adaptive', 'full', 'simulate3'))
+    p.add_argument('policy', choices=('raw', 'adaptive', 'full', *PROJECTIONS))
     p.add_argument('cases', nargs='*')
     args = p.parse_args()
     if not set(args.cases) <= CASES.keys():
