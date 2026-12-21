@@ -1,8 +1,11 @@
 """Measure rising supply estimates and E direction on a native RF1000 image.
 
-Arguments: ROOT NATIVE_ZIP ZIP_SHA256 TESTED_COMMIT POLICY [CASE ...].
+Arguments: ROOT NATIVE_ZIP ZIP_SHA256 TESTED_COMMIT POLICY [CASE ...] [--advance 0|20] [--overlap].
 Replay complete, verified Binary V2 frames at RX, with the time from the
 previous publication to the next offer bounded below by the host interval.
+With --overlap, measure the interval from the preceding actual frame offer
+instead. The next frame is ready at that deadline or as soon as the foreground
+is free thereafter. No frame backlog is carried into a later interval.
 Image policies are raw, adaptive (method 3), and full (3/16 after 8 intervals at depth 32 or higher).
 Projection modes overwrite the rate after dispatch at zero additional cycles.
 simulate3 and simulateFull apply alternatives to a raw image. simulateRaw
@@ -157,9 +160,9 @@ def measurements(edges, ends):
                 maxDelta1=jump(1), maxDelta8=jump(8))
 
 
-def replay(timed, img, ledger, case, policy):
+def replay(timed, img, ledger, case, policy, advance=20, overlap=False):
     ad, pl = timed['admission'], timed['pl']
-    c, _ = ad['warm'](img, 20, witness(timed['AdmissionCPU']))
+    c, _ = ad['warm'](img, advance, witness(timed['AdmissionCPU']))
     # Match the 10 mm XY origin of the host controls.
     for i in range(2):
         c.symput('Printer::xyMotion', 1524, 4, i*4)
@@ -178,12 +181,15 @@ def replay(timed, img, ledger, case, policy):
         frames.update(data)
         return data
 
+    offer = 0
     prior = xsum = esum = foreground = waiting = 0
     moves, ends, rises, admissions = [], [], [], []
     for line, (interval, x, e) in enumerate(schedule(case), 1):
-        due = prior + interval
+        due = (offer if overlap else prior) + interval
         if c.cy < due:
             timer.advance_to(due)
+        offer = c.cy
+        assert offer >= due and offer >= prior
         old = state(c)
         with patch.dict(g1.decode.__globals__, encode_binary_v2_g1=frame):
             start, parsed, _ = g1.decode(c, line, x, e, True)
@@ -234,6 +240,9 @@ def replay(timed, img, ledger, case, policy):
     xs, es = timer.x_edges, timer.e_edges
     assert len(xs) == xsum and sum(s for _, s in es) == esum
     longest, peak, _ = ledger['audit'](moves, timer.stores, xs, es)
+    if not advance:
+        assert not any(kind == 'lead' for _, kind, _ in timer.stores)
+        assert peak == 1 and len(es) == esum
     reverse = [bisect_left(xs, t) for t, s in es if s < 0]
     assert len(moves) == 256 and timer.empty_at[-1] > prior
     affected = []
@@ -292,6 +301,8 @@ def main():
     p.add_argument('commit')
     p.add_argument('policy', choices=('raw', 'adaptive', 'full', *PROJECTIONS))
     p.add_argument('cases', nargs='*')
+    p.add_argument('--advance', type=int, choices=(0, 20), default=20)
+    p.add_argument('--overlap', action='store_true')
     args = p.parse_args()
     if not set(args.cases) <= CASES.keys():
         p.error('Choose from ' + ', '.join(CASES))
@@ -300,9 +311,10 @@ def main():
     ledger = runpy.run_path(str(tools/'task0032-e-distance.py'))
     timed, img, identity = loader['load'](args)
     assert timed['CPU_HZ'] == HZ
+    identity.update(advance=args.advance, overlap=args.overlap)
     print(json.dumps(identity, sort_keys=True), flush=True)
     for case in args.cases or CASES:
-        print(json.dumps(replay(timed, img, ledger, case, args.policy), sort_keys=True), flush=True)
+        print(json.dumps(replay(timed, img, ledger, case, args.policy, args.advance, args.overlap), sort_keys=True), flush=True)
 
 
 if __name__ == '__main__':
