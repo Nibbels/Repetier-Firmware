@@ -8,9 +8,12 @@ moves have eight X steps and two E base steps, on a warm RF1000 at L20.
 The unchanged image runs with q=2..8. At q=9 the prefix learns a supply
 rate and the timed observer assumes F3600, so q=9 is arithmetic only.
 No physical wire, RX interrupt, real TX service, heater, DMS or UI.
-The alternative is scalar only. No timing or firmware change is inferred.
+The pinned MotionPlanner source selects the expected rounding. The native
+loader checks the entire source manifest and the archive digest separately.
+This is a fixed-depth comparison, not a wire timing or release proof.
 """
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import runpy
@@ -30,6 +33,10 @@ PAIRS = (
     (8, 0x45401f10, 1358, 1357),
     (9, 0x453ee096, 1479, 1478),
 )
+PLANNERS = {
+    'a12ffa57325dd66c60916ec7986a286efdde93176cef6826ee1ed7b69152f024': 'legacyRate',
+    'f605ae95aa912cde195acbcc2383363effb0e1079dcee3e321e328f9607efbcf': 'reorderedRate',
+}
 FLOAT = struct.Struct('<f')
 WORD = struct.Struct('<I')
 
@@ -110,7 +117,8 @@ def main():
         measure = runpy.run_path(str(args.tools/'task0032-pace-avr.py'))['measure']
         timed,img,identity = loader['load'](args)
         assert timed['CPU_HZ']==HZ
-        print(json.dumps(identity,sort_keys=True),flush=True)
+        key = PLANNERS[sha256((args.root/'Repetier/MotionPlanner.cpp').read_bytes()).hexdigest()]
+        print(json.dumps(dict(identity,rateCheck=key),sort_keys=True),flush=True)
     print(json.dumps(dict(boundaryChecks=boundaries(),releaseProof=False)),flush=True)
     for q,bits,first,second in PAIRS:
         feeds = [as_float(bits+k) for k in (0,1)]
@@ -125,7 +133,9 @@ def main():
                       reorderedRate=[rate(t) for t in new])
         if not args.arithmetic and q<9:
             a,b = [measure(timed,img,N,q,f) for f in feeds]
-            assert a['prior']==b['prior'] and [a['vMax'],b['vMax']]==[first,second]
+            assert a['prior']==b['prior']
+            result['linkedRate'] = [a['vMax'],b['vMax']]
+            assert result['linkedRate']==result[key], result
             result['linkedSpan'] = [a['span'],b['span']]
         print(json.dumps(result,sort_keys=True),flush=True)
 
