@@ -61,8 +61,9 @@ def service(z, harness, board, row, code, fg, irq, masks, tables, ins):
     assert len(new['cumulativeForeground'][curve]) == 64
     pending['check'](board,baseline,q,serial,code,pending['cut']['cut_symbols'](z.read(board+'/build/Repetier.ino.elf'),2))
     ranges = [[pc+ins[pc][0],pc+ins[pc][0]+2*len(values)] for pc,values in sorted(tables.items())]
-    paths,_ = advance.linked_compare_paths(z.read(board+'/disassembly.txt').decode(),ranges)
-    advance.review_elapsed_arrival_source(z,board+'/build/sketch/')
+    paths,minimum = advance.linked_compare_paths(z.read(board+'/disassembly.txt').decode(),ranges)
+    assert minimum == 97 and max(p['readThroughClearUpperCycles'] for p in paths) < 64
+    assert advance.review_elapsed_arrival_source(z,board+'/build/sketch/')['reviewed']
     retained, = (p['retainedTarget'] for p in paths if 'retainedTarget' in p)
     admission = advance.pending_admission_upper(q,new)['pendingToSelectionUpperCycles']
     assert admission == advance.pending_admission_upper(q,old)['pendingToSelectionUpperCycles']+3
@@ -70,6 +71,8 @@ def service(z, harness, board, row, code, fg, irq, masks, tables, ins):
     assert retained['readThroughEnableUpperCycles']+response < 255*64
     bounds = runpy.run_path(str(D/'task0032-single-debt.py'))
     assert response == bounds['RESPONSE'][board]
+    timer = runpy.run_path(str(D/'task0032-single-timer.py'))
+    timer['verify'](z,harness/'tools',board,irq,q,new)
     print('DEBT', board, bounds['pause_family'](board), flush=True)
     print('MIXED', board, bounds['mixed_family'](board), flush=True)
     print('SERVICE',board,'response',response,'EECR',len(writes),

@@ -132,7 +132,7 @@ jobs:
           wait "$single" || failure=1
           wait "$control" || failure=1
           exit "$failure"
-      - name: Check sustained extrusion on three linked streams and distinguish the two FIFO extrema
+      - name: Check joint timing and extrusion on five heated streams and distinguish the two FIFO extrema
         if: matrix.suite == 'linked'
         run: |
           set -euo pipefail
@@ -141,15 +141,26 @@ jobs:
           replay() {
             "$python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$@" 0
           }
-          replay RF2000-Single v2-75 4500 | grep '^SUSTAINED ' &
-          short=$!
-          replay RF2000-X44 v2-100 6000 | grep '^SUSTAINED ' &
-          control=$!
+          stream() {
+            local data="$RUNNER_TEMP/$1-$2-$3.log"
+            replay "$@" > "$data" || return 1
+            grep '^SUSTAINED ' "$data" || return 1
+            grep '^JOINT ' "$data"
+          }
+          workers=()
+          for speed in 4500 2700; do
+            stream RF2000-Single v2-75 "$speed" &
+            workers+=("$!")
+          done
+          for board in RF2000-Single RF2000-X44; do
+            stream "$board" v2-100 6000 &
+            workers+=("$!")
+          done
           replay RF2000-Single v2-100 5940 > "$log"
           grep '^SUSTAINED ' "$log"
+          grep '^JOINT ' "$log"
           "$python" tools/task0032-single-check.py split "$log"
-          wait "$short"
-          wait "$control"
+          for worker in "${workers[@]}"; do wait "$worker"; done
       - name: Replay hot delivery pauses and account for every E pulse on both targets
         if: matrix.suite == 'balance'
         run: |

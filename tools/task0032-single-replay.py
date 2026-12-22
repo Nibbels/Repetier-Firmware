@@ -106,6 +106,12 @@ def replay():
             # Inspect the complete trial while activation records and raw
             # pulse times are still present. No change to simulated time.
             debt = str(D/'task0032-single-debt.py')
+            joint = str(D/'task0032-single-joint.py')
+            edit(tools/'task0032-feed-margin.py', "            row=owner['trial'](*args,**kwargs)",
+                 f"""            joint = runpy.run_path({joint!r})
+            with joint['observe'](fade=False) as slots:
+                row=owner['trial'](*args,**kwargs)
+            print('JOINT',board,mode,feed,joint['analyze'](row,slots),flush=True)""")
             marker = "            globals()['verify'](row)"
             edit(tools/'task0032-feed-margin.py', marker, marker + f"""
             check = runpy.run_path({debt!r})['sustained']

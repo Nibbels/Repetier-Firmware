@@ -8,6 +8,7 @@ zero. Only the modal speed of the queued commands changes. The prepared
 three-segment carry-in and the bytes on the wire remain identical.
 """
 from pathlib import Path
+from contextlib import nullcontext
 import json
 import runpy
 import sys
@@ -143,10 +144,13 @@ def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100,
                    c.symget(OUTPUT,1,14), c.mem[0x6e]&2, self.clock.due]
             observed.append(state)
 
+        joint = runpy.run_path(str(D/'task0032-single-joint.py')) if probe is None and feed10 == 100 else None
+
         def replay(tx):
             observed.clear()
             with patch.object(stream,'CreditHost',Late),observe_warmups(resume_at=33 if at==8388554 or feed10!=100 else 34),patch.object(WarmQueue,'begin',begin):
-                row=trial(tx, lf.TailFade(40,grants))
+                with joint['observe'](fade=True) if joint else nullcontext() as slots:
+                    row=trial(tx, lf.TailFade(40,grants))
             heat=lf.common(row)
             stats=lf.analyze(json.loads(json.dumps(row)),board,name)
             h,p,e=(row[k] for k in ('hostCredit','actualPlanner','extrusion'))
@@ -198,6 +202,7 @@ def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100,
                       'net', e['signedPhysicalSteps'], 'releaseProof=false', flush=True)
                 return
             result=dict(window=window,board=board,count=count,at=at,restart=restart,wire=row['inputFrameSha256'],heat=heat,stats=stats,
+                joint=joint['analyze'](row,slots) if joint else None,
                 profiles=profiles,periods=periods,
                 nominal=p['signedNominalXYZ'],actual=p['signedPhysicalXYZ'],e=e,queue=p['countEvents'],resume=observed,
                 ack=h['acknowledgements'],commands=h['commands'],tx=row['actualTx'].get('emptyCompletionStore'),

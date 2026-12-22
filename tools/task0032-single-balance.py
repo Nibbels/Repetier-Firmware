@@ -24,6 +24,7 @@ TIMINGS = ((0, 0), (0, 8000000), (6422282, 8000000), (6422282, 12800000))
 WORST = {'RF2000-Single': (6422182, 21), 'RF2000-X44': (6422528, 374)}
 SCRIPT = Path(__file__).with_name('task0032-single-resume.py')
 DEBT = runpy.run_path(str(SCRIPT.with_name('task0032-single-debt.py')))
+JOINT = runpy.run_path(str(SCRIPT.with_name('task0032-single-joint.py')))
 
 
 def check(row, key):
@@ -32,6 +33,13 @@ def check(row, key):
     assert row['wire'] == WIRE[count] and row['releaseProof'] is False
     h, s, q, e = (row[k] for k in ('heat', 'stats', 'queue', 'e'))
     assert h['rx'] == s['bytes'] == 18 * count and h['slack'] == s['fifoSlack'] > 0
+    j = row['joint']
+    assert j['rx'] == h['rx'] and j['lease'] == h['lease']
+    assert j['ovf'] == s['ovfAck'] and j['pwm'] == s['pwmRearm'] and j['adc'] > 0
+    assert j['worst'][0] == s['udr'] and j['creditSlack'] >= j['envelopeSlack']
+    assert j['creditSlack'] > 0 and j['releaseProof'] is False
+    if key == ('RF2000-Single', 34, 6422182, 8000000):
+        assert j['creditSlack'] == 21 and j['critical'] == [6423408,576]
     assert h['lease'] > 0 and h['grants'] == (9 if restart == 12800000 else 6)
     assert h['adcReplacement'] == 0 and 0 < s['pwmRearm'] < 4032 and 0 < s['ovfAck'] < 16384
     assert len(row['ack']) == len(row['commands']) == count
@@ -164,7 +172,7 @@ def check(row, key):
     bounds = DEBT['trace'](board, row['profiles'], row['periods'],
                            [(c, g) for c, g in row['x'] if g > 0], e)
     assert max(dt for dt, _ in episodes) < DEBT['pause_family'](board)['signEpochClocks']
-    return dict(net=net, peak=peak, episodes=len(episodes), held=held, debt=bounds, minima=minima,
+    return dict(net=net, peak=peak, episodes=len(episodes), held=held, debt=bounds, minima=minima, joint=j,
                 clocks=max(dt for dt, _ in episodes), rises=max(nx for _, nx in episodes),
                 slack=h['slack'], ovf=s['ovfAck'], pwm=s['pwmRearm'], lease=h['lease'])
 
@@ -223,6 +231,9 @@ if __name__ == '__main__':
     assert windows == 275184
     groups = DEBT['group_controls']()
     assert groups == 525600
+    chains = JOINT['controls']()
+    assert chains == (32768,32768)
+    print('RX opportunity chains and occupancy controls', chains, flush=True)
     print('independent window comparisons', windows, 'grouped', groups, flush=True)
     results = {}
     total = negatives = 0
