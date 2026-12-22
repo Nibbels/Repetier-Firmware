@@ -1,5 +1,11 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand auf #2984 am 22. Dezember 2026
+
+**Punkt 5 bleibt offen.** [Die Abschaltrechnung](Task0032-response-debt.md#abschaltung-der-vier-standardprogramme) ergänzt je Standardprogramm eine P0-Bedingung. [#2984, #1420 und #1940](Task0032-response-debt.md#vier-standardprogramme) sind erfolgreich. P0 bestätigt 40 von 48 Bedingungen. Pro Programm fehlen die vollständige Zuordnung der Schreibzugriffe und die davon abhängige Zeitprüfung bis zur Heizfreigabe. Die [Datumsänderung](Task0032-response-debt.md#datumswechsel-und-bindung-an-das-programm) ist für jedes Programm einzeln geprüft.
+
+[Zwei lückenlos gesendete Befehle nach der Pause](Task0032-response-debt.md#zwei-befehle-ohne-sendelücke) bestätigen 9,8 mm/s als zusätzlichen Prüfpunkt für Solo und X44. Die [Grenze für den Extruderrückstand](Task0032-response-debt.md#e-saldo-mit-wechselndem-vorlauf) gilt für die beschriebenen Folgen und Voraussetzungen. Kein pauschaler Geschwindigkeitsabzug. [H1 bis H4](Task0032-response-debt.md#was-den-abschluss-noch-verhindert) bleiben offen. Keine Hardwarefreigabe.
+
 ## Stand auf #2982 am 21. Dezember 2026
 
 **Punkt 5 bleibt offen.** [Die Standardprüfungen](Task0032-stack-resume.md#vier-standardprogramme) bestätigen 36 von 48 P0-Bedingungen. Der erweiterte Stacknachweis lässt rechnerisch mindestens 565 Byte frei. Die Firmwaredateien der vier Standardprogramme sind je Bauweg unverändert. Drei Bedingungen je Board und die unabhängige Prüfung stehen aus.
