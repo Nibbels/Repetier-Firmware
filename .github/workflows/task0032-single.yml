@@ -62,6 +62,14 @@ jobs:
         if: matrix.suite == 'linked'
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-stores.py "$GITHUB_WORKSPACE/instruments" "$RUNNER_TEMP/pair.zip"
+      - name: Fetch the reviewed register and publication checks
+        if: matrix.suite == 'linked'
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: 0fc2cbc951f9b37ade708c03baea22b35a63c94d
+          path: reviewed
+          sparse-checkout: tools/task0034
+          persist-credentials: false
       - name: Check both heater cuts and sweep both firmware images at frame 34
         if: matrix.suite == 'linked'
         run: |
@@ -70,7 +78,8 @@ jobs:
           probe() {
             local board="$1"
             local log="$RUNNER_TEMP/$board-phase"
-            "$python" tools/task0032-single-cut.py "$RUNNER_TEMP/pair.zip" instruments "$board" || return 1
+            "$python" tools/task0032-single-cut.py "$RUNNER_TEMP/pair.zip" instruments "$board" \
+              reviewed "$HOME/.arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin" || return 1
             "$python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$board" v2-100 6000 34 > "$log" || return 1
             "$python" tools/task0032-single-check.py phase "$log" "$board" 34 || return 1
           }

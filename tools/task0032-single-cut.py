@@ -100,7 +100,7 @@ def rearm(harness, board, row, elf, code, progress):
           hex(grant), 'mutations rejected', len(mutations), 'releaseProof=False', flush=True)
 
 
-def analyze(archive, harness, board):
+def analyze(archive, harness, board, *review):
     assert board in PAIR['BOARDS']
     import subprocess
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=harness,text=True).strip() == '0e71ea8a15103c89ce9c47b9260db9541e0947a2'
@@ -167,6 +167,11 @@ def analyze(archive, harness, board):
         row['foregroundMask'] = m
         rearm(harness, board, row, elf, code, progress)
         service(z,harness,board,row,code,fg,irq,masks,tables,ins)
+        if review:
+            reference, tools = review
+            owners = runpy.run_path(str(D/'task0032-single-owners.py'))
+            owners['review'](reference, tools, PAIR, z, board, row, image, symbols, ins, labels,
+                             tables, fg.target, progress, context['owner_fingerprint'](z, board+'/'))
         data = row['interrupts']
         assert data['17']['conditionalOwnCpuBudget']['elfSha256'] == row['hashes']['build/Repetier.ino.elf']
         nested = data['17']['stackBytesIncludingPc'] + max(d['stackBytesIncludingPc'] for v,d in data.items() if v!='17')
@@ -176,6 +181,6 @@ def analyze(archive, harness, board):
 
 
 if __name__ == '__main__':
-    if not __debug__ or len(sys.argv)!=4:
+    if not __debug__ or len(sys.argv) not in (4,6):
         raise SystemExit(__doc__)
-    analyze(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3])
+    analyze(Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3], *map(Path,sys.argv[4:]))
