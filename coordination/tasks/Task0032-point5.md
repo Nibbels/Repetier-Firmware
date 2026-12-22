@@ -1,5 +1,55 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Gemeinsamer Zeitnachweis am 22. Dezember 2026
+
+**H2 für den RF2000 mit einem Hotend.** Der [Vergleich #15](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51017102206) verbindet die Bewegung mit UART, Timer0, ADC, Hauptprogramm und Heizfreigabe. Solo ist das erste Ziel, X44 die Kontrolle. Die [Programme und das Prüfmodell](Task0032-rf2000-single.md#herkunft-und-wiederholung) sind unverändert. Der [Ablauf](https://github.com/Nibbels/Repetier-Firmware/blob/246320f2fb2b6719dc15e8c2dbc05db543e457ae/.github/workflows/task0032-single.yml) bindet die Quellstände und prüft beide Firmwaredateien. Keine Änderung an Tempo oder Puffern.
+
+### Fristen auf der regulären Warteschlange
+
+Die [Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/246320f2fb2b6719dc15e8c2dbc05db543e457ae/tools/task0032-single-timer.py) verwendet den Ablaufgraphen jedes Programms, die Kurve des Hauptprogramms und den [Zuschlag für EEPROM-Zugriffe](Task0032-irq-pacing.md#gegenprobe-mit-zusätzlicher-eeprom-wartezeit). Für die [Schritte innerhalb einer Warteschlange](Task0032-irq-pacing.md#timer0-und-eeprom) gelten die dort angegebenen Voraussetzungen. Dazu zählen eine feste E-Wartezeit von 36 bis 254 Timer-Ticks ohne kurzen Altabschnitt, keine frühere Fristverletzung und keine direkte Bewegung, Pause oder Eigentumsübergabe. Die Rechnung umfasst bereits laufende Interrupts und die Rückkehr aus verschachtelten Aufrufen. Sie berücksichtigt bis zu fünf PWM-Aufrufe einschließlich der Anteile für Tasten, ADC, Kompensation und Heizung.
+
+| Obergrenze in CPU-Takten | Solo | X44 | Frist |
+|---|---:|---:|---:|
+| Timer0-Überlauf bis Quittierung | 14.266 | 14.398 | < 16.384 |
+| COMPB-Flag bis Neusetzen, 0 / 1 / 2 Vorgänger | 3.489 / 3.446 / 1.875 | 3.489 / 3.474 / 1.955 | < 4.032 |
+| COMPA-Flag bis Rückkehr bei eingeschaltetem E-Dienst | 4.225 | 4.253 | [Bedingungen für den E-Dienst](Task0032-response-debt.md#voraussetzungen-und-herleitung) |
+
+Für den Überlauf kommen zum ermittelten Maximum höchstens 28 Takte hinzu. Für die drei COMPB-Fälle sind es 13, 16 und 19 Takte. Auch die Ausschlüsse weiterer Interrupts müssen mit diesen zusätzlichen Kosten gültig bleiben. Beim Solo bleiben 2.118 Takte bis zur Überlauffrist und mindestens 543 bis zur PWM-Frist.
+
+### Empfang während der Bewegung
+
+Die [fünf Druckfolgen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51017102206/job/157507533094) enthalten jeweils 256 Befehle mit 5.632 Byte auf der Leitung. Angegeben sind Sollgeschwindigkeiten in mm/s und Zeitwerte in CPU-Takten bei 16 MHz. Die ersten drei Zeitspalten sind zunehmend genauere Untergrenzen für die Empfangsreserve auf der jeweiligen Ausführung. Die vierte verwendet die tatsächlich beobachteten Ankünfte und rechnet ebenfalls mit zwei unmittelbar folgenden Zeichen. Die letzte Spalte misst die größte zusätzliche Zeit bis zur X-Flanke gegenüber der programmierten Periode.
+
+| Profil, Segment, Soll | Freie Phase | Mit belegten RX-Zeitpunkten | Zusätzlich mit Hostkredit | Beobachtet bei 1.280 Takten | X-Zusatz |
+|---|---:|---:|---:|---:|---:|
+| Solo 0,20 mm, 100 | -150 | -150 | 218 | 301 | 3.062 |
+| Solo 0,20 mm, 99 | 61 | 68 | 214 | 349 | 3.385 |
+| Solo 0,0625 mm, 75 | 92 | 92 | 298 | 410 | 2.594 |
+| Solo 0,0625 mm, 45 | 141 | 141 | 141 | 444 | 1.888 |
+| X44 0,20 mm, 100 | -24 | 25 | 204 | 307 | 3.363 |
+
+Bei allen fünf Läufen blieb die Bewegungswarteschlange bis zum regulären Ende gefüllt. Jede der 37.382 beobachteten X-Flanken einschließlich des vorbereiteten Vorlaufs wurde ihrer Periode zugeordnet. Ab der zweiten Flanke jeder Folge kam keine vor Ablauf der programmierten Periode. Die Spitze der Zusatzzeit beträgt 3.385 Takte bei einem Segmentwechsel. Sie kann bei 99 mm/s größer sein als bei 100 mm/s. Die beiden negativen Tabellenwerte bezeichnen fehlende Deckung der jeweiligen Annahme. Kein Zeichen ging verloren.
+
+Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/246320f2fb2b6719dc15e8c2dbc05db543e457ae/tools/task0032-single-joint.py) betrachtet alle Zeitpunkte, an denen der AVR nach höher priorisierten Interrupts, Sperren und der Pflichtinstruktion nach SEI oder RETI den RX-Vektor wählen kann. Bei anfangs leerem Empfang und mindestens 640 Takten zwischen zwei fertigen Zeichen gilt für den Abstand g zum vorigen Zeitpunkt und die bisherige Wartezeitgrenze D die folgende Rechnung.
+
+1. War der vorige Zeitpunkt frei, kann das nächste Zeichen frühestens einen Takt später fertig geworden sein. Die Wartezeit ist höchstens §g − 1§. Wurde dort ein Zeichen bedient, sind es höchstens §D + g − 640§. Die erste Spalte nimmt immer das Maximum beider Möglichkeiten. Die zweite verwendet die tatsächliche Belegung. Ein virtueller Zeitpunkt bei −1 deckt den Anfang ab.
+2. Für den Hostkredit zählen nur vollständige Bestätigungen auf der Leitung. Bei 127 Byte passen fünf Befehle zu 22 Byte oder sieben zu 18 Byte. Das erste Zeichen des nächsten Befehls kann frühestens 616 Takte nach dem erforderlichen ACK fertig sein. Je Folgezeichen kommen mindestens 640 Takte hinzu. Zusätzliche Hostwartezeit wird nicht gutgeschrieben. Ein §wait§ gibt keinen Kredit frei.
+3. Der Zugriff auf UDR ist 33 Takte nach Auswahl abgeschlossen. Es muss §D + 33 < 1280§ gelten. Gleiche Zeitpunkte zählen als verfehlt. Der Prüfer gleicht jedes Zeichen mit der ersten tatsächlich möglichen Auswahl ab und zählt in jedem Wartefenster verschachtelte Interrupts genau einmal. Dazu kommen je 32.768 unabhängige Vergleiche für freie und belegte Zeitpunkte.
+
+**Solo bei 100 mm/s.** Ab Takt 3.538.891 vergehen bis zur Auswahlmöglichkeit 1.397 Takte. Davon entfallen 365 auf das Hauptprogramm, 395 auf Timer1, 557 auf PWM und 80 auf den Überlauf. Mit dem UDR-Zugriff ergäbe sich eine Überschreitung um 150 Takte. An dieser Stelle wäre der 31. Befehl der Folge (N45) an der Reihe. Das ACK für den 26. Befehl (N40) endet erst bei 3.778.176, das erste Zeichen kann frühestens bei 3.778.792 eintreffen. Das Fenster ist damit ausgeschlossen.
+
+**X44 bei 100 mm/s.** Bei 15.990.763 wurde bereits Byte 3.069 ausgewählt, gezählt ab null. Der vorangehende freie Zeitpunkt war 15.990.758. Das Folgebyte kann frühestens bei 15.991.399 fertig sein. Bis zum Lesen bei 15.992.068 sind das höchstens 669 Takte. Die scheinbare Überschreitung um 24 Takte setzt einen ungenutzten RX-Zeitpunkt voraus.
+
+### Heizlast und Wiederanlauf
+
+[Die Wiederanlaufprüfung](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51017102206/job/157507532967) umfasst 19 Fälle mit 28 Ausführungen und 60 erkannten Gegenproben. Bei 34 und 38 Befehlen zu 18 Byte ergeben sich je Ausführung 612 bzw. 684 gelesene Zeichen. Durch die vorgegebenen Sendepausen kann die Queue vor dem Ende bis zu zweimal leer werden. Diese Wartezeiten zählen gesondert. Bei gefüllter Queue beträgt der größte Zusatz zur programmierten X-Periode 1.987 Takte auf Solo und 2.001 auf X44.
+
+Die kleinste Empfangsreserve mit Hostkredit beträgt 21 Takte auf Solo und 202 auf X44. Beim engsten Solo-Fall ab Takt 6.422.182 entfallen von 1.259 Takten bis zum Lesen 365 auf das Hauptprogramm, 227 auf Timer1, 554 auf PWM, 80 auf den Überlauf und 33 auf RX. Es bleiben rund 1,31 µs. Die [bereits untersuchten Ankunftsphasen](Task0032-response-debt.md#zwei-befehle-ohne-sendelücke) bleiben eigene Tests.
+
+Über Druckfolgen und Wiederanläufe hinweg vergingen höchstens 1.212 Takte bis zur Überlaufquittierung und 616 bis zum Neusetzen des PWM-Vergleichs. Die ADC-Lesungen waren mindestens 1.691 Takte vor dem nächsten Wandlungsergebnis abgeschlossen. In jedem Lauf stimmten die Anzahlen der abgeschlossenen Temperaturprüfungen, Watchdog-Bedienungen und Heizfreigaben überein. Die kleinste beobachtete Restlaufzeit der Heizfreigabe betrug 4.918 Timer3-Ticks.
+
+**Grenze des Nachweises.** Die Timergrenzen sind bedingte Rechnungen. Die UART-Rechnung gilt für Ausführungen mit den geprüften Abständen, Belegungen und Kreditbedingungen. Andere Ankünfte können die Ausführung selbst verändern. Allgemeine Abdeckung aller Bewegungs- und Interruptzustände, gestörter Übertragung, Abbremsen, Fehlerpfade und Messungen am Gerät bleiben offen. Punkt 5 bleibt offen.
+
 ## Extruder und Advance unter Dauerlast am 22. Dezember 2026
 
 **H1 für die geprüften Folgen.** Im [Paarlauf #14](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51000853193/job/157453363219) stimmen nach allen drei Folgen von je 256 Befehlen die Nettoschritte. Saldo und Vorlauf enden jeweils bei null. Die [Programme](Task0032-rf2000-single.md#herkunft-und-wiederholung) und ihre Geschwindigkeiten bleiben unverändert. Es gelten weiterhin die [Dienstvoraussetzungen](Task0032-response-debt.md#voraussetzungen-und-herleitung) einschließlich der bedingten COMPA-Antwort. Die zehn Prozent Reserve beziehen sich auf die E-Pulsleistung.
