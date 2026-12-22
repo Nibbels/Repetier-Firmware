@@ -1,5 +1,32 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Gestörte Übertragung beim RF2000 Solo am 22. Dezember 2026
+
+**H2, ein offener Befehl.** Der [Test auf dem AVR-Simulator](https://github.com/Nibbels/Repetier-Firmware/blob/a38500d4ec47201eedc51d539f6d9d121fc6c0c0/tools/task0032-single-recovery.py) nutzt das unveränderte [Solo-Programm](Task0032-rf2000-single.md#herkunft-und-wiederholung) mit Heizlast, Advance und Mesh. Alle vier Jobs des [Vergleichs #16](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51022808105) bestanden. Im [Solo-Test](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51022808105/job/157526851132) sendet der simulierte Host nach dem vollständigen `ok 33` einen G1 mit einem gekippten Bit im letzten Fletcher-Byte. Bei der Ablehnung stehen noch 24 Einträge in der Bewegungswarteschlange. Während der Fehlerantwort bewegt sich X weiter.
+
+Erst nach der vollständigen Antwort mit `Error:Wrong checksum`, `Resend:34` und `ok` sendet der Host 31 Nullbytes und die unveränderte Originalzeile N34. Das alleinstehende `ok` gibt keinen neuen Auftrag frei. Alle 661 RX- und 268 TX-Bytes stimmen. Jeder der 34 Binary-V2-Befehle wird genau einmal angenommen, nummeriert bestätigt, ausgeführt und aus der Queue entfernt. Beide Reihenfolgen bei gleichzeitigem TX-Schreibzugriff und Zeichenende ergeben dieselben Prüfwerte. Alle zehn Gegenproben pro Zeitpunkt schlagen wie erwartet an.
+
+| Beginn der Wiederholung nach der Antwort | Übergang N33 auf N34 in X-Schritten/s | E vor / zurück | Heizfreigaben | Beginn des letzten E-Pulses nach dem endgültigen Queue-Ende in Takten |
+|---|---|---|---:|---:|
+| 40 µs | 1.523 ohne Halt | 134 / 11 | 6 | 10.882 |
+| 300,612 ms | 0, Neustart aus dem Stand | 141 / 18 | 6 | 16.142 |
+| 600,612 ms | 0, Neustart aus dem Stand | 141 / 18 | 9 | 16.052 |
+
+**Leere Queue und ruhender Extruder sind zwei verschiedene Zeitpunkte.** Bei verspäteter Wiederholung steigt die X-Periode in N33 von 10.506 auf 47.338 Takte. Die Queue wird bei Takt 6.420.180 leer. Erst 13.599 Takte später (0,850 ms) beginnt der letzte E-Puls vor dem Neustart. Bis zur erneuten Übertragung sind Advance und E-Rückstand wieder null. In der langen Pause erneuert die Firmware danach noch dreimal die Heizfreigabe. N34 beginnt bei null und erreicht maximal 697 X-Schritte/s.
+
+An den simulierten Ausgängen zählen wir jeweils 432 vorbereitete und 272 weitere X-Schritte sowie netto 119 reguläre und vier zusätzliche E-Schritte aus ECMP. Kein X-Puls unterschreitet die programmierte Periode. Advance und E-Rückstand enden bei null. In diesen drei V2-Folgen benötigt die Timer0-Überlaufquittierung höchstens 1.020 Takte, das Neusetzen des PWM-Vergleichs höchstens 531. Bis zum Lesen des UART-Datenregisters vergehen höchstens 635 von 1.280 Takten. Die 645 Takte Reserve gelten nur für diese Versuche. Die Heizfreigabe läuft nie ab, die Zahl der Watchdog-Bedienungen stimmt mit den abgeschlossenen Heizzyklen überein.
+
+### Abgleich mit dem Serverformat
+
+Die [Servermessung mit Version 1.4.18](Task0032-server-host.md) zeigte 64 Nullbytes und G1 in Binary V1. Zwei **lokale Ergänzungen** zum CI-Test verändern nur Übertragung und Beobachter. Die drei Startvorgaben bleiben gleich. Die Wiederholung beginnt frühestens 640 Takte nach Ende der Antwort, im zweiten und dritten Fall bei Takt 8.000.000 bzw. 12.800.000.
+
+- V2 mit 64 Nullbytes ergibt 694 RX-Bytes. Alle sechs Durchläufe bestehen, die kleinste Reserve bleibt bei 645 Takten.
+- V1 mit 64 Nullbytes ergibt 729 RX-Bytes. Die gleichen X- und E-Koordinaten werden mit F600 übermittelt. Jeder der drei Durchläufe hat eine eindeutige TX-Reihenfolge. Der letzte E-Puls vor dem Neustart beginnt 13.612 Takte nach dem Leerlaufen. Die Endsalden und die Zahl der Heizfreigaben entsprechen der Tabelle. Die kleinste Reserve von 320 Takten liegt bei N27, vor dem Fehler. Während der Wiederholung selbst bleiben mindestens 800 Takte. Auch diese beiden Varianten bestehen jeweils 30 Gegenproben.
+
+Zur Wiederholung für V1 den [19-Byte-Aufbau](https://github.com/Nibbels/Repetier-Firmware/blob/0e71ea8a15103c89ce9c47b9260db9541e0947a2/tools/task0032-v1-bridge.py) mit Maske `0x01cd`, N1 bis N34, G1, X, E und F600 verwenden. Die 646 fehlerfreien Eingabebytes haben SHA-256 `10234d7c0d3c1778b126c1fbc54521ebad62351464ceff4d94b7fb1c76446b69`. Die Längenprüfung, der dekodierte Feldsatz, die Ringposition und die Wiederholungsgrenze folgen der jeweiligen Rahmengröße. Die Sollgeschwindigkeit bleibt 10 mm/s.
+
+**Grenze des Nachweises.** Das kontrollierte Leerlaufen prüft keinen Not-Halt. Der Host hält genau einen Auftrag offen und bewahrt das Original. Mehrere offene Zeilen, alte Antworten und der [reale Server unter Last](Task0032-rx-recovery.md#nächste-entscheidung) bleiben gesondert zu prüfen. Die terminalen Pfade für UART-Fehler und Ringverlust bleiben unverändert. Für Solo fehlen insbesondere der [vollständige P0-Abgleich des konkreten Programms](Task0032-rf2000-single.md#registerzugriffe-und-heizfreigabe), die unabhängige Prüfung und die Bestätigung der tatsächlichen Kühlerversorgung. Keine Hardwarefreigabe.
+
 ## Gemeinsamer Zeitnachweis am 22. Dezember 2026
 
 **H2 für den RF2000 mit einem Hotend.** Der [Vergleich #15](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51017102206) verbindet die Bewegung mit UART, Timer0, ADC, Hauptprogramm und Heizfreigabe. Solo ist das erste Ziel, X44 die Kontrolle. Die [Programme und das Prüfmodell](Task0032-rf2000-single.md#herkunft-und-wiederholung) sind unverändert. Der [Ablauf](https://github.com/Nibbels/Repetier-Firmware/blob/246320f2fb2b6719dc15e8c2dbc05db543e457ae/.github/workflows/task0032-single.yml) bindet die Quellstände und prüft beide Firmwaredateien. Keine Änderung an Tempo oder Puffern.
@@ -32,9 +59,9 @@ Bei allen fünf Läufen blieb die Bewegungswarteschlange bis zum regulären Ende
 
 Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/246320f2fb2b6719dc15e8c2dbc05db543e457ae/tools/task0032-single-joint.py) betrachtet alle Zeitpunkte, an denen der AVR nach höher priorisierten Interrupts, Sperren und der Pflichtinstruktion nach SEI oder RETI den RX-Vektor wählen kann. Bei anfangs leerem Empfang und mindestens 640 Takten zwischen zwei fertigen Zeichen gilt für den Abstand g zum vorigen Zeitpunkt und die bisherige Wartezeitgrenze D die folgende Rechnung.
 
-1. War der vorige Zeitpunkt frei, kann das nächste Zeichen frühestens einen Takt später fertig geworden sein. Die Wartezeit ist höchstens §g − 1§. Wurde dort ein Zeichen bedient, sind es höchstens §D + g − 640§. Die erste Spalte nimmt immer das Maximum beider Möglichkeiten. Die zweite verwendet die tatsächliche Belegung. Ein virtueller Zeitpunkt bei −1 deckt den Anfang ab.
-2. Für den Hostkredit zählen nur vollständige Bestätigungen auf der Leitung. Bei 127 Byte passen fünf Befehle zu 22 Byte oder sieben zu 18 Byte. Das erste Zeichen des nächsten Befehls kann frühestens 616 Takte nach dem erforderlichen ACK fertig sein. Je Folgezeichen kommen mindestens 640 Takte hinzu. Zusätzliche Hostwartezeit wird nicht gutgeschrieben. Ein §wait§ gibt keinen Kredit frei.
-3. Der Zugriff auf UDR ist 33 Takte nach Auswahl abgeschlossen. Es muss §D + 33 < 1280§ gelten. Gleiche Zeitpunkte zählen als verfehlt. Der Prüfer gleicht jedes Zeichen mit der ersten tatsächlich möglichen Auswahl ab und zählt in jedem Wartefenster verschachtelte Interrupts genau einmal. Dazu kommen je 32.768 unabhängige Vergleiche für freie und belegte Zeitpunkte.
+1. War der vorige Zeitpunkt frei, kann das nächste Zeichen frühestens einen Takt später fertig geworden sein. Die Wartezeit ist höchstens `g − 1`. Wurde dort ein Zeichen bedient, sind es höchstens `D + g − 640`. Die erste Spalte nimmt immer das Maximum beider Möglichkeiten. Die zweite verwendet die tatsächliche Belegung. Ein virtueller Zeitpunkt bei −1 deckt den Anfang ab.
+2. Für den Hostkredit zählen nur vollständige Bestätigungen auf der Leitung. Bei 127 Byte passen fünf Befehle zu 22 Byte oder sieben zu 18 Byte. Das erste Zeichen des nächsten Befehls kann frühestens 616 Takte nach dem erforderlichen ACK fertig sein. Je Folgezeichen kommen mindestens 640 Takte hinzu. Zusätzliche Hostwartezeit wird nicht gutgeschrieben. Ein `wait` gibt keinen Kredit frei.
+3. Der Zugriff auf UDR ist 33 Takte nach Auswahl abgeschlossen. Es muss `D + 33 < 1280` gelten. Gleiche Zeitpunkte zählen als verfehlt. Der Prüfer gleicht jedes Zeichen mit der ersten tatsächlich möglichen Auswahl ab und zählt in jedem Wartefenster verschachtelte Interrupts genau einmal. Dazu kommen je 32.768 unabhängige Vergleiche für freie und belegte Zeitpunkte.
 
 **Solo bei 100 mm/s.** Ab Takt 3.538.891 vergehen bis zur Auswahlmöglichkeit 1.397 Takte. Davon entfallen 365 auf das Hauptprogramm, 395 auf Timer1, 557 auf PWM und 80 auf den Überlauf. Mit dem UDR-Zugriff ergäbe sich eine Überschreitung um 150 Takte. An dieser Stelle wäre der 31. Befehl der Folge (N45) an der Reihe. Das ACK für den 26. Befehl (N40) endet erst bei 3.778.176, das erste Zeichen kann frühestens bei 3.778.792 eintreffen. Das Fenster ist damit ausgeschlossen.
 
