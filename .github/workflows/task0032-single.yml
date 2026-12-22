@@ -132,14 +132,24 @@ jobs:
           wait "$single" || failure=1
           wait "$control" || failure=1
           exit "$failure"
-      - name: Distinguish minimum FIFO margin from maximum read latency at 99 mm/s
+      - name: Check sustained extrusion on three linked streams and distinguish the two FIFO extrema
         if: matrix.suite == 'linked'
         run: |
           set -euo pipefail
           python="$RUNNER_TEMP/single/bin/python"
           log="$RUNNER_TEMP/single-99"
-          "$python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" RF2000-Single v2-100 5940 0 > "$log"
+          replay() {
+            "$python" tools/task0032-single-replay.py instruments "$RUNNER_TEMP/pair" "$@" 0
+          }
+          replay RF2000-Single v2-75 4500 | grep '^SUSTAINED ' &
+          short=$!
+          replay RF2000-X44 v2-100 6000 | grep '^SUSTAINED ' &
+          control=$!
+          replay RF2000-Single v2-100 5940 > "$log"
+          grep '^SUSTAINED ' "$log"
           "$python" tools/task0032-single-check.py split "$log"
+          wait "$short"
+          wait "$control"
       - name: Replay hot delivery pauses and account for every E pulse on both targets
         if: matrix.suite == 'balance'
         run: |

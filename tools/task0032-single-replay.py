@@ -102,6 +102,14 @@ def replay():
                 boot['check'](evidence, archive, board)
             return
         runner = tools/'task0032-feed-indexed.py'
+        if not int(frame) and mode in ('v2-100', 'v2-75', 'v2-20k'):
+            # Inspect the complete trial while activation records and raw
+            # pulse times are still present. No change to simulated time.
+            debt = str(D/'task0032-single-debt.py')
+            marker = "            globals()['verify'](row)"
+            edit(tools/'task0032-feed-margin.py', marker, marker + f"""
+            check = runpy.run_path({debt!r})['sustained']
+            print('SUSTAINED',board,mode,feed,check(board,row),flush=True)""")
         with patch.object(sys, 'argv', [str(runner), str(evidence), str(archive), board, mode, f]):
             if int(frame):
                 offset = tools/'task0032-rx-offset.py'

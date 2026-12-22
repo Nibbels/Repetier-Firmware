@@ -52,57 +52,259 @@ def slots(n, e, minimum):
     assert phase == 0
 
 
-def excess(line, block, previous):
-    # Units of 1/(10 B) pulses. This assigns all nominal events two
-    # pulses even on a reversal. Debit 9/(10 B) pulses per elapsed clock.
-    # previous is the largest suffix up to the preceding anchor. A base
-    # booking precedes its X anchor. Never credit the last incoming gap
-    # in the bound at a booking, nor any gap crossing a segment boundary.
-    gap = total = peak = 0
-    for booked, following in slots(*line):
-        demand = 20*block*booked
-        peak = max(peak, previous+demand)
-        previous = max(0, previous-9*gap)+demand
-        total += demand-9*following
-        gap = following
-    assert gap == 0
+def excess(group, cost, credit, previous):
+    # previous is the largest suffix up to the preceding anchor. Ignore
+    # gaps across lines and the last incoming gap up to each booking.
+    # Keep suffix debt across joins, including E-free lines and reversals.
+    total = peak = 0
+    assert group
+    for line in group:
+        gap = 0
+        for booked, following in slots(*line):
+            demand = cost*booked
+            peak = max(peak, previous+demand)
+            previous = max(0, previous-credit*gap)+demand
+            total += demand-credit*following
+            gap = following
+        assert gap == 0
     return total, previous, peak
 
 
 def chain(board, lines, lead, ticks=36):
-    """Return no bound when arbitrary repetition could consume the reserve."""
-    assert type(lead) is int and 0 <= lead <= 16383
+    result = grouped(board, [(line,) for line in lines], lead, ticks)
+    if result:
+        # A k-slot suffix has floor(k*d) bookings and k-1 charged gaps.
+        # A prefix/interior has <= ceil(k*d) and >= k-2 charged gaps.
+        assert result['carry'] <= 20*result['block']
+        assert result['burst'] <= 80*result['block']
+    return result
+
+
+def grouped(board, groups, lead, ticks=36, *, fade=False):
+    """Repeat complete groups in any order. Never exempt a dense prefix.
+
+    fade requires uninterrupted normalized Q23 remainder with each ratio
+    <= 419430. Otherwise charge two pulses for every nominal booking.
+    """
+    assert type(lead) is int and 0 <= lead <= 16383 and type(fade) is bool
     block, setup = service(board, ticks)
-    lines = set(lines)
-    assert lines
+    groups = set(groups)
+    assert groups
+    # 20B units per pulse. Credit 90% of service in both cases.
+    cost = (21 if fade else 40)*block
+    credit = 18
     carry = 0
-    for line in lines:
-        total, suffix, _ = excess(line, block, 0)
+    for group in groups:
+        total, suffix, _ = excess(group, cost, credit, 0)
         if total > 0:
             return None
         carry = max(carry, suffix)
-    # A line maps incoming x to max(x + total, suffix). All totals <= 0,
+    # A complete group maps x to max(x + total, suffix). All totals <= 0,
     # hence the largest suffix is invariant under arbitrary concatenation.
     burst = 0
-    for line in lines:
-        _, outgoing, peak = excess(line, block, carry)
+    for group in groups:
+        _, outgoing, peak = excess(group, cost, credit, carry)
         assert outgoing <= carry
         burst = max(burst, peak)
-    # A k-slot suffix has floor(k*d) bookings and k-1 charged gaps,
-    # hence at most one booking in excess of the line budget. Any
-    # k-slot interior/prefix has <= ceil(k*d) bookings and at least
-    # k-2 charged gaps. With d <= 1 this adds at most three more.
-    assert carry <= 20*block and burst <= 80*block
+    # Q23 extras telescope with either sign, even if a window cuts a
+    # base/extra pair. Count all slots it touches. Allow one extra pulse
+    # for the remainder difference over the whole window. Round up
+    # when converting to the original 10B units for the service bound.
+    burst = (burst+1)//2+(10*block if fade else 0)
+    carry = (carry+1)//2
     # Within one sign epoch, the initial signed balance is at most 1.
     # Lead changes telescope. After F+B clocks the lower service slope
     # 1/B exceeds the charged arrival slope by 1/(10 B).
     latency = setup+block
     q = 1+(burst+9*latency)//(10*block)
-    assert q+lead <= 32765 and q <= 16382
+    if q+lead > 32765 or q > 16382:
+        return None
     return dict(block=block, setup=setup, carry=carry, burst=burst, lead=lead,
                 qMax=q, qMin=-lead-q, pendingAbs=lead+q,
                 signEpochClocks=max(0, 10*block*(lead-1)+burst+10*latency)+1,
                 drainClocks=setup+(lead+q)*block, releaseProof=False)
+
+
+def pulse_limits(extrusion):
+    """Observe physical edges, including any reversals. Factory I = 36."""
+    pulses = extrusion['pulses']
+    align = [(v['cycle'], v['direction']) for v in extrusion['alignments']]
+    assert align and align == sorted(set(align))
+    assert len({c for c, _ in align}) == len(align)
+    index = 0
+    setup = []
+    end = 0
+    for p in pulses:
+        while index < len(align) and align[index][0] <= p['cycle']:
+            assert end < align[index][0] and abs(align[index][1]) == 1
+            index += 1
+        assert index and align[index-1][1] == p['sign']
+        setup.append(p['cycle']-align[index-1][0])
+        end = p['fall']
+    high = min(p['fall']-p['cycle'] for p in pulses)
+    low = min(b['cycle']-a['fall'] for a, b in zip(pulses, pulses[1:]))
+    gap = min(b['cycle']-a['cycle'] for a, b in zip(pulses, pulses[1:]))
+    assert min(high, low) >= 31 and gap >= 2305 and min(setup) >= 2561
+    return dict(high=high, low=low, gap=gap, setup=min(setup))
+
+
+def profile_limit(board, groups, lead, fade):
+    """Largest fixed cooldown meeting the slope test for every group."""
+    cost, credit = (21 if fade else 40), 18
+    ticks = 254
+    for group in groups:
+        e = sum(abs(v) for _, v, _ in group)
+        if e:
+            duration = sum((n-1)*t for n, _, t in group)
+            block = credit*duration//(cost*e)
+            ticks = min(ticks, (block-RESPONSE[board])//64-2)
+    if ticks < 254:
+        assert grouped(board, groups, lead, max(ticks+1, 36), fade=fade) is None
+    if ticks < 36:
+        return None
+    bounds = grouped(board, groups, lead, ticks, fade=fade)
+    assert bounds is not None
+    return ticks
+
+
+def sustained(board, row):
+    """Actual linked 256-command activation sequence, with the approach.
+
+    For the extrapolation use the rate ceiling of each activated profile,
+    never the measured elapsed time or the observed peak pressure lead.
+    """
+    planner, e = row['actualPlanner'], row['extrusion']
+    acts = [a for a in planner['activations'] if a['generation'] >= 15]
+    assert [a['generation'] for a in acts] == list(range(15, 271))
+    edges = [(v['cycle'], v['generation']) for v in planner['physicalXYZEdges']
+             if v['value'] and v['axis'] == 'X' and v['generation'] >= 15]
+    periods = [p for p in row['armedPrimaryPeriods'] if p['generation'] >= 15]
+    times = [c for c, _ in edges]
+    assert len(times) == len(periods) and times == sorted(set(times))
+    base = Counter()
+    events = []
+    for v in e['publications']:
+        t, kind, value = v['cycle'], v['kind'], v['delta']
+        if kind == 'base':
+            i = bisect_left(times, t)
+            assert i < len(times) and t < times[i] and value == 1
+            base[i] += 1
+        else:
+            assert kind == 'lead'   # These 256-command streams have no ECMP.
+        events.append((t, kind, value))
+
+    lines = []
+    cap = index = 0
+    for a in acts:
+        x, y, z, delta = a['deltaSigned']
+        rate, gain = a['maximumRate'], a['leadGain']
+        assert y == z == 0 and 0 < delta <= abs(x)
+        assert 0 < rate <= 31250 and max(a['startRate'], a['endRate']) <= rate
+        assert 0 <= gain <= 32767
+        # trackLead can round up only to a value <= the previous lead.
+        # From zero the global bound therefore uses floor, also on release.
+        cap = max(cap, rate*gain//65536)
+        line = abs(x), delta, (HZ+rate-1)//rate
+        lines.append(line)
+        for j, (booked, _) in enumerate(slots(*line)):
+            assert edges[index][1] == periods[index]['generation'] == a['generation']
+            assert base[index] == booked
+            if j:
+                gap = times[index]-times[index-1]
+                assert gap >= periods[index]['period'] and gap >= line[2]
+            index += 1
+    assert index == len(times)
+
+    # Separate the approach. Never use its duration to subsidize a
+    # repeat of the remaining 255 commands. Keep original triplet order.
+    singles = [(line,) for line in lines]
+    triples = singles[:1]+[tuple(lines[i:i+3]) for i in range(1, 256, 3)]
+    assert len(triples) == 86 and all(len(g) == 3 for g in triples[1:])
+    limits = [profile_limit(board, gs, cap, fade)
+              for fade in (False, True) for gs in (singles, triples)]
+    bound = grouped(board, triples, cap)
+    assert bound and limits[1] >= 36
+    events.extend((p['cycle'], 'pulse', -p['sign']) for p in e['pulses'])
+    lead = pending = peak = max_lead = last = start = longest = 0
+    for t, kind, delta in sorted(events):
+        assert t > last and delta
+        last = t
+        old = pending
+        if kind == 'pulse':
+            assert old*delta < 0
+        if kind == 'lead':
+            lead += delta
+        pending += delta
+        if abs(old) >= 2 and (abs(pending) < 2 or pending*old < 0):
+            longest = max(longest, t-start)
+        if abs(pending) >= 2 and (abs(old) < 2 or pending*old < 0):
+            start = t
+        assert 0 <= lead <= cap
+        assert bound['qMin'] <= pending-lead <= bound['qMax']
+        peak, max_lead = max(peak, abs(pending)), max(max_lead, lead)
+    assert longest < bound['signEpochClocks']
+    assert peak == e['maximumObservedPending'] <= bound['pendingAbs']
+    assert lead == pending == e['finalLead'] == e['finalPending'] == 0
+    assert sum(base.values()) == e['signedPhysicalSteps'] == e['nominalSteps']
+    return dict(limits=limits, cap=cap, pendingBound=bound['pendingAbs'],
+                epochBound=bound['signEpochClocks'], drainBound=bound['drainClocks'],
+                peak=peak, observedLead=max_lead, longest=longest,
+                net=e['signedPhysicalSteps'], pulses=len(e['pulses']),
+                minima=pulse_limits(e), releaseProof=False)
+
+
+
+def group_controls():
+    """Check all two-group windows independently using absolute anchors.
+
+    Middle whole groups have nonpositive total, so removing them never
+    decreases a crossing window. Include burst, reversal and E-free tail.
+    """
+    # Full reverse/forward chatter can cross the same boundary on
+    # every slot. Only the signed sum satisfies the fade envelope.
+    unit, limit = 1 << 23, 419430
+    assert 20*limit < unit < 20*(limit+1)
+    for seed, signs in product((0, 1, unit-1), ((1,), (-1,), (-1, 1), (1, 1, -1))):
+        remainder, signed, absolute = seed, 0, 0
+        for i in range(1, 4097):
+            step = signs[(i-1) % len(signs)]
+            remainder += step*limit
+            extra = int(remainder >= unit)-int(remainder < 0)
+            remainder -= extra*unit
+            signed += extra
+            absolute += abs(extra)
+            assert 0 <= remainder < unit and 20*abs(signed) < i+20
+        if not seed and signs == (-1, 1):
+            assert absolute == 4096 and signed == 0
+    checks = 0
+    for board, ticks, fade in product(RESPONSE, range(36, 255), (False, True)):
+        b, _ = service(board, ticks)
+        price = b*(21 if fade else 40)
+        threshold = (2*price+17)//18
+        dense = ((1, 1, 1), (1, -1, 1))
+        assert grouped(board, [dense], 0, ticks, fade=fade) is None
+        short = dense+((2, 0, threshold-1),)
+        assert grouped(board, [short], 0, ticks, fade=fade) is None
+        groups = [dense+((2, 0, threshold),), ((3, 0, threshold),)+dense,
+                  ((3, -1, threshold), (2, 1, 1)), ((2, 0, threshold),)]
+        result = grouped(board, groups, 16383, ticks, fade=fade)
+        peak = 0
+        for a, c in product(groups, repeat=2):
+            t = 0
+            anchors, counts = [], [0]
+            for n, e, period in a+c:
+                for j in range(n):
+                    anchors.append(t+j*period)
+                    counts.append(counts[-1]+int(j < abs(e)))  # |e| in {0, 1}
+                t += (n-1)*period
+            for i, t in enumerate(anchors):
+                for j in range(i, len(anchors)):
+                    paid = 18*(anchors[max(i, j-1)]-t)
+                    peak = max(peak, price*(counts[j+1]-counts[i])-paid)
+                    checks += 1
+        assert result['burst'] == (peak+1)//2+(10*b if fade else 0)
+    return checks
+
 
 
 def controls():
@@ -144,15 +346,17 @@ def controls():
 @lru_cache(maxsize=None)
 def pause_family(board):
     # Cover all orders, repeats, either sign and any gap between lines.
-    lead = (1523*573+65535)//65536
-    assert (PAUSE_T, lead) == (10506, 14)
+    # From zero, trackLead only rounds up on a reduction, never above
+    # the previous integral lead. Require speed <= 1523 at every call.
+    lead = 1523*573//65536
+    assert (PAUSE_T, lead) == (10506, 13)
     lines = [(n, e, t) for (n, e), t in PAUSE.items()]
     end = 61 if board == 'RF2000-Single' else 60
     for ticks in range(36, 255):
         result = chain(board, lines, lead, ticks)
         assert bool(result) == (ticks <= end)
         if result:
-            assert (result['qMax'], result['qMin'], result['pendingAbs']) == (6, -20, 20)
+            assert (result['qMax'], result['qMin'], result['pendingAbs']) == (6, -19, 19)
     return chain(board, lines, lead)
 
 
@@ -208,9 +412,11 @@ def trace(board, profiles, periods, edges, extrusion):
             else:
                 extra[i] += 1
                 assert extra[i] == per_slot[i] == 1
+    cap = 0
     for i, (_, delta, rate, gain) in enumerate(profiles):
         assert delta[:3] == [8, 0, 0] and delta[3] in (3, 4)
         assert 0 < rate <= 1523 and gain == 573
+        cap = max(cap, rate*gain//65536)
         for j, (step, _) in enumerate(slots(8, delta[3], PAUSE_T), 8*i):
             assert per_slot[j] == step
             if j != 8*i:
@@ -229,7 +435,7 @@ def trace(board, profiles, periods, edges, extrusion):
         else:
             assert kind in ('ecmp', 'base')
         pending += delta
-        assert 0 <= lead <= bound['lead']
+        assert 0 <= lead <= cap <= bound['lead']
         low = min(low, pending-lead)
         high = max(high, pending-lead)
         peak = max(peak, abs(pending))

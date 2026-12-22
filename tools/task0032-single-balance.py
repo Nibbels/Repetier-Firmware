@@ -93,7 +93,7 @@ def check(row, key):
     events += [(r['cycle'], 'pulse', r['sign']) for r in e['pulses']]
     events += [(r['cycle'], 'dir', r['direction']) for r in e['alignments']]
     assert len(set(t for t, _, _ in events)) == len(events)
-    assert all(r['cycle'] < r['fall'] for r in e['pulses'])
+    minima = DEBT['pulse_limits'](e)
     if resumed:
         state, = row['resume']
         begin = state[1]
@@ -164,7 +164,7 @@ def check(row, key):
     bounds = DEBT['trace'](board, row['profiles'], row['periods'],
                            [(c, g) for c, g in row['x'] if g > 0], e)
     assert max(dt for dt, _ in episodes) < DEBT['pause_family'](board)['signEpochClocks']
-    return dict(net=net, peak=peak, episodes=len(episodes), held=held, debt=bounds,
+    return dict(net=net, peak=peak, episodes=len(episodes), held=held, debt=bounds, minima=minima,
                 clocks=max(dt for dt, _ in episodes), rises=max(nx for _, nx in episodes),
                 slack=h['slack'], ovf=s['ovfAck'], pwm=s['pwmRearm'], lease=h['lease'])
 
@@ -174,6 +174,8 @@ def controls(row, key):
         lambda r: r['ack'].pop(),
         lambda r: r['e']['pulses'].pop(),
         lambda r: r['e']['pulses'][0].update(sign=-1),
+        lambda r: r['e']['pulses'][0].update(fall=r['e']['pulses'][0]['cycle']+30),
+        lambda r: r['e']['alignments'][0].update(cycle=r['e']['pulses'][0]['cycle']-2560),
         lambda r: r['e']['publications'].remove(next(a for a in r['e']['publications'] if a['kind']=='ecmp')),
         lambda r: r['resume'][0].__setitem__(2, 0),
         lambda r: r['resume'][0].__setitem__(6, 2),
@@ -219,7 +221,9 @@ if __name__ == '__main__':
     cases.append((BOARDS[1], 34, 8388554, 0))
     windows = DEBT['controls']()
     assert windows == 275184
-    print('independent window comparisons', windows, flush=True)
+    groups = DEBT['group_controls']()
+    assert groups == 525600
+    print('independent window comparisons', windows, 'grouped', groups, flush=True)
     results = {}
     total = negatives = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -232,5 +236,5 @@ if __name__ == '__main__':
         early = results[board, count, *TIMINGS[2]]
         late = results[board, count, *TIMINGS[3]]
         assert early['held'] > 0 and late['held'] - early['held'] > 4500000
-    assert len(results) == 19 and total == 28 and negatives == 52
-    print('19 resume cases, 28 TX paths, 52 negative controls PASS, releaseProof=false')
+    assert len(results) == 19 and total == 28 and negatives == 60
+    print('19 resume cases, 28 TX paths, 60 negative controls PASS, releaseProof=false')
