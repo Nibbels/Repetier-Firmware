@@ -146,6 +146,20 @@ def digest(sites):
     return hashlib.sha256(json.dumps(sorted(sites.items()), separators=(',', ':')).encode()).hexdigest()
 
 
+def transfer_entries(ins, tables, target):
+    entries = defaultdict(set)
+    for p, (width, op, args) in ins.items():
+        if op in ('jmp', 'call', 'rjmp', 'rcall') or (op.startswith('br') and op != 'break'):
+            entries[target(args)].add(p)
+        elif op in ('cpse', 'sbis', 'sbic', 'sbrs', 'sbrc') and p+width in ins:
+            entries[p+width+ins[p+width][0]].add(p)
+    for p, targets in tables.items():
+        for dest in targets:
+            entries[dest].add(p)
+
+    return entries
+
+
 def timers(code, symbols, ins, tables, target, mask, irq):
     """Check the direct post-setup Timer0 writers and the Timer3 clock."""
     ee = [(op, word(code, int(p, 16))) for p, reg, op in mask['explicitSystemRegisterSites'] if reg == 'EECR']
@@ -169,15 +183,7 @@ def timers(code, symbols, ins, tables, target, mask, irq):
     assert code[terminal['cutCall']+4:terminal['machineCutCall']] == bytes.fromhex('10929100')
     assert code[terminal['machineLeaf']:terminal['machineLeaf']+8] == bytes.fromhex('10926f00 10926e00')
 
-    entries = defaultdict(set)
-    for p, (width, op, args) in ins.items():
-        if op in ('jmp', 'call', 'rjmp', 'rcall') or (op.startswith('br') and op != 'break'):
-            entries[target(args)].add(p)
-        elif op in ('cpse', 'sbis', 'sbic', 'sbrs', 'sbrc') and p+width in ins:
-            entries[p+width+ins[p+width][0]].add(p)
-    for p, targets in tables.items():
-        for dest in targets:
-            entries[dest].add(p)
+    entries = transfer_entries(ins, tables, target)
 
     def straight(p, pattern):
         raw = bytes.fromhex(pattern)

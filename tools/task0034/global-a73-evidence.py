@@ -55,6 +55,8 @@ def generate(archive, archive_hash, merge, allow_failed_replays=False):
 
 def linked_analysis(archive, report, reviewed_owners):
     import runpy
+    import linked_ownership
+    import linked_publication
     import linked_response
     import linked_stack
     import linked_structure
@@ -130,6 +132,13 @@ def linked_analysis(archive, report, reviewed_owners):
                     z, board, row, elf, symbols, instructions, labels, fg)
                 row["checkedLeaseResponse"] = linked_response.verify(
                     board, row, image, symbols, instructions, tables, fg.target)
+                if not reviewed_owners:
+                    entries = linked_response.transfer_entries(instructions, tables, fg.target)
+                    row["reviewedImageOwnership"] = linked_ownership.verify(
+                        z, board, row, image, symbols, instructions, labels, entries)
+                    assert linked_ownership.accepted(board, row, row["interrupts"])
+                    row["progressGrantBound"] = linked_publication.verify(
+                        board, row, image, symbols, instructions, entries)
     report["reviewedOwners"] = reviewed_owners
     with zipfile.ZipFile(archive) as z:
         report["p0SoftwareGate"] = gate["qualify"](z,report)

@@ -1,8 +1,8 @@
 """Exact-image P0 software integration gate; not physical safety certification.
 
-The source review is recorded in coordination/tasks/Task0034.md at #1305,
-#1309 and the final critical review.  Its identity is verified by
-reviewed-image-ownership.py; a new image requires a new review.  The
+The historical review is bound by reviewed-image-ownership.py. The new
+Task0032 review requires its own linked_ownership and linked_publication
+checks. A new image requires a new review. The
 arithmetic and linked checks below are independently recomputed by A73.
 No optional lifetime pruning or motion throughput assumption is used.
 """
@@ -15,6 +15,8 @@ from lease_response_bound import compose
 import linked_structure
 import linked_stack
 import linked_response
+import linked_ownership
+import linked_publication
 
 # Flash, static SRAM, foreground stack, nested IRQ, response clocks.
 REVIEWED_LIMITS = {
@@ -53,7 +55,8 @@ def board_checks(board, row, target, elf, recovery):
     # Only the historical image/ownership review can use the original
     # three-byte CRT, two terminal contexts and IRQ layout. Unknown ELFs
     # must not fall through to those counts.
-    historical = review.get("reviewedImageMatched") is True
+    historical = (not linked and review.get("reviewedImageMatched") is True
+                  and review.get("gpioTablesMatched") is True)
     fg = row["foreground"]
     irq = {int(v):d for v,d in row["interrupts"].items()}
     mask = row["foregroundMask"]
@@ -80,10 +83,12 @@ def board_checks(board, row, target, elf, recovery):
     recovery_detail = target["recovery_verification"]
     wdr = recovery_detail["watchdog_audit"]
     wdr_names = [r["function"] for r in wdr["wdr_sites"]]
+    ownership = (linked_ownership.accepted(board, row, irq) if linked else
+                 historical and review.get("allocatorSymbolsAbsent") is True
+                 and review.get("baselineGuardCallersMatched") is True
+                 and review.get("additionalLifetimeExclusions") is False)
     result = {
-        "exactReviewedSourceElfMmio": all(review.get(k) is True for k in (
-            "reviewedImageMatched","gpioTablesMatched","allocatorSymbolsAbsent",
-            "baselineGuardCallersMatched")) and review.get("additionalLifetimeExclusions") is False,
+        "exactReviewedSourceElfMmio": ownership,
         "crtAndSwitchTargets": linked_structure.startup(board, row) if linked else (
             historical and row["crt"]["preMainStackBytes"] == 3
             and not row["crt"]["interruptsEnabledBeforeMain"]
@@ -107,7 +112,8 @@ def board_checks(board, row, target, elf, recovery):
         "renewalGuard": renewal == target["renewal_bound"]
             and renewal["clock_hz"] == 16000000 and renewal["guard_cycles"] == 1024
             and 0 < max(renewal["timer3_cycles"],renewal["timer5_cycles"]) < renewal["guard_cycles"],
-        "progressCheckToPublication": progress is not None
+        "progressCheckToPublication": ownership and progress is not None
+            and (not linked or linked_publication.accepted(board, row))
             and progress["guardSatisfied"]
             and progress["guardCycles"] == renewal["guard_cycles"]
             and 0 < max(progress["progressCheckToGrantCycles"],
@@ -264,6 +270,8 @@ def self_test(z, report):
                 count += linked_stack.self_test(row, check)
             if "checkedLeaseResponse" in row:
                 count += linked_response.self_test(row, check)
+            if "progressGrantBound" in row:
+                count += linked_ownership.self_test(row, check)
             # Swapping in another reviewed listing from this same board
             # must fail even though all cycle counts are identical.
             for image, listing in linked_structure.IMAGES[board].items():
