@@ -35,7 +35,7 @@ WIRE32 = 'cbc6a907597eae6ebd22e27bb7da1d8490788b204288418f11c0f46fd6b0ceaa'
 WIRE34 = '5c473ad98f4421f7dd83a7cbe1034a7d3fa88293b9ac8608b4da12dd3f267abd'
 
 
-def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100):
+def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100, burst=False):
     archive = evidence.with_suffix('.zip')
     assert board in pair['BOARDS'] and count in (32,34,38)
     assert restart in (0,8000000,12800000)
@@ -43,10 +43,12 @@ def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100)
         assert count == 34 and restart == 0
     assert at in ((0, 6422282, 6422182) if board == 'RF2000-Single' else (0, 6422282, 6422528, 8388554))
     if feed10 != 100:
-        assert count in (32,34) and not (at or restart) and probe is None
+        assert count in (32,34) and not (at or restart) and (probe is None or burst)
         first, last, arrival, reserve = FEEDS[board,feed10]
         if count == 34:
             at = arrival
+    if burst:
+        assert count == 34 and at and not restart and probe is not None
     with TemporaryDirectory() as work:
         tools = loader['specialize'](Path(work), harness, archive)
         sys.path.insert(0,str(tools/'task0032-planner'))
@@ -126,6 +128,8 @@ def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100)
                 super().__init__(*args,**kw,tail_release=(32,at-lf.OFFSET) if at else None)
 
             def _fill(self,now):
+                if burst and len(self.scheduled)==32:
+                    self.frame_period=18*640
                 if len(self.scheduled)==33:
                     self.next_start=max(self.next_start,restart)
                 super()._fill(now)
@@ -158,6 +162,17 @@ def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100)
             if restart:
                 assert h['commands'][33]['wireStart']==restart
             rx = row['actualRx']['byteReads']
+            if burst:
+                # The parent runs to final ACK and E drain. Only the
+                # two already credited frames after the prefix touch.
+                starts = [c['wireStart'] for c in h['commands']]
+                assert all(y-x >= 18*800 for x, y in zip(starts[:-2], starts[1:-1]))
+                assert h['minimumFrameStartPeriodCycles'] == starts[-1]-starts[-2] == 18*640
+                assert len(rx) == 612 and all(a['status'] == 0 for a in rx)
+                assert all(u['complete'] == at+640*j for j,u in enumerate(rx[-36:]))
+                assert e['signedPhysicalSteps'] == 123 and heat['rx'] == 612
+                return (stats['fifoSlack'], e['maximumObservedPending'], stats['ovfAck'],
+                        stats['pwmRearm'], h['acknowledgements'][-1]['receivedAt'])
             spans = row['actualForeground']['jointSpans']
             def latency(read):
                 a, b = read['complete'], read['readComplete']

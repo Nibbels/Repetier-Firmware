@@ -27,6 +27,16 @@ INPUTS = {
     'RF2000v2': 'deeb7fc801ef97aec36f95e7178d50321a1d5c16f6333a168f502b54a4193d4c',
 }
 
+# Additional canonical .text/listing/symbol fingerprints for #2983.
+# Only the last digit of the M115 day changed in each complete ELF.
+# Keep both exact sets. No unchecked date edits or detached listings.
+DEC22 = {
+    'RF1000': '39d2739818771ff18f2bd8cbcf6538053b84b5e6c470c490c32730f8f1f9f5b3',
+    'RF2000': '1722ea68a8dc4c61cd6aaf4472320ab8b835a1479e2c45fabce566d761a5cad8',
+    'RF2000v2': '2f9e1390a917f1770ee3179533778f48983822da4d717ef54659ce59e1160e3d',
+    'RF2000-X44': '9a532d8b96b885b97bdfccae8346db4748c1d29c5533e0b47c56b5a9b7c7a4ef',
+}
+
 # Displayed ST/STD, switch data, startup, shared foreground/IRQ sites,
 # four foreground classes (frame, other SRAM, IO, unknown), IRQ SRAM
 # via ranges, and the number of indirect PORTH cuts.
@@ -488,7 +498,7 @@ def investigate(z, board, tools):
     startup['verify'](board, code, listing, syms, fg)
     ins, tables, labels = fg.decode_linked(listing, board, code)
     identity = profile(code, ins, labels, syms)
-    assert identity == INPUTS[board], (board, identity)
+    assert identity in (INPUTS[board], DEC22.get(board)), (board, identity)
     ops = decoded(ins)
     stores = {pc:a[0] for pc, (op, a) in ops.items() if op in ('st', 'std')}
     perm = sorted(labels)

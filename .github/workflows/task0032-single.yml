@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [linked, timing, balance]
+        suite: [linked, timing, balance, burst]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -135,6 +135,27 @@ jobs:
         if: matrix.suite == 'balance'
         run: |
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single-balance.py instruments "$RUNNER_TEMP/pair"
+      - name: Resume with two contiguous commands at four feeds on both targets
+        if: matrix.suite == 'burst'
+        run: |
+          set -euo pipefail
+          sweep_pair() {
+            local board="$1" feed log
+            for feed in 100 99 98 90; do
+              log="$RUNNER_TEMP/$board-$feed-burst"
+              "$RUNNER_TEMP/single/bin/python" tools/task0032-single-pause-phase.py \
+                instruments "$RUNNER_TEMP/pair" "$board" "$feed" > "$log" || return 1
+              grep -F "BURST $board $feed 640 " "$log" || return 1
+            done
+          }
+          sweep_pair RF2000-Single &
+          single=$!
+          sweep_pair RF2000-X44 &
+          control=$!
+          failure=0
+          wait "$single" || failure=1
+          wait "$control" || failure=1
+          exit "$failure"
       - uses: actions/checkout@v7.0.1
         if: matrix.suite == 'linked'
         with:
