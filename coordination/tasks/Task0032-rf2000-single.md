@@ -1,6 +1,6 @@
 # Task0032 · RF2000 mit einem Hotend
 
-**Entscheidung vom 21. Dezember 2026.** Für weitere Softwaretests hat `RF2000-Single` Vorrang. Beide Zielgeräte haben ein RF2000-Board und ein Hotend. Die Wasserkühlung hat laut Eigentümer wahrscheinlich eine direkte 24-V-Versorgung oder einen statisch eingeschalteten Ausgang. Anschluss und gespeicherter Modus sind unbekannt. Für die Simulation ist kein eigener PWM-Pfad der Wasserkühlung angenommen. Die Zuordnung von X42, X44 und X45 bleibt unverändert. Das Vergleichsprofil `RF2000-X44` bleibt wegen des zusätzlichen Kühlerpfads und der anderen Interruptlage nützlich. Der reguläre `RF2000` in der Viererprüfung ist die Dual-Variante. Seine 93 Takte aus der [bisherigen Messung](Task0032-irq-pacing.md) gehören zu einem anderen Programm.
+**Entscheidung vom 21. Dezember 2026.** Für weitere Softwaretests hat `RF2000-Single` Vorrang. Beide Zielgeräte haben ein RF2000-Board und ein Hotend. Der [Pumpenanschluss am Solo](#wasserkühlung-am-solo) ist inzwischen geklärt. Für die Simulation ist kein eigener PWM-Pfad der Wasserkühlung angenommen. Die Zuordnung von X42, X44 und X45 bleibt unverändert. Das Vergleichsprofil `RF2000-X44` bleibt wegen des zusätzlichen Kühlerpfads und der anderen Interruptlage nützlich. Der reguläre `RF2000` in der Viererprüfung ist die Dual-Variante. Seine 93 Takte aus der [bisherigen Messung](Task0032-irq-pacing.md) gehören zu einem anderen Programm.
 
 Für Solo bleibt die 0,20-mm-Folge bei 100 mm/s Soll die Referenz. Bei den sehr kurzen Segmenten von 0,0625 mm nehmen wir 45 mm/s als konservativen Prüfpunkt. Die schnelleren Vorgaben bleiben als Belastungsfälle erhalten. Keine Änderung der Firmware, der EEPROM-Werte oder der vier regulären Buildziele. Keine Hardwarefreigabe.
 
@@ -8,14 +8,31 @@ Für Solo bleibt die 0,20-mm-Folge bei 100 mm/s Soll die Referenz. Bei den sehr 
 
 | RF2000-Ausgang | Solo | X44-Profil |
 |---|---|---|
+| X19 · PA3 | Schaltbares Gehäuselicht | Schaltbares Gehäuselicht |
 | X42 · PC4 | Schaltbares Zubehör | Schaltbares Zubehör |
 | X44 · PC5 | Schaltbares Zubehör | Kühler von T0 mit eigener PWM |
 | X45 · PF4 | Gehäuselüfter mit Aus, Auto und Ein | Gleiche Logik |
-| Gezielter Firmware-Reset vor dem Neustart | X42, X44 und X45 auf LOW | X42 und X45 auf LOW, X44 auf HIGH |
+| Gezielter Firmware-Reset vor dem Neustart | X19, X42, X44 und X45 auf LOW | X19, X42 und X45 auf LOW, X44 auf HIGH |
 
 Die [Kühlerregelung](../../Repetier/HotendCoolers.cpp) berücksichtigt Soll- und Isttemperatur des Hotends sowie Autotune. Bei fehlender frischer Messung fordert sie volle Leistung an. [X45 in Auto](../../Repetier/CaseFan.cpp) berücksichtigt die Messwerte aller aktiven Heizer einschließlich Bett. Ab 50 °C oder bei fehlender frischer Messung läuft der Lüfter. Eine aktive thermische Störung hat Vorrang vor der Moduswahl. Die [Ausgangszuordnung](../../Repetier/RF.cpp) und der [gezielte Reset](../../Repetier/HAL.cpp) wurden auch an den gelinkten Programmen geprüft. Ein gespeichertes „Ein“ garantiert keine ununterbrochene Versorgung über einen Reset. Die Tabelle beschreibt die Schreibzugriffe vor dem Reset. Sie bestimmt weder die Pinpegel während des Neustarts noch das Verhalten bei einem normalen Druckende.
 
-Im warmen Solo-Modell wurde jeweils ein Ausgang auf „Ein“ gesetzt. Die anderen behielten ihre Voreinstellung, X42 und X44 aus, X45 automatisch. Der jeweils gewählte Ausgang blieb im gesamten warmen Simulationsfenster HIGH. Der Test setzt den bereits übernommenen Zustand voraus. Die [Übernahme gespeicherter Werte](../../Repetier/EepromZoneLive.cpp) und die Initialisierung werden getrennt betrachtet. X42 und X44 ergaben jeweils denselben vollständigen Auswertungsdatensatz wie der Grundlauf. Bei X45 auf „Ein“ ändern sich auch mit **derselben ELF-Datei** die Messwerte. Die engste UART-Stelle wandert von Befehl 34 auf 199, die Reserve von 301 auf 452 Takte. Das belegt den Einfluss des Betriebszustands. Die reale Belegung und die Versorgung der Kühlung bei Start, Fehler und Reset sind vor einem Heizversuch zu klären.
+Im warmen Solo-Modell wurde jeweils ein Ausgang auf „Ein“ gesetzt. Die anderen behielten ihre Voreinstellung, X42 und X44 aus, X45 automatisch. Der jeweils gewählte Ausgang blieb im gesamten warmen Simulationsfenster HIGH. Der Test setzt den bereits übernommenen Zustand voraus. Die [Übernahme gespeicherter Werte](../../Repetier/EepromZoneLive.cpp) und die Initialisierung werden getrennt betrachtet. X42 und X44 ergaben jeweils denselben vollständigen Auswertungsdatensatz wie der Grundlauf. Bei X45 auf „Ein“ ändern sich auch mit **derselben ELF-Datei** die Messwerte. Die engste UART-Stelle wandert von Befehl 34 auf 199, die Reserve von 301 auf 452 Takte. Das belegt den Einfluss des Betriebszustands. Der Versuch mit X45 auf „Ein“ bildet keine reale Pumpe ab.
+
+### Wasserkühlung am Solo
+
+**Gerätetest des Eigentümers am 22. Dezember 2026.** Die Pumpe läuft am vorhandenen Drucker dauerhaft an X19. Eine Änderung der Verkabelung ist bisher nicht bestätigt. Der [RF2000-Schaltplan, Blatt 6](https://asset.conrad.com/media10/add/160267/c1/-/en/001395717CD01/schema-electrique-1395717-renkforce-rf2000-imprimante-3d-appareil-pret-a-lemploi-banc-dimpression-chauffant.pdf) zeigt drei geschaltete Ausgänge. Ein statischer Pegel benötigt im Solo-Profil keinen zusätzlichen PWM-Kanal.
+
+**Verhalten des vorgesehenen Solo-Programms.** Der [Lichtausgang X19](../../Repetier/Lighting.cpp) startet mit LOW. Danach gilt der gespeicherte Lichtzustand, ab Werk aus. Menü, Zurück-Taste auf den normalen Infoseiten und Lichtbefehle können den Zustand ändern. Beim thermischen Alarm setzt die rot blinkende Anzeige X19 in beiden Phasen auf LOW. Das bestätigt auch der lokale [Lichttest](../../tests/rgb-lighting.py) mit einem RF2000-Extruder und einer ergänzten Prüfung direkt nach dem Wechsel von Weiß zum Alarm.
+
+**Welche Anschlüsse sind belegt?** Der [RF2000-Verdrahtungsplan, Seite 65](https://asset.conrad.com/media10/add/160267/c1/-/nl/001395718ML03/manual-1395718-renkforce-rf2000-3d-printer-assembly-kit.pdf#page=65) nennt X43 für die RGB-Beleuchtung und X45 für den Gehäuselüfter. Der optionale separate Treiberlüfter (`FAN_BOARD_PIN`) ist in beiden Profilen deaktiviert. X44 ist beim Solo schaltbar und im Vergleichsprofil für den Hotend-Kühler reserviert. Die [Gehäuselüftersteuerung](../../Repetier/CaseFan.cpp) hält X45 bei thermischem Fehler aktiv. Der [lokale Test](../../tests/case-fan.py) mit zwei Heizkreisen bestand alle 243 Kombinationen einschließlich Start, Fehler und Reset.
+
+**Vorschlag für die Pumpe.** X42 ist in beiden Profilen als Zubehör verfügbar. Sofern am Gerät frei und elektrisch geeignet, lässt sich dort bereits über „Configuration → Ports → X42 Mosfet1“ der Zustand „Ein“ speichern. Die [Menüaktion](../../Repetier/UiActions.cpp) und der [Host](../../Repetier/GCodeThermal.cpp) können diese Einstellung wieder ändern. Die Werkseinstellung ist „Aus“. Beim gezielten Reset setzt die Firmware alle vier Solo-Ausgänge auf LOW. Versorgung bei Start, Bedienung, Fehler und Neustart vor einem Heizversuch am konkreten Aufbau klären.
+
+### Vorschlag zur einheitlichen Portbedienung
+
+Noch keine Firmwareänderung. Beim RF2000 Licht und Alarm allein über X43 führen, damit X19 als Zubehör frei wird. Beim RF1000 die X19-Lichtfunktion für Umbauten erhalten. Der [RF1000-Verdrahtungsplan](https://asset.conrad.com/media10/add/160267/c1/-/de/001007508ML06/bedienungsanleitung-1007508-renkforce-rf1000-3d-drucker.pdf#page=111) nennt X26 und X27 für die Serienbeleuchtung.
+
+Für freie RF2000-Ausgänge X19, X42 und X44 sowie den Gehäuselüfter X45 eine gemeinsame Menübedienung „Aus / Auto / Ein“ prüfen. „Auto“ könnte dieselbe Temperaturentscheidung wie X45 nutzen. Für eine durchgehend benötigte Pumpe ist „Ein“ vorgesehen. Die Zwangskühlung bei Störung gehört zur Lüfterfunktion. Beliebige Zubehörlasten dürfen dadurch nicht ungefragt einschalten. Ein zugewiesener Hotend-Kühler behält Vorrang und bleibt der manuellen Schaltung entzogen. Bestehende EEPROM-Werte und Lichtbefehle müssen beim Wechsel der Portrolle eindeutig behandelt werden.
 
 ## Vorschub und Empfang
 
