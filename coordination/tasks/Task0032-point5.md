@@ -1,5 +1,45 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Extruder und Advance unter Dauerlast am 22. Dezember 2026
+
+**H1 für die geprüften Folgen.** Im [Paarlauf #14](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51000853193/job/157453363219) stimmen nach allen drei Folgen von je 256 Befehlen die Nettoschritte. Saldo und Vorlauf enden jeweils bei null. Die [Programme](Task0032-rf2000-single.md#herkunft-und-wiederholung) und ihre Geschwindigkeiten bleiben unverändert. Es gelten weiterhin die [Dienstvoraussetzungen](Task0032-response-debt.md#voraussetzungen-und-herleitung) einschließlich der bedingten COMPA-Antwort. Die zehn Prozent Reserve beziehen sich auf die E-Pulsleistung.
+
+| Profil, Segment, Soll | Nettoschritte / Pulse | Vorlauf beobachtet / Grenze | Größter Betrag des Saldos beobachtet / Grenze | Längster Abschnitt ab zwei Schritten gleichen Vorzeichens in Takten |
+|---|---:|---:|---:|---:|
+| Solo 0,20 mm, 99 mm/s | 896 / 910 | 17 / 17 | 2 / 22 | 5.377 |
+| Solo 0,0625 mm, 75 mm/s | 280 / 290 | 6 / 27 | 2 / 32 | 5.394 |
+| X44 0,20 mm, 100 mm/s | 896 / 912 | 17 / 17 | 2 / 22 | 5.379 |
+
+Die Messwerte kommen aus der AVR-Simulation mit Advance ohne ECMP-Zusatz. Die Grenzen bei I = 36 kalkulieren bis zu einen Zusatzpuls je Basisschritt ein. Kürzeste gemessene Zeiten in Takten über die drei Läufe waren 31 HIGH, 2.527 LOW, 2.558 zwischen steigenden Flanken und 2.784 vom Setzen der Richtung bis zur Flanke.
+
+**Zusätzliche lokale Vergleiche am gleichen Solo-Programm.** In allen drei Fällen waren höchstens zwei Schritte offen. Am Ende waren Saldo und Vorlauf null. Die [bestehende Empfehlung für kurze Segmente](Task0032-rf2000-single.md) bleibt bestehen.
+
+| Segment, Soll | Nettoschritte / Pulse | Größtes festes I bei vollem Zusatz und einzeln wiederholbaren Segmenten |
+|---|---:|---:|
+| 0,20 mm, 100 mm/s | 896 / 910 | 39 |
+| 0,0625 mm, 45 mm/s | 280 / 290 | 63 |
+| 0,11 mm, 100 mm/s | 493 / 505 | 127 |
+
+### Welche Wiederholungen gedeckt sind
+
+Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/20e500a19c88100d2cc66d15a3de571d381b7848/tools/task0032-single-debt.py) liest die aktivierten Profile, ordnet jede Buchung der zugehörigen X-Flanke zu und prüft jeden inneren Abstand gegen die scharfgestellte Periode und `T = ceil(16.000.000 / maximumRate)`. Für die Rechnung muss jede Wurzel einschließlich Eintritt im jeweiligen Geschwindigkeitsbereich bleiben. Ausgehend von null genügt für L das größte abgerundete Produkt `maximumRate × leadGain / 65.536`. `trackLead` rundet nur beim Abbau auf und überschreitet dabei den bisherigen Vorlauf nie.
+
+Die Anfahrt zählt separat. Die übrigen 255 Profile bilden 85 feste Dreiergruppen. Jede ganze Gruppe darf unter den gleichen Profilgrenzen beliebig oft und in beliebiger Reihenfolge auftreten. Bei der Verkettung wird weder Zeit zwischen Segmenten gutgeschrieben noch der Rückstand zurückgesetzt. Die Dreiergruppe ist eine Rechengrenze. Sie ändert keine Bewegungsplanung. Für jede vollständige Gruppe und für die separate Anfahrt muss der Bedarf höchstens 90 Prozent des Dienstes aus den inneren Abständen belegen. Die [bisherige Rechnung für Übertrag und Spitze](Task0032-response-debt.md#voraussetzungen-und-herleitung) läuft zusätzlich über jedes Teilstück bis zur einzelnen Buchung. So ist auch eine Spitze erfasst, die vor einem Gruppenwechsel beginnt und danach endet.
+
+| Größtes festes I mit 10 % Reserve | Voller Zusatz einzeln / Dreiergruppen | Gültige automatische Kompensation einzeln / Dreiergruppen |
+|---|---:|---:|
+| Solo 99 | 39 / 51 | 136 / 159 |
+| Solo 75 | keines / 205 | 82 / 254 |
+| X44 100 | 42 / 54 | 143 / 164 |
+
+I bezeichnet den kalibrierten Mindestabstand in Timer0-Ticks. Die Rechnung umfasst 36 bis 254. Beim kurzen Solo-Profil mit 75 mm/s genügt die volle Zusatzrechnung für frei wiederholbare Einzelsegmente selbst bei 36 nicht. Das ist kein beobachteter Schrittverlust. Die letzte Spalte setzt bei jeder Buchung [0 bis 419.430 Q23-Einheiten](Task0032-ecmp-rounding.md) und einen ohne Rücksetzung fortgeschriebenen Rest voraus. In jedem Fenster mit m berührten Buchungen ist der Betrag der signierten Zusatzsumme durch `m/20 + 1` begrenzt. Die Restdifferenz kostet höchstens einen Puls pro Fenster. Bei wechselnder Richtung können deutlich mehr gegenläufige Pulse anfallen. Die Abschätzung gilt für den Saldo. Ohne diese Voraussetzungen gilt die volle Rechnung.
+
+Der [Wiederanlauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51000853193/job/157453363135) mit ECMP ergibt für die Achtersegmente bei Rate höchstens 1.523 und Verstärkung 573 jetzt L ≤ 13 und Betrag des Saldos ≤ 19. Bei I = 36 dauert der explizit angeforderte Abbau auf Solo höchstens 138.006 Takte, auf X44 höchstens 138.594. In 19 Wiederanlauffällen mit 28 Ausführungen unter Heizlast wurden je nach Länge alle 123 bzw. 137 Nettoschritte ausgegeben. Der größte beobachtete Betrag war sechs, die längste zusammenhängende Phase ab zwei Schritten gleichen Vorzeichens 13.785 Takte. Minima in Takten waren 31 HIGH, 2.522 LOW, 2.553 zwischen steigenden Flanken und 2.753 für die Richtung. Alle 60 Gegenproben wurden abgewiesen, darunter zu kurze Pulse und zu kurze Wartezeiten nach Richtungswechsel. 525.600 zusätzliche Fenstervergleiche decken dichte Abschnitte mit Rücklauf und Bewegung ohne E ab. Die Prüfung umfasst für beide Programme und jeden untersuchten I-Wert die rechnerische Grenze und einen Takt zu wenig.
+
+Zur Wiederholung den [Ablauf #14](https://github.com/Nibbels/Repetier-Firmware/blob/20e500a19c88100d2cc66d15a3de571d381b7848/.github/workflows/task0032-single.yml) mit den dort gebundenen Quellen und Prüfwerkzeugen verwenden. Für die zusätzlichen Solo-Vergleiche den vollständigen Durchlauf mit Frame-Index null und den Argumenten `v2-100 6000`, `v2-75 2700` und `v2-20k 6000` ausführen. Beim letzten Vergleich wurden die Rohdaten des vollständigen Durchlaufs lokal mit `sustained` nachgeprüft.
+
+**Offen bleiben** die Übertragung auf andere Bewegungen und Kalibrierungen, die durchgehende Einhaltung der Zeitannahmen, die mechanisch zulässige Abweichung und das Alter eines einzelnen Gegenschritts ohne Abbauanforderung. Keine Hardwarefreigabe.
+
 ## Stand auf #2985 am 22. Dezember 2026
 
 **Die beiden P0-Nachweise sind abgeschlossen.** [Registerzugriffe und Heizfreigabe](Task0032-p0-ownership.md) ergeben 48 von 48 Bedingungen mit 340 Gegenproben. Die vier Standardprogramme bleiben bytegleich mit #2984. Der [zusätzliche Solo-Vergleich](Task0032-p0-ownership.md#solo-und-x44) prüft beide Ein-Hotend-Programme getrennt. Für die positive Heizfreigabe bleiben bei beiden 305 Takte Reserve.
