@@ -1,5 +1,7 @@
 # Task0032 · Extruderrückstand und Abschaltzeit am 22. Dezember 2026
 
+**Nachtrag zu #2985.** Die hier für #2984 dokumentierten offenen P0-Prüfungen sind im [neuen Nachweis](Task0032-p0-ownership.md) abgeschlossen. Die folgenden Zahlen beschreiben den damaligen Stand.
+
 **Entwicklungsstand, keine Freigabe.** RF2000-Single bleibt das erste Ziel für spätere Versuche. Die Änderungen betreffen nur Auswertung und Tests. Vorschub, Heizung, EEPROM und die [Kühlerzuordnung](Task0032-rf2000-single.md#was-sich-durch-die-kühlung-ändert) bleiben gleich. Die Verkabelung der Wasserkühlung ist unbekannt. Die 40 von 48 P0-Bedingungen betreffen einen Teil der Heizungsprüfung an den vier Standardprogrammen.
 
 ## Vorschub und Nachschub

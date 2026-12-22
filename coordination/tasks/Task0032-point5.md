@@ -1,5 +1,11 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Stand auf #2985 am 22. Dezember 2026
+
+**Die beiden P0-Nachweise sind abgeschlossen.** [Registerzugriffe und Heizfreigabe](Task0032-p0-ownership.md) ergeben 48 von 48 Bedingungen mit 340 Gegenproben. Die vier Standardprogramme bleiben bytegleich mit #2984. Der [zusätzliche Solo-Vergleich](Task0032-p0-ownership.md#solo-und-x44) prüft beide Ein-Hotend-Programme getrennt. Für die positive Heizfreigabe bleiben bei beiden 305 Takte Reserve.
+
+Punkt 5 bleibt wegen der [gemeinsamen Abschlussbedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) offen. Als Nächstes sind die Voraussetzungen für den Extruderdienst und die Zeitgrenzen unter Bewegung gemeinsam zu belegen. Die Geschwindigkeitsvorgaben bleiben unverändert.
+
 ## Stand auf #2984 am 22. Dezember 2026
 
 **Punkt 5 bleibt offen.** [Die Abschaltrechnung](Task0032-response-debt.md#abschaltung-der-vier-standardprogramme) ergänzt je Standardprogramm eine P0-Bedingung. [#2984, #1420 und #1940](Task0032-response-debt.md#vier-standardprogramme) sind erfolgreich. P0 bestätigt 40 von 48 Bedingungen. Pro Programm fehlen die vollständige Zuordnung der Schreibzugriffe und die davon abhängige Zeitprüfung bis zur Heizfreigabe. Die [Datumsänderung](Task0032-response-debt.md#datumswechsel-und-bindung-an-das-programm) ist für jedes Programm einzeln geprüft.
