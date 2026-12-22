@@ -11,7 +11,6 @@ import json
 import re
 from struct import pack, unpack_from
 
-import linked_stack
 import linked_structure
 from lease_response_bound import compose
 
@@ -267,7 +266,7 @@ def verify(board, row, code, symbols, ins, tables, target):
         raise RuntimeError('response analysis requires enabled assertions')
     irq = {int(v):d for v, d in row['interrupts'].items()}
     mask = row['foregroundMask']
-    assert row['conservativeStack']['inputDigest'] == linked_stack.INPUTS[board]
+    assert row['conservativeStack']['inputDigest'] == linked_structure.listing_digest(board, row)
     gpio = raw_cuts(board, code, symbols, mask['terminalHeaterOffProof'])
     assert gpio == row['leaseGpio']
     timers(code, symbols, ins, tables, target, mask, irq)
@@ -278,7 +277,7 @@ def verify(board, row, code, symbols, ins, tables, target):
     for data, response in ((row, row['conditionalLeaseResponse']), (priced, result)):
         assert envelope(data['foregroundMask'], irq, gpio) == response['fromCompareEqualityCycles']
     return dict(result, gpio=gpio, eeprom=deepcopy(mask['eepromAdmission']), directWrites=digest(sites),
-                inputDigest=linked_stack.INPUTS[board])
+                inputDigest=linked_structure.listing_digest(board, row))
 
 
 def accepted(board, row, irq, ceiling):
@@ -296,7 +295,7 @@ def accepted(board, row, irq, ceiling):
     priced = charged(row)
     response = compose(priced)
     return (row['checkedLeaseResponse'] == dict(response, gpio=gpio, eeprom=expected,
-                directWrites=WRITES[board], inputDigest=linked_stack.INPUTS[board])
+                directWrites=WRITES[board], inputDigest=linked_structure.listing_digest(board, row))
             and response['timerOwnershipReviewRequired'] is True and response['releaseProof'] is False
             and mask['maxInFlightInstructionCycles'] == 5
             and mask['continuousForegroundHeaterResponseCycles'] == local+5

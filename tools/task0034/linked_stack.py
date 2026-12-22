@@ -11,21 +11,14 @@ import hashlib
 import re
 import struct
 
+import linked_structure
+
 # Flash, static, original foreground, independent foreground, IRQ, state count.
 LIMITS = {
     'RF1000': (246110, 5590, 1672, 1722, 143, 8681),
     'RF2000': (253120, 5722, 1686, 1741, 144, 8826),
     'RF2000v2': (253080, 5742, 1686, 1741, 144, 8826),
     'RF2000-X44': (247912, 5590, 1684, 1734, 144, 8762),
-}
-
-# Pin the symbol table and complete annotated listing for the stack walk.
-# Only the temporary directory in the objdump header varies across runs.
-INPUTS = {
-    'RF1000': 'beb1856d8fb2969a71647f7f99e663b5f086c544ee014625315c1c87cae12f35',
-    'RF2000': 'f044b892838e6a8e53f12877adc07ffabf2423938fff1387fe610bb573659f37',
-    'RF2000v2': '9a5a7cb4d0d94225b8adb7bcaff7091342a61213ea71b754af7af8953dc0a0a4',
-    'RF2000-X44': 'eb1bd1817c1287854933f9c4f447a0f4790f2db0ea37890a44b5888e75bb2fc8',
 }
 
 GUARDS = {
@@ -281,7 +274,7 @@ def verify(z, board, row, elf, symbols, instructions, labels, fg):
     first, header, body = z.read(board+'/disassembly.txt').split(b'\n', 2)
     assert not first and header.endswith((board+'/build/Repetier.ino.elf:     file format elf32-avr').encode())
     fingerprint = hashlib.sha256(symbols.encode() + b'\0' + body).hexdigest()
-    assert fingerprint == INPUTS[board]
+    assert fingerprint == linked_structure.listing_digest(board, row)
     assert allocated(elf, symbols) == static
     trace = {}
     raw = fg.inventory(z, board, True, trace=trace)
@@ -302,7 +295,7 @@ def accepted(board, row, vectors):
     _, static, old, bound, irq, n = LIMITS[board]
     peaks = {17:103, 21:19, 22:40 if board == 'RF1000' else 41, 23:12, 25:12, 26:11, 32:22}
     return (row.get('conservativeStack') ==
-            dict(inputDigest=INPUTS[board], guardSites=6, contextStates=n, foregroundBytes=bound,
+            dict(inputDigest=linked_structure.listing_digest(board, row), guardSites=6, contextStates=n, foregroundBytes=bound,
                  noHomingExclusions=True, interruptBytes=irq, staticBytes=static,
                  remainingBytes=8192-static-bound-irq)
             and {v:d['stackBytesIncludingPc'] for v, d in vectors.items()} == peaks

@@ -9,13 +9,34 @@ import hashlib
 import re
 
 
-# Canonical #2979. An ELF change invalidates this review, including a change
-# to a switch destination that preserves the number and size of the tables.
-ELF = {
-    "RF1000": "b3a6f722c56393aab150f5f86dc6acc79b8a36f6a64266583cb4c62c3b82b6fc",
-    "RF2000": "4056ebe7c86802a188664bdcd51e4a5499d2bd12c8ecb3656cc51e8dd6e96733",
-    "RF2000v2": "5c36d3838cc6bc8434108440e5c4d06cbeff8fe67118098efd8c8b35b66ba0bf",
-    "RF2000-X44": "ca51812726ee0641120e210bc2fcceca4b2556d072d6f3902e5f49b2ed805212",
+# Canonical #2979 and #2983. Bind each complete ELF to its own
+# SHA-256 of symbols + NUL + objdump body. They differ in one M115
+# build-date byte. No date wildcard and no ownership certificate.
+IMAGES = {
+    "RF1000": {
+        "b3a6f722c56393aab150f5f86dc6acc79b8a36f6a64266583cb4c62c3b82b6fc":
+            "beb1856d8fb2969a71647f7f99e663b5f086c544ee014625315c1c87cae12f35",
+        "f4140a2ce4210710fdfba53245b199c81b8c282415e0eb9f2e3672a8a9703885":
+            "99418cfa8e66fc3a8aaae1ec021a1913f1c28ec839d70e75fabde544e5f7b26b",
+    },
+    "RF2000": {
+        "4056ebe7c86802a188664bdcd51e4a5499d2bd12c8ecb3656cc51e8dd6e96733":
+            "f044b892838e6a8e53f12877adc07ffabf2423938fff1387fe610bb573659f37",
+        "ec06cb505f387b61ad54e8d246dfff852e3fe35625116406be625b5a28d42d1a":
+            "95e67d4b78826548b83ceef141bacc58e57fdd36bb5da10c0d6a1e3b5fde0761",
+    },
+    "RF2000v2": {
+        "5c36d3838cc6bc8434108440e5c4d06cbeff8fe67118098efd8c8b35b66ba0bf":
+            "9a5a7cb4d0d94225b8adb7bcaff7091342a61213ea71b754af7af8953dc0a0a4",
+        "8eafad55a0311f138986beb4bff33c7ad6891ef3f1dfd361041567d5eab2823e":
+            "933acd8455ef091a61b0ec30feb0ef67ba73eed553499be161806e5127ad95d4",
+    },
+    "RF2000-X44": {
+        "ca51812726ee0641120e210bc2fcceca4b2556d072d6f3902e5f49b2ed805212":
+            "eb1bd1817c1287854933f9c4f447a0f4790f2db0ea37890a44b5888e75bb2fc8",
+        "f8135f8ca24b35e1bb44a1a24c4e51d7b8e78b29fab64e671012a12bddab5603":
+            "a54fd473c18ff8aadc0d9ddb9afec0ce75b25068307cbca5ab764cefa5dcb2d4",
+    },
 }
 SOURCE = "0905946af65a879cdb98fd394399d667670db1ea6bfb2f6501741209e356e44b"
 # Startup table, trampoline, constructor, instruction count, first terminal
@@ -35,9 +56,14 @@ IRQ = {
 }
 
 
+def listing_digest(board, row):
+    return IMAGES[board][row["hashes"]["build/Repetier.ino.elf"]]
+
+
 def matches(board, row, target, elf):
-    return (hashlib.sha256(elf).hexdigest() == target["elf_sha256"] ==
-            row["hashes"]["build/Repetier.ino.elf"] == ELF[board]
+    image = hashlib.sha256(elf).hexdigest()
+    return (image in IMAGES[board] and image == target["elf_sha256"] ==
+            row["hashes"]["build/Repetier.ino.elf"]
             and row["sourceOwnershipFingerprint"] == SOURCE)
 
 

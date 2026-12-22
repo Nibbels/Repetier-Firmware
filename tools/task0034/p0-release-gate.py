@@ -264,6 +264,23 @@ def self_test(z, report):
                 count += linked_stack.self_test(row, check)
             if "checkedLeaseResponse" in row:
                 count += linked_response.self_test(row, check)
+            # Swapping in another reviewed listing from this same board
+            # must fail even though all cycle counts are identical.
+            for image, listing in linked_structure.IMAGES[board].items():
+                if image == target["elf_sha256"]:
+                    continue
+                other = deepcopy(row)
+                other["hashes"]["build/Repetier.ino.elf"] = image
+                assert not check(other)["crtAndSwitchTargets"]
+                count += 1
+                for field, gate_name in (("conservativeStack", "conservativeStackAndSram"),
+                                         ("checkedLeaseResponse", "physicalGpioCutAndComposedResponse")):
+                    if field in row:
+                        assert listing != row[field]["inputDigest"]
+                        other = deepcopy(row)
+                        other[field]["inputDigest"] = listing
+                        assert not check(other)[gate_name]
+                        count += 1
     if not gate["releaseProof"]:
         return count
     mutations = [
