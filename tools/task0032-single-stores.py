@@ -224,9 +224,8 @@ def interrupts(stack, code, board, ops):
     pair = stack['pair']
     entries = [4*v for v in pair['active'](board)]
     graph, returning = {}, set()
-    pcs = set()
-    for entry in entries:
-        pcs.update(stack['peak'](code, entry//4)[2])
+    by_vector = {p//4: stack['peak'](code, p//4)[2] for p in entries}
+    pcs = set().union(*by_vector.values())
     for pc in pcs:
         w = pair['word'](code, pc)
         _, children = pair['walk'](code, pc)
@@ -234,7 +233,7 @@ def interrupts(stack, code, board, ops):
             assert len(children) == 2 and children[1] == pc + pair['width'](w)
             returning.add((pc, children[1]))
         graph[pc] = set(children)
-    return solver(ops, entries, graph, returning), graph, returning
+    return solver(ops, entries, graph, returning), graph, returning, by_vector
 
 
 def classify(state, stores, frames):
@@ -361,6 +360,10 @@ def check_workers(z, board, ops, graph, returning, labels, name, group):
     addr, length = queue
     assert 0x200 <= addr < addr+length <= 0x2200 and length == 40*65+5
     active = addr + 40*65
+    # Even the widened intervals for the remaining IRQ data stores
+    # exclude the active pointer and both indices. Some may overlap
+    # individual slots, so this is not a general no-alias proof.
+    assert all(hi < active for kind, _, hi in group.values() if kind == 'sram')
     buckets = defaultdict(list)
     for pc, (kind, low, high) in group.items():
         if kind != 'open':
@@ -394,6 +397,19 @@ def check_workers(z, board, ops, graph, returning, labels, name, group):
                 extra = 64 if ops.get(pc-4) == ('subi', ['r28', '0xC0']) else 0
                 assert delta+extra < 65
                 buckets['line'].append(delta+extra)
+    direct, = [int(m[1], 16) for m in re.finditer(
+        r'^0080([0-9a-f]{4}) 00000041 \w PrintLine::direct$', z.read(board+'/symbols.txt').decode(), re.M)]
+
+    def linked(prefix):
+        root, = [pc for pc, n in labels.items() if n.startswith(prefix)]
+        return root
+
+    roots = [linked(k) for k in ('StepExecutor::performQueueMove(', 'StepExecutor::readyQueuedSuccessor(',
+                                 workers[0], 'MoveQueue::retireFront(', *workers[1:], 'MoveQueue::publish(',
+                                 'PrintLine::discardQueuedMoves(')]
+    verify = runpy.run_path(str(Path(__file__).with_name('task0032-single-queue.py')))['verify']
+    saved = {name(pc): pc for pc in starts.values()}
+    buckets['queue'] = verify(ops, graph, name, addr, direct, roots, reverse, local, saved, stable_y, through)
     return buckets
 
 
@@ -419,15 +435,37 @@ def inspect_controls(z, board, ops, graph, returning, labels, name, group):
     def one(prefix):
         return min(pc for pc in group if name(pc).startswith(prefix))
 
+    def root(prefix):
+        pc, = [pc for pc, n in labels.items() if n.startswith(prefix)]
+        return pc
+
     target = one('MoveQueue::retireFront(')
+    front = root('StepExecutor::performQueueMove(')
+    ready = root('StepExecutor::readyQueuedSuccessor(')
+    finish = root('StepExecutor::finishMove(')
+    direct, = [p for p in graph if finish in graph[p] and name(p) == '__vector_17']
+    following, = [p for p in graph if ready in graph[p] and name(p).startswith('StepExecutor::finishQueuedSegment(')]
     ctl = (
         (one('StepExecutor::queuedNextBoundary('), ('std', ['Y+5', 'r20'])),
         (one('(anonymous namespace)::heaterClockSnapshot('), ('std', ['Y+2', 'r25'])),
         (target-4, ('subi', ['r30', '0xBF'])),
         (target-12, ('lds', ['r30', '0x0000'])),
         (one('StepExecutor::finishMove('), ('st', ['X', 'r24'])),
+        (root('MoveQueue::publish(')+16, ('cpi', ['r25', '0x28'])),
+        (root('PrintLine::discardQueuedMoves(')+12, ('lds', ['r18', '0x0000'])),
+        (root('MoveQueue::retireFront(')+6, ('cpi', ['r24', '0x28'])),
+        (front+14, ('brne', ['.+2'])),
+        (front+46, ('ldi', ['r24', '0x40'])),
+        (front+58, ('sts', [ops[front+58][1][0], 'r28'])),
+        (ready+24, ('cpi', ['r24', '0x28'])),
+        (ready+128, ('ldi', ['r25', '0x01'])),
+        (following+8, ('breq', ['.+14'])),
+        (direct-6, ('ldi', ['r22', '0x01'])),
+        (direct-2, ('ldi', ['r25', '0x00'])),
+        (finish+12, ('cpse', ['r24', 'r1'])),
     )
     for pc, corrupt in ctl:
+        assert ops[pc] != corrupt
         altered = dict(ops)
         altered[pc] = corrupt
         try:
@@ -458,7 +496,7 @@ def investigate(z, board, tools):
         return labels[perm[bisect_right(perm, pc)-1]]
 
     fi, frames = foreground(fg, z, board, ops)
-    ii, graph, returning = interrupts(stack, code, board, ops)
+    ii, graph, returning, vectors = interrupts(stack, code, board, ops)
     f = classify(fi, stores, frames)
     i = classify(ii, stores, set())
     outside = stores.keys() - f.keys() - i.keys()
@@ -478,6 +516,16 @@ def investigate(z, board, tools):
     site = step(tools, code, elf, board, ins, tables)
     assert site in i and i[site] == (('open', 11, 305) if board == 'RF1000' else ('io', 49, 49))
     buckets = check_workers(z, board, ops, graph, returning, labels, name, i)
+    assert buckets['queue'] == (21, 17)
+    # No writer in another interrupt can tear or redirect an active
+    # pointer while Timer1 opens its interrupt window.
+    queue, = [int(m[1], 16) for m in re.finditer(r'^0080([0-9a-f]{4}) [0-9a-f]+ \w PrintLine::queue$', syms, re.M)]
+    metadata = {p for p, (op, args) in ops.items() if op == 'sts' and queue+2600 <= int(args[0], 16) < queue+2605}
+    assert len(metadata & vectors[17]) == 10 and len(metadata & fi.keys()) == 6
+    assert not (metadata & vectors[17] & fi.keys())
+    for v, pcs in vectors.items():
+        if v != 17:
+            assert not (metadata & pcs)
     assert sorted(buckets['line']) == [0, 1]+[3]*4+sum(([n]*4 for n in range(60, 64)), [])+[64]
     assert buckets['active'] == [64] and sorted(buckets['spill']) == [1, 2, 3, 4]
     assert sorted(buckets['now']) == [0, 0, 1, 1]
@@ -503,7 +551,8 @@ def investigate(z, board, tools):
     profile_values = (len(raw), len(raw & table_data), len(outside)-1, len(i.keys() & f.keys()),
                       fc['frame'], fc['sram'], fc['io'], fc['open'], nram, len(other_ports))
     assert profile_values == COUNTS[board], (board, profile_values)
-    assert sum(fc.values()) == len(f) and controls == 5
+    assert sum(fc.values()) == len(f) and controls == 17
+    print(board, 'queue metadata stores 21, IRQ call sites 17, conditional PrintLine range 24')
     print(board, 'foreground', dict(fc), 'IO addresses', sorted(ports.items()), flush=True)
     print(board, len(i), 'IRQ stores, bounded SRAM', nram, 'frame 8, PrintLine conditional 24,',
           'STEP 1, heater port', len(other_ports), 'mutations rejected', controls,
