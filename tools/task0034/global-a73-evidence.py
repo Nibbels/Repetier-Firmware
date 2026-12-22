@@ -55,6 +55,7 @@ def generate(archive, archive_hash, merge, allow_failed_replays=False):
 
 def linked_analysis(archive, report, reviewed_owners):
     import runpy
+    import linked_response
     import linked_stack
     import linked_structure
     from lease_gpio_latency import gpio_latency
@@ -99,7 +100,8 @@ def linked_analysis(archive, report, reviewed_owners):
             else:
                 row["reviewedForeground"] = None  # Requires new source review; never silently prune.
             row["interrupts"] = irq["inventory"](z, board, True)
-            row["foregroundMask"] = foreground_masks["inventory"](z, board, fg, irq)
+            linked = linked_structure.matches(board, row, board_targets[board], elf)
+            row["foregroundMask"] = foreground_masks["inventory"](z, board, fg, irq, price_eeprom=linked)
             row["conditionalLeaseResponse"] = compose(row)
             row["reviewedImageOwnership"] = review["verify"](board, row, image, symbols)
             row["renewBound"] = renewal["audit"](listing)
@@ -123,9 +125,11 @@ def linked_analysis(archive, report, reviewed_owners):
             row["conditionalFreeBytes"] = row["staticFree"] - envelope - row["foreground"]["diagnosticBytes"]
             row["reviewedConditionalFreeBytes"] = (None if row["reviewedForeground"] is None else
                 row["staticFree"] - envelope - row["reviewedForeground"]["diagnosticBytes"])
-            if linked_structure.matches(board, row, board_targets[board], elf):
+            if linked:
                 row["conservativeStack"] = linked_stack.verify(
                     z, board, row, elf, symbols, instructions, labels, fg)
+                row["checkedLeaseResponse"] = linked_response.verify(
+                    board, row, image, symbols, instructions, tables, fg.target)
     report["reviewedOwners"] = reviewed_owners
     with zipfile.ZipFile(archive) as z:
         report["p0SoftwareGate"] = gate["qualify"](z,report)

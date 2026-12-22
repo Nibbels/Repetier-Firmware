@@ -14,6 +14,7 @@ import struct
 from lease_response_bound import compose
 import linked_structure
 import linked_stack
+import linked_response
 
 # Flash, static SRAM, foreground stack, nested IRQ, response clocks.
 REVIEWED_LIMITS = {
@@ -61,8 +62,8 @@ def board_checks(board, row, target, elf, recovery):
     # not a reason to suppress every other independently computed check.
     progress = row.get("progressGrantBound")
     flash, static, foreground, nested, response = REVIEWED_LIMITS[board]
-    # Only the stack envelope is updated. The reviewed response limit
-    # and the publication/ownership requirements are separate.
+    # Keep the original response as an additional ceiling. Neither the
+    # new stack nor response walk substitutes for publication/ownership.
     if linked:
         flash, static, foreground, _, nested, _ = linked_stack.LIMITS[board]
     ram = [sections[n] for n in (".data", ".bss", ".noinit")]
@@ -114,7 +115,8 @@ def board_checks(board, row, target, elf, recovery):
                         progress["pwmProgressToLastHighCycles"]) < renewal["guard_cycles"]
             and len(progress["pwmHighSites"]) == (3 if board in ("RF2000","RF2000v2") else 2),
         "physicalGpioCutAndComposedResponse": actual_response == row["conditionalLeaseResponse"]
-            and actual_response["fromCompareEqualityCycles"] == response
+            and (linked_response.accepted(board, row, irq, response) if linked else
+                 historical and actual_response["fromCompareEqualityCycles"] == response)
             and all(len(d["cyclesFromFirstHandlerInstruction"]) == (3 if board in ("RF2000","RF2000v2") else 2)
                     for d in [row["leaseGpio"],*row["leaseGpio"]["priorityFallback"].values()]),
         "conservativeStackAndSram": contiguous and physical_static == static
@@ -260,6 +262,8 @@ def self_test(z, report):
             count += linked_structure.self_test(row, check)
             if "conservativeStack" in row:
                 count += linked_stack.self_test(row, check)
+            if "checkedLeaseResponse" in row:
+                count += linked_response.self_test(row, check)
     if not gate["releaseProof"]:
         return count
     mutations = [

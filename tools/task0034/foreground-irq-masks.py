@@ -308,7 +308,7 @@ def snapshot_wrap_cover(ins, labels, contexts, closed, cost, hal):
         initialStickyArbitrary=True,maxNewWraps=1,releaseProof=False)
 
 
-def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None):
+def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None, eeprom_sites=None):
     addresses=sorted(labels)
     def name(pc):
         a=addresses[bisect.bisect_right(addresses,pc)-1]
@@ -336,12 +336,14 @@ def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None):
     candidates={k for k,v in contexts.items()
                 if k[1]==0 and all(s[1]==0 for s in v["graph"]) and
                 not v["unknown"] and nx.is_directed_acyclic_graph(v["graph"])}
-    def longest(g, calls, callee_bounds=None):
+    def longest(g, calls, callee_bounds=None, stalls=()):
         if callee_bounds is None:callee_bounds=closed
         depth={}
         for s in nx.topological_sort(g):
             child = callee_bounds[calls[s]] if s in calls and calls[s][1]==0 else 0
-            depth[s]=cost(ins[s[0][0]][1])+child+max((depth[p] for p in g.predecessors(s)),default=0)
+            pc=s[0][0]
+            own=cost(ins[pc][1]) + (4 if pc in stalls else 0)
+            depth[s]=own+child+max((depth[p] for p in g.predecessors(s)),default=0)
         return max(depth.values(),default=0)
     while candidates:
         ready=[k for k in candidates if all(c in closed for c in contexts[k]["calls"].values())]
@@ -414,7 +416,26 @@ def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None):
     if continuous is not None:
         cumulative_budget = cumulative(ins, contexts, cost, closed)
         assert cumulative_budget["maxForegroundClocksByOpenInstructionCount"][0] == local_max
-    return {"contexts":len(contexts),"states":sum(len(v["graph"]) for v in contexts.values()),
+    extra={}
+    if eeprom_sites is not None:
+        # Price every visit, including transitive calls. Keep the nominal
+        # graph and its 64 open-instruction bins unchanged for other users.
+        assert not unresolved and not changed and masked_callees<=closed.keys() and eeprom_sites
+        reached={s[0][0] for v in contexts.values() for s in v["graph"]}
+        assert eeprom_sites <= reached
+        charged={}
+        for k in closed:  # child before parent
+            v=contexts[k]
+            charged[k]=longest(v["graph"],v["calls"],charged,eeprom_sites)
+            assert charged[k]>=closed[k]
+        peak=max(longest(v["graph"].subgraph(s for s in v["graph"] if blocked(s)),
+                         v["calls"],charged,eeprom_sites) for v in contexts.values())
+        flight=max(cost(ins[p][1])+(4 if p in eeprom_sites else 0) for p in reached)
+        assert peak>=local_max and flight>=max_instruction
+        extra["eepromAdmission"]=dict(sites=sorted(map(hex,eeprom_sites)),extraPerVisit=4,
+            largestClosedLocalCycles=peak,maxInFlightInstructionCycles=flight,
+            continuousForegroundHeaterResponseCycles=peak+flight)
+    return {**extra,"contexts":len(contexts),"states":sum(len(v["graph"]) for v in contexts.values()),
             "cumulativeForeground":cumulative_budget,
             "conditionalTimer3SnapshotRefinement":refinement,
             "closedMaskedCallees":len(closed),"maskedContexts":len(rows),
@@ -433,15 +454,17 @@ def analyze(ins, labels, contexts, cost, terminal=None, heater_source=None):
                            "interrupt nesting, priority and RETI restart not yet composed"]}
 
 
-def inventory(z,board,fg,irq):
+def inventory(z,board,fg,irq,*,price_eeprom=False):
     trace={}
     frame=fg.inventory(z,board,True,trace)
     assert not frame["errors"],frame["errors"]
     ins,_,labels=fg.decode_linked(z.read(board+"/disassembly.txt").decode(),board)
     contexts=discover(ins,trace,int(frame["main"],16),irq["WRITES"],irq["NO_WRITE"])
     terminal=verify_terminal_reset(board,ins,labels,z.read(board+"/symbols.txt").decode(),fg.target,irq["cost"])
+    sites={int(pc,16) for pc,reg,op in frame["explicitSystemRegisterSites"]
+           if reg=="EECR" and op in ("out","sbi","cbi","sts")}
     result=analyze(ins,labels,contexts,irq["cost"],terminal,
-        z.read(board+"/build/sketch/HAL.cpp").decode())
+        z.read(board+"/build/sketch/HAL.cpp").decode(),sites if price_eeprom else None)
     result["explicitSystemRegisterSites"]=frame["explicitSystemRegisterSites"]
     return result
 
@@ -490,7 +513,7 @@ def self_test(irq):
     # Synthetic linked CFGs use the same local graph contract as the
     # foreground walker. All calls are actual callsite boundaries, not
     # arbitrary function-name reachability.
-    def fixture(spec):
+    def fixture(spec, eeprom_sites=None):
         ins,trace,labels={},{},{}
         for root,steps in spec.items():
             labels[root]="fixture"+hex(root)
@@ -503,7 +526,24 @@ def self_test(irq):
                     calls[state]=call
             trace[root]={"entry":states[0],"edges":edges,"calls":calls}
         contexts=discover(ins,trace,min(spec),irq["WRITES"],irq["NO_WRITE"])
-        return contexts,analyze(ins,labels,contexts,irq["cost"])
+        return contexts,analyze(ins,labels,contexts,irq["cost"],eeprom_sites=eeprom_sites)
+
+    # One physical EEPROM strobe reached twice through the same masked
+    # callee costs eight extra clocks, plus one in the in-flight allowance.
+    _,r=fixture({
+      0x100:[
+        ("call","0x200",3,None,[1],0x200),
+        ("call","0x200",3,None,[2],0x200),
+        ("ret","",3,None,[],None),
+      ],
+      0x200:[
+        ("sbi","0x1f, 0",3,None,[1],None),
+        ("ret","",3,None,[],None),
+      ]}, {0x200})
+    assert r["largestClosedLocalCycles"]==29
+    assert r["eepromAdmission"]==dict(sites=["0x200"],extraPerVisit=4,
+        largestClosedLocalCycles=37,maxInFlightInstructionCycles=6,
+        continuousForegroundHeaterResponseCycles=43)
 
     # main enables I, saves it, masks, calls a helper that saves the
     # already-masked I through PUSH/POP, restores the outer saved I, then
