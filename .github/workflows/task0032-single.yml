@@ -45,6 +45,16 @@ jobs:
           "$RUNNER_TEMP/single/bin/python" -m pip install networkx==3.4.2
           python3 tools/task0032-single.py build "$RUNNER_TEMP/pair" > "$RUNNER_TEMP/build.log" || { tail -100 "$RUNNER_TEMP/build.log"; exit 1; }
           "$RUNNER_TEMP/single/bin/python" tools/task0032-single.py reports "$RUNNER_TEMP/pair"
+      - name: Corrupt N34 in motion and verify retry and braking on Solo
+        if: matrix.suite == 'linked'
+        run: |
+          set -euo pipefail
+          workers=()
+          for retry in 0 8000000 12800000; do
+            "$RUNNER_TEMP/single/bin/python" tools/task0032-single-recovery.py instruments "$RUNNER_TEMP/pair" "$retry" &
+            workers+=("$!")
+          done
+          for worker in "${workers[@]}"; do wait "$worker"; done
       - name: Check accessory initialization, case fan, assigned cooler and linked restart
         if: matrix.suite == 'linked'
         run: python3 tools/task0032-single-ports.py "$RUNNER_TEMP/pair"
