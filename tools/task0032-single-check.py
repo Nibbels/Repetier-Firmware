@@ -18,6 +18,7 @@ from zipfile import ZipFile
 
 D = Path(__file__).parent.resolve()
 PAIR = runpy.run_path(str(D/'task0032-single.py'))
+DEBT = runpy.run_path(str(D/'task0032-single-debt.py'))
 SINGLE, CONTROL = PAIR['BOARDS']
 MODES = [('v2-100',6000),('v2-100',5400),('v2-20k',6000),('v2-75',4500),('v2-75',2700)]
 
@@ -45,6 +46,7 @@ def split_regression(path):
     assert wire['board'] == SINGLE and wire['bytes'] == 5632
     assert tightest(wire,event) == 62 and event['id'] == 1347 and event['slack'] == 409
     assert wire['udr'] == 931 and wire['worst']['id'] == 2023
+    print('MIXED', SINGLE, DEBT['check_print'](data))
     for altered in (dict(event, id=2023), dict(event, slack=408), dict(event, read=event['read']+1)):
         try:
             tightest(wire,altered)
@@ -140,6 +142,7 @@ def check(logs, archive, harness, margins=False):
             assert wire['queueMax']==40 and wire['ringUpper']<=110 and wire['fifoSlack']>0
             assert wire['pwm']<4032 and wire['ovf']<16384
             assert work['balance']['net']==full['E_net_all']
+            DEBT['check_print'](data)
             signature = [s[:3] for s in data['segments']], full['rises'],full['E_net_all']
             assert geometry.setdefault(mode, signature)==signature
             prices = []

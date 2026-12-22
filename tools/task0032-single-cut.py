@@ -68,7 +68,10 @@ def service(z, harness, board, row, code, fg, irq, masks, tables, ins):
     assert admission == advance.pending_admission_upper(q,old)['pendingToSelectionUpperCycles']+3
     response = admission+q['21']['ownCpuBodyCycles']+advance.ENTRY
     assert retained['readThroughEnableUpperCycles']+response < 255*64
-    assert board != PAIR['CONTROL'] or response==4253
+    bounds = runpy.run_path(str(D/'task0032-single-debt.py'))
+    assert response == bounds['RESPONSE'][board]
+    print('DEBT', board, bounds['pause_family'](board), flush=True)
+    print('MIXED', board, bounds['mixed_family'](board), flush=True)
     print('SERVICE',board,'response',response,'EECR',len(writes),
           'compareToLastLow',compose(dict(row,foregroundMask=new))['fromCompareEqualityCycles'],
           'releaseProof=False',flush=True)

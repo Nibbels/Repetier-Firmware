@@ -166,14 +166,24 @@ def run(harness, evidence, board, count, at, restart, probe=None, *, feed10=100)
                 return [read['id'],a,b,overlap]
             window = [latency(r) for r in rx[32*18:33*18]]
             assert window[0][0] == 32*18 and (not at or window[0][1] == at)
+            profiles = [(a['generation'], a['deltaSigned'], a['maximumRate'], a['leadGain'])
+                        for a in p['activations'] if a['generation'] > 0]
+            periods = [(a['generation'], a['period']) for a in row['armedPrimaryPeriods']
+                       if a['generation'] > 0]
             if feed10 != 100:
                 assert window[0][2] == arrival + 1280 - reserve
                 assert [v[1] for v in window] == [arrival + 640*j for j in range(18)]
                 assert e['signedPhysicalSteps'] == 123 and heat['rx'] == 612
+                edges = [(v['cycle'], v['generation']) for v in p['physicalXYZEdges']
+                         if v['value'] and v['axis']=='X' and v['generation']>0]
+                debt = runpy.run_path(str(D/'task0032-single-debt.py'))
+                print('MODAL DEBT', board, feed10, debt['trace'](board, profiles, periods, edges, e),
+                      'releaseProof=false', flush=True)
                 print('MODAL READ', board, feed10, 'first', reserve, 'all', stats['fifoSlack'],
                       'net', e['signedPhysicalSteps'], 'releaseProof=false', flush=True)
                 return
             result=dict(window=window,board=board,count=count,at=at,restart=restart,wire=row['inputFrameSha256'],heat=heat,stats=stats,
+                profiles=profiles,periods=periods,
                 nominal=p['signedNominalXYZ'],actual=p['signedPhysicalXYZ'],e=e,queue=p['countEvents'],resume=observed,
                 ack=h['acknowledgements'],commands=h['commands'],tx=row['actualTx'].get('emptyCompletionStore'),
                 x=[(v['cycle'],v['generation']) for v in p['physicalXYZEdges'] if v['value'] and v['axis']=='X'],

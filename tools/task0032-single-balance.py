@@ -10,6 +10,7 @@ from copy import deepcopy
 from itertools import product
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
@@ -22,6 +23,7 @@ WIRE = {
 TIMINGS = ((0, 0), (0, 8000000), (6422282, 8000000), (6422282, 12800000))
 WORST = {'RF2000-Single': (6422182, 21), 'RF2000-X44': (6422528, 374)}
 SCRIPT = Path(__file__).with_name('task0032-single-resume.py')
+DEBT = runpy.run_path(str(SCRIPT.with_name('task0032-single-debt.py')))
 
 
 def check(row, key):
@@ -159,7 +161,10 @@ def check(row, key):
     assert base == e['nominalSteps'] == 7*count//2 and correction == 4
     assert net == e['signedPhysicalSteps'] == base + correction
     assert pending == lead == e['finalLead'] == e['finalPending'] == 0
-    return dict(net=net, peak=peak, episodes=len(episodes), held=held,
+    bounds = DEBT['trace'](board, row['profiles'], row['periods'],
+                           [(c, g) for c, g in row['x'] if g > 0], e)
+    assert max(dt for dt, _ in episodes) < DEBT['pause_family'](board)['signEpochClocks']
+    return dict(net=net, peak=peak, episodes=len(episodes), held=held, debt=bounds,
                 clocks=max(dt for dt, _ in episodes), rises=max(nx for _, nx in episodes),
                 slack=h['slack'], ovf=s['ovfAck'], pwm=s['pwmRearm'], lease=h['lease'])
 
@@ -174,6 +179,11 @@ def controls(row, key):
         lambda r: r['resume'][0].__setitem__(6, 2),
         lambda r: r['heat'].update(slack=0),
         lambda r: r['x'].pop(),
+        lambda r: r['profiles'][0].__setitem__(2, 1524),
+        lambda r: r['profiles'][0].__setitem__(3, 574),
+        lambda r: r['profiles'][0][1].__setitem__(3, 3),
+        lambda r: r['periods'][1].__setitem__(1, 10505),
+        lambda r: r['periods'][1].__setitem__(1, 999999),
     ), 1):
         damaged = deepcopy(row)
         change(damaged)
@@ -207,6 +217,9 @@ if __name__ == '__main__':
     cases = [(board, count, *timing) for board, count, timing in product(BOARDS, WIRE, TIMINGS)]
     cases.extend((board, 34, WORST[board][0], 8000000) for board in BOARDS)
     cases.append((BOARDS[1], 34, 8388554, 0))
+    windows = DEBT['controls']()
+    assert windows == 275184
+    print('independent window comparisons', windows, flush=True)
     results = {}
     total = negatives = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -219,5 +232,5 @@ if __name__ == '__main__':
         early = results[board, count, *TIMINGS[2]]
         late = results[board, count, *TIMINGS[3]]
         assert early['held'] > 0 and late['held'] - early['held'] > 4500000
-    assert len(results) == 19 and total == 28 and negatives == 32
-    print('19 resume cases, 28 TX paths, 32 negative controls PASS, releaseProof=false')
+    assert len(results) == 19 and total == 28 and negatives == 52
+    print('19 resume cases, 28 TX paths, 52 negative controls PASS, releaseProof=false')
