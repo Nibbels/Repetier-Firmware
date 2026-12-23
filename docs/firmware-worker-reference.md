@@ -34,6 +34,8 @@ Read [AGENTS.md](../AGENTS.md) first. This file contains the module-specific ins
 
 ## Motion planning, execution and travel
 
+Use the [shared design goals](development-roadmap.md#shared-goals-and-design-choices) and the [short-segment example](development-roadmap.md#4-motion-smoothness-and-performance) to relate timing results to printer behavior. The [current transport contract](../coordination/tasks/Task0032.md#d-transport-contract) fixes 250000 baud and treats 20000 B/s as a diagnostic load only.
+
 **Motion planning.** `MotionPlanner` prepares the step profile and owns the junction calculations. The planner updates queue slots in place and releases them with complete profiles. For a direct move, `Printer::offsetRelativeStepsCoordinates()` reserves the slot under interrupt protection, then the foreground plans and publishes the move. Replay early jog release and queue wrap with `python3 tests/pause-sense-offset.py`. [Planner and executor boundary](../docs/motion-timing.md#planner-and-executor-boundary)
 
 **Motion buffer.** The selected development configuration uses 40 prepared slots, a two-entry G-code FIFO and L20 by default. Keep the 24-slot control for comparisons. The [host reference](../tests/pause-sense-offset.cpp) estimates remaining distance and time for replay. See the [refill assumptions](motion-timing.md#querying-buffered-motion) and the [integration record](../coordination/tasks/Task0032-0044-integration.md).
