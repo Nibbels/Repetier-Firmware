@@ -7,10 +7,20 @@ The target is **firmware designed for the RFx000 boards**. Keep Repetier-compati
 | [Coordinate systems and motion compensation](#1-coordinate-systems-and-motion-compensation) | One accountable path for nominal geometry, direct motion, compensation and motor position. |
 | [Print lifecycle and DMS controls](#2-print-lifecycle-and-dms-controls) | Explicit job and phase transitions, with consistent pressure control and reset behavior. |
 | [Calibration and persistence](#3-calibration-and-persistence) | A traceable path from measured contact to the active and saved calibration. |
-| [Motion smoothness and performance](#4-motion-smoothness-and-performance) | Highest sustainable motion throughput with CPU time for UART, planning, temperature and DMS. |
+| [Motion smoothness and performance](#4-motion-smoothness-and-performance) | Smooth, accurate motion at useful print speeds, with time for UART, planning, temperature and DMS. |
 | [Firmware structure and hardware variants](#5-firmware-structure-and-hardware-variants) | **Active.** RFx000 board drivers and machine services with a Repetier-compatible serial interface. |
 
 Use the architecture below throughout the blocks. Calibration can progress independently once the live and saved offset semantics are clear. Evaluate timing changes after the coordinate behavior has a repeatable baseline. Review the scope of optional features before restructuring the paths that serve them.
+
+## Shared goals and design choices
+
+Two people can agree on a “better queue” while picturing different designs and results. One expects enough buffered moves to prevent pauses. The other expects the printer to start braking several moves before a tight turn. Both can see a full queue and still disagree about whether the work is finished.
+
+Start with a representative example, such as a toolpath or a sample print. Describe what the operator should observe, how the design is expected to produce it and which properties of the example matter. A request to improve one property gives it priority for that step. The other goals still apply.
+
+Revisit the example when choosing an algorithm, handing work over or finding that a better measurement leaves the original problem unresolved. **What could still go wrong on the printer if every current test passed?** A poor result may call for a fix to the code, a different algorithm or a change in what we optimize. As understanding improves, the goal itself can evolve. A short note in the existing task explaining what changed and why is enough.
+
+If one answer could rule out several designs, ask early. Explain the behavior and its consequences in everyday terms so the decision makes sense even to someone who has never seen the task ID.
 
 ## Architecture to test against the code
 
@@ -118,7 +128,11 @@ The AVR builds use 4 fewer bytes of global SRAM and 76–136 fewer bytes of flas
 
 ## 4. Motion smoothness and performance
 
-**Performance target.** Increase the highest reliable straight and curved print speeds on the stock 16 MHz ATmega2560. Preserve pulse and position accounting, mechanical limits and bounded service times for G-code, heaters, DMS and the watchdog. The [timing analysis and implementation plan](motion-timing.md) records the current CPU load, interrupt handoffs, candidate designs and acceptance tests.
+**Motion goal.** Print straight and curved paths smoothly, accurately and reliably on the stock 16 MHz ATmega2560. Higher sustainable speed matters alongside consistent extrusion, surface finish and predictable stopping. Preserve pulse and position accounting, mechanical limits and bounded service times for G-code, heaters, DMS and the watchdog. The [timing analysis and implementation plan](motion-timing.md) records the current CPU load, interrupt handoffs, candidate designs and acceptance tests.
+
+Marlin, Repetier and Klipper illustrate a set of expectations for motion planning. When a reference handles a path better, identify which properties make it a useful example. Does our latest gain in speed preserve those properties? Compare the same geometry, requested feed and equivalent mechanical limits. Explain differences in available lookahead, host support and controller resources before drawing conclusions. The [Task0044 comparison plan](../coordination/tasks/Task0044.md#queue-and-sram-selection) defines the existing evidence requirements.
+
+**Example for review.** Compare a straight move with the same line split into short collinear moves. Then add a tight corner that requires braking over several of those moves. With enough path already available to the planner, does it avoid unnecessary speed changes on the straight and slow down early enough for the corner? Compare speed against distance as well as total time. A faster run can still hide repeated braking at segment boundaries. A replay can expose that behavior. Surface finish needs separate physical evidence.
 
 - **Measure the complete pipeline.** Compare long moves with dense short segments. Track serial throughput, lookahead, buffered motion time, interrupt load and worst-case service gaps. Replay Z compensation, Digit Flow and Pressure Advance on both workloads.
 - **Finish the motion handoffs first.** Timer1 starts queued and direct moves with step profiles prepared in the foreground. Define exclusive STEP/DIR ownership and pending E and lead rules at tool and mode changes. Then try on-demand wake of the independent Advance interrupt. [Planner boundary](motion-timing.md#planner-and-executor-boundary)
