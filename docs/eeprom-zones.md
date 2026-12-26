@@ -10,19 +10,22 @@ Task0034 integrated the new settings owner in [#102](https://github.com/Nibbels/
 |---|---|
 | 0x0000–0x07FF | Legacy bank, not loaded by new settings owner |
 | 0x0800–0x081F | Slot 00 admin/header |
-| 0x0820–0x0ABF | Slots 01–21, fixed feature blocks |
+| 0x0820–0x0A5F | Slots 01–18, fixed feature blocks |
+| 0x0A60–0x0A7F | Retired slot 19, old lighting/accessories |
+| 0x0A80–0x0ABF | Slots 20–21, part fan and system |
 | 0x0AC0–0x0ADF | Retired slot 22 (usage); do not reuse |
-| 0x0AE0–0x0BFF | Unallocated feature slots 23–31 |
+| 0x0AE0–0x0AFF | Slot 23, Ports (logical ID 19) |
+| 0x0B00–0x0BFF | Unallocated feature slots 24–31 |
 | 0x0C00–0x0FFF | 1 KiB outside the settings bank. [Diagnostic history](#diagnostic-and-external-eeprom-boundaries) is external. |
 
-ATmega2560 EEPROM is 4096 B. Settings slots are 32 B, address 0x0800 + 32 × ID. Feature offset 0–1 CRC16, offset 2 exact payload length, offset 3 onward at most 29 payload bytes. Slot 00 has magic/version/profile/header CRC16/master CRC32, intent and inverse, state and inverse, alerts and inverse. State values: Preparing 0x3C, Writing 0x5A, Clean 0xA5. Exact offsets and canonical values are in the layout source, not a duplicate manual field table.
+ATmega2560 EEPROM is 4096 B. Settings slots are 32 B, address 0x0800 + 32 × physical slot. Feature offset 0–1 CRC16, offset 2 exact payload length, offset 3 onward at most 29 payload bytes. Slot 00 has magic/version/profile/header CRC16/master CRC32, intent and inverse, state and inverse, alerts and inverse. State values: Preparing 0x3C, Writing 0x5A, Clean 0xA5. Exact offsets and canonical values are in the layout source, not a duplicate manual field table.
 
 | IDs | Function / payload length (B, in ID order) |
 |---|---|
 | 01–05 | Geometry 21, feedrates 24, jerk 8, acceleration 26, motor current 5 |
 | 06–10 | E calibration 9 or 17, Wobble 7, hotend0 20, hotend1 20, bed PID 19 |
 | 11–15 | Bed safety 1; preheat 8; manual Z 4; SenseOffset 7; pressure 12 |
-| 16–21 | Scan 6, E0 motion 20, E1 motion 20, lighting/accessories 4, part fan 3, system 2 |
+| 16–21 | Scan 6, E0 motion 20, E1 motion 20, Ports 5, part fan 3, system 2 |
 
 Fixed physical tool/driver placeholders remain canonical on single-tool images, not additional exposed host fields. Slot 04 retains a reserved packing word at 0x089B, not a live/host field; DblFq is retired. Schema 6 moved tool motion to slots 17 and 18. The [schema 5 record](https://github.com/Nibbels/Repetier-Firmware/blob/77348b4e93d1e8fd46a2ba9f1ceb4d8b45f5e89a/docs/eeprom-zones.md) describes the earlier reserved slot 18. Former RGB and baud payload addresses remain unused. X24 stores one carrier (0 = PDM; PWM dividers 1, 2, 3, 7) and two positive ordered raw endpoints. All three are local panel settings, absent from M205/M206. Legacy print usage is retired; no shadow counters or migration. Mains output stays off on boot and its on-state is not persisted. Preserve board-dependent defaults, WobbleFix and supported accessories. [Board connector exceptions](board-connectors.md).
 
@@ -59,22 +62,21 @@ The former Y float and its zero placeholder have both been removed. Putting the 
 
 **Upgrade impact.** The [exact length check](../Repetier/EepromZoneStorage.h) rejects every previous 25-byte Geometry record, including the zero placeholder from PR #267. Schema 6 and the other block lengths remain unchanged. With only this block affected, startup restores factory XY and Z scales, all three travels and XY mode, revokes stored meshes and requests acknowledgment. Check these settings and rescan before relying on compensation. A second boot after acknowledgment keeps the valid new record. The general recovery rules above still apply if additional blocks are invalid. [Tests and resource comparison](task0044-xy-calibration.md)
 
-### Case fan preference
+### Saved port modes
 
-The existing X45 `F_RF_FET3_MODE` byte stores **0 = Auto, 1 = Off, 2 = On**.
-Factory defaults and existing valid zero/one values retain their meaning.
-The former alternative FET3 accessory role is retired. The field address,
-Lighting record length and schema identity are unchanged; values outside
-0..2 on RF2000/v2 (or nonzero on RF1000) trigger normal semantic recovery.
+Schema 6 keeps the logical block order. The new **Ports** record uses physical slot 23 with its own length and CRC. No legacy port data is read, written or migrated from slot 19. The [exact fields](../Repetier/EepromZoneFieldDefinitions.h) are consecutive bytes.
 
-The Ports menu stores the selected mode through the settings owner. Boot
-restores it before X45 GPIO initialization. On starts at initialization, Off
-stays low in normal operation, and Auto uses the measured temperature tick
-(unknown enabled sensors request cooling until valid measurements exist).
-Runtime Restore Defaults restores Auto. M205 describes the stored mode;
-M206 remains read-only for that field, and edits to other Lighting fields
-do not drive X45 or change its stored mode. No volatile host mode or timer
-remains. Thermal override and terminal reset never write the preference.
+| Address | Field | Default for an available output | M206 |
+|---|---|---|---|
+| 0x0AE3 | X19 | Off | Available accessory only |
+| 0x0AE4 | X42 | Off | Available accessory only |
+| 0x0AE5 | X44 | Off | Available accessory only |
+| 0x0AE6 | X45 | Auto | Read-only, use the panel |
+| 0x0AE7 | X43 lighting | Board-specific RGB setting | RF2000 family only |
+
+Modes use **0 = Off, 1 = On, 2 = Auto** for X19 through X45 in this table. Lighting has its own value domain. X39 has no field. Read M205 again after the update. A successful port edit applies only the addressed field. Reserved pins, retired addresses and invalid values are rejected. [Port tests](../tests/task0014-accessory-output.py)
+
+**Upgrade.** An absent or invalid record follows normal recovery. A changed hardware profile, including removal of a dedicated cooler assignment, can restore all defaults. Check recovery notices, calibration, mesh validity and both cooling assignments before operation. The panel stores each selected mode. A latched thermal fault and the deliberate reset cutoff do not change the stored preference. [Startup and Auto behavior](board-connectors.md#switched-outputs)
 
 ### Stepper inactivity timeout (CU-002)
 

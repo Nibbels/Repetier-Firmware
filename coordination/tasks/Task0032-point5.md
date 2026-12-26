@@ -1,5 +1,78 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+## Gemeinsames Programm am 26. Dezember 2026
+
+**Stand für den Einzel-Extruder.** Beide [Drucker](Task0032-rf2000-single.md#ein-programm-für-beide-drucker-am-26-dezember-2026) verwenden dasselbe Programm. In den folgenden AVR-Simulationen unterscheiden sich nur die gespeicherten Portmodi X19 On bzw. X44 Auto. X45 bleibt auf Auto. Der Simulator hält die Heizfreigabe aktiv und führt die echten Empfangs-, Bewegungs-, PWM-, ADC- und Überwachungsroutinen aus. Die Ergebnisse begründen keine allgemeine Freigabe für eine Geschwindigkeit, andere Kalibrierungen oder Hardware.
+
+### Dauerlast und Wiederanlauf
+
+Zehn Folgen mit je 256 G1 in Binary V2 (N15 bis N270) bei 250.000 Baud ergeben 56.320 empfangene Bytes und 2.560 bestätigte Aufträge. Jedes Sendefenster fasst fünf ganze Befehle zu 22 Byte. Es wird erst nach dem tatsächlichen ACK auf der Leitung wieder frei. Kein Lauf leert die Bewegungswarteschlange vor dem Ende. Die mittlere X-Geschwindigkeit bezieht sich auf den inneren Abschnitt N17 bis N269, einschließlich der Übergänge, und unterscheidet sich deutlich vom programmierten Vorschub.
+
+Alle Reserven in CPU-Takten bei 16 MHz. „Frei“ lässt die Phase des nächsten Bytes in der beobachteten Abfolge von Empfangsmöglichkeiten offen. „Mit Kredit“ berücksichtigt zusätzlich belegte Empfangszeitpunkte und bereits übertragene Bestätigungen. „Gemessen“ ist der kleinste Abstand zwischen der UDR-Lesung für Byte i und dem tatsächlichen Empfangsende von Byte i+2. Dieser Wert enthält etwaige Sendepausen. Eine Reserve von null würde nicht genügen.
+
+| Port | Segment mm | Soll mm/s | X-Mittel mm/s | Frei | Mit Kredit | Gemessen | Overflow bis Quittung, max. | PWM bis erneuter Freigabe, max. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| X19 | 0,20 | 100 | 31,88 | −150 | 217 | 299 | 1.205 | 489 |
+| X44 | 0,20 | 100 | 31,87 | −83 | 122 | 297 | 991 | 609 |
+| X19 | 0,20 | 99 | 30,84 | 36 | 124 | 447 | 951 | 585 |
+| X44 | 0,20 | 99 | 30,91 | 67 | 283 | 448 | 1.045 | 505 |
+| X19 | 0,20 | 98 | 32,07 | 60 | 143 | 371 | 913 | 503 |
+| X44 | 0,20 | 98 | 32,10 | 46 | 143 | 183 | 980 | 522 |
+| X19 | 0,20 | 90 | 30,55 | 71 | 269 | 458 | 1.072 | 583 |
+| X44 | 0,20 | 90 | 30,43 | −294 | 12 | 215 | 1.186 | 584 |
+| X19 | 0,0625 | 45 | 14,51 | 111 | 298 | 393 | 919 | 539 |
+| X44 | 0,0625 | 45 | 14,54 | 146 | 214 | 395 | 867 | 512 |
+
+Legt man stattdessen für jedes Byte unabhängig von Sendepausen exakt 1.280 Takte ab Empfangsende an, bleibt beim X44-Lauf mit 99 mm/s ein Minimum von **304** Takten (Byteindex 4.002, 976 bis zur Lesung). Der kleinste gemessene Abstand zum tatsächlichen übernächsten Byte tritt bei Index 400 auf und beträgt 448 Takte. Für die anderen neun Läufe stimmen die Minima beider Auswertungen überein.
+
+Bei 100 mm/s reicht die Rechnung mit freier Phase in beiden Einstellungen nicht aus. Im tatsächlichen Lauf ging kein Byte verloren. 99 mm/s ist der günstigere Startpunkt für die 0,20-mm-Folge. Der Vergleich der Kreditspalte bei X19 zeigt, weshalb eine pauschale Reduktion um 1 % keine Zeitgarantie liefert. 45 mm/s bleibt der Prüfpunkt für 0,0625 mm. Keine Änderung der Geschwindigkeitsgrenzen im Druckkern.
+
+**Vergleich von 1, 2 und 10 % Abschlag.** Bei 98 mm/s ist die gemittelte Bewegung sogar etwas schneller als bei 100 mm/s, aber die kleinste gemessene Reserve des X44-Laufs fällt auf 183 Takte. Bei 90 mm/s bleiben mit Kredit auf X44 rechnerisch nur 12 Takte übrig. Die Empfangspause ist dort besonders ungünstig ausgerichtet. Für Byte 1.870 (ab null) vergehen tatsächlich 1.065 Takte bis zum Lesen. Davon entfallen 617 auf Timer1, 333 auf PWM, 80 auf Timer0-Overflow, 33 auf den Empfang und zwei auf das Hauptprogramm. Es bleiben gemessen 215 Takte. Die 12 Takte stammen aus der konservativen Rechnung für dieselbe Auswahlmöglichkeit. Ein niedrigerer Sollwert ist deshalb kein Ersatz für die gemeinsame Zeitprüfung.
+
+In den zehn Läufen sind alle 85.412 X-Anstiege einschließlich Vorlauf einer programmierten Periode zugeordnet. Ab dem zweiten Anstieg jedes Laufs unterschreitet kein Abstand die programmierte Periode. Die größte zusätzliche Verzögerung beträgt 3.479 Takte. Für den ADC bleiben nach Auslesen des High-Bytes mindestens 1.691 Takte bis zum nächsten Ergebnis. Beim Extruder stehen höchstens zwei Schritte aus. Die 0,20-mm-Läufe enden je mit 896 Nettoschritten aus 910 Pulsen und maximal 17 Schritten Vorhalt, die kurzen Läufe mit 280 aus 290 und maximal sechs. Am Ende sind Saldo und Vorhalt null.
+
+Für die [Zeitannahmen im regulären Queue-Betrieb](#wann-die-interruptgrenzen-gelten) erhält der gemeinsame Build 3.963 Takte bis zur Auswahl des E-Dienstes und 262 weitere für Eintritt und Dienst. Die Summe beträgt 4.225. Die Dauerlastrechnung verwendet zusätzlich konservativ die frühere Obergrenze von 4.253. Mit den [Gruppenannahmen](#extruder-und-advance-unter-dauerlast-am-22-dezember-2026) und 36 Timer-Ticks beträgt die bedingte Saldogrenze 22 Schritte bei 0,20 mm und 21 bei 0,0625 mm. Der Nachweis erfasst alle fünf EEPROM-Stellen mit jeweils vier zusätzlichen Takten. Timer0 bleibt unter den dokumentierten Voraussetzungen bei höchstens 14.266 von 16.384 Takten bis zur Overflow-Quittung. Die drei PWM-Grenzen von 3.489, 3.446 und 1.875 bleiben jeweils unter 4.032.
+
+**Zwei Befehle nach einer Pause.** Nach 32 Aufträgen zu je 18 Byte bestimmt die Auswertung für jedes zulässige erste Empfangsende im jeweiligen Zeitfenster den ersten möglichen Lesezeitpunkt. Ein zweiter vollständiger Lauf sendet N33 und N34 lückenlos am kritischsten gefundenen Zeitpunkt. Damit ist der erste Empfang nach der Pause im untersuchten Fenster abgedeckt. Die 35 Folgebytes wurden an diesen sechs Startpunkten geprüft.
+
+| Soll mm/s | Erstes Byte fertig bei Takt X19 / X44 | Rest bis zur Grenze, beide | Höchster E-Saldo, beide |
+|---|---:|---:|---:|
+| 10,0 | 5.373.629 / 5.373.628 | 44 | 6 |
+| 9,9 | 2.883.371 / 2.883.350 | 109 | 5 |
+| 9,8 | 4.587.485 / 4.587.491 | 199 | 5 |
+
+Alle sechs Läufe enden nach 123 E-Nettoschritten mit ausgeglichenem Saldo. Timer0 benötigt höchstens 1.023 Takte bis zur Overflow-Quittung, PWM höchstens 580 bis zur erneuten Freigabe.
+
+### Fünf offene Befehle unter Heizlast
+
+Die [Servermessung](Task0032-server-host.md) liefert das Format und die Daten der 256 Binary-V1-Zeilen. Der Simulator vergleicht den vollständigen SHA-256 und verwendet daraus N16 bis N63, jeweils 19 Byte mit X, E und F3600. Hostzeiten, Portwahl und Fehler sind Eingaben des Modells. Die Messung des realen Servers wurde dafür nicht wiederholt.
+
+Nach 32 quittierten G1 stehen N48 bis N52 zusammen aus. Die 95 Byte bleiben beim Host reserviert. Fehlt N48, erkennt die Firmware die Lücke an N49 und leert 57 Byte aus dem Ring. Bei beschädigter N48 sind es 76. Die Auswertung zählt alle UDR-Zugriffe einschließlich der später verworfenen Bytes. Das einzelne `ok` nach `Resend:48` erlaubt keinen neuen Auftrag. Der Host sendet nach der vollständigen Antwort 64 Nullbytes und alle fünf Originalzeilen erneut. Erst die nummerierte Quittung für N52 öffnet die letzte Gruppe. Für die zusätzliche Störung stehen vor der richtigen Wiederholung noch zweimal 64 Nullbytes mit gültiger, aber alter N47 bzw. vorgezogener N49.
+
+Wertepaare in der Reihenfolge **X19 On / X44 Auto**. Die Zeitreserven folgen derselben Berechnung wie oben. Für die Wiederholung wird der früheste Zeitpunkt aus den tatsächlich vollständig gesendeten Antworten und der Zeichenfolge hergeleitet. Die separate zusätzliche Wartezeit des Hostmodells wird der Mindestreserve nicht gutgeschrieben.
+
+| Störung bei N48 | RX / TX in Byte je Lauf | Frei | Mit Kredit | Gemessen |
+|---|---:|---:|---:|---:|
+| Ganze Zeile fehlt | 1.052 / 353 | 74 / 209 | 298 / 298 | 460 / 508 |
+| Falsche Prüfsumme | 1.071 / 375 | 12 / 65 | 298 / 298 | 585 / 622 |
+| Lücke, dann N47 und N49 | 1.218 / 353 | −16 / −18 | 272 / 298 | 312 / 488 |
+| Lücke, Wiederholung erst bei 0,8 s | 1.052 / 353 | 168 / 146 | 168 / 217 | 460 / 392 |
+
+Je Lauf wurden alle 48 Befehle genau einmal angenommen, ausgeführt und abgeschlossen. Einschließlich Vorlauf ergaben sich 3.617 X-Anstiege, netto 829 X-Schritte, null Z-Schritte und 210 E-Nettoschritte. Vorhalt und E-Saldo enden bei null. Der größte ausstehende Saldo ist zwei. Ohne Wartephase bleiben N47 und N48 mit 4.167 Schritten/s verbunden. Dabei entstehen 224 E-Pulse. Bei der späten Wiederholung läuft die Queue bei Takt 10.524.888 bzw. 10.520.670 leer. Vor dem Wiederanlauf ist E vollständig abgebaut. Vier Anlaufplätze gehen der neuen N48 voraus. Der Übergang erfolgt mit null Schritten/s und insgesamt 238 E-Pulsen. In allen acht Läufen bleiben Overflow bei höchstens 1.072 und PWM bei höchstens 583 Takten. Kein ADC-Ergebnis geht verloren. Die unabhängige Auswertung verwirft in jedem Lauf zwölf manipulierte Datensätze.
+
+### Stoppen am Ende und während der Wiederholung
+
+| Fall | Aufträge vor Stopp | Queue | Letztes RX-Zeichen bis Eintritt bzw. Fehlermeldung im RAM, Takte | Bis beide Heizpins LOW, Takte |
+|---|---:|---:|---:|---:|
+| M112 als N53 nach ACK 52 | 37 | 34 | 67.176 / 67.279 | 67.199 / 67.302 |
+| USART-Rahmenfehler am ersten Wiederholungsbyte | 32 | 29 | 321 / 828 | 677 / 1.184 |
+
+Zu Beginn war der Hotend-Pin HIGH und die Heizfreigabe gültig. Der Beobachter verfolgt beide Pins bis LOW, die Tastwerte bis null und die Sperre von Timer3. Der Abstand beginnt beim simulierten RX-Abschluss des letzten Zeichens, also ohne Wartezeit im Host oder auf einem USB-Kabel. 67.302 Takte entsprechen rund 4,21 ms und 1.184 Takte 74 µs. Das sind Beobachtungen bis zum Abschalten der Heizpins. Mechanischer Stillstand, Abkühlzeit und eine obere Schranke für beliebige Eingaben sind damit nicht nachgewiesen.
+
+**Grenze des Protokolls.** M112 wird hier nach erfolgreicher Wiederaufnahme angenommen. Im noch offenen Wiederholungsfenster darf der [Empfänger](../../Repetier/GCodeInput.cpp) den erwarteten Auftrag nicht durch einen Sonderbefehl ersetzen. Ein serielles M112 in diesem Fenster ist kein zugesicherter Sofortstopp. Alte N47 und vorgezogene N49 wurden abgewiesen. Eine alte, inhaltlich andere N48 mit gültiger Prüfsumme nach einem Zählerumlauf ist anhand der Nummer allein nicht unterscheidbar. [Beleg mit dem Server und Gegenprobe](Task0032-server-host.md). Die acht Wiederanläufe halten auch bei pauschal 1.280 Takten pro Byte dieselben gemessenen Minima ein. Für den gesamten Übertragungsweg bleiben die Aktualität der Antwort, weitere Hostabläufe und zeitlich abweichende Interruptfolgen offen.
+
+**Wiederholung.** Die [Diagnoseprogramme mit Fallliste und Eingaben](https://github.com/Nibbels/Repetier-Firmware/tree/19d59e7a2935e2463474551195a918671887de58/research/task0032-ports) kombinieren die Beobachter aus [0e71ea8a](https://github.com/Nibbels/Repetier-Firmware/tree/0e71ea8a15103c89ce9c47b9260db9541e0947a2) mit dem aktuellen Portmodell. Alle Ergebnisse in diesem Abschnitt stammen aus ergänzenden lokalen Rechnungen bzw. Ausführungen. Der [reguläre Prüfstand](Task0032-p0-ownership.md) hält die zugehörigen Eingaben fest. Die älteren Abschnitte unten behandeln frühere Programme.
+
 ## Gestörte Übertragung beim RF2000 Solo am 22. Dezember 2026
 
 **H2, ein offener Befehl.** Der [Test auf dem AVR-Simulator](https://github.com/Nibbels/Repetier-Firmware/blob/a38500d4ec47201eedc51d539f6d9d121fc6c0c0/tools/task0032-single-recovery.py) nutzt das unveränderte [Solo-Programm](Task0032-rf2000-single.md#herkunft-und-wiederholung) mit Heizlast, Advance und Mesh. Alle vier Jobs des [Vergleichs #16](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51022808105) bestanden. Im [Solo-Test](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51022808105/job/157526851132) sendet der simulierte Host nach dem vollständigen `ok 33` einen G1 mit einem gekippten Bit im letzten Fletcher-Byte. Bei der Ablehnung stehen noch 24 Einträge in der Bewegungswarteschlange. Während der Fehlerantwort bewegt sich X weiter.

@@ -14,9 +14,16 @@ Keep the syntax, units, mode and prerequisites with the command's behavior. Dist
 
 ## Retired X45 controls
 
-M3120, M3121 and M3300 P3 no longer control X45. Use Configuration > Ports >
-X45 (Off / Auto 50°C+ / On). M3300 P1/P2 remain for eligible X42/X44 outputs;
-M3301 and M355 are unchanged. See [board connectors](board-connectors.md#switched-outputs).
+M3120, M3121 and M3300 P3 have no X45 override. Select X45 through Configuration > Ports. The [RF2000 output commands](../Repetier/GCodeThermal.cpp) work as follows.
+
+| Command | Effect |
+|---|---|
+| `M3300 P1 S0` / `S1` | Save Off / On for X42 if available. |
+| `M3300 P2 S0` / `S1` | Save Off / On for X44 if available. This replaces Auto. |
+| `M3301 S0` / `S1` | Set X39 (230V) Off / On for this session. Every boot starts Off. |
+| `M355 S0` / `S1` | Switch X43 lighting Off / On. Omit S to toggle. On boards without RGB the command reports no light output. X19 is independent. |
+
+For M3300 and M3301 any nonzero S selects On, including S2. Use the menu for Auto. M206 can update eligible [saved port fields](eeprom-zones.md#saved-port-modes) individually. [Connector map](board-connectors.md#switched-outputs)
 
 ## Release documentation — complete command reference (pending)
 

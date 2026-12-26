@@ -34,7 +34,9 @@ For the repository's standard checked Arduino route:
 python3 tools/task0003-baseline.py /tmp/rfx-arduino --avr-only
 ```
 
-For CMake (same board flags as before, plus RF2000_X44):
+The historical flag `RF2000_X44` selects the shared one-hotend RF2000 build. Select X44 Auto or X19 On [on the panel](board-connectors.md#switched-outputs). The build flag reserves no cooler pin.
+
+For CMake use the following command.
 
 ```sh
 cmake -S Repetier -B /tmp/rfx-cmake -DRF2000v2=ON \

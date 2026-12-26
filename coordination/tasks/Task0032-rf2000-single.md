@@ -1,8 +1,49 @@
 # Task0032 · RF2000 mit einem Hotend
 
-**Priorität 1 vom 22. Dezember 2026.** Beide Drucker bekommen dieselbe RF2000-Firmware mit einem Hotend. Einmalig im Menü am luftgekühlten Drucker X44 auf Auto stellen, am wassergekühlten Drucker X19 auf Ein oder Auto. Die Pumpe läuft laut Betreiber derzeit an X19 dauerhaft. Dafür ist Ein die passende Wahl. X45 bleibt ab Werk auf Auto. Kein Umstecken vorgesehen. [Verbindliche Vorgaben](#verbindliche-portvorgabe-vom-22-dezember-2026) und [Arbeitsplan](#umsetzungsplan-und-abweisungen) haben Vorrang. Die gemeinsame Firmware steht noch aus.
+## Ein Programm für beide Drucker am 26. Dezember 2026
+
+**Umgesetzt auf [9e6e2d97](https://github.com/Nibbels/Repetier-Firmware/commit/9e6e2d97873ee6af36b05377f2df4c624b55a80f).** Das vierte Standardziel behält die Namen `RF2000-X44` und `RF2000_X44` für Build und Werkzeugkette. Es ist jetzt der gemeinsame RF2000 mit einem Hotend ohne fest belegten PWM-Kühler. Der reguläre RF2000 und v2 bleiben mit zwei Hotends in der Prüfung.
+
+| Drucker | Einmalig unter Configuration > Ports | Bei Werkseinstellungen |
+|---|---|---|
+| Luftgekühlt, Kühlkörperlüfter an X44 | X44 Auto | X44 steht auf Off |
+| Wassergekühlt, Pumpe an X19 | X19 On für Dauerlauf im Betrieb | X19 steht auf Off |
+| Beide | X45 Auto für den Gehäuselüfter | X45 steht auf Auto |
+
+Kein Umstecken nötig. X19 Auto wäre ein bedarfsabhängiger Betrieb. **Die alte Zuordnung und die alten Flags entfallen.** Beim gezielten Reset setzt die Firmware alle vier Ausgänge auf LOW. Erst die Initialisierung stellt eine gültige Auswahl wieder her. Ein Firmwaretest kann die Pumpenversorgung beim Einschalten und Reset sowie die tatsächliche Kühlleistung nicht bestätigen. Korrekte Belegung, Rücklesung nach Kaltstart, Kalibrierung, gültiges BedMesh und die physische Kühlfunktion bleiben vor einer thermischen Erprobung zu prüfen. Keine Hardwarefreigabe.
+
+Der [gemeinsame Heizlasttest](Task0032-point5.md#dauerlast-und-wiederanlauf) vergleicht 100, 99, 98 und 90 mm/s bei 0,20 mm Segmentlänge sowie 45 mm/s bei 0,0625 mm. Wir behalten 99 und 45 mm/s als Prüfpunkte.
+
+Die [Portvorgabe](#verbindliche-portvorgabe-vom-22-dezember-2026) gilt auch für das RF2000v2-Board. Die [neue EEPROM-Zone](../../docs/eeprom-zones.md#saved-port-modes) an 0x0AE0–0x0AFF ersetzt den stillgelegten Slot 19 vollständig. Die vier Modi und die separate RGB-Einstellung liegen an 0x0AE3–0x0AE7. M206 prüft Feld, Modus und Rolle. Es ändert genau den adressierten Ausgang. Insbesondere bleibt X39 bei einer Bearbeitung anderer Felder unverändert. Die [G-Codes](../../docs/gcodes.md#retired-x45-controls) M3300 P1 und P2 speichern ausdrücklich Aus oder Ein, auch wenn vorher Auto gewählt war. M3301 schaltet X39 nur für die Sitzung. M355 betrifft ausschließlich das separate Licht an X43.
+
+**Prüfumfang.** [Menü](../../tests/ui-workflows.py), [Portkombinationen](../../tests/task0014-accessory-output.py), [Rollen](../../tests/cu004-accessory-role-contract.py), [Kühlbedarf](../../tests/x45-measured-control.py) und [EEPROM](../../tests/eeprom-storage.py) prüfen auch Fremdzugriffe, Grenzen und Fehlerpriorität. Die [beiden zusätzlichen AVR-Fälle](../../tools/task0032/mesh_powered.py) beginnen mit der wiederhergestellten Auswahl und prüfen die tatsächlichen Portschreibzugriffe bei positivem Heizstrom im Modell. Je 200 RX-Bytes wurden verlustfrei gelesen. X19 On blieb durchgängig aktiv. X44 Auto und X45 Auto stiegen jeweils genau einmal. X39 blieb aus. Die [Langläufe und Wiederanläufe](Task0032-point5.md#gemeinsames-programm-am-26-dezember-2026) sowie der [P0-Abgleich](Task0032-p0-ownership.md) ergänzen die getrennten Host- und Menüprüfungen.
+
+**I²C-Grenzfall.** Der [Fehlerbeobachter](../../tools/task0032/mesh_fault_linked.py) prüft den ACK zum Beginn von SLA+W, wie das verwendete EEPROM-Modell. Beim späteren Rahmenfehler unter Last beginnt START bei Takt 1.718.967, der Speicher ist bei 1.719.030 bereit und das Adressbyte beginnt bei 1.719.234. Ein ACK ist hier konsistent. Die [Gegenproben](../../tests/task0032-mesh-host-credit.py) weisen unter anderem ein ACK einen Takt zu früh sowie ein NACK bei bereits erreichtem Bereitschaftszeitpunkt ab. Der frühere Fall verlangt weiter einen ausstehenden Schreibvorgang. Die Erkennungsphase des physischen Bausteins bleibt eine Modellannahme.
+
+**DMS und Empfang.** In [#2987](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51919115218/job/160521900715) war die Eingabe vor dem Beginn der ersten Messung vollständig verarbeitet. Beim Single mit 63 Byte Sendefenster lag das letzte Lesen bei Takt 1.937.133, der Messbeginn bei 1.947.749. Beim v2 mit 127 Byte waren es 1.938.416 und 1.947.397. Diese beiden Fälle weisen allein keine Überlappung nach.
+
+Der [gekoppelte Test](../../tools/task0032/mesh_live_linked.py) behält jeweils alle 20 Befehle und wiederholt den Lauf mit vier weiteren Befehlen. Er prüft identische Daten und Zeitstempel auf der Leitung für die ersten 200 Bytes, die tatsächlichen ACKs, unveränderte Profile und mindestens ein zusätzliches Byte im ersten Messfenster. Beide Läufe starten bei 85 ms mit demselben Sendefenster und 1 ms Mindestabstand. In beiden Problemfällen lagen alle 40 zusätzlichen Lesevorgänge im Messfenster. Der getrennte Test mit Sendepause bis 100 ms bleibt unverändert. [Gegenproben](../../tests/task0032-mesh-host-credit.py) erzwingen beide Durchläufe und verwerfen veränderte Präfixe oder erfundene Lesevorgänge.
+
+### Stromausfall beim Speichern
+
+Der zusätzliche [Speichertest](https://github.com/Nibbels/Repetier-Firmware/blob/19d59e7a2935e2463474551195a918671887de58/research/task0032-ports/eeprom.cpp) führt die Produktionsfunktionen für Speichern, Integritätsprüfung, Wiederanlauf und Reparatur am Host aus. Die benachbarten Blöcke tragen definierte Testdaten. Die vollständigen Werksdaten, das Menü, die GPIO-Ausgänge und das Einschalten nach Profilwechsel haben eigene Prüfungen. Die Zahlen zählen aufgezählte Fehlerzustände und erlauben keine Aussage über deren Wahrscheinlichkeit.
+
+Jede Zeile enthält einen eigenen Lauf. Das Testfeld für die Bettgrenze ist entweder gesperrt oder mit 85 °C bestätigt. Pro Ausgangszustand wird jeweils genau ein Feld auf jeden anderen zulässigen Wert gesetzt, einschließlich der separaten Lichtauswahl. Der Test untersucht je physischem Schreibschritt alle 256 möglichen Bytewerte nach Unterbrechung und zusätzlich das misslungene Schreiben mit Rücklesefehler.
+
+| Profil | Bettgrenze | Anfangszustände | Änderungen | Unterbrechungen | Schreibfehler | Vorherige Bettfreigabe nach Reparatur gesperrt |
+|---|---|---:|---:|---:|---:|---:|
+| RF1000 | gesperrt | 6 | 18 | 69.120 | 270 | entfällt |
+| RF1000 | 85 °C | 6 | 18 | 78.336 | 306 | 27.594 |
+| Je RF2000 Single, Dual und v2 | gesperrt | 162 | 1.458 | 5.598.720 | 21.870 | entfällt |
+| Je RF2000 Single, Dual und v2 | 85 °C | 162 | 1.458 | 6.345.216 | 24.786 | 2.235.114 |
+
+Alle 35.979.264 Unterbrechungen und 140.544 simulierten Schreibfehler bestehen. Vor einer Reparatur ist ein zugelassener Datensatz immer genau der vorherige oder der gewünschte. Bei unsicherem Portblock setzt die Reparatur dessen Werkseinstellungen mit Warnung. Keine Lese- oder Schreiboperation greift auf die ausgemusterten Slots 19 und 22 zu. Eine identische erneute Auswahl schreibt kein Byte. Bei einem nicht mehr eingrenzbaren Schreibabbruch kann die Reparatur auch die Bettgrenze widerrufen. Eine noch gültige Freigabe behält exakt den bestätigten Wert. Ein vorher gesperrtes Bett bleibt gesperrt.
+
+Der Wechsel von der alten Profilkennung `0x0e11` auf `0x0e10` verwirft selbst einen strukturell gültigen Datensatz. Die [Wiederherstellung](../../Repetier/EepromZoneRecovery.h) führt dann zur Neuinitialisierung mit gesperrtem Bett und Werkseinstellungen. Ein gleichzeitiger weiterer Stromausfall während der Reparatur war nicht Teil dieser zusätzlichen Aufzählung.
 
 ## Messgrundlage vor der Umstellung
+
+Die folgenden Angaben zu zwei getrennten Programmen, Licht an X19 und festem PWM-Kühler beschreiben die frühere Vergleichsbasis.
 
 Die bisherigen Messungen vergleichen Solo mit einem eigenen PWM-Kühlerprofil RF2000-X44. Der reguläre RF2000 der Viererprüfung hat zwei Hotends. Seine 93 Takte aus der [bisherigen Messung](Task0032-irq-pacing.md) gehören zu einem anderen Programm.
 
@@ -30,11 +71,11 @@ Im warmen Solo-Modell wurde jeweils ein Ausgang auf „Ein“ gesetzt. Die ander
 
 **Welche Anschlüsse sind belegt?** Der [RF2000-Verdrahtungsplan, Seite 65](https://asset.conrad.com/media10/add/160267/c1/-/nl/001395718ML03/manual-1395718-renkforce-rf2000-3d-printer-assembly-kit.pdf#page=65) nennt X43 für die RGB-Beleuchtung und X45 für den Gehäuselüfter. Der optionale separate Treiberlüfter (`FAN_BOARD_PIN`) ist in beiden Profilen deaktiviert. X44 ist beim Solo schaltbar und im Vergleichsprofil für den Hotend-Kühler reserviert. Die [Gehäuselüftersteuerung](../../Repetier/CaseFan.cpp) hält X45 bei thermischem Fehler aktiv. Der [lokale Test](../../tests/case-fan.py) mit zwei Heizkreisen bestand alle 243 Kombinationen einschließlich Start, Fehler und Reset.
 
-**Pumpe im bisherigen Solo-Profil.** Der gewünschte Dauerlauf setzt X19 auf „Ein“ voraus. Es wurde kein Umstecken bestätigt. Im aktuellen Programm bleibt X19 mit dem Licht gekoppelt. Beim gezielten Reset setzt die Firmware alle vier Solo-Ausgänge auf LOW. Das Speichern einer Einstellung garantiert keine unterbrechungsfreie Versorgung. Vor dem Heizversuch sind Start, Bedienung, Fehler und Neustart am vorgesehenen Aufbau zu prüfen.
+**Pumpe im bisherigen Solo-Profil.** Der gewünschte Dauerlauf setzt X19 auf „Ein“ voraus. Es wurde kein Umstecken bestätigt. Im damaligen Programm blieb X19 mit dem Licht gekoppelt. Beim gezielten Reset setzt die Firmware alle vier Solo-Ausgänge auf LOW. Das Speichern einer Einstellung garantiert keine unterbrechungsfreie Versorgung. Vor dem Heizversuch sind Start, Bedienung, Fehler und Neustart am vorgesehenen Aufbau zu prüfen.
 
 ## Verbindliche Portvorgabe vom 22. Dezember 2026
 
-**Stand der Umsetzung.** Die folgenden Vorgaben ersetzen den früheren Vorschlag. Der [bisherige Programmstand](https://github.com/Nibbels/Repetier-Firmware/tree/39d421d1a339f933005e336a731c10b254d53052/Repetier) bleibt für die Messwerte oben maßgeblich. Die gemeinsame Portsteuerung ist noch nicht integriert.
+**Stand der Umsetzung.** Die folgenden Vorgaben ersetzen den früheren Vorschlag. Der [bisherige Programmstand](https://github.com/Nibbels/Repetier-Firmware/tree/39d421d1a339f933005e336a731c10b254d53052/Repetier) bleibt für die Messwerte oben maßgeblich. Die gemeinsame Portsteuerung ist seit [9e6e2d97](#ein-programm-für-beide-drucker-am-26-dezember-2026) integriert.
 
 | Modell | Ausgang und Menüname | Modi | Werkseinstellung | EEPROM |
 |---|---|---|---|---|
@@ -43,13 +84,15 @@ Im warmen Solo-Modell wurde jeweils ein Ausgang auf „Ein“ gesetzt. Die ander
 | RF2000 | X45, serienmäßiger Gehäuselüfter | Aus / Auto / Ein | Auto | Ja |
 | RF2000 | X39, Anzeige „230V“ | Aus / Ein | Aus bei jedem Start | Nein |
 
-Die RF2000-Zuordnung gilt auch für das gemeinsame v2-Boardprofil. Die Werkseinstellung „Aus“ für die freien Zubehörports ist der vorgeschlagene Standard. Die [Serienbeleuchtung des RF1000](https://asset.conrad.com/media10/add/160267/c1/-/de/001007508ML06/bedienungsanleitung-1007508-renkforce-rf1000-3d-drucker.pdf#page=111) an X26 und X27 und die RGB-Beleuchtung des RF2000 an X43 bleiben außerhalb der Portliste. Lichtmenü, Taste, Lichtbefehl und Alarm dürfen X19 auf keinem Board mehr schalten. Nur bei expliziten Sonderbelegungen sperrt ein fest zugewiesener Hotend-Kühler den betreffenden Port für Menü, Host und generische GPIO-Zugriffe. Im gemeinsamen Einzelprofil sind X19 und X44 beide frei. Für die Steckdose bleibt der vorhandene [Schaltbefehl M3301](../../Repetier/GCodeThermal.cpp) erhalten. Das [Menü](../../Repetier/UiActions.cpp) und der Host speichern dessen Zustand nicht.
+Die RF2000-Zuordnung gilt auch für das gemeinsame v2-Boardprofil. Die Werkseinstellung „Aus“ für die freien Zubehörports ist umgesetzt. Die [Serienbeleuchtung des RF1000](https://asset.conrad.com/media10/add/160267/c1/-/de/001007508ML06/bedienungsanleitung-1007508-renkforce-rf1000-3d-drucker.pdf#page=111) an X26 und X27 und die RGB-Beleuchtung des RF2000 an X43 bleiben außerhalb der Portliste. Lichtmenü, Taste, Lichtbefehl und Alarm dürfen X19 auf keinem Board mehr schalten. Nur bei expliziten Sonderbelegungen sperrt ein fest zugewiesener Hotend-Kühler den betreffenden Port für Menü, Host und generische GPIO-Zugriffe. Im gemeinsamen Einzelprofil sind X19 und X44 beide frei. Für die Steckdose bleibt der vorhandene [Schaltbefehl M3301](../../Repetier/GCodeThermal.cpp) erhalten. Das [Menü](../../Repetier/UiActions.cpp) und der Host speichern dessen Zustand nicht.
 
 **Auto bei gültigen Messungen.** Mindestens ein aktiver Heizkreis einschließlich Bett hat eine Isttemperatur **über 50 °C**, oder mindestens ein Schrittmotortreiber ist eingeschaltet. Haltestrom zählt. Bei genau 50 °C und ausgeschalteten Treibern bleibt der Ausgang aus, sofern kein anderer Heizkreis heißer ist. Der Sollwert und die bloße Aufnahme einer Bewegung in die Queue reichen nicht. Den Bedarf einmal im vorhandenen Temperaturdienst ermitteln. Die [Treiberfreigaben](../../Repetier/MotorWake.h) einschließlich der Aufwachphase konsistent lesen. Der globale Abschaltstatus kann sich schon vor dem tatsächlichen Einschalten ändern. Keine zusätzliche periodische Interruptquelle.
 
 **Schutz und Speicherung.** Die bestehende Kühlanforderung bei fehlenden frischen Messwerten in Auto und die Fehlerpriorität des X45-Lüfters erhalten. Ein Fehler allein darf unbeteiligtes Zubehör im Modus „Aus“ nicht einschalten. **Keinerlei Übernahme alter Portwerte.** Keine Übersetzung alter Flags, kein Lesen oder Schreiben des bisherigen Licht-/FET-Blocks als Portspeicher. Auch das RGB-Flag umziehen. Das alte Lichtbit darf niemals die Pumpe einschalten.
 
 ## Umsetzungsplan und Abweisungen
+
+Ursprünglicher Prüfplan vom 22. Dezember. [Umsetzung und Grenzen](#ein-programm-für-beide-drucker-am-26-dezember-2026) stehen oben.
 
 1. **Ein Build für beide Geräte.** RF2000 mit einem Extruder ohne feste Kühlervorgabe bauen. Den vierten Prüfplatz auf dieses Einzelprofil umstellen, einschließlich Arduino, CMake, Simulator und der Prüfungen für PWM und Reset. Die bisherige Bezeichnung RF2000-X44 ist höchstens ein vorläufiger CI-Schlüssel. RF1000, RF2000 Dual und v2 als Regressionen behalten. Die früheren X44-Binärdateien dienen nur als Vergleich.
 2. **Neue EEPROM-Belegung.** Im Entwurf liegt ein eigener CRC-Block in Slot 23 ab `0x0AE0`. Ab `0x0AE3` folgen X19, X42, X44, X45 und RGB einzeln. Für die Ports gilt 0 = Aus, 1 = Ein, 2 = Auto. Slot 19 bei `0x0A60–0x0A7F` bleibt unberührt, Slot 22 bleibt stillgelegt. Werkswerte, Speichern, Kaltstart, Rücksetzen, Stromausfall und Wiederherstellung prüfen. Bei abweichender Profilkennung des alten X44-Builds auch vollständige Neuinitialisierung, Kalibrierung, Mesh und Heizfreigabe prüfen. Keine alten Pumpen- oder Lüftereinstellungen voraussetzen.
@@ -59,9 +102,9 @@ Die RF2000-Zuordnung gilt auch für das gemeinsame v2-Boardprofil. Die Werkseins
 
 **Verworfen** sind getrennte Firmwaretypen für Wasser und Luft, X44 als fest belegter PWM-Ausgang im gemeinsamen Profil, X19 als Licht, Wiederverwendung des alten EEPROM-Blocks und eine automatische Übernahme alter Flags. Weder ein zusätzlicher Portwechsel noch eine Änderung der Serienbeleuchtung ist erforderlich.
 
-**Gesicherter Entwurf vom 22. Dezember.** [28a37a70](https://github.com/Nibbels/Repetier-Firmware/commit/28a37a70881872ef0b1e0e53ec4e0757050a2681) auf `task0032-ports-checkpoint-20261222` enthält genau die 44 geänderten Dateien auf Basis von `58d034a5`. Der Stand ist separat gesichert. Beim Wiederaufnehmen zuerst die Änderungen mit dem aktuellen Integrationszweig abgleichen. Nach vollständiger Integration den temporären Zweig aufräumen.
+**Gesicherter Entwurf vom 22. Dezember.** [28a37a70](https://github.com/Nibbels/Repetier-Firmware/commit/28a37a70881872ef0b1e0e53ec4e0757050a2681) auf `task0032-ports-checkpoint-20261222` enthält genau die 44 geänderten Dateien auf Basis von `58d034a5`. Der Folgestand `4ef0ec55` wurde mit dem Integrationszweig abgeglichen und zusammen mit dem Menütest in die neue Fassung übernommen. Der temporäre Zweig ist überholt.
 
-**Lokale Ergebnisse.** Alle 15 gestarteten lokalen Testskripte bestanden am Entwurf, darunter [49 Rollenprofile](https://github.com/Nibbels/Repetier-Firmware/blob/28a37a70881872ef0b1e0e53ec4e0757050a2681/tests/cu004-accessory-role-contract.py), [EEPROM-Speichertests](https://github.com/Nibbels/Repetier-Firmware/blob/28a37a70881872ef0b1e0e53ec4e0757050a2681/tests/eeprom-storage.py) und [3.888 bzw. 69.984 Prüfungen des Kühlbedarfs](https://github.com/Nibbels/Repetier-Firmware/blob/28a37a70881872ef0b1e0e53ec4e0757050a2681/tests/case-fan.py) mit einem bzw. zwei Hotends. Im Build-Werkzeug [task0003-baseline.py](../../tools/task0003-baseline.py) ist die feste X44-Zuweisung noch zu entfernen. Die gekoppelten Nachweise in tools/task0034 und die Einzelprofil-Replays in tools/task0032 mitführen. Die vollständige Portintegration, AVR-Prüfung und Hardwarefreigabe stehen aus. Kein Flashen dieses Zwischenstands.
+**Lokale Ergebnisse am Entwurf.** Alle 15 gestarteten lokalen Testskripte bestanden am Entwurf, darunter [49 Rollenprofile](https://github.com/Nibbels/Repetier-Firmware/blob/28a37a70881872ef0b1e0e53ec4e0757050a2681/tests/cu004-accessory-role-contract.py), [EEPROM-Speichertests](https://github.com/Nibbels/Repetier-Firmware/blob/28a37a70881872ef0b1e0e53ec4e0757050a2681/tests/eeprom-storage.py) und [3.888 bzw. 69.984 Prüfungen des Kühlbedarfs](https://github.com/Nibbels/Repetier-Firmware/blob/28a37a70881872ef0b1e0e53ec4e0757050a2681/tests/case-fan.py) mit einem bzw. zwei Hotends. Im Build-Werkzeug [task0003-baseline.py](../../tools/task0003-baseline.py) ist die feste X44-Zuweisung noch zu entfernen. Die gekoppelten Nachweise in tools/task0034 und die Einzelprofil-Replays in tools/task0032 mitführen. Die vollständige Portintegration, AVR-Prüfung und Hardwarefreigabe stehen aus. Kein Flashen dieses Zwischenstands.
 
 ## Vorschub und Empfang
 
@@ -143,4 +186,4 @@ Der [Pausentest mit 18-Byte-Befehlen](Task0032-stack-resume.md) prüft 19 vollst
 
 Die [reguläre Viererprüfung](Task0032-p0-ownership.md) bestätigt 48 von 48 P0-Bedingungen. Der [ergänzende Vergleich](Task0032-p0-ownership.md#solo-und-x44) prüft die tatsächlichen Schreibziele und Freigabepfade von Solo und X44 jeweils am eigenen Programm. In beiden Fällen liegen zwischen Fortschrittstest und positiver Heizfreigabe höchstens 719 von 1.024 Takten. Die 305 Takte Rest betreffen die Heizung. Für die serielle Übertragung und den Bewegungsablauf gelten eigene Zeitgrenzen.
 
-Solo bleibt das erste Ziel für einen späteren Geräteversuch. Die eigenständige P0-Gesamtprüfung dieses Zusatzprofils und die [gemeinsamen Abschlussbedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) einschließlich unabhängiger Kontrolle bleiben offen. Es gibt keine Freigabe für einen Heizversuch.
+Die früheren Einzelprogramme sind abgelöst. Für das gemeinsame Standardziel gelten [die aktuelle P0-Prüfung](Task0032-p0-ownership.md) und die [gemeinsamen Abschlussbedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure). Es gibt keine Freigabe für einen Heizversuch.

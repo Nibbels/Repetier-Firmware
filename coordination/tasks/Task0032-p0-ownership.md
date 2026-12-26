@@ -1,4 +1,63 @@
-# Task0032 · Registerzugriffe und Heizfreigabe am 22. Dezember 2026
+# Task0032 · Registerzugriffe und Heizfreigabe
+
+## Gemeinsames Einzelprofil am 26. Dezember 2026
+
+[9e6e2d97](https://github.com/Nibbels/Repetier-Firmware/commit/9e6e2d97873ee6af36b05377f2df4c624b55a80f) ändert die Portsteuerung und ersetzt den fest zugeordneten PWM-Kühler des vierten Builds durch die [allgemeinen Portmodi](Task0032-rf2000-single.md). Die neue [Quell- und ELF-Zuordnung](../../tools/task0034/linked_structure.py) gilt für vier Programme. Die Prüfer binden jedes ELF an die vollständige Prüfsumme und die Kombination aus Symbolen und Listing. Die Anweisungsadressen der früheren Programme sind keine Ersatzwerte.
+
+| Arduino-Bild | Flash, Byte | Platz bis 253.952 | Statisches SRAM | Hauptprogramm | Interrupts | SRAM-Rest | Ab Timer3-Vergleich, Takte | Positive Freigabe von 1.024 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| RF1000 | 246.292 | 7.660 | 5.592 | 1.722 | 143 | 735 | 22.156 | 661 |
+| RF2000 | 253.282 | 670 | 5.730 | 1.741 | 144 | 577 | 23.001 | 829 |
+| RF2000v2 | 253.242 | 710 | 5.750 | 1.741 | 144 | 557 | 23.001 | 829 |
+| RF2000-X44, gemeinsam | 247.972 | 5.980 | 5.594 | 1.734 | 144 | 720 | 22.357 | 719 |
+
+Die [Stackberechnung](../../tools/task0034/linked_stack.py) enthält den EEPROM-Pfad und die zugelassene Interruptverschachtelung. Die [Abschaltrechnung](../../tools/task0034/linked_response.py) enthält die EEPROM-Zugriffe und die Zeit bis zur tatsächlichen Abschaltung der Heizpins. Sie beginnt beim Gleichstand des Vergleichszählers. Sie beschreibt weder die Reaktion ab einem beliebigen seriellen Byte noch die mechanische Bremszeit. Beim gemeinsamen Programm sinkt der ununterbrochene PWM-Grundaufwand von 387 auf 361 Takte. Für die positive Heizfreigabe bleiben 305 Takte Abstand zum Grenzwert.
+
+| Arduino-Bild | Direkte Registerschreibstellen | Indirekte Speicherstellen | Davon Datenobjekte | Feste Registerziele | Assembler | Startcode und libc |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 1.251 | 4.764 | 4.725 | 23 | 3 | 13 |
+| RF2000 | 1.326 | 4.890 | 4.846 | 27 | 5 | 12 |
+| RF2000v2 | 1.326 | 4.890 | 4.846 | 27 | 5 | 12 |
+| RF2000-X44, gemeinsam | 1.297 | 4.778 | 4.736 | 26 | 3 | 13 |
+
+Die [Registerprüfung](../../tools/task0034/linked_ownership.py) und die [LTO-Wiederholung](../../tools/task0034/review-lto-stores.py) berücksichtigen die geänderten Befehlspositionen beim Start der RGB-Beleuchtung. Beim gemeinsamen Einzelprofil prüft die [Freigabeanalyse](../../tools/task0034/linked_publication.py) den tatsächlich erzeugten bedingten Sprung zur Watchdog-Prüfung. Die Berechnung verwendet weiterhin die unten beschriebenen Annahmen zu gültigen Objekten, Stack, Interrupts und den Timergrenzen.
+
+Der [erste Integrationslauf #2987](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51919115218) scheiterte an zwei fehlenden [DMS-Überlappungen](Task0032-rf2000-single.md#ein-programm-für-beide-drucker-am-26-dezember-2026). Der [Folgestand](https://github.com/Nibbels/Repetier-Firmware/compare/9e6e2d97873ee6af36b05377f2df4c624b55a80f...ce532c78757fd675aa8905cb166600bee2ee52e3) ändert ausschließlich Prüfungen. Bei nur einem zugelassenen ELF je Board entfallen die zwölf früheren Gegenproben mit einem zweiten Datumsstand desselben Boards. Der [P0-Prüfer](../../tools/task0034/p0-release-gate.py) setzt jetzt für jedes der vier Programme zusätzlich die anderen drei ELF- und Listing-Identitäten ein. Die 36 weiteren Gegenproben prüfen jeweils Programm, Stack und Antwortzeit. Insgesamt ergeben sich 364 statt 328 Ablehnungen.
+
+### Verifizierte Eingaben und Archiv
+
+Der direkte Push auf [ce532c78757fd675aa8905cb166600bee2ee52e3](https://github.com/Nibbels/Repetier-Firmware/commit/ce532c78757fd675aa8905cb166600bee2ee52e3) hat alle drei Prüfungen bestanden, einschließlich [Simulation #1944](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51922645834). Die vier Arduino-ELFs, HEX-Dateien, Symboltabellen und Listings ab der ersten Inhaltszeile stimmen mit dem ersten Integrationslauf überein. Der temporäre objdump-Pfad variiert. Der folgende Dokumentationsstand ändert keine geprüfte Eingabe.
+
+| Lauf | Artefakt | Byte | SHA-256 |
+|---|---|---:|---|
+| [Arduino #2988](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51922645810/job/160533308779) | [17904056288](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51922645810/artifacts/17904056288) | 91.897.592 | `d54c0c85719cac0ee9d306e1fd1dc7a2a3d04f938aa0f8cca69046e920d152ef` |
+| [Native #1424](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51922645838/job/160533309309) | [17902924046](https://github.com/Nibbels/Repetier-Firmware/actions/runs/51922645838/artifacts/17902924046) | 31.460.605 | `5766d09c79e094856e1a9ff0f34ce25819f59f47566fd67b22f12832a249c839` |
+
+**Strenge Nachprüfung aus dem fertigen Arduino-Archiv.** [A73](../../tools/task0034/global-a73-evidence.py) mit `--linked --require-p0-proof` bestätigt alle 48 Bedingungen (vier gemeinsame und elf je Board) und 364 negative Fälle. Nur `archiveSha256` weicht vom eingebetteten Bericht ab, weil dieser das Teilarchiv vor Abschluss des Laufs prüft. `releaseProof=true` betrifft ausschließlich die Softwarebedingungen für Task0034 P0. `physicalAcceptance=false` und `task0036StillMandatory=true` bleiben bestehen. Die getrennte LTO-Rekonstruktion liefert je Board identische Programmbytes und ordnet alle 19.322 indirekten Schreibstellen zu.
+
+Die [unabhängige IRQ-Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/0e71ea8a15103c89ce9c47b9260db9541e0947a2/tools/task0032-h3-irq.py) bestätigt die geprüften Pfade und je zehn Gegenproben unter den bisherigen Schleifengrenzen. Der [Vergleich beider Archive](https://github.com/Nibbels/Repetier-Firmware/blob/0e71ea8a15103c89ce9c47b9260db9541e0947a2/tools/task0032-inputs.py) reproduziert den CI-Vergleich samt sechs Gegenproben. Bei RF1000, RF2000, v2 und Single sind die 524, 523, 508 bzw. 589 abweichenden Bytes zugeordnet. Jede Variante enthält 177 Sprungstummel und 13 Sprungtabellen. Die 77 bzw. 51 Abhängigkeitsdateien je Build enthalten keine Test- oder Forschungsquellen. Die [Aufrufparameter](#wiederholung) für diese vier Prüfer gelten mit dem oben genannten Stand, den neuen Hashes und derselben gepinnten AVR-Toolchain. Die Prüfung zur Weitergabe der Werkzeugkette bleibt offen.
+
+**Aufbewahrung.** Erstes geprüftes Archivpaar mit gemeinsamer Einzel-Extruder-Firmware und eigenem EEPROM-Block. Es ist die Referenz für Firmware, Quellzuordnung, [Wiederanlauf und Zeitreserven](Task0032-point5.md#gemeinsames-programm-am-26-dezember-2026). Beide unveränderten ZIPs wurden nach dem Speichern über die private Brücke vollständig zurückgelesen. Bytezahl und SHA-256 entsprechen der Tabelle.
+
+- [Transfer 51926910403](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/51926910403/job/160546873403) mit `Repetier-Firmware-Archive/new-evidence/Task0032/arduino-2988-ce532c78-artifact-17904056288.zip`
+- [Transfer 51926801128](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/51926801128/job/160546536299) mit `Repetier-Firmware-Archive/new-evidence/Task0032/native-1424-ce532c78-artifact-17902924046.zip`
+
+### Einzelprüfsummen für das gemeinsame Profil und die drei Vergleichsprogramme
+
+| Programm und Datei | Arduino SHA-256 | Native SHA-256 |
+|---|---|---|
+| RF1000 elf | `c8e0996fd7d25a68279d8c91cec977eb65e007900942928a0f58e4aa61d9d5f3` | `c15186ab7ca3bb13af96d3debfa902375bfd7809324f55c70731d926f9944e11` |
+| RF1000 hex | `6aac39aa64e869d79ba7402770d8c58f08cfc4d48de1c663c02fbeb3939d0dca` | `4f85b7b09bd4b93ecb243a16d6c17d3c9c52d44de3c8c6bb0625cdda65772f97` |
+| RF2000 elf | `9abaaffbeaec8c2e9118646b0b11aeec82d32ad1bd7948fb17444c45317fb3fd` | `50225105fdaea9fefeccb01bf381fefb6da39bed0f20ebd3ee442245756645fd` |
+| RF2000 hex | `3fc2367481fa1633f38f96fba335f7cf89d29694c2b16526109f6e97d38749e6` | `4fa7a13a65f8065d05a685488b0246c7ada6a1e220e3ddbbeb6174af68562d50` |
+| RF2000v2 elf | `002b7de4f2aa6c29f51b5324efab5b1818a958bb80bc3b68f8bf3d6b56e4b0de` | `61b65ac106a848a422be1f98a81deb8aa19a88981a7f50701df24437c1dbeab2` |
+| RF2000v2 hex | `a3540931ffca0f4e031578d9756201fa0fb47009034f530c814b9c4ff52f614f` | `c96de3316d791a7710905aadacf1cd8953634cb91d574da30deada09702cf9ab` |
+| RF2000-X44 elf | `4d9df1aa1ee7299bbb3ae03a7d720a0e7e2b521ce3cb51d8ba35f0f36a251cdb` | `b62bca61a468a6e4c4e16fee6f6ad40077b082d18f8d239b71edd2d68bf6b02b` |
+| RF2000-X44 hex | `019d8209c40f0d118cc66a8f6a85e8781f331b3efb776eb8a3e89dbe84df7205` | `f26a016476cecfd94b02ea0883217575a534e185ba10cae9937e328c5e76d487` |
+
+## Vorheriger Prüfstand vom 22. Dezember 2026
+
+Die folgenden Zahlen, Dateinamen und Archivverweise betreffen die frühere Fassung mit getrenntem Solo-Versuch und festem X44-Kühler.
 
 **P0 für die vier geprüften Arduino-Programme ist erfüllt.** [Stand 0fc2cbc9](https://github.com/Nibbels/Repetier-Firmware/commit/0fc2cbc951f9b37ade708c03baea22b35a63c94d) bestätigt vier gemeinsame und elf Bedingungen je Board. `exactReviewedSourceElfMmio` und `progressCheckToPublication` schließen die acht offenen Felder von [#2984](Task0032-response-debt.md#vier-standardprogramme). Der [Prüfer](../../tools/task0034/p0-release-gate.py) ergibt `releaseProof=true` ausschließlich für die Softwareintegration von Task0034 P0. `physicalAcceptance=false` und `task0036StillMandatory=true` bleiben bestehen. Die Firmware, die vier Buildziele und alle Schutzgrenzen sind unverändert.
 

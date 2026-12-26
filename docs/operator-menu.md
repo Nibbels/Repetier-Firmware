@@ -74,21 +74,11 @@ own main-menu group.
 Configuration order is Calibration, DMS Force Sensor, Temperatures, Stepper,
 Acceleration, Feedrate, Part Fan, Ports, Standby and Maintenance. RF1000 uses
 the shorter DMS Sensor label. Wobblefix is the last Calibration item, after
-the existing geometrical offsets on dual-tool machines. Ports retains the
-board-specific output and reserved-hotend-cooler rules. On the RF2000 family,
-X19 Light has two additional spaces before On/Off, aligning the binary port
-states at LCD column 15. RF1000 keeps its compact, fully visible label.
+the existing geometrical offsets on dual-tool machines. The standard RF1000 offers X19 under Ports. The RF2000 family lists **230V, Light, X19, X42, X44, X45** in that order. Scroll for the last two entries. A dedicated cooler assignment removes that pin from the accessory entries.
 
-The RF2000 family exposes **X45** after X44, displaying Off, Auto 50°C+ or On.
-The fifth Ports item on stock RF2000/RF2000v2 is reached by ordinary scrolling.
-OK cycles Off → Auto → On → Off. Auto uses the actual measured temperatures
-of all enabled heaters, including the bed: ≥50°C or an unknown enabled sensor
-requests cooling; all valid readings below 50°C switch it off at the next
-temperature tick. No cooldown timer. The displayed value is the selected
-mode, not the current GPIO. The choice is saved immediately and restored on
-boot; factory defaults select Auto. A thermal fault still forces the output
-on without overwriting the selected mode. RF1000 has no X45 entry.
-X19/X42/X44 reserved as hotend coolers retain their existing protection.
+OK cycles **Off → Auto → On → Off** for each available X port. The panel displays the saved selection. X45 defaults to Auto, the other X ports to Off. Auto responds to an awake stepper, an enabled hotend or bed above 50 °C, or a missing fresh measurement. Only X45 overrides Off for a latched thermal fault. The 230V entry is binary and starts Off every boot. Light controls X43 independently.
+
+For the shared one-hotend RF2000, select **X44 Auto** for the air-cooled machine or **X19 On** for a continuous pump. Check these settings again after recovery or factory defaults. See [cooling and reset behavior](board-connectors.md#switched-outputs).
 
 Temperatures contains Extruder 0, optional Extruder 1, Bed and Preheat Profiles
 (RF1000: Preheat Prof.). The entire group, including stored profile editing,

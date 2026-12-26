@@ -13,9 +13,9 @@ The build matrix is defined by [task0003-baseline.py](../tools/task0003-baseline
 | RF2000v2 | 2 | 20 × 4 | X36 / 185 mm | present |
 | RF2000-X44 | 1 | 20 × 4 | X36 / 200 mm | present; RF2000 identity |
 
-All have external 0x50 for mesh storage and DMS 0x49. RF2000-X44 is the RF2000 pin map and single-tool configuration with T0 cooler on X44, not another motherboard. [RF.cpp hardwareTypeMatches](../Repetier/RF.cpp) treats absent 0x51 as expected on RF1000 and a mismatch on RF2000 family, and maintains the family identity word. This is not a physical board revision detector or proof of wiring; do not erase identity or repurpose connector definitions. The RF2000v2 firmware Z default is 185 mm, distinct from physical switch travel; EEPROM can affect configured limits. Preserve model-specific homing, switch and heater routing. All stock LCDs have four rows, as mandated in [AGENTS.md](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/AGENTS.md#2-current-priorities-and-invariant-safety-rules); no 16×2 fallback.
+All have external 0x50 for mesh storage and DMS 0x49. The historical build name `RF2000-X44` now selects the shared single-hotend RF2000 configuration. The operator assigns cooling in the Ports menu. [RF.cpp hardwareTypeMatches](../Repetier/RF.cpp) treats absent 0x51 as expected on RF1000 and a mismatch on RF2000 family, and maintains the family identity word. This is not a physical board revision detector or proof of wiring; do not erase identity or repurpose connector definitions. The RF2000v2 firmware Z default is 185 mm, distinct from physical switch travel; EEPROM can affect configured limits. Preserve model-specific homing, switch and heater routing. All stock LCDs have four rows, as mandated in [AGENTS.md](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/AGENTS.md#2-current-priorities-and-invariant-safety-rules); no 16×2 fallback.
 
-The four builds and X44 configuration were checked on the exact [#117 candidate evidence](native-avr.md#exact-combined-candidate-evidence-2026-12-01). `WATCHDOG_PIN` is 37 on RF1000 and 29 on the RF2000 family; the RF2000 drawing/PA7 discrepancy is not resolved by the pin definition. Physical acceptance, including WDI routing and reset bias, remains open ([heater safety](heater-safety.md)).
+The earlier four builds including the dedicated X44 configuration were checked on the exact [#117 candidate evidence](native-avr.md#exact-combined-candidate-evidence-2026-12-01). `WATCHDOG_PIN` is 37 on RF1000 and 29 on the RF2000 family; the RF2000 drawing/PA7 discrepancy is not resolved by the pin definition. Physical acceptance, including WDI routing and reset bias, remains open ([heater safety](heater-safety.md)).
 
 ## Switched outputs
 
@@ -23,33 +23,22 @@ The numbers below are firmware digital pin numbers. Connector contact numbers an
 
 | Connector | RF1000 | RF2000 and RF2000v2 | Firmware role |
 | --- | --- | --- | --- |
-| X19 / OUT1 | `X19_PIN = 25` | `X19_PIN = 25` | Switched accessory output via `M355` and the light menu. Can be assigned to a hotend heatsink fan. |
+| X19 / OUT1 | `X19_PIN = 25` | `X19_PIN = 25` | Independent accessory, Off / Auto / On, default Off. On the water-cooled printer the pump is here. |
 | X24 / OUT2 | `X24_PIN = 27` | `X24_PIN = 27` | Part cooling via `M106` / `M107`. On RF1000 the optional X20 connector shares OUT2; use `X24_PIN` for either terminal. |
 | X42 / OUT3 | — | `X42_PIN = 33` (OUT3 / FET1) | `M3300 P1 S0` / `S1` and the menu, or an assigned automatic hotend cooler. |
 | X44 / OUT4 | — | `X44_PIN = 32` (OUT4 / FET2) | `M3300 P2 S0` / `S1` and the menu, or an assigned automatic hotend cooler. |
-| X45 / OUT5 | — | `X45_PIN = 58` (OUT5 / FET3) | Exclusive switched output owner, persistent panel modes Off / Auto 50°C+ / On. No X45 G-code override. A latched thermal fault forces the output on. |
-| X43 | — | `X43_R_PIN = 6`, `X43_G_PIN = 7`, `X43_B_PIN = 8` | Physical RGB connector; legacy RGB control/persisted profiles are retired, pin definitions retained. |
+| X45 / OUT5 | — | `X45_PIN = 58` (OUT5 / FET3) | Case fan, Off / Auto / On, default Auto. A latched thermal fault forces it on. |
+| X43 | — | `X43_R_PIN = 6`, `X43_G_PIN = 7`, `X43_B_PIN = 8` | RGB lighting via Light and `M355`. Independent of X19. |
 | X4 / HZ1 and X8 / HZ2 | `X4_PIN = 10`, `X8_PIN = 9` | Same | Heater circuits for T0 and T1. The active second heater depends on `NUM_EXTRUDER`. |
 | X10 / HZ3 | `X10_PIN = 8` | `X10_PIN = 91` | Shared with the bed heater control signal. X10 is optional in the RF1000 drawing. |
 
-X42 and X44 are independently switched outputs. For instance, when X44 runs the hotend cooler, X42 can still switch a water-cooling pump via `M3300 P1`. X19 can separately switch an accessory via `M355` when available for manual control. The mains socket X39 on the RF2000 drawing has its own `OUTPUT_230V_PIN` / `M3301` path.
+**Configuration > Ports** saves a separate Off / Auto / On preference for each available X19, X42, X44 and X45. Only X45 defaults to Auto. These are switched outputs. The shared foreground service adds no PWM channel. For custom builds that explicitly assign a dedicated heatsink cooler, its pin is reserved and absent from the general port list.
 
-For X45, **Configuration > Ports > X45** cycles Off / Auto 50°C+ / On.
-Off drives the output low, On drives it high, and Auto checks the actual
-measured temperatures of all enabled heater sensors (hotends and bed) at
-each foreground temperature tick. At least one reading of 50°C or more
-turns the output on; all enabled readings must be valid/fresh and below
-50°C for it to turn off. An unknown enabled sensor in Auto requests cooling.
-There is no target-dependent start, cooldown timer or autotune override.
-A latched thermal fault still forces the output on without erasing the mode;
-deliberate reset cuts it before restart. The selected mode is saved and
-restored after boot. M3120, M3121 and M3300 P3 are retired; M3300 P1/P2 and
-X19 controls remain unchanged. Other suitable 24 V loads may use On or Off;
-the actual board/load electrical limits and thermal-fault priority still apply.
-See the [saved preference](eeprom-zones.md#case-fan-preference) and
-[menu behavior](operator-menu.md#extruder-and-configuration).
+[Auto](../Repetier/CaseFan.cpp) runs when any enabled hotend or the bed measures **above 50 °C**, or any stepper driver is awake, including wake-up and holding torque. A queued move alone does not count. Exactly 50 °C with fresh readings, no hotter sensor and all motors asleep permits Auto to turn off. An unavailable or stale measurement from an enabled sensor requests cooling. Only X45 overrides an explicit Off on a latched thermal fault.
 
-The `HotendCoolers` namespace controls every pin assigned to an automatic hotend cooler. A hotend requests its configured speed when its target or measured temperature reaches the cooling threshold, or while that hotend is autotuning. A failed conversion, a sensor change or a reading older than 150 ms requests full duty until a valid conversion arrives. Two hotends wired to one pin use the higher current request; one physical PWM writer owns the output. `X45_IS_CASE_FAN` describes the X45 owner, not another GPIO. ADC channel numbers are distinct from digital pin numbers; for this Mega map channel n is digital pin 54+n. A latched thermal fault requests full duty on every assigned cooler and retains it when the heater targets clear. The PWM interrupt samples each physical output once per frame.
+X39 is the RF2000 family's **230V** entry. It uses `OUTPUT_230V_PIN` and `M3301`, starts Off and has no saved state or Auto mode. X43 lighting and X24 part cooling are independent. See [settings](eeprom-zones.md#saved-port-modes), [panel controls](operator-menu.md#extruder-and-configuration) and [host commands](gcodes.md#retired-x45-controls).
+
+**Optional dedicated coolers.** The `HotendCoolers` namespace controls every pin assigned to an automatic hotend cooler. A hotend requests its configured speed when its target or measured temperature reaches the cooling threshold, or while that hotend is autotuning. A failed conversion, a sensor change or a reading older than 150 ms requests full duty until a valid conversion arrives. Two hotends wired to one pin use the higher current request; one physical PWM writer owns the output. `X45_IS_CASE_FAN` describes the X45 owner, not another GPIO. ADC channel numbers are distinct from digital pin numbers; for this Mega map channel n is digital pin 54+n. A latched thermal fault requests full duty on every assigned cooler and retains it when the heater targets clear. The PWM interrupt samples each physical output once per frame.
 
 ## Sensor and expansion connections
 
@@ -85,20 +74,19 @@ The LCD offers `1`, `3`, `8` and `13` for hotends and `3` and `4` for the bed. F
 
 ## RF2000 single-extruder example with an E3D V6 or Volcano
 
-This records the documented retrofit with the T0 heatsink fan on X44. The profile uses the following definitions (configuration reference, not a request to change a printer):
+Use the same one-hotend `RF2000-X44` build on both machines. The two-hotend RF2000 target remains separate.
 
-```cpp
-#define MOTHERBOARD DEVICE_TYPE_RF2000
-#define NUM_EXTRUDER 1
-#define EXT0_EXTRUDER_COOLER_PIN X44_PIN
-#define MAX_ROOM_TEMPERATURE 25
-```
+| Installed cooling | Configuration > Ports | Expected after startup and settings restore |
+|---|---|---|
+| Air, cold-end fan on X44 | X44 Auto | Follows the common Auto rule |
+| Water, pump on X19 | X19 On | Runs continuously while the firmware drives the output |
+| Case fan on X45 | X45 Auto | Factory selection on both machines |
 
-`X44_PIN` resolves to the same `32` as the previous configuration. The two-extruder RF2000 factory profile still defaults to both cooler pins unassigned. The CI X44 profile selects RF2000, one extruder and X44 cooler, but does not override the common room-temperature threshold; the 25 °C value above belongs to the documented individual retrofit. An assigned heatsink fan uses the existing per-tool cooler setting and temperature logic. The cooler owns X44 in this example, so `M3300 P2` and the X44 accessory menu cannot switch it off. The same ownership rule applies to X42 and X19.
+Select X19 Auto only if intermittent operation is intended. **Before any heating, verify the selected port and physical cooling after a cold start.** The previous lighting byte and fixed PWM assignment are retired. Factory defaults leave X19 and X44 Off. During deliberate reset all four switched ports go low. Stored On cannot guarantee power through reset, boot or loss of supply. These tests cover firmware outputs. Wiring, current capacity and cooling effectiveness need separate checks.
 
 Choose the [sensor ID](#temperature-sensor-ids) for the installed sensor. The shipped hotend profiles are defined in [Configuration.h](../Repetier/Configuration.h). Stored PID settings take precedence at boot.
 
-This machine uses a room-temperature threshold of 25 °C. The common default is 33 °C.
+The historical individual retrofit used a room-temperature threshold of 25 °C. The shared build uses the common default of 33 °C.
 
 ## Board references
 

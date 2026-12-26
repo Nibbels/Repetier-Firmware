@@ -169,7 +169,7 @@ Inventory optional features and combinations before reorganizing their callers. 
 
 **The print builds share one compensation and DMS configuration.** Bed scanning and Z compensation, Digit Flow, SenseOffset, DMS pause and stop, host DMS reporting and M3912 priming remain shared across RF1000, RF2000, RF2000v2 and X44. Digit CMP / Digit-Z is retired. Runtime settings and EEPROM addresses still control their behavior. The firmware accepts linear moves with `G0` and `G1`. Slicer output must use linear segments for curves since `G2` and `G3` were retired with the arc planner. Servo output and `M340` are retired.
 
-**Lighting follows the board pins.** All models offer the switched X19 output. RF2000 and RF2000v2 also have an independent RGB output with white as the factory mode. The RGB settings use the RGB pin mapping and keep their existing EEPROM values. [Board pin mappings](../Repetier/Pins.h)
+**Lighting follows the board pins.** X19 is a saved accessory on all standard builds. RF2000 and RF2000v2 use X43 for independent RGB lighting. [Ports use a new EEPROM slot](eeprom-zones.md#saved-port-modes). [Board pin mappings](../Repetier/Pins.h)
 
 **Acoustic signals are retired.** The menu, audible temperature alerts and tone commands M120 and M300 were removed. The board-type check halts setup on a mismatch and reports the problem on the serial port. Digit Homing and the movement lock after reset or motor disable are compiled for all three models. Successful complete XYZ homing always attempts the existing validated DMS zero measurement; its former menu switch and stored Off preference are retired. EEPROM address 1000 and the former Digit-Homing byte at 0x09C8 are reserved.
 
