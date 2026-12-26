@@ -26,7 +26,13 @@ BOARD = "RF2000-X44"
 ELF = "4d9df1aa1ee7299bbb3ae03a7d720a0e7e2b521ce3cb51d8ba35f0f36a251cdb"
 HEX = "019d8209c40f0d118cc66a8f6a85e8781f331b3efb776eb8a3e89dbe84df7205"
 LISTING_BODY = "1d1a51dbe4e9dc1c1b12edd7af6a83874c4bec476c708b8ae2b1172a2679a1d3"
-SPEEDS = {"100": ("v2-100", 6000), "99": ("v2-100", 5940), "45": ("v2-75", 2700)}
+SPEEDS = {
+    "100": ("v2-100", 6000),
+    "99": ("v2-100", 5940),
+    "98": ("v2-100", 5880),
+    "90": ("v2-100", 5400),
+    "45": ("v2-75", 2700),
+}
 # First byte after 32 complete warm commands. Times are CPU clocks.
 # Values come from the exhaustive first-read frontier, never a firmware hook.
 CRITICAL = {
