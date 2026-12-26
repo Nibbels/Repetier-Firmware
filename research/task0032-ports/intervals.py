@@ -1,0 +1,273 @@
+"""Timer0 deadlines for moving queue invocations on the four qualified ELFs.
+
+Intersect the normal paths of timer-waits with the positive motion landmarks
+of arrival-cover. Apply BOTH sets of premises to every whole invocation,
+including either boundary. Exclude Timer3 fault entry, cancellation, external
+restart, calibration changes, a stale residual and a previous deadline miss.
+One fixed I >= 18. This checks neither E demand nor the UART deadline.
+"""
+
+import hashlib
+import heapq
+import json
+import runpy
+from unittest.mock import patch
+
+GRID = 4096
+DEADLINE = GRID - 64
+WRAP = 16384
+ENTRY = 10
+IN_FLIGHT = 6
+PROLOGUE = 24
+
+
+def sample_lower(z, board, src, ins, root, advance, response):
+    """Minimum body time before any autonomous TCNT0 sample. No entry credit."""
+    row = json.loads(z.read("task0032/advance-service.json"))["boards"][board]
+    assert row["elfSha256"] == hashlib.sha256(z.read(board + "/build/Repetier.ino.elf")).hexdigest()
+    # ZIP member order can differ between CI's staging and final package.
+    # Preserve multiplicities of all register writes, including three W1Cs.
+    def normalized(review):
+        writes = sorted(list(w) for w in review["directSourceAssignments"])
+        return dict(review, directSourceAssignments=writes)
+
+    reviewed = advance.review_elapsed_arrival_source(z, board + "/build/sketch/")
+    assert normalized(row["elapsedArrivalSourceReview"]) == normalized(reviewed)
+    assert row["elapsedArrivalSourceReview"]["reviewed"]
+    paths = row["linkedComparePaths"]
+    assert max(r["readThroughClearUpperCycles"] for r in paths) < 64
+    kept, = (r["retainedTarget"] for r in paths if "retainedTarget" in r)
+    assert kept["readThroughEnableUpperCycles"] + response < row["flagToNextUnchangedEqualityCycles"]
+    samples = {int(r["counterRead"], 16) for r in paths if r["owner"] == "__vector_21"}
+    assert len(samples) == 3
+    vector, = (int(s.split()[0], 16) for s in z.read(board + "/symbols.txt").decode().splitlines()
+               if s.endswith(" __vector_21"))
+    queue = [(0, vector)]
+    visited, found = set(), {}
+    slow = set("push pop lds sts cbi sbi adiw sbiw ld st std".split())
+    simple = set("add and andi cp cpc cpi dec eor in inc ldi movw nop out sbc sub subi or".split())
+    while queue:
+        elapsed, pc = heapq.heappop(queue)
+        if pc in visited:
+            continue
+        visited.add(pc)
+        width, op, arg = ins[pc]
+        if pc in samples:
+            assert op == "in" and arg.split(";")[0].strip().endswith(", 0x26")
+            found[pc] = elapsed
+            continue
+        if op == "reti":
+            continue
+        nxt = pc + width
+        if op.startswith("br") or op == "rjmp":
+            heapq.heappush(queue, (elapsed + 2, src["target"](arg)))
+            if op == "rjmp":
+                continue
+        elif op in ("sbrc", "sbrs", "cpse"):
+            heapq.heappush(queue, (elapsed + 2, nxt + ins[nxt][0]))
+        else:
+            assert op in simple or op in slow, op
+        heapq.heappush(queue, (elapsed + 1 + (op in slow), nxt))
+    assert found.keys() == samples and min(found.values()) == 101
+
+    # A nested selection cannot precede this straight masked T1 prologue.
+    # Subtract only its verified minimum from a prefix spanning two selections.
+    pc, clocks = root[0], 0
+    while clocks < PROLOGUE:
+        width, op, arg = ins[pc]
+        assert op in ("push", "in", "eor")
+        clocks += 1 + (op == "push")
+        pc += width
+    return min(found.values())
+
+
+def cover(curves, motion, fg, pwm, cpu, write, latency, *, long):
+    # Every eligible path belongs to each graph. Use the tighter upper
+    # value for each fragment without splicing their control flow.
+    normal, arms = curves
+    moving, starts = motion
+    fragment, prefix, suffix, full = (
+        [min(a, b) if None not in (a, b) else None for a, b in zip(x, y, strict=True)]
+        for x, y in zip(normal, moving, strict=True)
+    )
+    assert full[:8] == [None] * 8 and arms[1][7] == 0
+    a = cpu(21)
+    low = max(cpu(v) for v in (23, 25, 26))
+    carry = max(a, low)
+
+    # Gap after an autonomous selection = body to sample + (chunk+1)
+    # prescaled ticks + at least one cycle to the delayed compare flag.
+    # I>=255: pair each short last chunk with the preceding 254.
+    # At the left boundary one gap may have only a one-tick chunk.
+    gap = latency + 64 * (1 + (40 if long else 18)) + 1
+    shortfall = 39 * 64 if long else 0
+
+    def span(gaps):
+        return max(0, gaps * gap - shortfall)
+
+    def fresh_limit(prior_b):
+        # At uninterrupted visibility a new T1 buys every open instruction
+        # with a nested return. Stop BEFORE the proposed final selection.
+        # A first sticky B and its immediate successor cost no spacing.
+        for n in range(1, 9):
+            for b in range(min(n, prior_b) + 1):
+                count = n - b
+                elapsed = max(span(count - 1), (b - 2) * GRID)
+                before = []
+                if count:
+                    before.append((count - 1) * a + pwm(b))
+                if b:
+                    before.append(count * a + pwm(b - 1))
+                if elapsed <= prefix[n - 1] - PROLOGUE + max(before):
+                    break
+            else:
+                return n - 1
+        raise AssertionError("fresh Timer1 could finish")
+
+    limits = {b: fresh_limit(b) for b in (0, 1, 2, 5)}
+
+    def internal(count, b):
+        # A single intersecting T1. Just before the first extra A, no
+        # more than these opens and two startTimer calls are available.
+        k = 1 + count + b
+        assert arms[0][k] <= 2
+        return fragment[k] + ENTRY + count * a
+
+    def external(count, b):
+        # At most an initial returning suffix and one new prefix. Every
+        # non-nesting return is spent once, in T1 OR foreground. Include
+        # the initial opportunity and the initial T1 return to foreground.
+        # The path curves already charge the open instructions themselves.
+        best = 0
+        for i in range(count + 1):
+            fresh = min(limits[b], i + b)
+            if long and not b and i > 2:
+                # Two nested A in this prefix require a short final gap.
+                # Three A in the first window cannot contain its 254-tick
+                # predecessor, even reaching back over a full A carry.
+                assert limits[b] <= 2 and prefix[1] + a < gap
+                assert DEADLINE + a < 254 * 64
+                fresh = min(fresh, 1)
+            pool = i + b + 1
+            for u in range(fresh + 1):
+                for w in range(pool + 1 - u):
+                    body = suffix[w] + prefix[u] + fg[pool + 1 - u - w]
+                    best = max(best, body + 2 * ENTRY + i * a)
+        return best
+
+    writes = []
+    for j in range(3):
+        length = DEADLINE - 1 + j * GRID
+        free = 1 + (length + shortfall) // gap
+        prior = pwm(j) + carry
+        if j == 2:
+            prior = max(prior, pwm(3))
+        inside = internal(free + 2, j) + prior
+        # A returning initial T1 cannot have restarted A within this
+        # allowance. A fresh one cannot reach a restart or its RETI.
+        assert starts[2][1 + free + 2 + j] == 0
+        if j:
+            outside = external(free, j) + prior
+        else:
+            # Include an A already running by measuring from its selection.
+            # Charge a lower carry as well. Exclude the next selection
+            # using work available up to, but excluding, its own body.
+            for n in range(1, free + 2):
+                outside = external(n, 0) + low
+                if outside + IN_FLIGHT < span(n):
+                    break
+            else:
+                raise AssertionError("A carry unresolved")
+        upper = max(inside, outside) + IN_FLIGHT + write - j * GRID
+        assert upper < DEADLINE, (j, upper)
+        writes.append(max(0, upper))
+
+    # From wrap, allow four new B flags plus a carry. Retain the two
+    # restart allowances also for a returning initial invocation.
+    cap = 1 + (WRAP - 1 + shortfall) // gap + 2
+    assert starts[2][1 + cap + 5] <= 2
+    work = max(internal(cap, 5), external(cap, 5))
+    wrap = work + carry + 64 + ENTRY + pwm(5) + low + IN_FLIGHT
+    assert wrap < WRAP
+    return writes, wrap
+
+
+def verify(z, tools, board, src, q, foreground, advance, response):
+    """Reuse the pinned graphs, reprice the B event mix and the actual image."""
+    assert foreground["maskedCalleesAllClosed"] and not foreground["unresolvedContexts"]
+    assert not foreground["changedReturnIContexts"]
+    assert foreground["maxInFlightInstructionCycles"] == IN_FLIGHT
+    fg = foreground["cumulativeForeground"]["maxForegroundClocksByOpenInstructionCount"]
+    assert len(fg) == 64
+    own = {}
+    for v in (21, 22, 23, 25, 26, 32):
+        row = q[str(v)]
+        assert not row["interruptOpenSites"] and not row["unresolvedOwnCpuCycles"]
+        own[v] = ENTRY + row["ownCpuBodyCycles"]
+
+    def load(name):
+        return runpy.run_path(str(tools / ("task0032-" + name + ".py")))
+
+    carry = load("timer-carry")
+    runpy.run_path(str(carry["ANALYSIS"] / "slow-e-overflow.py"))["source_identity"](z, board)
+    for seed, pair in ((64, (4032, 64)), (95, (2048, 2048))):
+        before, after = carry["geometry"](seed)
+        assert (before, after) == pair and max(own[v] for v in (23, 25, 26, 32)) < before
+        assert carry["carry"](before, own[22]) == 1 and len(range(after, WRAP, GRID)) == 4
+    event = q["22"]["eventCostDiagnostic"]
+    phase = event["phaseAndRearmDiagnostic"]
+    assert phase["compareSpacingCycles"] == GRID and phase["compareFlagDelayCycles"] == 64
+    assert phase["visibleFlagToNextEqualityCycles"] == DEADLINE
+    write = ENTRY + phase["bodyThroughOcr0bWriteUpperCycles"]
+    assert event["candidateMinAverageSpacingInvocations"] == dict(
+        heaterFrame=128, compensation=62, adcPublication=32, keyScan=2)
+    extra = event["eventSurchargeCycles"]
+    base = ENTRY + event["baseBodyCycles"]
+    for path in event["pathClasses"]:
+        assert ENTRY + path["bodyCycles"] <= base + sum(extra[k] for k in path["events"])
+
+    # No more than five consecutive B invocations. Key work can cluster
+    # twice in a row. Other periodic events occur at most once each.
+    def pwm(n):
+        if not n:
+            return 0
+        assert 1 <= n <= 5
+        keys = max(sum(bool((start + 2*i) & 4) for i in range(n)) for start in range(256))
+        return min(n * own[22], n * base + sum(extra.values()) + (keys - 1) * extra["keyScan"])
+
+    assert all(pwm(i) < pwm(i+1) for i in range(5))
+    arm, = (int(s.split()[0], 16) for s in z.read(board + "/symbols.txt").decode().splitlines()
+            if " ExtrusionOutput::startTimer(" in s)
+    moving, waits, edges = load("arrival-cover"), load("timer-waits"), load("wait-edges")
+    results = []
+
+    def inspect(graph, root, ins):
+        result = src["timer1_exclusion"](graph, root, ins)
+        t1 = q["17"]
+        assert result == t1["selfMask"]
+        blocked = src["admission_blocked_states"](graph, ins)
+        assert len(blocked) == t1["cumulativeAdmission"]["blockedStates"]
+        latency = sample_lower(z, board, src, ins, root, advance, response)
+        curves, parts = waits["classes"](z, board, src, graph, root, ins, t1, blocked, arm,
+                                         moving["paths"], edges["tail"])
+        assert parts["etail_poll"] == 1280
+        motion = moving["curves"](z, board, graph, root, ins, src, t1)
+        for long in (False, True):
+            results.append(cover(curves, motion, fg, pwm, own.__getitem__, write, latency,
+                                 long=long))
+        return result
+
+    with patch.dict(src["inventory"].__globals__, timer1_exclusion=inspect):
+        src["inventory"](z, board, constant_pwm=True)
+    assert len(results) == 2
+    return results
+
+
+def check(args, z, irq, ctx, mask, advance, price):
+    assert (advance.DIRECTION_DELAY, advance.CHUNK, advance.PRESCALE) == (40, 254, 64)
+    assert advance.phase_replay()["earliestFlagAfterCounterReadCycles"] == 129
+    for board in ("RF2000-X44", "RF1000", "RF2000", "RF2000v2"):
+        q, m, response = price(z, board, irq, ctx, mask, advance)
+        bounds = verify(z, args.harness / "tools", board, irq, q, m, advance, response)
+        print("INTERVALS", board, "18..254", bounds[0], "255..max", bounds[1],
+              "releaseProof=False", flush=True)

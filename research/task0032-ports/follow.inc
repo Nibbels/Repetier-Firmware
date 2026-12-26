@@ -157,6 +157,7 @@ static bool spaced(uint32_t interval) {
 }
 
 int main() {
+    handoffs();
     unsigned admitted = 0;
     for (uint32_t interval = 1; interval <= 32 * 254; ++interval)
         admitted += unsigned(spaced(interval));

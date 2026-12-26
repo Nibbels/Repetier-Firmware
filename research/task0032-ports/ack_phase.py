@@ -6,7 +6,7 @@ import json
 POLICIES = ("fixed", "0", "256", "512", "batch")
 
 
-def install(tools, edit, policy):
+def install(tools, edit, policy, poll=None):
     assert policy in POLICIES
     h = tools / "task0032/mesh_host_credit.py"
     b = tools / "task0032-xef-burst.py"
@@ -14,6 +14,13 @@ def install(tools, edit, policy):
     if policy == "batch":
         expr = "(byte['complete']//16000+1)*16000"
         check = "a['receivedAt']//16000==a['wireComplete']//16000+1 and a['receivedAt']%16000==0"
+        if poll is not None:
+            # One additional poll, for every whole ACK already on the wire.
+            expr = f"min({expr}, {poll}) if byte['complete'] < {poll} else {expr}"
+            check = (
+                f"a['receivedAt']==min((a['wireComplete']//16000+1)*16000,"
+                f"{poll} if a['wireComplete']<{poll} else 2**64)"
+            )
     elif policy != "fixed":
         expr = f"byte['complete']+1+((line-1+{policy})*257%self.ack_delay)"
         check = f"a['receivedAt']==a['wireComplete']+1+(257*(j+{policy})%640)"
@@ -116,6 +123,9 @@ def report(row, slots, policy):
     prior = [slots[i - 1] if i else -1 for i in indices]
     rx = limits(reads, prior, [x["wireComplete"] for x in a])
     assert rx["actual"] > 0
+    import packet_phase
+
+    packet_phase.confirm(reads)
     print(
         "ACKPHASE",
         json.dumps(

@@ -21,6 +21,11 @@ def verify(a, ev):
     irq = runpy.run_path(str(path / "irq-mask-cfg.py"))
     ctx = runpy.run_path(str(path / "contextual-stack-diagnostic.py"))
     mask = runpy.run_path(str(path / "foreground-irq-masks.py"))
+    if a.case == "intervals":
+        import intervals
+
+        with zipfile.ZipFile(a.archive) as z:
+            return intervals.check(a, z, irq, ctx, mask, advance, price)
     timer = Path(__file__).resolve().parents[2] / "tools" / "task0032-single-timer.py"
     src = timer.read_text().replace(
         "marker+\", 'RF2000-Single': \"+repr(new)", "\"'RF2000-X44': \"+repr(new)"

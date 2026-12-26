@@ -20,7 +20,8 @@ prefix, marker, _ = cpp.partition("static void settle(")
 assert marker and "void ExtrusionOutput::serviceTimerCompare()" in prefix
 with tempfile.TemporaryDirectory() as work:
     src = Path(work) / "follow.cpp"
-    src.write_text(prefix + Path(__file__).with_suffix(".inc").read_text())
+    handoff = Path(__file__).with_name("handoff.inc").read_text()
+    src.write_text(prefix + handoff + Path(__file__).with_suffix(".inc").read_text())
     exe = src.with_suffix("")
     subprocess.run(
         [

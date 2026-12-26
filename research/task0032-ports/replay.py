@@ -6,6 +6,7 @@ The AVR program, firmware state transitions and CPU clock stay under test.
 
 import argparse
 import ack_phase
+import packet_phase
 import hashlib
 import json
 from pathlib import Path
@@ -89,7 +90,7 @@ def inventory(current, harness, archive, want, output, source):
     output.with_suffix(".zip").symlink_to(archive)
 
 
-def add_fixture(loader, current, setting, source, policy=None):
+def add_fixture(loader, current, setting, source, policy=None, packet=None, delay=None, poll=None, stall=0):
     edit = loader["edit"]
 
     def prepare(root, harness, archive):
@@ -139,7 +140,9 @@ def add_fixture(loader, current, setting, source, policy=None):
             assert bytes.fromhex(row['actualCommands']['inputHex'])==frames(mode,feed)""",
         )
         if policy is not None:
-            ack_phase.install(tools, edit, policy)
+            ack_phase.install(tools, edit, policy, poll)
+        if packet is not None:
+            packet_phase.install(tools, edit, packet, delay, stall)
         return tools
 
     loader["PAIR"]["BASE"] = source
@@ -215,6 +218,7 @@ def main():
         "case",
         choices=(
             "timing",
+            "intervals",
             "domain",
             "stream",
             "prefix",
@@ -230,7 +234,19 @@ def main():
     p.add_argument("--port", choices=("X19", "X44"), default="X19")
     p.add_argument("--speed", default="100")
     p.add_argument("--ack", choices=ack_phase.POLICIES)
+    p.add_argument("--packet", type=int, choices=range(5, 256), metavar="INDEX")
+    p.add_argument("--delay", type=int, choices=range(640), metavar="CLOCKS")
+    p.add_argument("--poll", type=int, help="one extra host poll in the batch model")
+    p.add_argument("--stall", type=int, default=0, help="additional clocks before the following packet")
     a = p.parse_args()
+    if a.stall and (a.stall < 0 or a.delay is None or a.packet is None or a.packet == 255):
+        p.error("--stall requires a positive delay before a successor and a full packet run")
+    if a.poll is not None and (a.ack != "batch" or a.poll < 1):
+        p.error("--poll requires batch and a positive clock")
+    if a.delay is not None and a.packet is None:
+        p.error("--delay requires --packet")
+    if a.packet is not None and (a.case != "stream" or not a.ack):
+        p.error("--packet requires stream and --ack")
     if a.ack is not None and a.case != "stream":
         p.error("--ack requires stream")
     setting = "X19 On" if a.port == "X19" else "X44 Auto"
@@ -242,21 +258,26 @@ def main():
         assert a.source in (FIRMWARE, QUALIFICATION)
         inventory(a.current, a.harness, a.archive, a.digest, ev, a.source)
         print("INPUT", a.source, ELF, a.digest, a.case, setting, flush=True)
-        if a.case in ("timing", "domain"):
-            if a.case == "domain" and a.source != QUALIFICATION:
-                p.error("domain requires the qualification checkout and ZIP")
+        if a.case in ("timing", "domain", "intervals"):
+            if a.case != "timing" and a.source != QUALIFICATION:
+                p.error(f"{a.case} requires the qualification checkout and ZIP")
             from timing import verify
 
             return verify(a, ev)
         if a.case in ("prefix", "burst"):
             return resume(a, ev, setting)
         loader = runpy.run_path(str(TOOLS / "task0032-single-replay.py"))
-        add_fixture(loader, a.current, setting, a.source, a.ack)
+        add_fixture(loader, a.current, setting, a.source, a.ack, a.packet, a.delay, a.poll, a.stall)
         if a.case == "stream":
             mode, feed = SPEEDS[a.speed]
             argv = ["replay", str(a.harness), str(ev), BOARD, mode, str(feed), "0"]
             with patch.object(sys, "argv", argv):
-                loader["replay"]()
+                try:
+                    loader["replay"]()
+                except packet_phase.Complete:
+                    assert a.packet is not None and a.delay is None
+                else:
+                    assert a.packet is None or a.delay is not None
         else:
             from recovery import run
 

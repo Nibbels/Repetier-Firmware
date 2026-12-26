@@ -17,6 +17,7 @@ Use Python 3.11 or 3.12 with assertions, NetworkX 3.4.2 and pyelftools. The entr
 | Case | Inputs | Checks |
 |---|---|---|
 | domain | ce532c78 only | Reprice COMPA for every board and verify the sufficient per-line periods and phase bounds. Independent of a stream replay. |
+| intervals | ce532c78 only | Rebuild linked Timer1 graphs for four images and check Timer0 waits at fixed I ≥ 18 under both motion path restrictions |
 | timing | once per image | E response, Timer0 wrap and PWM under the normal queue assumptions, including the EEPROM allowance |
 | stream | both ports, each of 100, 99, 98, 90, 45 | 256 heated V2 commands at 0.20 mm and 100, 99, 98 or 90 mm/s, or 0.0625 mm and 45 mm/s. Exact X periods, E events, RX opportunities, wire ACKs, ADC and PWM |
 | prefix | both ports, each of 100, 99, 98 | Critical completion of the first new byte after 32 warm commands at 10.0, 9.9 or 9.8 mm/s |
@@ -40,7 +41,7 @@ For the optional `stream` argument `--ack`, [ack_phase.py](ack_phase.py) changes
 
 The five complete packets occupy 110 of 127 bytes until matching acknowledgements arrive. The output `ACKPHASE` reports three margins with the **observed RX vector selections fixed**. The first permits extra gaps between bytes. The second requires exact 640-clock byte spacing inside each packet. They both allow zero additional host delay after each wire acknowledgement. The last uses actual arrivals. All use 1,280 clocks from byte completion as the deadline and include the 33 clocks from selection to UDR read. Earlier, unused opportunities remain in the separate `JOINT` report. The E report measures signed physical position relative to base plus ECMP and the longest continuous interval of one or more outstanding steps in a given direction, with lead included in the outstanding count.
 
-The [domain checker](domain.py) uses the same IRQ analysis as the timing run. The conditional E inequalities cover fixed calibration, with no tool handoff, inhibit or reset inside a service interval. The register test checks the actual Timer0 split for 8,128 intervals and five large values. The joint PWM and overflow argument still requires every autonomous chunk to meet the 36-tick spacing and all separate restart assumptions. For host controls, [follow.py](follow.py) takes one argument, the clean ce532c78 checkout. It runs the existing E clock test, then uses its HAL adapter and the actual pulse owner for an additional [tracking and drain replay](follow.inc) with undefined-behavior checks enabled. Use a host C++11 compiler. These are finite control cases.
+The [domain checker](domain.py) uses the same IRQ analysis as the timing run. The conditional E inequalities cover fixed calibration, with no tool handoff, inhibit or reset inside a service interval. The register test checks the actual Timer0 split for 8,128 intervals and five large values. The original timing case requires every autonomous chunk to meet the 36-tick spacing and all separate restart assumptions. The separate intervals case below uses a narrower set of motion paths. For host controls, [follow.py](follow.py) takes one argument, the clean ce532c78 checkout. It runs the existing E clock test, then uses its HAL adapter and the actual pulse owner for an additional [tracking and drain replay](follow.inc) with undefined-behavior checks enabled. Use a host C++11 compiler. These are finite control cases.
 
 ## Port storage after power loss
 
@@ -56,3 +57,33 @@ The [domain checker](domain.py) uses the same IRQ analysis as the timing run. Th
 The input enumerates each valid port record, including both light values. A single-field update goes through the actual commit routine. Each byte program in that trace is interrupted with every possible byte value, including unchanged and complete. A second pass simulates a stuck byte and checks write rejection. Every case reopens the store, checks admission before repair and runs the normal recovery policy. An eligible record must match the old or the intended record. Repair of an uncertain port block must restore defaults with an alert. Reads and writes to the retired slots are forbidden. The shared profile also rejects the former 0x0e11 identity even with a structurally valid new slot.
 
 Repeat each transition with the bed uncommissioned and with a test cutoff of 85. A cutoff must stay blocked or retain exactly the confirmed value. The revoked count covers interrupted and stuck writes after which a formerly commissioned bed is blocked. These are enumerated cases, not failure probabilities. Other payloads are synthetic. Record validation, live GPIO behavior, menu integration and ordinary commissioning have separate firmware tests. This host model does not exercise electrical transients or a second power cut during recovery.
+
+## 98 mm/s and alternative receive selections
+
+The qualification checkout and archived Arduino ZIP from #2988 are required for reproduction. [packet_check.py](packet_check.py) lists the full SHA-256 values of the ZIP, shared ELF and input bytes. Use Linux with a single-threaded Python process for each sweep. [packet_phase.py](packet_phase.py) forks a copy just before the charged packet enters the wire. The children share no simulated time after that point. Each child checks the UDR reads of all 22 bytes and the two deadlines across the preceding packet boundary. Its result stops at the last target read. It does not cover the rest of the queue.
+
+Use case stream and the following values for the arguments port, speed, ack, packet and optionally poll. The packet number and byte IDs start at zero. Poll is an additional absolute clock for the batch policy, applied to all wire-complete acknowledgements. First omit delay to sweep 0 through 639 clocks after the earliest legal start in that execution. Then supply the listed delay to run a fresh execution through the drain. Zero explicitly selects a full run. Each delayed packet retains its entire 640-clock byte spacing. Later starts use actual credit and bus availability.
+
+| Port | Speed | ACK | Packet | Poll | Delay for full run |
+|---|---:|---|---:|---:|---:|
+| X19 | 98 | 256 | 227 | | 0 |
+| X19 | 98 | batch | 214 | | 275 |
+| X19 | 98 | batch | 214 | 23722926 | 316 |
+| X44 | 98 | 0 | 133 | | 432 |
+| X44 | 98 | batch | 214 | | 535 |
+| X44 | 98 | batch | 222 | | 77 |
+| X44 | 98 | batch | 222 | 24509473 | 316 |
+| X19 | 99 | batch | 194 | | 0 |
+| X44 | 99 | 0 | 102 | | 411 |
+
+Save each process's standard output separately using the pattern `PORT-SPEED-ACK-PACKET-sweep.log` or `PORT-SPEED-ACK-PACKET-DELAY.log`. If poll is present, insert `-pollNUMBER` directly before the extension. For both rows with an additional poll, repeat the full execution with the optional argument stall set to 800000 and then 2400000 clocks. This holds the immediately following packet after charging it. Add `-stallNUMBER` after the poll suffix. RESUME gives the successor index, earliest legal start, actual start, ACK publication and the initial, lowest and final queue counts in that interval.
+
+Pass the directory of 22 logs to [packet_check.py](packet_check.py). It recomputes 5,760 minima, compares the full 22-read vectors at the selected offsets and checks 63 corrupted records. A later byte elsewhere in the full execution can have a smaller margin than the selected packet. Neither model represents arbitrary combinations of successive delays, USB buffering or physical printer operation.
+
+## Timer0, service and changes of calibration
+
+[intervals.py](intervals.py) applies to a healthy moving queue only. Require the complete normal paths from timer-waits and the positive landmarks from arrival-cover for every intersecting Timer1 invocation. Include boundary invocations. Keep the clock, ABI, memory ownership, foreground and PWM event assumptions of the original timer case. Exclude fault entry, owner changes, rejected steps, pure waits, external restarts and inherited incompatible cooldown. Assume a clean start or timely predecessors. Only Timer1 may restart a masked E service. The report orders PWM response bounds by zero, one and two earlier B flags. Zero in this tuple denotes an excluded overlap. The second value is wrap-to-ack. Evaluate both ranges separately. A short last chunk of a long cooldown must follow a whole 254-tick chunk unless the preceding sample lies outside the window. The argument does not bound the time needed to arrive at the moving state.
+
+[profile98.py](profile98.py) takes the clean ce532c78 checkout, runs the exact queued-period test and compiles the request, root, pacing and cadence helpers on the host. For the shared factory configuration it compares a short-move floor of 2,179 clocks with a conditional ceiling based on the request alone. It uses the 4,225-clock response recalculated by the intervals case. The latter family requires a continuous ECMP remainder and a ratio at most 419,431 units out of 8,388,608. This restriction is an input to the calculation. Firmware accepts other ratios. The physical edge interval must honor the armed period. BASE_CAP lists the largest number of whole base bookings meeting the 10% criterion on a 30-step line at 1,072 and 2,179 clocks with the limited ratio, then at 2,179 with the full ratio. Each boundary includes the first rejected integer.
+
+[follow.py](follow.py) additionally runs [handoff.inc](handoff.inc) in the same source adapter. It crosses 13 old and 13 new intervals, 64 starting phases, four old output states, three change modes, three instants around the next flag, both signs and both new Advance settings. It releases the old lead before reconfiguration and checks that no old pulse leaks into the new balance. The assumed interrupt response is a test input. The surrounding UI, tool offset movement and total switch time are outside this model.
