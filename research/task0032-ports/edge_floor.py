@@ -82,7 +82,7 @@ def code_identity(z, board):
     assert "return nominalTop > programmedTop ? nominalTop - programmedTop : 0;" in deadline
 
 
-def check(z, board, src, graph, root, ins):
+def check(z, board, src, graph, root, ins, *, landmarks=None):
     symbols = z.read(board + "/symbols.txt").decode().splitlines()
 
     def symbol(pattern):
@@ -154,4 +154,6 @@ def check(z, board, src, graph, root, ins):
         post.append(after - 2)  # previous SBI completion to LDS start
     assert (tuple(ordinary), tuple(depositing), tuple(post)) == (PLAIN, WITH_E, POST)
     assert EXTRA == 496
+    if landmarks is not None:
+        landmarks.update(direction=limits, rise=rises[0])
     return ordinary, depositing, post

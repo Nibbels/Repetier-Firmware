@@ -6,7 +6,8 @@ waits with no timer start or retained active slot. Classify every whole
 invocation, including either boundary. RETRY_BOUND additionally permits
 the fast 512-clock E capacity retry on an active slot.
 Exclude Timer3 fault entry, cancellation, external restart, calibration changes, a stale residual and a previous deadline miss.
-One fixed I >= 18. This checks neither E demand nor the UART deadline.
+One fixed I >= 18. The additional RX_CHAIN cases are conditional local
+checks, not a general E demand or UART deadline proof.
 """
 
 import hashlib
@@ -346,6 +347,9 @@ def verify(z, tools, board, src, q, foreground, advance, response):
             if " ExtrusionOutput::startTimer(" in s)
     moving, waits, edges = load("arrival-cover"), load("timer-waits"), load("wait-edges")
     results = []
+    import rx_chain
+
+    rx_paths, prices = [], {}
 
     def inspect(graph, root, ins):
         result = src["timer1_exclusion"](graph, root, ins)
@@ -353,7 +357,9 @@ def verify(z, tools, board, src, q, foreground, advance, response):
         assert result == t1["selfMask"]
         import edge_floor
 
-        print("EDGE", board, edge_floor.check(z, board, src, graph, root, ins), flush=True)
+        landmarks = {}
+        edge = edge_floor.check(z, board, src, graph, root, ins, landmarks=landmarks)
+        print("EDGE", board, edge, flush=True)
         blocked = src["admission_blocked_states"](graph, ins)
         assert len(blocked) == t1["cumulativeAdmission"]["blockedStates"]
         latency = sample_lower(z, board, src, ins, root, advance, response)
@@ -366,6 +372,8 @@ def verify(z, tools, board, src, q, foreground, advance, response):
         idle = moving["paths"](passive, root, ins, blocked, {idle_gate}, arm, src["cost"])
         idle_contract(z, board)
         expanded, ordered = include_waits(parts, motion, idle)
+        xef = rx_chain.xef_paths(graph, root, ins, blocked, arm, src, moving["paths"], **landmarks)
+        rx_paths.append((curves, expanded, parts, xef))
         for long in (False, True):
             args = fg, pwm, own.__getitem__, write, latency
             results.append(cover(curves, motion, *args, long=long))
@@ -382,9 +390,11 @@ def verify(z, tools, board, src, q, foreground, advance, response):
                   "releaseProof=False", flush=True)
         return result
 
-    with patch.dict(src["inventory"].__globals__, timer1_exclusion=inspect):
+    capture = rx_chain.pwm_prices(tools, src["event_costs"], q["22"], board, src["target"], prices)
+    with patch.dict(src["inventory"].__globals__, timer1_exclusion=inspect, event_costs=capture):
         src["inventory"](z, board, constant_pwm=True)
-    assert len(results) == 2
+    assert len(results) == 2 and len(rx_paths) == 1
+    rx_chain.check(z, board, q, own, *rx_paths[0], prices)
     return results
 
 
