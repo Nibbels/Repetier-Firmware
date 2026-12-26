@@ -50,7 +50,7 @@ def controls():
         raise AssertionError("late conversion accepted")
 
 
-def check(row, policy):
+def check(row, policy, *, origin=0):
     controls()
     assert row["board"] == "RF2000-X44" and row["inputFrameSha256"] == WIRE[98]
     p = row["actualPeripherals"]
@@ -62,7 +62,10 @@ def check(row, policy):
     assert n == p["adcSamplesConsumed"] == len(adc["resultReads"])
     assert n // 32 == p["adcBatchesPublished"]
     # Account for the entire replay, including the idle tail after drain.
-    assert p["initialState"]["sharedTimerPrescalerPhase"] == 0
+    counter, phase = divmod(origin, 256)
+    assert 0 <= counter < 65536 and phase % 64 == 0
+    assert p["initialState"]["sharedTimerPrescalerPhase"] == phase
+    assert p["initialState"]["timer3Counter"] == counter
     assert n == (p["stopCycle"] - 64) // 4096 and n >= 8192
     assert not adc["lostResultsWhileLocked"] and not adc["resultLocked"]
     samples = []
@@ -76,8 +79,8 @@ def check(row, policy):
     timing = validate(samples, adc["prescalerPhase"])
     wrap = [r for r in p["timer3"]["clears"] if r["bit"] == 1]
     assert not p["timer3"]["coalesced"]["1"]
-    assert len(wrap) == p["stopCycle"] // (1 << 24) >= 2
-    assert [r["firstPending"] for r in wrap] == [(j+1) << 24 for j in range(len(wrap))]
+    assert len(wrap) == (p["stopCycle"] + origin) // (1 << 24) >= 2
+    assert [r["firstPending"] for r in wrap] == [((j+1) << 24) - origin for j in range(len(wrap))]
     pwm_lag = max(r["rearm"] - r["due"] for r in pwm)
     ovf_lag = max(r["acknowledge"] - r["due"] for r in p["actualOverflowServices"])
     assert pwm_lag < 4032 and ovf_lag < 16384
@@ -93,5 +96,5 @@ def check(row, policy):
     info = dict(policy=policy, clocks=row["elapsedCycles"], pwm=n, batches=n//32,
                 grants=len(lease["grants"]), first=first, lease=lease["minimumObservedLeaseLeftTicks"],
                 pwmLag=pwm_lag, ovfLag=ovf_lag, wrap=[r["cycle"] - r["firstPending"] for r in wrap],
-                adc=timing, rxAge=age, motion=check_chain(row, policy), releaseProof=False)
+                adc=timing, rxAge=age, motion=check_chain(row, policy, origin=origin), releaseProof=False)
     print("ADC_WINDOW", json.dumps(info), flush=True)

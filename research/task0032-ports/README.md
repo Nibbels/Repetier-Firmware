@@ -236,6 +236,124 @@ done
 - [Full streams](solo_stream.py) use X44 Auto with initial heater phase zero and the warm simulated sensors. [The ADC check](solo_adc.py) uses the access times of the linked instructions. It compares each first status read to the preceding restart plus 14 prescaler ticks. This covers either order of a start at a divider edge for a fixed trace and constant input. The [motion check](solo_chain.py) pairs actual requests with their signed integer steps, residuals, activation and pulse intervals. It checks the natural RX overlap at the first Timer3 wrap. The batch trace pins the phase-zero origin used in the delayed host case. None of these fixtures models a cold machine warming up.
 - [Linked single-axis preparation](solo_limits.py) and [host domain checks](solo_ranges.cpp) separate representable speed from motion under load. [Signed E demand](solo_flow.py) builds [a host test](solo_flow.inc) from selected source functions. Its service and edge assumptions come from the separate Single timing checks. None of these diagnostics certifies general scheduling or physical operation.
 
+### Joint RF2000 Solo clocks
+
+The standard #2992 application has a reproducible UART overrun on an X44 Auto
+warm motion trace. This is a failing H2 case. Keep the 1,280-cycle strict
+deadline. The 1,304-cycle detected-start tie is a separate model outcome.
+These are offline observer commands. They do not address a printer.
+
+Use the same pinned inputs, Python environment, bootloader and AVR tools as
+above. Run each command in its own process with assertions enabled. Keep the
+output directory outside both trees. The boot paths model immediate I²C replies,
+ADC 977, EEPROM read stalls and the handoff register state. The saved X44 bank
+comes from the recovery panel test. The additional simulated commissioning record
+is built in RAM by [joint_bank.cpp](joint_bank.cpp). The two jog checks
+use actual button contacts and allow the ordinary host command to end the jog.
+
+```sh
+set -eu
+out=$(mktemp -d)
+SHA=12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1
+python3 joint_start.py "$FW" "$NEW" "$BOOT" "$OBJDUMP" --shifted
+python3 joint_jog.py "$FW" "$NEW" "$BOOT" "$OBJDUMP"
+python3 joint_jog_rx.py "$FW" "$NEW" "$BOOT" "$OBJDUMP"
+python3 timer3_pending.py "$NEW"
+python3 joint_phase.py
+python3 solo_age.py "$NEW"
+python3 solo_drain.py "$FW" "$OBS" "$NEW" "$SHA"
+```
+
+[The phase test](joint_phase.py) checks historical injection offsets against
+two observed start phases and their fixed-instruction prescaler families.
+[The Z test](solo_age.py) includes the saturating clock update. [The E test](solo_drain.py)
+invokes the Single interval checks and exercises five real drain call sites.
+These local bounds have entry and competing-service conditions.
+
+[The warm replay](joint_z.py) uses the 98 mm/s input, 1 ms ACK batches and
+initial PWM phase zero. Arguments after the four pinned inputs are the first X
+knot in mm, optional preceding COMPB residue and boot q, then optional compensation
+phase. Without the residue and q the prepared fixture starts both counters at
+zero. Thermal demand, initial queue, mesh and sensor 512 are prepared. The
+boot and warm runs do not constitute a single continuous execution.
+
+```sh
+run_joint_solo() {
+    python3 -u joint_z.py "$FW" "$OBS" "$NEW" "$SHA" "$@"
+}
+for knot in 17 18 19 20 45 47; do
+    run_joint_solo "$knot" >"$out/warm-$knot.log"
+done
+for q in 14528 15296; do
+    run_joint_solo 19 0 "$q" >"$out/knot19-$q.log"
+    run_joint_solo 47 512 "$q" >"$out/knot47-$q.log"
+done
+run_joint_solo 8 0 14528 >"$out/knot8.log"
+run_joint_solo 45 768 14528 >"$out/knot45.log"
+for phase in 29 91; do
+    run_joint_solo 19 0 14528 "$phase" >"$out/coincidence-$phase.log"
+done
+```
+
+[Epoch accounting](joint_analyze.py) checks every Timer1 epoch against both
+the previous TOP and the physical Z rises. [Two-block windows](joint_z_windows.py)
+report exclusive CPU time, including carry, RX service, masks and ADC restarts
+around each overflow. The original opportunity check is unchanged by default.
+The new opt-in check reports both its local estimate and a separate bound that
+carries forward the wire floor through unused opportunities. It covers the
+first earlier selection with all previous decisions intact. It cannot cover a
+missed selection. Run the separate branches even if the unshifted trace passes.
+
+```sh
+run_joint_solo 19 0 14528 --fault >"$out/fault.log"
+run_joint_solo 19 0 14528 --sweep >"$out/branch-14528.log"
+run_joint_solo 19 --sweep >"$out/branch-19.log"
+for phase in 29 91; do
+    run_joint_solo 19 0 14528 "$phase" --sweep >"$out/sweep-$phase.log"
+done
+python3 joint_review.py "$out" --expect-loss
+```
+
+[Normal ACK timing](joint_fault.py) checks through the fifth byte position
+including the firmware DOR flag. [The earlier ACK poll](joint_loss.py)
+stops at the first read after a loss or at the last of 22 reads. The other
+two sweeps use packet 150 and check 22 bytes through the coincident ADC and
+compensation tick. [The independent reader](joint_review.py) requires exactly
+640 unique phases for each of the five logs. It checks the common offsets, both
+timing boundaries and corrupt-record controls. Without `--expect-loss` it exits
+nonzero on this known failure. The option only verifies reproduction of this
+historical defect. It does not qualify a new application.
+
+#### Isolated admission experiment
+
+[Local comparison](joint_extra.py) is limited to a separately linked diagnostic
+input. No experimental binary is in Git. For reproduction, use the same pinned
+Arduino compile, RF2000-X44 profile, ATmega2560, recovery linker script, balanced
+16 LTO partitions and 26 December 2026 build date as #2992. First reproduce the
+original HEX byte for byte. In a separate local source copy add exactly one
+NOP immediately before the first CLI after SEI and NOP at the temporary
+TOP 61000 in Repetier/HAL.cpp. Keep the separate pending-E test. The diagnostic
+expects the unchanged listing format from avr-objdump -h -d -S -C -z and the
+symbol table from avr-nm -a -S -C. Set LOCAL to the parent of the RF2000-X44
+directory containing those files and build/Repetier.ino.hex.
+
+```sh
+for mode in local-cut local-sweep local-whole; do
+    python3 -u joint_extra.py "$FW" "$OBS" "$NEW" "$SHA" "$LOCAL" "$mode" >"$out/$mode.log"
+done
+```
+
+The alternate HEX, listing body and symbols have separate pins. INPUT and
+JUNCTION identifiers still describe the reference fixture. Never use these
+logs as CI results. The two warm runs load the alternate program before the
+first simulated instruction and translate displaced observation points.
+Old cost classes are retained as comparison checks only. The local cut
+uses the real reference execution through entry to the second Timer1
+service. Only this one invocation and its nested children execute alternate
+code, preserving the incoming SRAM, register and peripheral state. It ends
+before returning to the interrupted foreground. Neither method replaces
+the required new linked proofs and integration CI.
+
 ### Full reference replay
 
 Omitting `--single` preserves the four-board interval and domain checks. Use that scope for cross-board comparisons. A Single result covers only RF2000-X44.

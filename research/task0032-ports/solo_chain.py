@@ -4,7 +4,7 @@ from collections import Counter
 from struct import unpack
 
 
-def check_chain(row, policy):
+def check_chain(row, policy, *, origin=0):
     p = row["actualPlanner"]
     requested = [v for v in p["completedCalls"] if "requestedEStepsHex" in v]
     moves = [v for v in p["activations"] if v["generation"] > 0]
@@ -63,10 +63,20 @@ def check_chain(row, policy):
     # Locate actual receive completions within the B service covering
     # the first overflow, without changing the IRQ or host history.
     p = row["actualPeripherals"]
-    wrap = 1 << 24
-    first = p["actualPwmServices"][4095]
+    wrap = (1 << 24) - origin
+    # In the shifted test the conversion ending the 32-sample block is
+    # published later. A foreground read may already have cleared TOV3.
+    offset = origin % (256 * 4096)
+    assert offset in (0, 10368, 11136)
+    batch, rem = divmod(wrap + offset, 4096)
+    assert not rem and batch > 0 and not batch % 32
+    first = p["actualPwmServices"][batch-1]
     clear = next(event["cycle"] for event in p["timer3"]["clears"] if event["bit"] == 1)
-    assert first["due"] == wrap + 64 and first["start"] < clear < first["end"]
+    assert first["due"] == wrap + offset + 64
+    if origin:
+        assert wrap <= clear < first["end"]
+    else:
+        assert first["start"] < clear < first["end"]
     overlaps = [(v["id"], v["complete"] - wrap, v["readComplete"] - wrap)
                 for v in row["actualRx"]["byteReads"] if first["start"] < v["complete"] < first["end"]]
     if policy in ("batch", "relaxed"):

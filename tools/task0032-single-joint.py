@@ -207,13 +207,46 @@ def timeline(fg, end):
     return calls, split
 
 
-def analyze(row, slots):
+def spaced_envelope(slots, selections, gates):
+    """Keep every prior wire lower bound on this prefix, even after idle.
+
+    Until selection i there can be no earlier unobserved RX service.
+    At an unused slot the next byte must either be selected now (the
+    first divergence), or still be incomplete. Never use a later slot
+    to constrain the first divergence. No post-divergence guarantee.
+    """
+    assert len(gates) == len(selections) > 0
+    i, floor, best, witness = 0, 0, -1, None
+    for now in slots:
+        floor = max(floor, gates[i])
+        if now - floor > best:
+            best, witness = now - floor, (now, i)
+        if now == selections[i]:
+            assert floor <= now
+            i += 1
+            if i == len(gates):
+                return best, witness
+            floor += 640
+        else:
+            assert now < selections[i]
+            floor = max(floor, now+1)
+    raise AssertionError("missing RX selection")
+
+
+def analyze(row, slots, *, frame_spacing=False):
     fg, per, rx = (row[k] for k in ('actualForeground','actualPeripherals','actualRx'))
     end = row['elapsedCycles']
     calls, split = timeline(fg,end)
     gates = credit_floor(row)
     services = [s for s,_ in calls[25]]
     peak, (left,right,chain), guarded, critical, occupied = envelope(slots, services, gates)
+    extra = {}
+    if frame_spacing:
+        # Keep the original result visible and the deadline unchanged.
+        extra.update(localCreditSlack=1280-33-guarded, localCritical=critical)
+        tighter, witness = spaced_envelope(slots, services, gates)
+        assert 0 <= tighter <= guarded
+        guarded, critical = tighter, witness
     next_byte = bisect_left(services,right)
     gate = gates[next_byte] if next_byte < len(gates) else None
     assert slots[-1] <= end
@@ -299,4 +332,4 @@ def analyze(row, slots):
                 critical=critical, nextByte=next_byte, gate=gate,
                 interval=[left,right], owners=split(left,right), worst=worst,
                 ovf=o, pwm=b, adc=margin, lease=lease['minimumObservedLeaseLeftTicks'],
-                releaseProof=False)
+                releaseProof=False, **extra)
