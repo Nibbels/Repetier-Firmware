@@ -1,5 +1,7 @@
 # Task0032 · Standardstart, Heizungsabschaltung und UART bei 98 mm/s
 
+**Nachtrag zum Druckerversuch.** [Die gemeinsame Zeitprüfung](Task0032-joint-solo.md) weist auf #2992 einen UART-Überlauf nach einer Z-Korrektur im AVR-Modell nach. Den Hardwareversuch mit diesem Stand zurückstellen. Die folgenden Einzelprüfungen gelten weiterhin für ihre jeweiligen Eingaben.
+
 26. Dezember 2026 · RF2000 mit einem Vulcano-Hotend. Alle Messungen in diesem Protokoll stammen aus der Softwareprüfung. Kein Gerät wurde angeschlossen, ausgelesen, beschrieben oder freigegeben.
 
 ## Entscheidung für den ersten Kaltversuch

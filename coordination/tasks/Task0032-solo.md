@@ -1,5 +1,7 @@
 # Task0032 am RF2000 Solo
 
+**Nachtrag zum Druckerversuch.** [Die gemeinsame Zeitprüfung](Task0032-joint-solo.md) weist auf #2992 einen UART-Überlauf nach einer Z-Korrektur im AVR-Modell nach. Den Hardwareversuch mit diesem Stand zurückstellen. Die folgenden Einzelprüfungen gelten weiterhin für ihre jeweiligen Eingaben.
+
 **Stand 26. Dezember 2026.** Der Abschluss für das Solo-Programm hat Vorrang. RF1000, RF2000 Dual und RF2000v2 Dual folgen nach Fertigstellung der Firmware. Die automatische Integrationsprüfung bleibt bestehen. Die Ergebnisse hier gelten ausschließlich für das unveränderte Standardprogramm mit einem Hotend aus Arduino #2992. X44 Auto ist die vorgesehene Einstellung für den ersten Drucker mit Vulcano. X19 On prüft eine weitere Einstellung derselben Datei. Es gab keinen Flash und keinen Versuch am Drucker.
 
 **Ergebnis.** Die ausgewählten UART-Fenster sind für alle Startlagen geprüft. Der Test mit kurzen Linien deckt jetzt wechselnde E-Mengen und den über Liniengrenzen mitgeführten Rundungsrest ab. Die Sollvorgabe von 98 mm/s ist ein Prüfpunkt. Die erreichte Geschwindigkeit steht weiter unten. Offen bleibt der [gemeinsame Zeitnachweis](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) für das Solo-Programm.
