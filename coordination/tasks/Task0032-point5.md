@@ -1,5 +1,7 @@
 # Task0032 · Entscheidung zu Punkt 5
 
+Die [Fortsetzung mit wechselnden Hostzeiten](Task0032-ack-phase.md) prüft denselben Einzel-Extruder mit beiden Portbelegungen. Die [neue Rechnung zum Extruder](Task0032-e-tracking.md) trennt den dauerhaft möglichen einzelnen Richtungsrest von der Zeit bis zum Abbau größerer Rückstände.
+
 ## Gemeinsames Programm am 26. Dezember 2026
 
 **Stand für den Einzel-Extruder.** Beide [Drucker](Task0032-rf2000-single.md#ein-programm-für-beide-drucker-am-26-dezember-2026) verwenden dasselbe Programm. In den folgenden AVR-Simulationen unterscheiden sich nur die gespeicherten Portmodi X19 On bzw. X44 Auto. X45 bleibt auf Auto. Der Simulator hält die Heizfreigabe aktiv und führt die echten Empfangs-, Bewegungs-, PWM-, ADC- und Überwachungsroutinen aus. Die Ergebnisse begründen keine allgemeine Freigabe für eine Geschwindigkeit, andere Kalibrierungen oder Hardware.
@@ -25,7 +27,7 @@ Alle Reserven in CPU-Takten bei 16 MHz. „Frei“ lässt die Phase des nächste
 
 Legt man stattdessen für jedes Byte unabhängig von Sendepausen exakt 1.280 Takte ab Empfangsende an, bleibt beim X44-Lauf mit 99 mm/s ein Minimum von **304** Takten (Byteindex 4.002, 976 bis zur Lesung). Der kleinste gemessene Abstand zum tatsächlichen übernächsten Byte tritt bei Index 400 auf und beträgt 448 Takte. Für die anderen neun Läufe stimmen die Minima beider Auswertungen überein.
 
-Bei 100 mm/s reicht die Rechnung mit freier Phase in beiden Einstellungen nicht aus. Im tatsächlichen Lauf ging kein Byte verloren. 99 mm/s ist der günstigere Startpunkt für die 0,20-mm-Folge. Der Vergleich der Kreditspalte bei X19 zeigt, weshalb eine pauschale Reduktion um 1 % keine Zeitgarantie liefert. 45 mm/s bleibt der Prüfpunkt für 0,0625 mm. Keine Änderung der Geschwindigkeitsgrenzen im Druckkern.
+Bei 100 mm/s reicht die Rechnung mit freier Phase in beiden Einstellungen nicht aus. Im tatsächlichen Lauf ging kein Byte verloren. Der Vorschlag von 99 mm/s für die 0,20-mm-Folge galt nur bei festem ACK-Abstand. Der [Vergleich mit wechselnden Antwortzeiten](Task0032-ack-phase.md#vergleich-der-fünf-sollvorschübe) legt 98 mm/s als nächsten Prüfpunkt nahe. Der Vergleich der Kreditspalte bei X19 zeigt, weshalb eine pauschale Reduktion um 1 % keine Zeitgarantie liefert. 45 mm/s bleibt der Prüfpunkt für 0,0625 mm. Keine Änderung der Geschwindigkeitsgrenzen im Druckkern.
 
 **Vergleich von 1, 2 und 10 % Abschlag.** Bei 98 mm/s ist die gemittelte Bewegung sogar etwas schneller als bei 100 mm/s, aber die kleinste gemessene Reserve des X44-Laufs fällt auf 183 Takte. Bei 90 mm/s bleiben mit Kredit auf X44 rechnerisch nur 12 Takte übrig. Die Empfangspause ist dort besonders ungünstig ausgerichtet. Für Byte 1.870 (ab null) vergehen tatsächlich 1.065 Takte bis zum Lesen. Davon entfallen 617 auf Timer1, 333 auf PWM, 80 auf Timer0-Overflow, 33 auf den Empfang und zwei auf das Hauptprogramm. Es bleiben gemessen 215 Takte. Die 12 Takte stammen aus der konservativen Rechnung für dieselbe Auswahlmöglichkeit. Ein niedrigerer Sollwert ist deshalb kein Ersatz für die gemeinsame Zeitprüfung.
 
