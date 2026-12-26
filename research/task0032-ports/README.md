@@ -125,3 +125,32 @@ The same `intervals` invocation also runs [rx_chain.py](rx_chain.py) on the four
 - In `held_bo` and `held_bot` the only successors are nominal E polls or continuations. The former admits one non-ADC PWM and overflow. The latter allows a TX carry too, with the narrower PWM set from `retry_pwm`.
 
 `RX_LIMIT` checks the maximum admissible sums for one competitor during retry, two for clean XEF, and two or three for repeated polls. The three residual values use an already occupied USART FIFO when the second byte completes inside a nested service. They bound the **remaining** service including its return during a retry, clean retry or active poll with no additional competitors. Each integer boundary is checked one clock beyond it. These are sufficient local tests. Failure to close an estimate alone does not demonstrate a lost byte.
+
+## ADC, long masks and the second completion
+
+Use the ce532c78 firmware, the 0e71ea8a observer and the archived #2988 Arduino ZIP identified above. Keep Python assertions enabled. Use Linux with fork support. Preserve the 22 logs from [the packet checks](packet_check.py) in a separate directory. Run the following cases through [replay.py](replay.py) with the same four input arguments as above.
+
+| Case and options | Output to keep locally |
+|---|---|
+| `intervals` | One log covering the four ELFs |
+| `stream --port X19 --speed 98 --refill adc` | X19-adc.log |
+| `stream --port X19 --speed 98 --refill mask` | X19-mask.log |
+| `stream --port X19 --speed 98 --refill uart` | X19-uart.log |
+| `stream --port X44 --speed 98 --refill adc` | X44-adc.log |
+| `stream --port X44 --speed 98 --refill mask` | X44-mask.log |
+| `stream --port X44 --speed 98 --refill uart` | X44-uart.log |
+
+Pass the directory of six stream logs, the earlier packet directory and the intervals log in that order to [window_check.py](window_check.py). The `adc` and `mask` runs charge the successor to the host before delaying its start. They check two selected packets in each complete 256-command run. [rx_observer.py](rx_observer.py) records vector work separately from foreground time. The heated test starts with PWM counter 204. Check the frame against the old counter and key scanning against the incremented one. An ADC publication every 32 services in this fixture coincides with a key scan. Event mask 12 applies.
+
+[uart_sweep.py](uart_sweep.py) starts with the relaxed schedule. On X44 it advances already charged packet 223 and later offers together, with one preceding command still outstanding. On X19 it waits for all 256 acknowledgements and charges an additional N271 after the earlier depletion. The two sets of 640 branches finish at the final UDR read of the selected packet. They verify all 22 bytes and expose the critical phase-zero context. They make no claim about the subsequent parser, movement or real USB scheduling. An age of 1,280 clocks fails, as does 640 for a previously unread byte measured from the second completion. A tie at RX return keeps the chain open.
+
+The intervals case preserves the original event, wait and retry checks. The extra rows have specific scopes.
+
+- `RX_MASK` uses cumulative foreground costs from [mask_windows.py](mask_windows.py). Exclusions apply to the entire masked transaction intersecting a cut. Regular rows omit heater revocation and E drain. Short rows also omit the five contexts listed in SHORT. A suffix `one` allows one synchronization per snapshot. [phasebounds.py](phasebounds.py) lists the competitors charged through each chain.
+- `RX_ADC` and `RX_IDLE` use the ADC-only class for their separate controls. For the heated cases use `RX_KEYS`. [adc_phase.py](adc_phase.py) preserves the full PWM graph and checks the projection onto the original table. The released-key bound requires all eleven inputs high, no key change, braking or direct stop, zero X24 demand and no Timer3 overflow handling or retry. It excludes compensation and a heater frame. Temperature and scan stores have separate prices. `RX_PLATEAU` additionally requires **each** latched heater value to differ from the old counter and charges both stores. Requested duty alone cannot establish that condition.
+- [intergate.py](intergate.py) reconstructs Timer1 opportunities and reprices the suffix from the first gate. Require a live timer, zero stepper wait, a settled correction and the indicated ordering. Moving cases require the final CLI before correctionDeadline, a top below 65,280 and a new planar X/E rise. Inactive cases use [grant_mask.py](grant_mask.py) from the end of the positive heater CLI through the instruction after SREG restore, channel zero only, other heaters off, no lease failure or Timer3 wrap and saturated Z age. Allow one PWM and one overflow, then at most one COMPA after the first RX selection. No other competitors. The optional fraction rows require a value below 122 before overflow. Missing read arrays denote failure of that sufficient test.
+- `Z_RETRY` also permits rejection on the physical Z guard of a retained active slot under the earlier fixed-interval assumptions. [z_retry.py](z_retry.py) checks whole PWM sequences against exhaustive enumeration. `Z_UART` covers the listed competitors only. The unrestricted ADC and occupied-buffer controls must remain unresolved.
+
+## Combined tool and calibration transitions
+
+Run [bridge.py](bridge.py) with the clean ce532c78 firmware checkout as its sole argument. It uses CXX or c++ with C++11, warnings as errors, UBSan and float-cast-overflow checks. [bridge.inc](bridge.inc) crosses real tool selection, settings, EEPROM transactions, wait ownership, PrintJob and Timer0 E output in the source adapter. The stop check includes finishPrintStop through the E inhibit. The host supplies queue progress, XY displacement including clipped returns, motor state, the terminal injection and interrupt times. The expected total across four profiles is 113,408 trials. No bound on mechanical travel, complete stop handling or elapsed time follows.

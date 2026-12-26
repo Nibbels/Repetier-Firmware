@@ -4,12 +4,14 @@ from bisect import bisect_right
 from edge_floor import EXTRA
 import json
 import shutil
+import rx_observer
 
 # Zero-based critical packet, extra poll, earliest successor on the wire.
 PORTS = {"X19": (214, 23722926, 23808001), "X44": (222, 24509473, 24608001)}
 # Clocks added *after* booking the command against the 127-byte window.
 DEPTH = {"four": 4, "three": 3, "two": 2, "one": 1, "zero": 0}
 CASES = {
+    **{k: {p: (v[0], 0) for p, v in rows.items()} for k, rows in rx_observer.TARGET.items()},
     "four": {"X19": (3265328, 0), "X44": (3349568, 0)},
     "three": {"X19": (3374277, 0), "X44": (3465561, 0)},
     "two": {"X19": (3480965, 0), "X44": (3577884, 0)},
@@ -23,7 +25,7 @@ CASES = {
 
 def install(loader, tools, edit, name, port):
     packet, poll, start = PORTS[port]
-    probe = {"window": "zero", "guard": "two"}
+    probe = {"window": "zero", "guard": "two", "uart": "relaxed"}
     stall, drains = CASES[probe.get(name, name)][port]
     j = packet + 1
     gaps = {j: stall, j+1: 64000, j+2: 128000, j+7: 320000, j+14: 240000}
@@ -54,20 +56,33 @@ def install(loader, tools, edit, name, port):
     edit(feed, "            from ack_phase import report", f"""            from low_supply import analyze
             analyze(row, {name!r}, {port!r}, {gaps!r})
             from ack_phase import report""")
-    if name in probe:
-        edit(feed, "        with protect(), patch.object(stream,'trial',sample):",
-             f"""        from supply_window import observe
-        with observe({port!r}, {name!r}), protect(), patch.object(stream,'trial',sample):""")
-        return
-    if name == "relaxed":
+    if name in rx_observer.TARGET:
+        rx_observer.install(tools, edit, name, port)
+    if name == "relaxed" or (name == "uart" and port == "X19"):
         # Reuse the planner witness for a reservation away from writeIndex.
         # The four retired slots become ordinary storage on the next wrap.
         warm = tools / "task0032-planner/warmup_observer.py"
         edit(warm, "if self.reservation is not None and slot in self.warm_slots:",
              "if self.reservation is not None and slot in self.warm_slots[len(self.retired):]:")
+        if name == "uart":
+            edit(feed, "        with protect(), patch.object(stream,'trial',sample):",
+                 f"""        from warmup_observer import observe_warmups
+        from uart_sweep import observe
+        with protect(), observe_warmups(resume_at={packet+16}), observe({port!r}), patch.object(stream,'trial',sample):""")
+            return
         edit(feed, "        with protect(), patch.object(stream,'trial',sample):",
              f"""        from warmup_observer import observe_warmups
         with protect(), observe_warmups(resume_at={packet+16}), patch.object(stream,'trial',sample):""")
+    if name == "uart":
+        edit(feed, "        with protect(), patch.object(stream,'trial',sample):",
+             f"""        from uart_sweep import observe
+        with protect(), observe({port!r}), patch.object(stream,'trial',sample):""")
+        return
+    if name in probe:
+        edit(feed, "        with protect(), patch.object(stream,'trial',sample):",
+             f"""        from supply_window import observe
+        with observe({port!r}, {name!r}), protect(), patch.object(stream,'trial',sample):""")
+        return
     if drains:
         # Keep the ordinary no-starvation gate intact. The dedicated
         # depletion controls must reach exactly the named generation.
@@ -151,7 +166,7 @@ def measure(row, name, port, gaps):
              if u["generation"] == v["generation"] >= 15]
     assert len(inner) == 8918 and min(inner) >= EXTRA
     stops = [i for i in range(16, 270) if not acts[i]["endRate"]]
-    if name not in ("three", "four"):
+    if name not in ("three", "four", *rx_observer.TARGET):
         assert stops[0] == generation-1
     last = max(v["cycle"] for v in rises if v["generation"] == generation-1)
     first = min(v["cycle"] for v in rises if v["generation"] == generation)
@@ -162,7 +177,7 @@ def measure(row, name, port, gaps):
     assert 0 <= before["endRate"] <= before["maximumRate"]
     assert 0 <= after["startRate"] <= after["maximumRate"]
     assert bool(before["endRate"]) == bool(after["startRate"])
-    if name not in ("three", "four"):
+    if name not in ("three", "four", *rx_observer.TARGET):
         assert before["endRate"] == after["startRate"] == 0
     assert (not before["endRate"]) == (generation-1 in stops)
     warm = [v for v in events if v["kind"].startswith("warmup-")]
@@ -209,7 +224,7 @@ def measure(row, name, port, gaps):
 
 def analyze(row, name, port, gaps):
     info = measure(row, name, port, gaps)
-    if name in ("three", "four"):
+    if name in ("three", "four", *rx_observer.TARGET):
         acts = {r["generation"]: r for r in row["actualPlanner"]["activations"]}
         before, after = acts[info["line"]-1], acts[info["line"]]
         info["join"] = [before["endRate"], after["startRate"]]

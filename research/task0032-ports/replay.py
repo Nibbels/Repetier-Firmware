@@ -241,7 +241,7 @@ def main():
     p.add_argument("--delay", type=int, choices=range(640), metavar="CLOCKS")
     p.add_argument("--poll", type=int, help="one extra host poll in the batch model")
     p.add_argument("--stall", type=int, default=0, help="additional clocks before the following packet")
-    p.add_argument("--refill", choices=(*low_supply.CASES, "window", "guard"), help="fixed 98 mm/s replenishment case")
+    p.add_argument("--refill", choices=(*low_supply.CASES, "window", "guard", "uart"), help="fixed 98 mm/s replenishment case")
     a = p.parse_args()
     if a.refill:
         if (a.case != "stream" or a.speed != "98" or a.ack or a.packet is not None
@@ -285,7 +285,7 @@ def main():
                 try:
                     loader["replay"]()
                 except packet_phase.Complete:
-                    assert a.packet is not None and (a.delay is None or a.refill in ("window", "guard"))
+                    assert a.packet is not None and (a.delay is None or a.refill in ("window", "guard", "uart"))
                 else:
                     assert a.packet is None or a.delay is not None
         else:

@@ -13,7 +13,7 @@ ENTRY, GAP, BYTE, READ = 10, 6, 640, 33
 LIMIT = 7
 
 
-def pwm_prices(tools, original, q, board, target, output):
+def pwm_prices(tools, original, q, board, target, output, groups, windows):
     """Reuse the pinned PWM event paths. Only the single image changed."""
     path = tools / "task0032-wait-events.py"
     source = path.read_text()
@@ -26,10 +26,13 @@ def pwm_prices(tools, original, q, board, target, output):
         result = original(z, prefix, graph, root, ins, labels, cost, dest)
         assert dest is target and len(graph) == q["states"]
         assert json.loads(json.dumps(result)) == q["eventCostDiagnostic"]
-        tables = env["costs"](z, board, graph, root, ins, cost, target, q)
+        import adc_phase
+
+        tables = adc_phase.prices(env["costs"], z, board, graph, root, ins, cost, target, q, windows)
         # One initial TOV3 and one new wrap. No counter recency credit.
         assert not output
         output.update(tables[2])
+        groups.extend(tables[:3])
         return result
 
     return visit
@@ -101,9 +104,15 @@ def chain(curve, count, cycles, rx, occupied=False):
     instruction is already the initial opcode of the first fragment.
     """
     assert 0 <= count <= LIMIT and cycles >= 0 and rx >= READ
+    return consecutive((body + cycles for body in curve[count:]), rx, occupied=occupied)
+
+
+def consecutive(work, rx, *, occupied=False):
+    """Timing per prefix excluding RX itself. Keep ties at RETI in the chain."""
+    assert rx >= READ
     result = []
-    for i, body in enumerate(curve[count:]):
-        before = body + cycles + i * rx
+    for i, body in enumerate(work):
+        before = body + i * rx
         read, finish = before + READ, before + rx
         next_byte = (i + 1 - int(occupied)) * BYTE
         if read >= next_byte + BYTE:
@@ -166,6 +175,9 @@ def check(z, board, q, own, curves, expanded, parts, xef, pwm):
 
     moving = intersect(curves[0], expanded[0])
     x_step = intersect(moving, xef)
+    import z_retry
+
+    z_retry.rx(board, pwm, parts["admission_retry"], cmp, moving, own)
     assert all(row[3][:LIMIT + 1] == [None] * (LIMIT + 1) for row in (moving, x_step, cmp, poll))
     assert retry[3][:2] == [None, None] and retry[3][2] is not None
     ordinary = [moving, retry]

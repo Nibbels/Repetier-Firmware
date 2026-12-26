@@ -47,7 +47,7 @@ def verify(a, ev):
         assert t["verify"](z, a.harness / "tools", b, irq, q, m) == (14266, [3489, 3446, 1875])
 
 
-def price(z, b, irq, ctx, mask, advance):
+def price(z, b, irq, ctx, mask, advance, *, windows=None):
     q = json.loads(z.read("task0032/irq-cpu.json"))["boards"][b]
     assert (
         q["17"]["conditionalOwnCpuBudget"]["elfSha256"]
@@ -71,14 +71,26 @@ def price(z, b, irq, ctx, mask, advance):
             n, op, arg = ops[pc]
             assert n == 2
             marked[pc] = (n, Charged(op), arg)
-        return analyze(
-            marked,
-            labels,
-            contexts,
-            lambda x: cost(x) + 4 * isinstance(x, Charged),
-            terminal,
-            source,
-        )
+
+        def charged(op):
+            return cost(op) + 4 * isinstance(op, Charged)
+
+        if windows is None:
+            return analyze(marked, labels, contexts, charged, terminal, source)
+        from mask_windows import foreground
+        from grant_mask import measure
+
+        original = analyze.__globals__["cumulative"]
+
+        def collect(ins, contexts, cost, closed):
+            assert not windows
+            snapshot = mask["heater_snapshot_context"](labels, closed)
+            windows.update(foreground(ins, labels, contexts, cost, closed, snapshot, original))
+            windows["heater"] = measure(ins, labels, contexts, cost, snapshot, irq["target"])
+            return original(ins, contexts, cost, closed)
+
+        with patch.dict(analyze.__globals__, cumulative=collect):
+            return analyze(marked, labels, contexts, charged, terminal, source)
 
     with patch.dict(mask["inventory"].__globals__, analyze=reprice):
         new = mask["inventory"](z, b, ctx["fg"], irq, price_eeprom=True)

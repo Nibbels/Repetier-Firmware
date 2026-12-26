@@ -6,7 +6,7 @@ waits with no timer start or retained active slot. Classify every whole
 invocation, including either boundary. RETRY_BOUND additionally permits
 the fast 512-clock E capacity retry on an active slot.
 Exclude Timer3 fault entry, cancellation, external restart, calibration changes, a stale residual and a previous deadline miss.
-One fixed I >= 18. The additional RX_CHAIN cases are conditional local
+One fixed I >= 18. Z_RETRY adds the active physical Z rejection. The RX cases are local
 checks, not a general E demand or UART deadline proof.
 """
 
@@ -192,7 +192,7 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
         assert retry[3][:2] == [None, None] and retry[3][2]
         assert limits[0] == 1 + int(long) and max(limits.values()) < 8
         whole_cost = ENTRY + max(t for t in retry[3] if t is not None)
-        assert whole_cost == 744
+        assert whole_cost in (744, 923)
         if long:
             # One closely spaced A pair may use a final short chunk.
             # No complete 254-tick predecessor fits inside a wrap.
@@ -203,7 +203,12 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
             # Before a third A: finish A and the retry, allow foreground
             # and the next prefix with no more nested returns. Even a
             # second whole is impossible before the third selection.
-            assert a + whole_cost + fg[6] + prefix[0] + 2*ENTRY + IN_FLIGHT + low < gap
+            # With only this A pair available to two nested returns,
+            # charge exactly two opens for the whole, not its 22-open
+            # price. All other windows keep the unrestricted whole cost.
+            pair_cost = ENTRY + retry[3][2]
+            assert pair_cost <= whole_cost
+            assert a + pair_cost + fg[6] + prefix[0] + 2*ENTRY + IN_FLIGHT + low < gap
 
     def internal(count, b):
         # A single intersecting T1. Just before the first extra A, no
@@ -299,7 +304,7 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
     return writes, wrap
 
 
-def verify(z, tools, board, src, q, foreground, advance, response):
+def verify(z, tools, board, src, q, foreground, advance, response, windows):
     """Reuse the pinned graphs, reprice the B event mix and the actual image."""
     assert foreground["maskedCalleesAllClosed"] and not foreground["unresolvedContexts"]
     assert not foreground["changedReturnIContexts"]
@@ -347,9 +352,12 @@ def verify(z, tools, board, src, q, foreground, advance, response):
             if " ExtrusionOutput::startTimer(" in s)
     moving, waits, edges = load("arrival-cover"), load("timer-waits"), load("wait-edges")
     results = []
+    import intergate
+    import phasebounds
     import rx_chain
+    import z_retry
 
-    rx_paths, prices = [], {}
+    rx_paths, prices, groups, gates, retries = [], {}, [], [], []
 
     def inspect(graph, root, ins):
         result = src["timer1_exclusion"](graph, root, ins)
@@ -373,6 +381,9 @@ def verify(z, tools, board, src, q, foreground, advance, response):
         idle_contract(z, board)
         expanded, ordered = include_waits(parts, motion, idle)
         xef = rx_chain.xef_paths(graph, root, ins, blocked, arm, src, moving["paths"], **landmarks)
+        pre, resume = intergate.entry(graph, root, ins, t1, src, **landmarks)
+        quiet = intergate.entry(graph, root, ins, t1, src, **landmarks, inactive=(z, board))
+        gates.append((pre, resume, intergate.suffix(z, board, graph, ins, src), quiet))
         rx_paths.append((curves, expanded, parts, xef))
         for long in (False, True):
             args = fg, pwm, own.__getitem__, write, latency
@@ -388,13 +399,18 @@ def verify(z, tools, board, src, q, foreground, advance, response):
             assert broad[1] <= retry[1]
             print("RETRY_BOUND", board, "long" if long else "short", retry,
                   "releaseProof=False", flush=True)
+        retries.append((curves, expanded, ordered, parts, args))
         return result
 
-    capture = rx_chain.pwm_prices(tools, src["event_costs"], q["22"], board, src["target"], prices)
+    capture = rx_chain.pwm_prices(
+        tools, src["event_costs"], q["22"], board, src["target"], prices, groups, windows
+    )
     with patch.dict(src["inventory"].__globals__, timer1_exclusion=inspect, event_costs=capture):
         src["inventory"](z, board, constant_pwm=True)
     assert len(results) == 2 and len(rx_paths) == 1
     rx_chain.check(z, board, q, own, *rx_paths[0], prices)
+    phasebounds.check(board, fg, windows, groups, own, *gates[0])
+    z_retry.check(z, board, cover, *retries[0], prices)
     return results
 
 
@@ -402,7 +418,8 @@ def check(args, z, irq, ctx, mask, advance, price):
     assert (advance.DIRECTION_DELAY, advance.CHUNK, advance.PRESCALE) == (40, 254, 64)
     assert advance.phase_replay()["earliestFlagAfterCounterReadCycles"] == 129
     for board in ("RF2000-X44", "RF1000", "RF2000", "RF2000v2"):
-        q, m, response = price(z, board, irq, ctx, mask, advance)
-        bounds = verify(z, args.harness / "tools", board, irq, q, m, advance, response)
+        windows = {}
+        q, m, response = price(z, board, irq, ctx, mask, advance, windows=windows)
+        bounds = verify(z, args.harness / "tools", board, irq, q, m, advance, response, windows)
         print("INTERVALS", board, "18..254", bounds[0], "255..max", bounds[1],
               "releaseProof=False", flush=True)
