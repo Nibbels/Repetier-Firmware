@@ -20,11 +20,31 @@ constexpr uint8_t TWI_SDA_PIN=20,TWI_SCL_PIN=21;
 constexpr int DEVICE_TYPE_RF1000=1,DEVICE_TYPE_RF2000=2,DEVICE_TYPE_RF2000v2=3;
 constexpr uint8_t I2C_ADDRESS_EXTERNAL_EEPROM=0x50,I2C_ADDRESS_TYPE_EEPROM=0x51;
 static unsigned outputInit,alarmLow,serialInit,wrongFirmware,resetPwm,watchdogStop,irqAllow;
-constexpr int THERMAL_ALARM_PIN=7;
+// Independent logical pin IDs for the startup prefix. This fixture has no
+// runtime shutdown or position-report API before serial ownership.
+constexpr int THERMAL_ALARM_PIN=0;
+constexpr int X_STEP_PIN=1,Y_STEP_PIN=2,Z_STEP_PIN=3;
+constexpr int X_DIR_PIN=4,Y_DIR_PIN=5,Z_DIR_PIN=6;
+constexpr int X_ENABLE_PIN=7,Y_ENABLE_PIN=8,Z_ENABLE_PIN=9;
+constexpr int X_ENABLE_ON=1,Y_ENABLE_ON=1,Z_ENABLE_ON=1;
+constexpr unsigned enableMask=7u<<X_ENABLE_PIN;
+constexpr unsigned outputMask=(1u<<(Z_ENABLE_PIN+1))-1;
+static unsigned inactive;
 namespace Gpio {template<int N> struct Pin{
     static void setInput(){}static void high(){}
     static void low(){assert(N==THERMAL_ALARM_PIN);++alarmLow;}
-    static void setOutput(){assert(N==THERMAL_ALARM_PIN&&alarmLow==1);++outputInit;}
+    static void write(bool value){
+        static_assert(N>=X_ENABLE_PIN&&N<=Z_ENABLE_PIN,"axis enable only");
+        assert(!value && !(outputInit & (1u<<N)));
+        inactive |= 1u<<N;
+    }
+    static void setOutput(){
+        static_assert(N>=THERMAL_ALARM_PIN&&N<=Z_ENABLE_PIN,"startup output");
+        const unsigned bit=1u<<N;
+        assert(alarmLow==1 && !(outputInit&bit));
+        if (enableMask&bit) assert(inactive&bit);
+        outputInit |= bit;
+    }
 };}
 enum Mode {Ack,Nack,BusyThenAck,ArbitrationLost,BusError,StuckAddress,StuckStopAck,StuckStopNack};
 enum Phase {Idle,Address,Reply,NoAddressProgress};
@@ -95,7 +115,7 @@ static void reset(Mode common,Mode identity,uint32_t base=0,bool noStart=false){
     phase=Idle;holdStop=false;mode[0]=common;mode[1]=identity;
     busyLeft[0]=busyLeft[1]=4;addressed[0]=addressed[1]=stops=dataBytes=ticks=0;
     clockBase=base;stuckStart=noStart;
-    outputInit=alarmLow=serialInit=wrongFirmware=resetPwm=watchdogStop=irqAllow=0;
+    inactive=outputInit=alarmLow=serialInit=wrongFirmware=resetPwm=watchdogStop=irqAllow=0;
     TwiTransfer::beginBus();
 }
 static ExternalEeprom::Result expected(Mode m){
@@ -131,7 +151,9 @@ int main(){
             reset(common,identity,base);
             bool halted=false;
             try {Printer::setup();}catch(const StartupHalted&){halted=true;}
-            assert(halted==!want&&outputInit==unsigned(want)&&alarmLow==unsigned(want));
+            assert(halted==!want&&alarmLow==unsigned(want));
+            assert(outputInit==(want?outputMask:0u));
+            assert(inactive==(want?enableMask:0u));
             assert(serialInit==unsigned(!want)&&wrongFirmware==unsigned(!want));
             assert(watchdogStop==1&&resetPwm==1&&irqAllow==1&&!dataBytes);
             ++cases;

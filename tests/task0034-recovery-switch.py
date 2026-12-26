@@ -12,9 +12,9 @@ TABLE = 0x12998
 CASE = 2 * 0x95a8
 
 
-def fixture(count, *, first_target=CASE, external_target=None, guard_branch=0x1298a):
+def fixture(count, *, first_target=CASE, external_target=None, guard_branch=0x1298a,
+            owner="dispatchScanWork(bool)", case_owner=None):
     rows = []
-    owner = "dispatchScanWork(bool)"
 
     def row(pc, raw, op, args="", name=owner):
         rows.append((pc, bytes.fromhex(raw), op, args, name))
@@ -35,7 +35,7 @@ def fixture(count, *, first_target=CASE, external_target=None, guard_branch=0x12
     for index in range(count):
         raw = (first_target // 2 if not index else CASE // 2).to_bytes(2, "little")
         row(TABLE + 2 * index, raw.hex(), "wdr" if raw == b"\xa8\x95" else ".word")
-    row(CASE, "a895", "wdr")
+    row(CASE, "a895", "wdr", name=case_owner or owner)
     for offset, raw in enumerate(("ee0f", "ff1f", "881f", "8bbf", "0790", "f691", "e02d", "1994")):
         row(0x3d794 + 2 * offset, raw, ".word", name="__tablejump2__")
     if external_target is not None:
@@ -52,19 +52,28 @@ def rejected(**kwargs):
     raise AssertionError(f"unverified table accepted: {kwargs}")
 
 
-for count in (10, 21, 40):
-    rows = fixture(count)
-    data = tables(rows)
-    assert data == [(TABLE, TABLE + 2 * count)]
-    executable_wdr = [pc for pc, raw, _, _, _ in rows if raw == b"\xa8\x95" and
-                      not any(start <= pc < end for start, end in data)]
-    assert executable_wdr == [CASE]
-assert not tables(fixture(22))
-rejected(first_target=TABLE)
-rejected(guard_branch=0x1298c)
-rejected(external_target=TABLE + 8)
-rejected(external_target=0x1298c)
-print("Recovery switch WDR inventory: three bounded table sizes and five rejection controls passed")
+# RF1000 also emits a private LTO clone. Only accept this exact label form
+# and a complete dispatch whose executable destinations have the same owner.
+plain = "dispatchScanWork(bool)"
+clone = plain + " [clone .lto_priv.1115]"
+for owner in (plain, clone):
+    for count in (10, 21, 40):
+        rows = fixture(count, owner=owner)
+        data = tables(rows)
+        assert data == [(TABLE, TABLE + 2 * count)]
+        executable_wdr = [pc for pc, raw, _, _, _ in rows if raw == b"\xa8\x95" and
+                          not any(start <= pc < end for start, end in data)]
+        assert executable_wdr == [CASE]
+    assert not tables(fixture(22, owner=owner))
+    rejected(owner=owner, first_target=TABLE)
+    rejected(owner=owner, guard_branch=0x1298c)
+    rejected(owner=owner, external_target=TABLE + 8)
+    rejected(owner=owner, external_target=0x1298c)
+rejected(owner=clone, case_owner=plain)
+rejected(owner=clone, case_owner=plain + " [clone .lto_priv.1116]")
+for invalid in (clone+" extra", plain+" [clone .lto_priv.x]", "other"+clone):
+    assert not tables(fixture(21, owner=invalid))
+print("Recovery switch WDR inventory: plain and LTO, three table sizes and 15 rejection controls passed")
 
 # RF1000 exact #2106 scan-dispatch boundary, retaining actual table
 # words, bounds and branch encodings. Unrelated executable bodies are

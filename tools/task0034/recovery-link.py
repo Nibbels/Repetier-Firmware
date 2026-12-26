@@ -16,6 +16,10 @@ ENTRY_SIZE = 30
 # sole call site. Match the entire function name, never its local data.
 PARSER_FUNCTION = r"GCodeInput::parseAscii\(GCode&, char\*\)(?: \[clone \.constprop\.\d+\])?"
 
+# GCC7 can privatize the scan dispatcher without changing its bounded
+# switch pattern. Keep the full owner (including suffix) for all targets.
+SCAN_DISPATCH = r"dispatchScanWork\(bool\)(?: \[clone \.lto_priv\.[0-9]+\])?"
+
 EVENT_SERVICE = (r"EventLog::Service<\(unsigned char\)([23]), ThermalEmergency::ReportLine, "
                  r"ThermalEmergency::Cause, UsbSerial>::service\(ThermalEmergency::Ledger<"
                  r"\(unsigned char\)\1> const&\) \[clone \.constprop\.\d+\]")
@@ -224,6 +228,7 @@ def proven_parser_tables(instructions):
     repaired_operands=set()
     for i,ins in enumerate(instructions):
         if ins[2]!="jmp" or "<__tablejump2__>" not in ins[3]: continue
+        scan_dispatch = re.fullmatch(SCAN_DISPATCH, ins[4])
         reason_table = ins[0] < RECOVERY and re.fullmatch(EVENT_SERVICE, ins[4])
         if re.fullmatch(PARSER_FUNCTION, ins[4]):
             seq=instructions[i-11:i+1]
@@ -247,7 +252,7 @@ def proven_parser_tables(instructions):
             if i<11 or word(instructions[i-11])!=0x731f or instructions[i-11][0]+2!=seq[0][0]:continue
             check,branch,default,inside=seq[2:6]
             count=imm(w[2])
-        elif ins[4]=="dispatchScanWork(bool)":
+        elif scan_dispatch:
             # HeatBedScan::step() / ZOffsetScan::tick() inlined into the dispatcher:
             # load an 8-bit phase, subtract one, check the bounded table
             # (observed 10, 21 or 40 entries), zero extend,
@@ -296,7 +301,7 @@ def proven_parser_tables(instructions):
         # Above the 128-KiB byte boundary GCC7 uses linker-generated
         # low word-address trampolines. Only accept a single actual JMP
         # in the named trampoline region, resolving to this same function.
-        if ins[4]=="dispatchScanWork(bool)":
+        if scan_dispatch:
             for j,a in enumerate(words):
                 entry=by_addr.get(a)
                 if entry and entry[4]=="__trampolines_start":
@@ -314,7 +319,7 @@ def proven_parser_tables(instructions):
         # the existing contiguous bytes, never a whitelisted code address.
         crossing=[x for x in instructions if x[0]<end<x[0]+len(x[1])]
         if crossing:
-            assert ins[4]=="dispatchScanWork(bool)" and len(crossing)==1,crossing
+            assert scan_dispatch and len(crossing)==1,crossing
             tail=crossing[0]
             operand=by_addr.get(end+2)
             assert tail[0]==end-2 and len(tail[1])==4 and tail[4]==ins[4],tail

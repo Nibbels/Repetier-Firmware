@@ -512,21 +512,14 @@ void Printer::setup() {
     Gpio::Pin<Y_DIR_PIN>::setOutput();
     Gpio::Pin<Z_DIR_PIN>::setOutput();
 
-    // Steppers default to disabled.
+    // Cold start precedes motion and serial setup. Set the inactive levels
+    // before driving SLEEPn. Runtime disable also reports position over USB.
+    Gpio::Pin<X_ENABLE_PIN>::write(!X_ENABLE_ON);
     Gpio::Pin<X_ENABLE_PIN>::setOutput();
-    if (!X_ENABLE_ON)
-        Gpio::Pin<X_ENABLE_PIN>::high();
-    disableXStepper();
-
+    Gpio::Pin<Y_ENABLE_PIN>::write(!Y_ENABLE_ON);
     Gpio::Pin<Y_ENABLE_PIN>::setOutput();
-    if (!Y_ENABLE_ON)
-        Gpio::Pin<Y_ENABLE_PIN>::high();
-    disableYStepper();
-
+    Gpio::Pin<Z_ENABLE_PIN>::write(!Z_ENABLE_ON);
     Gpio::Pin<Z_ENABLE_PIN>::setOutput();
-    if (!Z_ENABLE_ON)
-        Gpio::Pin<Z_ENABLE_PIN>::high();
-    disableZStepper();
 
     // Endstop inputs and pull-ups.
 #if X_MIN_PIN > -1
