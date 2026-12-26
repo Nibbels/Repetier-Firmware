@@ -37,6 +37,8 @@ CLI = "f0865b67206992e10022c3ea59f7fb85bf39624143f30b94f7e1cc406474e7df"
 ARCHIVE = "13c0ada2dd10c40e06dda2abf6f4d2d51837a0c64ee345e71faa74fa8f5b39e2"
 HEX = "019d8209c40f0d118cc66a8f6a85e8781f331b3efb776eb8a3e89dbe84df7205"
 RAW = "f0efb2f497c0a19fbc03a83c1652ea6a1df6825e977bc1665eda3df942ae5a30"
+CURRENT_HEX = "da1ef8d75b2d1b3fb86fcf92a5d836dfefcccf460691ba13aa9a35b8554177e1"
+CURRENT_RAW = "4f42eab16852aa80f4cb0fc8f67b6acaafd055145fa8da884ef47997fecf288c"
 
 
 def prepare(root, args):
@@ -63,19 +65,26 @@ def prepare(root, args):
         json.dumps(dict(directories=settings, updater=dict(enable_notification=False)))
     )
 
-    assert args.archive.is_file()
+    # The candidate is pinned by its application file and all decoded
+    # bytes. Never copy or execute anything else from the input ZIP.
+    name = "RF2000-X44/build/Repetier.ino.hex"
     archive = args.archive.read_bytes()
-    assert sha256(archive).hexdigest() == ARCHIVE
     with ZipFile(BytesIO(archive)) as z:
-        image = z.read("RF2000-X44/build/Repetier.ino.hex")
-    assert sha256(image).hexdigest() == HEX
+        assert z.namelist().count(name) == 1
+        image = z.read(name)
+    if args.candidate:
+        size, expected, raw_hash = 247948, CURRENT_HEX, CURRENT_RAW
+    else:
+        assert sha256(archive).hexdigest() == ARCHIVE
+        size, expected, raw_hash = 247972, HEX, RAW
+    assert sha256(image).hexdigest() == expected
     (root / "Repetier.hex").write_bytes(image)
     tools = Path(__file__).resolve().parents[2] / "tools"
     decode = runpy.run_path(str(tools / "task0034/recovery-link.py"))["decode_hex"]
     app, boot = decode(root / "Repetier.hex"), decode(data / LOADER)
-    assert sorted(app) == list(range(247972)) and sorted(boot) == list(range(BOOT, 0x3FD1E))
+    assert sorted(app) == list(range(size)) and sorted(boot) == list(range(BOOT, 0x3FD1E))
     raw = bytes(app[i] for i in range(len(app)))
-    assert sha256(raw).hexdigest() == RAW
+    assert sha256(raw).hexdigest() == raw_hash
     return raw, bytes(boot.get(i, 255) for i in range(BOOT, FLASH))
 
 
@@ -150,14 +159,14 @@ class Peer:
         else:
             assert self.flash[: len(app)] == app
             assert self.writes == list(range(0, len(app), 256))
-            # AVRDUDE compares 247,972 image bytes, reading whole pages.
+            # AVRDUDE compares the application length, reading whole pages.
             end = (len(app) + 255) & ~255
             assert self.verified == set(range(end))
             assert self.flash[end:BOOT] == b"Z" * (BOOT - end)
             if self.case == "corrupt":
                 assert rc and "verification error, first mismatch at byte 0x20000" in log
             else:
-                assert not rc and "247972 bytes of flash verified" in log
+                assert not rc and f"{len(app)} bytes of flash verified" in log
         print(
             "PTY",
             self.case,
@@ -259,9 +268,10 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Assertions required")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path, help="Canonical #2989 Arduino ZIP")
+    parser.add_argument("archive", type=Path, help="Canonical Arduino ZIP")
     parser.add_argument("cli", type=Path, help="Arduino CLI 1.2.2 Linux x86_64 executable")
     parser.add_argument("data", type=Path, help="Arduino data directory containing packages/")
+    parser.add_argument("--candidate", action="store_true", help="Require the corrected startup image")
     args = parser.parse_args()
     with TemporaryDirectory() as work:
         root = Path(work).resolve()

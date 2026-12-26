@@ -160,10 +160,10 @@ struct Commands {
 
 
 def run(root):
-    assert (
-        subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-        == "ce532c78757fd675aa8905cb166600bee2ee52e3"
-    )
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    assert sha in ("ce532c78757fd675aa8905cb166600bee2ee52e3",
+                   "357988099d0d52480b8ea785bb44b8549069eb46")
+    print("BRIDGE_INPUT", sha, flush=True)
     assert not subprocess.check_output(
         ["git", "status", "--porcelain", "--", "tests", "Repetier"], cwd=root
     )
@@ -205,5 +205,5 @@ def run(root):
 
 if __name__ == "__main__":
     if not __debug__ or len(sys.argv) != 2:
-        raise SystemExit("Supply the clean ce532c78 checkout with assertions enabled")
+        raise SystemExit("Supply the clean ce532c78 or 35798809 checkout with assertions enabled")
     run(Path(sys.argv[1]).resolve())

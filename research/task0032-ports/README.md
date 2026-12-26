@@ -167,3 +167,51 @@ All checks below run without a printer. Use the Python environment above with as
 [timer3_window.py](timer3_window.py) uses the first four replay inputs above at ce532c78 with #2988, followed by X19 or X44. Use Linux with fork. Run once per port without another argument to exercise local sensitivity. Run again in separate processes with one additional initial TCNT3 per run, 27648 and 27647 for X19, 33792 and 33791 for X44.
 
 The local runs change selected state at the interrupt mask and cover 66 X19 and 20 X44 variants, including deliberately late reads. Require the exact delay, PWM boundaries, Timer3 service, lost frame, overrun and receive flags. Expect 19 losses. The four additional runs change the initial clock before the powered replay starts and retain the resulting foreground and sender history up to the test injection. The first seven frames at that injection survive in all four controls. Neither mode establishes reachability from a physical reset or observes the rest of the packet.
+
+## Standard startup and timer replays
+
+These are offline checks. The corrected input is the unmodified RF2000 single application inside **Arduino #2992**, commit `357988099d0d52480b8ea785bb44b8549069eb46`. The branch name and connector labels do not select a different firmware file. All references to the previous #2989 input above describe a historical comparison only.
+
+Use the same Python environment with assertions enabled and Linux fork support. The examples below run from this directory. Set `OLD` to #2989, `NEW` to #2992, `BOOT` to the Mega2560 stk500v2 loader HEX with SHA-256 `081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b`, `OBJDUMP` to the trusted AVR objdump executable, `CLI` to the pinned Arduino CLI 1.2.2 executable and `DATA` to its Arduino data directory. No test takes a printer port.
+
+```sh
+python3 startup_serial.py "$OLD" "$BOOT" "$OBJDUMP"
+python3 startup_serial.py "$NEW" "$BOOT" "$OBJDUMP" --candidate
+python3 startup_axes.py "$OLD" "$NEW"
+python3 startup_phase.py "$NEW"
+python3 panel_edge.py "$NEW"
+python3 recovery_panel.py "$NEW" "$BOOT" "$OBJDUMP"
+python3 recovery_panel_all.py "$NEW" "$BOOT" "$OBJDUMP"
+python3 upload_replay.py --candidate "$NEW" "$CLI" "$DATA"
+```
+
+- The startup checks follow the actual code from the bootloader no-input timeout or application entry. The old build must reproduce the pre-enable transmit attempt. The corrected one must keep TX quiet. Serial status, availability of clocks, I²C devices, ADC and nonvolatile memory are simulated. The mock uploader uses a private pseudo-terminal and checks both normal and intentionally corrupted transactions.
+- The panel tests sample actual pin combinations. The recovery replay uses button inputs, LCD traffic and real settings writes. Only the simulated device gets a confirmation. It has no host request stream. The quick run checks two interruptions. The extended run checks all 19 intermediate snapshots, the three completed boundary states and a retry. The power cuts retain completed byte programming only. The physical board, installed bootloader, timing, temperatures, cooler and wiring have not been tested.
+- [startup_phase.py](startup_phase.py) pins the relevant counter setup, interrupt paths and PWM sites. The short early interrupt bound assumes the ordinary startup path, normal ABI, awake core, no other enabled interrupt and at least one resumed instruction after RETI. The startup phase enumeration treats both orders at a simultaneous flag clear. This calculation cannot establish a full hot state from reset.
+
+Use the clean firmware checkout at the pinned revision (`FW`), observer checkout `0e71ea8a15103c89ce9c47b9260db9541e0947a2` (`OBS`) and archive digest below. Run one selection per process. Keep the prior #2988 checkout and digest separate. No #2989 or native bundle may substitute for either input.
+
+```sh
+SHA=12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1
+python3 bridge.py "$FW"
+for check in timing domain intervals profile98
+do
+  python3 startup_refill.py "$FW" "$OBS" "$NEW" "$SHA" "$check"
+done
+for port in X19 X44
+do
+  for supply in edge late
+  do
+    python3 startup_refill.py "$FW" "$OBS" "$NEW" "$SHA" "$port" "$supply"
+  done
+  for seed in 0 204
+  do
+    python3 timer3_prefix.py "$FW" "$OBS" "$NEW" "$SHA" "$port" first "$seed"
+  done
+  python3 timer3_prefix.py "$FW" "$OBS" "$NEW" "$SHA" "$port" aligned
+done
+```
+
+The two refill points differ by 500 host clocks. Run through drain and compare the real acknowledgement, publication and E output. The timer replays instead stop after 44 new receiver reads. They run the full prefix, then branch at a common observation point into 27 wire phases. Each first-wrap selection repeats with released inputs, Pause, OK plus Back, and all 11 inputs asserted. The pulses are shorter than the foreground debounce interval. Seed 204 is deliberately artificial. The aligned selection projects earlier PWM and counter history into a warm fixture. These checks cover no physical reset-to-print path, continuous arrival domain or complete command execution after the probe.
+
+For the #2988 reference, use the four historical inputs from the packet section. Run [timer3_prefix.py](timer3_prefix.py) with each port and each of `first`, `zero`, `early`, without a seed. Use [timer3_z_age.py](timer3_z_age.py) with just those four inputs and separately with `--clock-only`. The latter tests standalone physical Z clock increments. The main run excludes certain age histories only for the specific late X19 replay.

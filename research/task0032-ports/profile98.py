@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 
+from packet_check import SHA, ZIP
+
 HZ = 16_000_000
 UNIT = 1 << 23
 R = 4225  # Shared RF2000, recomputed in timing and intervals
@@ -22,9 +24,7 @@ RATIO = 419431  # 5% rounded up on the Q23 grid
 def periods(checkout):
     """Use actual request conversion, geometry, pacing and period helpers."""
     root = checkout / "Repetier"
-    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip() == (
-        "ce532c78757fd675aa8905cb166600bee2ee52e3"
-    )
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip() == SHA
     assert not subprocess.check_output(["git", "status", "--porcelain", "--", "tests", "Repetier"],
                                        cwd=checkout)
     subprocess.run([sys.executable, str(checkout / "tests/energy-period-exact.py")], check=True)
@@ -296,7 +296,6 @@ def linked_fade(checkout, archive):
     """Repeat the owner's rounding gate on the exact archived helper bodies."""
     import hashlib
     import zipfile
-    from packet_check import ZIP
 
     with archive.open("rb") as f:
         assert hashlib.file_digest(f, "sha256").hexdigest() == ZIP
