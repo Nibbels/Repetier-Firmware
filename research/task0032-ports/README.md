@@ -16,6 +16,7 @@ Use Python 3.11 or 3.12 with assertions, NetworkX 3.4.2 and pyelftools. The entr
 
 | Case | Inputs | Checks |
 |---|---|---|
+| domain | ce532c78 only | Reprice COMPA for every board and verify the sufficient per-line periods and phase bounds. Independent of a stream replay. |
 | timing | once per image | E response, Timer0 wrap and PWM under the normal queue assumptions, including the EEPROM allowance |
 | stream | both ports, each of 100, 99, 98, 90, 45 | 256 heated V2 commands at 0.20 mm and 100, 99, 98 or 90 mm/s, or 0.0625 mm and 45 mm/s. Exact X periods, E events, RX opportunities, wire ACKs, ADC and PWM |
 | prefix | both ports, each of 100, 99, 98 | Critical completion of the first new byte after 32 warm commands at 10.0, 9.9 or 9.8 mm/s |
@@ -26,6 +27,20 @@ Use Python 3.11 or 3.12 with assertions, NetworkX 3.4.2 and pyelftools. The entr
 The stream uses the historical 4,253-clock service allowance, conservatively above the recomputed 4,225 for this ELF. The burst check uses 4,225. The opportunity analysis is conditional on the observed schedule. In [recovery.py](recovery.py) the five-command window stays charged until its numbered ACKs. Sync bytes contribute to wire time. [validate.py](validate.py) independently reconstructs the V1 frames, pin ownership, ring discard, transmission, motion and E totals and tests twelve invalidated records per successful recovery.
 
 The [previous server probe](https://github.com/Nibbels/Repetier-Firmware/blob/6f314737099d686e5d90033d2a92c1067188949a/tests/task0032_server_probe.py) supplies the verified V1 format and 256-frame digest. This replay models the host clock and credit policy. Matching a 16-bit sequence number and checksum cannot prove freshness across wrap. The stop case starts after recovery, when the receiver can accept M112. It makes no claim about a command arriving during a pending resend, the machine's physical stopping distance, USB delays or coverage of all possible interrupt phases.
+
+## Variable ACK receipt and E tracking
+
+For the optional `stream` argument `--ack`, [ack_phase.py](ack_phase.py) changes only the host observer and checks the resulting receipt timestamps independently. Omitting the argument preserves the earlier trial. The tested matrix uses the archived ce532c78 image. Each run starts a new process.
+
+| Value | Host receipt after actual wire completion |
+|---|---|
+| `fixed` | 640 CPU clocks, with the additional position and UART analysis |
+| `0`, `256`, `512` | For zero-based command j and offset k, delay by `1 + 257*(j+k) mod 640` clocks, with the modulo applied before adding 1. The three trials together visit all 640 delays. |
+| `batch` | Next strictly later multiple of 16,000 clocks. A host polling example with no USB transport model. |
+
+The five complete packets occupy 110 of 127 bytes until matching acknowledgements arrive. The output `ACKPHASE` reports three margins with the **observed RX vector selections fixed**. The first permits extra gaps between bytes. The second requires exact 640-clock byte spacing inside each packet. They both allow zero additional host delay after each wire acknowledgement. The last uses actual arrivals. All use 1,280 clocks from byte completion as the deadline and include the 33 clocks from selection to UDR read. Earlier, unused opportunities remain in the separate `JOINT` report. The E report measures signed physical position relative to base plus ECMP and the longest continuous interval of one or more outstanding steps in a given direction, with lead included in the outstanding count.
+
+The [domain checker](domain.py) uses the same IRQ analysis as the timing run. The conditional E inequalities cover fixed calibration, with no tool handoff, inhibit or reset inside a service interval. The register test checks the actual Timer0 split for 8,128 intervals and five large values. The joint PWM and overflow argument still requires every autonomous chunk to meet the 36-tick spacing and all separate restart assumptions. For host controls, [follow.py](follow.py) takes one argument, the clean ce532c78 checkout. It runs the existing E clock test, then uses its HAL adapter and the actual pulse owner for an additional [tracking and drain replay](follow.inc) with undefined-behavior checks enabled. Use a host C++11 compiler. These are finite control cases.
 
 ## Port storage after power loss
 

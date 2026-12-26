@@ -5,6 +5,7 @@ The AVR program, firmware state transitions and CPU clock stay under test.
 """
 
 import argparse
+import ack_phase
 import hashlib
 import json
 from pathlib import Path
@@ -43,7 +44,10 @@ CRITICAL = {
 
 def inventory(current, harness, archive, want, output, source):
     for path, commit in ((current, source), (harness, INSTRUMENTS)):
-        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip() == commit
+        assert (
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip()
+            == commit
+        )
         assert not subprocess.check_output(
             ["git", "status", "--porcelain", "--", "tools", "Repetier", "research"], cwd=path
         )
@@ -85,7 +89,7 @@ def inventory(current, harness, archive, want, output, source):
     output.with_suffix(".zip").symlink_to(archive)
 
 
-def add_fixture(loader, current, setting, source):
+def add_fixture(loader, current, setting, source, policy=None):
     edit = loader["edit"]
 
     def prepare(root, harness, archive):
@@ -134,6 +138,8 @@ def add_fixture(loader, current, setting, source):
             f"""            assert row['actualPeripherals']['accessory']['setting']=={setting!r}
             assert bytes.fromhex(row['actualCommands']['inputHex'])==frames(mode,feed)""",
         )
+        if policy is not None:
+            ack_phase.install(tools, edit, policy)
         return tools
 
     loader["PAIR"]["BASE"] = source
@@ -186,7 +192,12 @@ def resume(a, ev, setting):
                 return
 """,
     )
-    env = dict(__file__=str(src), __name__="resume", setting=setting, critical=CRITICAL[a.port][int(a.speed)])
+    env = dict(
+        __file__=str(src),
+        __name__="resume",
+        setting=setting,
+        critical=CRITICAL[a.port][int(a.speed)],
+    )
     exec(compile(s, str(src), "exec"), env)
     add_fixture(env["loader"], a.current, setting, a.source)
     env["run"](a.harness, ev, BOARD, 32 if a.case == "prefix" else 34, 0, 0, feed10=int(a.speed))
@@ -201,26 +212,46 @@ def main():
     p.add_argument("archive", type=lambda x: Path(x).resolve())
     p.add_argument("digest")
     p.add_argument(
-        "case", choices=("timing", "stream", "prefix", "burst", "gap", "bad", "stale", "idle", "stop", "fe")
+        "case",
+        choices=(
+            "timing",
+            "domain",
+            "stream",
+            "prefix",
+            "burst",
+            "gap",
+            "bad",
+            "stale",
+            "idle",
+            "stop",
+            "fe",
+        ),
     )
     p.add_argument("--port", choices=("X19", "X44"), default="X19")
     p.add_argument("--speed", default="100")
+    p.add_argument("--ack", choices=ack_phase.POLICIES)
     a = p.parse_args()
+    if a.ack is not None and a.case != "stream":
+        p.error("--ack requires stream")
     setting = "X19 On" if a.port == "X19" else "X44 Auto"
     with TemporaryDirectory() as work:
         ev = Path(work) / "evidence"
-        a.source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=a.current, text=True).strip()
+        a.source = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=a.current, text=True
+        ).strip()
         assert a.source in (FIRMWARE, QUALIFICATION)
         inventory(a.current, a.harness, a.archive, a.digest, ev, a.source)
         print("INPUT", a.source, ELF, a.digest, a.case, setting, flush=True)
-        if a.case == "timing":
+        if a.case in ("timing", "domain"):
+            if a.case == "domain" and a.source != QUALIFICATION:
+                p.error("domain requires the qualification checkout and ZIP")
             from timing import verify
 
             return verify(a, ev)
         if a.case in ("prefix", "burst"):
             return resume(a, ev, setting)
         loader = runpy.run_path(str(TOOLS / "task0032-single-replay.py"))
-        add_fixture(loader, a.current, setting, a.source)
+        add_fixture(loader, a.current, setting, a.source, a.ack)
         if a.case == "stream":
             mode, feed = SPEEDS[a.speed]
             argv = ["replay", str(a.harness), str(ev), BOARD, mode, str(feed), "0"]
