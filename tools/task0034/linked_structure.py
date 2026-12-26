@@ -13,29 +13,31 @@ import re
 # complete ELF and the SHA-256 of symbols + NUL + objdump body.
 IMAGES = {
     "RF1000": {
-        "c8e0996fd7d25a68279d8c91cec977eb65e007900942928a0f58e4aa61d9d5f3":
-            "8c9e149f7411a4575483fa8c46be764a962b086560f49d04ffd26958896a7cc9",
+        "821fbb5c93d4940484d095363a4124713cf6b18bfa2d27f41d9c964a7cf3c62f":
+            "273c2b815d14ef78b5ac79892943cec13def54da16ddc6c246db9017a934d71b",
     },
     "RF2000": {
-        "9abaaffbeaec8c2e9118646b0b11aeec82d32ad1bd7948fb17444c45317fb3fd":
-            "5823d46acb70b229bd28186c09214bf7f0218243a33f2dd61bb8e3f0e431be77",
+        "e4c793b4055b6e24f3b3af9cf012547b771d9fdb52fb8ba5bc4ff59b442c3716":
+            "4b7544fe1aa6b917fcd20ea386c0ab59bdb8549807c9476b5db8e6d9dc5edb68",
     },
     "RF2000v2": {
-        "002b7de4f2aa6c29f51b5324efab5b1818a958bb80bc3b68f8bf3d6b56e4b0de":
-            "395d3b3f3ba8146f234f142cac5459af083444e42973f731933e4eced03c25be",
+        "fb7727140eadcf7c35f153dbf06dcdb723cd8877e931d4eb552b792254331dc9":
+            "62a71f0324e5815fa4abab3dc26dd0eecf0d979de0e7b3cbb6c0bc039183f63a",
     },
     "RF2000-X44": {
-        "4d9df1aa1ee7299bbb3ae03a7d720a0e7e2b521ce3cb51d8ba35f0f36a251cdb":
-            "5e97650c15d7468e8ef636c85a97212c231fa2e81b4d595be5eb0846eb77b9a3",
+        "5a61a5cf499e61e3be886b259613d2255e41f6de6c5faec9df590e7309bd25d8":
+            "2c0d952a6165a08b9e6ac7c2a8002b961155d6c06e51d12a2d00c61a91a512b9",
     },
 }
-SOURCE = "2fe76242b1f4ccadff994734b0b619c9025e45df6b74da7930d0eb3ddf0ac0b4"
+SOURCE = "c94f30e7469d05e64b681d7aa005cbed0b11cd49e5b52ad8a3ffb2fd82f08461"
 
+# In both single-tool images the startup table now points directly to
+# the constructor. The dual-tool images still use low-flash trampolines.
 START_STOP = {
-    'RF1000': (0x4e78, 0x39a, 0x3ac4a, 236, 0x6c96, (29, 66, 79, 83)),
-    'RF2000': (0x52e2, 0x33a, 0x3c73e, 234, 0x713a, (31, 67, 82, 108)),
-    'RF2000v2': (0x52c4, 0x33a, 0x3c716, 234, 0x711a, (31, 67, 82, 108)),
-    'RF2000-X44': (0x5092, 0x38e, 0x3b2d4, 234, 0x6ea0, (24, 56, 69, 95)),
+    'RF1000': (0x4e78, 0xb888, 0xb888, 236, 0xe78c, (29, 66, 79, 83)),
+    'RF2000': (0x52e2, 0x332, 0x3c726, 234, 0x7364, (31, 67, 82, 108)),
+    'RF2000v2': (0x52c4, 0x346, 0x3c6fe, 234, 0x21c40, (31, 67, 82, 108)),
+    'RF2000-X44': (0x5092, 0xbb08, 0xbb08, 234, 0x21bf2, (24, 56, 69, 95)),
 }
 # Timer1 admission, COMPA body, lease handler, PWM base and event costs.
 DUAL = (1378, 273, 110, 385, (207, 73, 865, 246))

@@ -19,10 +19,10 @@ import system_register_sites
 
 # SHA-256 over board, complete ELF, sources, symbols, listing and store review.
 REVIEW = {
-    'RF1000': 'cc05ffd5095b06183799491efa1ea0c97d35a2a737f2ceb90d2ff1b67e9a2823',
-    'RF2000': 'dbc0a76495af27bc6a6ce33a1ece9f5aaf5af7ca1206608cf9854cba954a9daa',
-    'RF2000v2': 'bf9137b157ae64dbd5126434739fc2526f76dd577d7f2e364123f16d5a67bd63',
-    'RF2000-X44': 'fe8b5dad44fb66279018a7c4a9076b7229d2980ba39be76ab851f0452e8606ba',
+    'RF1000': 'd3586ac8503556116a130a323578de6ba7b8d8a9df0ebd45882ac7b9625c1390',
+    'RF2000': '36f36352b09d6a6ce4c55b74e18e5c53080ed0219fb7f35a29640c29c89f5172',
+    'RF2000v2': 'e13673a59393b23df0ade1b345a708583578dbe209f6dd20b6edce0121ba8a9c',
+    'RF2000-X44': 'f0d50e09b257e0e9cf19e2b33a63b009bb139bc8b685ccb49b4f232f75145310',
 }
 LIB = {'.do_clear_bss_loop': 1, '__do_copy_data': 1, 'strtod': 8, 'memcpy': 1, 'memcpy_P': 1}
 
