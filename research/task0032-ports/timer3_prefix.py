@@ -6,6 +6,8 @@ image use 'aligned' with no seed or 'first' and append 0 or 204.
 For the latter also apply three different GPIO pulses for three PWM
 intervals. These are sample changes, shorter than foreground debounce.
 Seed 204 is a stress case, not an observed power-on phase.
+Append --all-phases for the corrected image to check each of the 640
+integer start delays. The original 27 witnesses remain mandatory.
 
 * first: hold packet 130 for the first Timer3 wrap with both counters zero.
 * zero: original late window, Timer3 counter initially zero.
@@ -371,7 +373,7 @@ def observe(host, port, initial, delay, output, trial):
     Foreground.observe_mask = boundary
 
 
-def branch(host, now, port, initial, trial):
+def branch(host, now, port, initial, trial, all_phases):
     packet, ready = uart_sweep.PROBES[port]
     begin = ready - 616
     if getattr(host, "t3_probe", False) or now < begin - 4000:
@@ -413,15 +415,17 @@ def branch(host, now, port, initial, trial):
             clocks, worst = PULSES[port, trial.seed, mask]
             trials.append(Trial(trial.image, trial.seed, clocks, worst, mask))
     for variant in trials:
-        if sweep(host, now, port, initial, variant, begin, offsets):
+        if sweep(host, now, port, initial, variant, begin, offsets, all_phases):
             return  # child continues running through the last UDR read
     raise packet_phase.Complete
 
 
-def sweep(host, now, port, initial, trial, begin, offsets):
+def sweep(host, now, port, initial, trial, begin, offsets, all_phases):
     packet, _ = uart_sweep.PROBES[port]
     worst = [None, None]
-    for delay in sorted(offsets):
+    reference = [None, None]
+    delays = range(640) if all_phases else sorted(offsets)
+    for delay in delays:
         rd, wr = os.pipe()
         pid = os.fork()
         if not pid:
@@ -441,15 +445,17 @@ def sweep(host, now, port, initial, trial, begin, offsets):
         else:
             print("ROW", delay, data, flush=True)
         for i, age in enumerate(data["ages"]):
+            if delay in offsets and (reference[i // 22] is None or age > reference[i // 22][0]):
+                reference[i // 22] = (age, delay, i % 22)
             if worst[i // 22] is None or age > worst[i // 22][0]:
                 worst[i // 22] = (age, delay, i % 22)
-    assert len(offsets) == 27 and tuple(worst) == trial.worst, worst
-    print("T3_PREFIX", port, packet, initial, len(offsets), worst, "buttons", trial.buttons,
+    assert len(offsets) == 27 and tuple(reference) == trial.worst, reference
+    print("T3_PREFIX", port, packet, initial, len(delays), worst, "buttons", trial.buttons,
           "releaseProof=False", flush=True)
     return False
 
 
-def run(port, mode, trial):
+def run(port, mode, trial, all_phases=False):
     initial = COUNTER[port] if mode in ("early", "aligned") else 0
     original = replay.low_supply.install
     probes = {port: (130, (1 << 24) - LEAD[port])} if mode == "first" else {}
@@ -499,17 +505,22 @@ def run(port, mode, trial):
         replay, QUALIFICATION=image.source, FIRMWARE=image.source, ELF=image.elf,
         HEX=image.hex_file, LISTING_BODY=image.listing,
     ), patch.dict(uart_sweep.PROBES, probes), patch.object(
-        uart_sweep, "branch", partial(branch, initial=initial, trial=trial)
+        uart_sweep, "branch", partial(branch, initial=initial, trial=trial, all_phases=all_phases)
     ), patch.object(replay.low_supply, "install", install):
         replay.main()
 
 
 if __name__ == "__main__":
+    all_phases = sys.argv[-1] == "--all-phases"
+    if all_phases:
+        sys.argv.pop()
     if not __debug__ or len(sys.argv) not in (7, 8):
         raise SystemExit("Supply firmware, observer, archive, SHA-256, X19 or X44, first/zero/early/aligned and optional seed")
     port, mode = sys.argv[5:7]
     trial = select(sys.argv[4], port, mode, sys.argv[7:])
+    if all_phases and trial.image is not CANDIDATE:
+        raise SystemExit("Full phases require the corrected image")
     counter_contract(sys.argv[3])
     print("T3_INPUT", trial.image.source, "seed", trial.seed, flush=True)
     sys.argv[5:] = ("stream", "--port", port, "--speed", "98", "--refill", "uart")
-    run(port, mode, trial)
+    run(port, mode, trial, all_phases)

@@ -201,6 +201,41 @@ python3 startup_refill.py "$FW" "$OBS" "$NEW" "$SHA" intervals --single
 python3 startup_refill.py "$FW" "$OBS" "$NEW" "$SHA" domain --single
 ```
 
+### Solo verification on Arduino 2992
+
+Run in the same environment with Python 3.11 or newer, Linux fork support, readelf and a C++ compiler with UBSan. Set the four inputs as above. These checks touch only the RF2000 single-hotend application. X19 and X44 name settings in that same program. Keep the output directory outside both checkouts. Run each long replay in its own process.
+
+```sh
+set -eu
+out=$(mktemp -d)
+SHA=12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1
+python3 timer3_pending.py "$NEW"
+python3 solo_limits.py "$FW" "$NEW"
+g++ -std=c++17 -ffp-contract=off -Wall -Wextra -Werror -O2 -I"$FW/Repetier" solo_ranges.cpp -o "$out/solo_ranges"
+"$out/solo_ranges"
+python3 solo_flow.py "$FW" "$NEW"
+for port in X44 X19
+do
+  for seed in 0 204
+  do
+    python3 timer3_prefix.py "$FW" "$OBS" "$NEW" "$SHA" "$port" first "$seed" --all-phases >"$out/$port-$seed.log"
+  done
+  python3 timer3_prefix.py "$FW" "$OBS" "$NEW" "$SHA" "$port" aligned --all-phases >"$out/$port-aligned.log"
+done
+python3 solo_windows.py "$out"
+for policy in fixed batch relaxed
+do
+  python3 solo_stream.py "$FW" "$OBS" "$NEW" "$SHA" "$policy" >"$out/stream-$policy.log"
+  grep '^ADC_WINDOW ' "$out/stream-$policy.log"
+  grep '^JUNCTION ' "$out/stream-$policy.log"
+done
+```
+
+- [Timer3](timer3_pending.py) assumes every OCR0B rearm is timely from startup. The earlier packet exclusion requires independent proof that the relevant byte was read on time. It cannot certify its own receipt.
+- [All phases](timer3_prefix.py) retains the original maxima on the 27-point subset and checks every integer delay through the last UDR read of the second frame. [The log checker](solo_windows.py) requires all 18 series in order, independently recomputes both packet maxima and rejects five damaged inputs. These are selected histories. Seed 204 remains a deliberate stress case.
+- [Full streams](solo_stream.py) use X44 Auto with initial heater phase zero and the warm simulated sensors. [The ADC check](solo_adc.py) uses the access times of the linked instructions. It compares each first status read to the preceding restart plus 14 prescaler ticks. This covers either order of a start at a divider edge for a fixed trace and constant input. The [motion check](solo_chain.py) pairs actual requests with their signed integer steps, residuals, activation and pulse intervals. It checks the natural RX overlap at the first Timer3 wrap. The batch trace pins the phase-zero origin used in the delayed host case. None of these fixtures models a cold machine warming up.
+- [Linked single-axis preparation](solo_limits.py) and [host domain checks](solo_ranges.cpp) separate representable speed from motion under load. [Signed E demand](solo_flow.py) builds [a host test](solo_flow.inc) from selected source functions. Its service and edge assumptions come from the separate Single timing checks. None of these diagnostics certifies general scheduling or physical operation.
+
 ### Full reference replay
 
 Omitting `--single` preserves the four-board interval and domain checks. Use that scope for cross-board comparisons. A Single result covers only RF2000-X44.
