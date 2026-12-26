@@ -9,6 +9,15 @@ or acknowledges an RX byte on behalf of firmware.
 from collections import deque
 
 
+# Fixed 85 ms launches that require both the original 200 bytes and a
+# positive 240-byte replay with identical wire prefix. Never use a missed
+# overlap at run time to decide whether to extend a stream.
+DMS_PAIRED_STREAMS = frozenset({
+    ('RF1000',63), ('RF2000-X44',63),
+    ('RF1000',127), ('RF2000-X44',127), ('RF2000v2',127),
+})
+
+
 class CreditHost:
     def __init__(self, rx, frames, *, credit, start, ack_delay=640, frame_period=0, tail_release=None):
         assert credit in (63,127) and start>0 and ack_delay>0

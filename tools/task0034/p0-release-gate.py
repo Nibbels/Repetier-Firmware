@@ -272,9 +272,11 @@ def self_test(z, report):
                 count += linked_response.self_test(row, check)
             if "progressGrantBound" in row:
                 count += linked_ownership.self_test(row, check)
-            # Swapping in another reviewed listing from this same board
-            # must fail even though all cycle counts are identical.
-            for image, listing in linked_structure.IMAGES[board].items():
+            # Exercise substitution even when only one ELF is pinned per
+            # board. Reject every other reviewed image/listing, including
+            # alternate builds of the same board with equal cycle counts.
+            for image, listing in (pair for images in linked_structure.IMAGES.values()
+                                   for pair in images.items()):
                 if image == target["elf_sha256"]:
                     continue
                 other = deepcopy(row)

@@ -1363,14 +1363,12 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     receivedByteIntersections=byte_intersections))
             tx_during_twi=any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
             if not tx_during_twi and getattr(mesh_service,'dms_prefix_control',False):
-                # The 20-command RF1000/X44 control may already have drained
-                # its input. The required 24-command run below this same
-                # caller still has to exercise both TX and RX overlaps.
+                # Only a drained prefix in a required pair can finish TX
+                # before START. Its 24-command partner has no exemption.
+                from mesh_host_credit import DMS_PAIRED_STREAMS
                 first=result['actualDms']['transactionMotionAndRxOverlap'][0]
-                assert first['allInputBeforeStart'] and img.board in ('RF1000','RF2000-X44')
-                assert len(mesh_service.frames)==20
-                assert (mesh_service.host.credit==127 or
-                        (img.board=='RF1000' and mesh_service.host.credit==63))
+                assert first['allInputBeforeStart'] and len(mesh_service.frames)==20
+                assert (img.board,mesh_service.host.credit) in DMS_PAIRED_STREAMS
                 first['lastAckComplete']=out['completedFrames'][-1]['complete']
                 assert first['lastAckComplete']<first['start']
             else:

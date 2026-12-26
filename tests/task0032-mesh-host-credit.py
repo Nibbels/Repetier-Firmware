@@ -243,6 +243,31 @@ def dms_extension_controls():
     print('DMS extension requires the same prefix and real appended commits PASS')
 
 
+def paired_dms_schedules():
+    # Keep both frozen inputs, including the measured profiles. A missing
+    # run must fail even if joining its rows would visit no pairs.
+    from unittest.mock import patch
+    import mesh_live_linked as mesh
+    for board,credit in (('RF1000',63),('RF1000',127),('RF2000-X44',63),
+                         ('RF2000-X44',127),('RF2000v2',127)):
+        img=SimpleNamespace(board=board)
+        for profile in ([None,mesh.measured_profile_case('down')] if credit==127 else [None]):
+            def run():
+                return mesh.replay_mesh_case(None,img,None,None,credit,'early',profile,
+                                             coverage_control=credit==63)
+            with patch.object(mesh,'_mesh_phase',side_effect=[['first'],['second']]) as phase, \
+                    patch.object(mesh,'check_dms_extension') as check:
+                assert run()==['first','second']
+                assert [c.kwargs['dms_length'] for c in phase.call_args_list]==[20,24]
+                for call in phase.call_args_list:
+                    assert call.args[4:]==(credit,'early',profile,None,False,85*16000,False)
+                check.assert_called_once_with('first','second',profile)
+            for missing in (([],['second']),(['first'],[])):
+                with patch.object(mesh,'_mesh_phase',side_effect=missing):
+                    rejected(run)
+    print('both fixed DMS streams and the cross-check are mandatory PASS')
+
+
 def fault_program_controls():
     from mesh_fault_linked import verify_header_program
     from mesh_live_linked import ReadyAtAddressStart, initial_image, header, HEADER_ADDRESS
@@ -286,5 +311,6 @@ def fault_program_controls():
 if __name__=='__main__':
     batched_credit()
     dms_extension_controls()
+    paired_dms_schedules()
     fault_program_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)
