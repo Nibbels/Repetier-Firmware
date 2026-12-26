@@ -7,6 +7,7 @@ The AVR program, firmware state transitions and CPU clock stay under test.
 import argparse
 import ack_phase
 import packet_phase
+import low_supply
 import hashlib
 import json
 from pathlib import Path
@@ -90,7 +91,7 @@ def inventory(current, harness, archive, want, output, source):
     output.with_suffix(".zip").symlink_to(archive)
 
 
-def add_fixture(loader, current, setting, source, policy=None, packet=None, delay=None, poll=None, stall=0):
+def add_fixture(loader, current, setting, source, policy=None, packet=None, delay=None, poll=None, stall=0, refill=None):
     edit = loader["edit"]
 
     def prepare(root, harness, archive):
@@ -143,6 +144,8 @@ def add_fixture(loader, current, setting, source, policy=None, packet=None, dela
             ack_phase.install(tools, edit, policy, poll)
         if packet is not None:
             packet_phase.install(tools, edit, packet, delay, stall)
+        if refill:
+            low_supply.install(loader, tools, edit, refill, setting.split()[0])
         return tools
 
     loader["PAIR"]["BASE"] = source
@@ -238,7 +241,14 @@ def main():
     p.add_argument("--delay", type=int, choices=range(640), metavar="CLOCKS")
     p.add_argument("--poll", type=int, help="one extra host poll in the batch model")
     p.add_argument("--stall", type=int, default=0, help="additional clocks before the following packet")
+    p.add_argument("--refill", choices=(*low_supply.CASES, "window", "guard"), help="fixed 98 mm/s replenishment case")
     a = p.parse_args()
+    if a.refill:
+        if (a.case != "stream" or a.speed != "98" or a.ack or a.packet is not None
+                or a.delay is not None or a.poll is not None or a.stall):
+            p.error("--refill requires stream --speed 98 and sets all host options")
+        a.packet, a.poll, _ = low_supply.PORTS[a.port]
+        a.ack, a.delay = "batch", 316
     if a.stall and (a.stall < 0 or a.delay is None or a.packet is None or a.packet == 255):
         p.error("--stall requires a positive delay before a successor and a full packet run")
     if a.poll is not None and (a.ack != "batch" or a.poll < 1):
@@ -267,7 +277,7 @@ def main():
         if a.case in ("prefix", "burst"):
             return resume(a, ev, setting)
         loader = runpy.run_path(str(TOOLS / "task0032-single-replay.py"))
-        add_fixture(loader, a.current, setting, a.source, a.ack, a.packet, a.delay, a.poll, a.stall)
+        add_fixture(loader, a.current, setting, a.source, a.ack, a.packet, a.delay, a.poll, a.stall, a.refill)
         if a.case == "stream":
             mode, feed = SPEEDS[a.speed]
             argv = ["replay", str(a.harness), str(ev), BOARD, mode, str(feed), "0"]
@@ -275,7 +285,7 @@ def main():
                 try:
                     loader["replay"]()
                 except packet_phase.Complete:
-                    assert a.packet is not None and a.delay is None
+                    assert a.packet is not None and (a.delay is None or a.refill in ("window", "guard"))
                 else:
                     assert a.packet is None or a.delay is not None
         else:

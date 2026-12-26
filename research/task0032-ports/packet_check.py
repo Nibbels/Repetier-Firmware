@@ -30,13 +30,16 @@ CASES = (
 )
 
 
-def load(directory, case, delay, stall=0):
+def load(directory, case, delay, stall=0, *, refill=None):
     port, speed, policy, packet, poll, begin = case
     suffix = f"-poll{poll}" if poll else ""
     if stall:
         suffix += f"-stall{stall}"
     kind = "sweep" if delay is None else str(delay)
     name = f"{port}-{speed}-{policy}-{packet}-{kind}{suffix}.log"
+    if refill is not None:
+        assert not stall and delay == 316 and speed == 98
+        name = f"{port}-{refill}.log"
     records = {}
     for line in (directory / name).read_text().splitlines():
         key, _, body = line.partition(" ")
@@ -45,6 +48,7 @@ def load(directory, case, delay, stall=0):
     assert records["INPUT"] == [f"{SHA} {ELF} {ZIP} stream {setting}",
                                  f"RF2000-X44 v2-100 {speed*60} {WIRE[speed]}"]
     assert len(records.get("RESUME", [])) == int(bool(stall)), (name, "missing or unexpected stall")
+    assert len(records.get("REFILL", [])) == int(refill not in (None, "window", "guard"))
     header, = records["PACKET"]
     j, tag, ack, queued, now, first, start, label, actual = header.split()
     assert (tag, queued, first, label) == ("wireACK", "queued", "first", "delay")
@@ -71,7 +75,7 @@ def sweep(rows, packet, begin):
     return minima[0], min(minima), sum(m <= 100 for m, _, _ in minima)
 
 
-def full(records, case, reads, worst):
+def full(records, case, reads, worst, *, refill=None):
     _, speed, policy, packet, _, begin = case
     margin, delay, byte = worst
     confirm, = records["CONFIRM"]
@@ -93,10 +97,15 @@ def full(records, case, reads, worst):
     assert all(r["releaseProof"] is False for r in (j, e, v, wire, ack))
     assert ack["policy"] == policy and j["rx"] == v["bytes"] == wire["bytes"] == 5632
     assert (v["firstN"], v["lastN"], v["creditPeak"]) == (15, 270, 110)
-    assert j["emptyBeforeEnd"] == wire["earlyEmpty"] == 0 and wire["ringUpper"] <= 110
+    assert ("REFILL" in records) == (refill is not None)
+    if refill is not None:
+        info, = map(json.loads, records["REFILL"])
+        assert (info["port"], info["name"]) == (case[0], refill)
+    expected = int(refill in ("late", "zero", "relaxed"))
+    assert j["emptyBeforeEnd"] == wire["earlyEmpty"] == expected and wire["ringUpper"] <= 110
     assert e["net"] == v["netE"] == v["forward"] - v["reverse"] == 896
     assert e["pulses"] == v["forward"] + v["reverse"]
-    if "RESUME" not in records:
+    if "RESUME" not in records and refill is None:
         assert e["pulses"] == 910
     assert e["peak"] == ack["e"]["peak"] <= e["pendingBound"] <= 22
     assert e["longest"] == ack["e"]["multiple"] < e["epochBound"]
@@ -117,7 +126,8 @@ def full(records, case, reads, worst):
     assert len(h["motion"]) == 3 and v["peakQueue"] == 40
     for m in h["motion"]:
         assert (m["goal_mm_s"], m["ACKs_all"], m["E_net_all"]) == (speed, 256, 896)
-        assert m["earlier_than_armed"] == m["above_vmax"] == m["empty_before_tail"] == 0
+        assert m["earlier_than_armed"] == m["above_vmax"] == 0
+        assert m["empty_before_tail"] == expected
     approach, *short = h["segments"]
     assert len(short) == 255 and (approach[0], approach[1], approach[4]) == (1402, 4, 3)
     assert all(n in (30, 31) and delta in (3, 4) and gain == {30: 152, 31: 147}[n]

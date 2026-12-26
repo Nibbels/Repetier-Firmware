@@ -1,9 +1,11 @@
-"""Timer0 deadlines for moving queue invocations on the four qualified ELFs.
+"""Timer0 deadlines for queued motion and passive waits on the four qualified ELFs.
 
 Intersect the normal paths of timer-waits with the positive motion landmarks
-of arrival-cover. Apply BOTH sets of premises to every whole invocation,
-including either boundary. Exclude Timer3 fault entry, cancellation, external
-restart, calibration changes, a stale residual and a previous deadline miss.
+of arrival-cover. WAIT_BOUND also permits the active E poll and inactive
+waits with no timer start or retained active slot. Classify every whole
+invocation, including either boundary. RETRY_BOUND additionally permits
+the fast 512-clock E capacity retry on an active slot.
+Exclude Timer3 fault entry, cancellation, external restart, calibration changes, a stale residual and a previous deadline miss.
 One fixed I >= 18. This checks neither E demand nor the UART deadline.
 """
 
@@ -81,7 +83,58 @@ def sample_lower(z, board, src, ins, root, advance, response):
     return min(found.values())
 
 
-def cover(curves, motion, fg, pwm, cpu, write, latency, *, long):
+def idle_contract(z, board):
+    """Source gates for the suffix-to-front condition on passive waits."""
+    base = board + "/build/sketch/"
+    code = z.read(base + "StepExecutor.cpp").decode()
+    queue = z.read(base + "MoveQueue.h").decode()
+    hal = z.read(base + "HAL.cpp").decode()
+    output = z.read(base + "ExtrusionOutput.h").decode()
+    assert "return queue.active() != nullptr;" in queue and queue.count("active_ = &") == 1
+    assert "void releaseFront() { active_ = nullptr; }" in queue
+    assert "active_ = nullptr;" in queue.split("void retireFront() {")[1].split("}")[0]
+    assert code.count(".activateFront()") == 2
+    assert "finishMove(move,true);\n            PrintLine::queue.activateFront();" in code
+    assert "updateAdvanceSteps(move,0);\n    finishMove(move,true);" in code
+    assert "if (move == nullptr)" in code and "move = queue.activateFront();" in code
+    assert "if (!PrintLine::hasActiveQueuedMove())" in hal
+    assert "Printer::extrusionOutput.onIdleTick();" in hal
+    assert "else if (leadSteps_) {" in output and "if (difference) {" in output
+    assert "if (uint16_t(q) && steps<leadSteps_ && pendingSteps_<=0) ++steps;" in output
+
+
+def include_waits(parts, motion, idle):
+    """Expand admission by whole invocations, including the boundary pair.
+
+    The E-tail wait has no startTimer call (timer-waits checks every
+    fragment). For idle, intersect its inactive class with the graph
+    excluding startTimer. The latter exclusion is an explicit premise.
+    Neither new class spends a restart. Keep the original bounds on
+    possible restarts in a moving suffix and in a new prefix.
+    """
+    cycles, starts = motion
+    quiet, no_arms = idle
+    assert max(no_arms[0]) == 0
+    assert parts["wait"][3] == [None] * 23
+    assert parts["empty"][3][:8] == [None] * 8
+
+    def choose(rows):
+        moving, poll, inactive, off = rows
+        eligible = (moving, poll, min(inactive, off) if None not in (inactive, off) else None)
+        return max((n for n in eligible if n is not None), default=None)
+
+    combined = [[choose(values) for values in zip(*family, strict=True)] for family in
+                zip(cycles, parts["wait"], parts["empty"], quiet, strict=True)]
+    assert combined[3][:8] == [None] * 8
+    # An inactive return, by definition, retains no active slot. Only
+    # Timer1 can activate it. The next invocation must cross the inactive
+    # front gate or take a CMP continuation. A moving or E-tail return
+    # may instead retain the slot, so keep its unrestricted next prefix.
+    other = [max(a, b) for a, b in zip(cycles[2], parts["wait"][2], strict=True)]
+    return (combined, starts), (other, parts["empty"][2], parts["front"][1])
+
+
+def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, retry=None):
     # Every eligible path belongs to each graph. Use the tighter upper
     # value for each fragment without splicing their control flow.
     normal, arms = curves
@@ -124,7 +177,32 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long):
                 return n - 1
         raise AssertionError("fresh Timer1 could finish")
 
-    limits = {b: fresh_limit(b) for b in (0, 1, 2, 5)}
+    limits = {b: fresh_limit(b) for b in range(6)}
+
+    # The ordinary/idle/poll full curves need at least eight opens.
+    # A rejected E slot uses a 512-clock fast return before booking,
+    # retaining the active slot. It has no timer start. Its boundary
+    # pieces fit the existing curves, but a whole can finish earlier.
+    if retry is not None:
+        assert ordered is not None
+        for actual, ceiling in zip(retry[:3], (fragment, prefix, suffix), strict=True):
+            assert all(x <= y for x, y in zip(actual, ceiling, strict=True))
+        assert all(x <= y for x, y in zip(retry[2], ordered[0], strict=True))
+        assert retry[3][:2] == [None, None] and retry[3][2]
+        assert limits[0] == 1 + int(long) and max(limits.values()) < 8
+        whole_cost = ENTRY + max(t for t in retry[3] if t is not None)
+        assert whole_cost == 744
+        if long:
+            # One closely spaced A pair may use a final short chunk.
+            # No complete 254-tick predecessor fits inside a wrap.
+            assert latency + 64 * 255 + 1 > WRAP
+            assert prefix[1] + a < gap
+            # At the first B deadline a B-free whole with two A must
+            # contain the first pair (no room for its predecessor).
+            # Before a third A: finish A and the retry, allow foreground
+            # and the next prefix with no more nested returns. Even a
+            # second whole is impossible before the third selection.
+            assert a + whole_cost + fg[6] + prefix[0] + 2*ENTRY + IN_FLIGHT + low < gap
 
     def internal(count, b):
         # A single intersecting T1. Just before the first extra A, no
@@ -133,11 +211,18 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long):
         assert arms[0][k] <= 2
         return fragment[k] + ENTRY + count * a
 
+    def crossing(w, u):
+        if ordered is None:
+            return suffix[w] + prefix[u]
+        other, empty, front = ordered
+        retained = min(suffix[w], other[w]) + prefix[u]
+        released = min(suffix[w], empty[w]) + min(prefix[u], front[u])
+        return max(retained, released)
+
     def external(count, b):
-        # At most an initial returning suffix and one new prefix. Every
-        # non-nesting return is spent once, in T1 OR foreground. Include
-        # the initial opportunity and the initial T1 return to foreground.
-        # The path curves already charge the open instructions themselves.
+        # Initial suffix, optional whole retries, and final prefix.
+        # Spend each nested return once. Each returning T1 also buys
+        # one foreground instruction. The curves price the opens.
         best = 0
         for i in range(count + 1):
             fresh = min(limits[b], i + b)
@@ -149,10 +234,31 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long):
                 assert DEADLINE + a < 254 * 64
                 fresh = min(fresh, 1)
             pool = i + b + 1
-            for u in range(fresh + 1):
-                for w in range(pool + 1 - u):
-                    body = suffix[w] + prefix[u] + fg[pool + 1 - u - w]
-                    best = max(best, body + 2 * ENTRY + i * a)
+            # Each complete fresh retry needs two nested returns and
+            # one B, except for at most one close A pair on a long I.
+            # If that exception buys a whole, do not spend it twice.
+            # No fresh non-retry can finish. At the first B deadline
+            # the close-pair whole rules out any third A (see above).
+            whole_limit = min(b + int(long), (i + b)//2) if retry is not None else 0
+            if long and not b and i > 2:
+                whole_limit = 0
+            for whole in range(whole_limit + 1):
+                # If a whole consumed the exceptional pair but used
+                # no B, up to b-whole+1 B remain for the last prefix.
+                # Charge the full fresh limit whenever any B remains.
+                prefix_cap = 1 if whole > b else fresh
+                if not long:
+                    prefix_cap = limits[b-whole]
+                opens = min(fresh, prefix_cap, i + b - 2*whole)
+                for u in range(opens + 1):
+                    for w in range(pool + 1 - u - 2*whole):
+                        body = crossing(w, u)
+                        if whole:
+                            # A passive suffix cannot put an already
+                            # active retry in the immediately next T1.
+                            body = min(suffix[w], ordered[0][w]) + prefix[u] + whole*whole_cost
+                        body += fg[pool + 1 - u - w - whole]
+                        best = max(best, body + 2 * ENTRY + i * a)
         return best
 
     writes = []
@@ -245,6 +351,9 @@ def verify(z, tools, board, src, q, foreground, advance, response):
         result = src["timer1_exclusion"](graph, root, ins)
         t1 = q["17"]
         assert result == t1["selfMask"]
+        import edge_floor
+
+        print("EDGE", board, edge_floor.check(z, board, src, graph, root, ins), flush=True)
         blocked = src["admission_blocked_states"](graph, ins)
         assert len(blocked) == t1["cumulativeAdmission"]["blockedStates"]
         latency = sample_lower(z, board, src, ins, root, advance, response)
@@ -252,9 +361,25 @@ def verify(z, tools, board, src, q, foreground, advance, response):
                                          moving["paths"], edges["tail"])
         assert parts["etail_poll"] == 1280
         motion = moving["curves"](z, board, graph, root, ins, src, t1)
+        idle_gate = int(t1["pendingAdvanceGate"]["idleCorrectionAdmissionGate"], 16)
+        passive = waits["complete_path_subgraph"](graph, root, {u for u in graph if u[0] == arm})
+        idle = moving["paths"](passive, root, ins, blocked, {idle_gate}, arm, src["cost"])
+        idle_contract(z, board)
+        expanded, ordered = include_waits(parts, motion, idle)
         for long in (False, True):
-            results.append(cover(curves, motion, fg, pwm, own.__getitem__, write, latency,
-                                 long=long))
+            args = fg, pwm, own.__getitem__, write, latency
+            results.append(cover(curves, motion, *args, long=long))
+            broad = cover(curves, expanded, *args, long=long, ordered=ordered)
+            assert all(x <= y for x, y in zip(results[-1][0], broad[0], strict=True))
+            assert results[-1][1] <= broad[1]
+            print("WAIT_BOUND", board, "long" if long else "short", broad,
+                  "releaseProof=False", flush=True)
+            retry = cover(curves, expanded, *args, long=long, ordered=ordered,
+                          retry=parts["fast_retry"])
+            assert all(x <= y for x, y in zip(broad[0], retry[0], strict=True))
+            assert broad[1] <= retry[1]
+            print("RETRY_BOUND", board, "long" if long else "short", retry,
+                  "releaseProof=False", flush=True)
         return result
 
     with patch.dict(src["inventory"].__globals__, timer1_exclusion=inspect):
