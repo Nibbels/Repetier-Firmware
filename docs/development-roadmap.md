@@ -22,6 +22,16 @@ Revisit the example when choosing an algorithm, handing work over or finding tha
 
 If one answer could rule out several designs, ask early. Explain the behavior and its consequences in everyday terms so the decision makes sense even to someone who has never seen the task ID.
 
+### Refactoring-Algebra
+
+People and coding agents can both lose track of dependencies across modules. A maintainer should be able to check a change without holding the whole firmware in mind. First describe the behavior at the boundaries and the few facts a reader needs to connect them. Simplifying one path often reveals why a neighboring workaround exists. Among solutions that meet the [engineering requirements](../AGENTS.md#3-engineering-and-resource-policy) with comparable results, prefer the one whose correctness the next person can explain and check locally.
+
+The [cleanup procedure](../.agents/skills/semantic-cleanup/SKILL.md#refactoring-algebra) distinguishes three cases.
+
+- **Equivalent simplification.** For integer rates in the same units and type, `min(min(rate, limit), limit)` reduces to `min(rate, limit)` when both checks use the same fixed value and have no side effects. Reading a live limit twice across an interrupt needs a separate argument.
+- **Necessary state.** Start with zero carry and request 3/8 of a motor step twice. The first accepted move schedules no base step. [ExtrusionPlanner](../Repetier/ExtrusionPlanner.h) carries the fraction forward, so the second schedules one step. Rounding each request independently would lose both fractions. Comparing only the first move would miss the difference.
+- **Changed requirement.** The [old minimum jerk calculation](https://github.com/Nibbels/Repetier-Firmware/commit/634ef72b839cedd9a568d62b067ae33d468077a1) used square roots to raise low XY and Z settings for the old acceleration scheme. With distance-based acceleration, [jerk limits the velocity jump](../Repetier/Printer.cpp) and the [planner checks that limit at junctions](../Repetier/MotionPlanner.cpp). Retiring the floor changed behavior for low settings. The [history of the change](https://github.com/Nibbels/Repetier-Firmware/pull/147) preserves the rationale without keeping a second implementation.
+
 ## Architecture to test against the code
 
 `MotionPlanner` prepares step profiles and updates lookahead. `MoveQueue` owns the buffered slots and `StepExecutor` owns the clocks, direction and step output. Timer1 chooses between Z compensation, direct motion and queued motion. `RF.cpp` coordinates the RF foreground services. `HeatBedScan` and `ZOffsetScan` own their scan phases and share the point probe. `BedMesh` owns the working grid and slot selection. `ExternalEeprom` carries the raw chip transfers. [Planner](../Repetier/MotionPlanner.cpp) · [Executor](../Repetier/StepExecutor.cpp) · [RF machine functions](../Repetier/RF.cpp)
