@@ -189,6 +189,10 @@ def main():
         for mode in ("good", "resend", "loss", "emergency"):
             subprocess.run([replay, "rx-move-" + mode], check=True, timeout=10)
         print("Full move queue and command FIFO: busy, ordered resend, DOR and M112 PASS")
+        for version, size in (("v1", 19), ("v2", 22)):
+            for cut in range(64 + 5 * size + 1):
+                subprocess.run([replay, f"rx-{version}-window-{cut}"], check=True, timeout=10)
+        print("Five numbered G1 after binary line wrap: 335 split positions PASS", flush=True)
         cases = tuple(recovery_cases())
         assert len(cases) == len(set(cases)) == 328
         for case in cases:

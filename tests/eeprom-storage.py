@@ -149,6 +149,12 @@ constexpr HotendProfile testHotend1=withTestCutoff(DEFAULT_HOTEND_PROFILE,TEST_C
             flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + model.split("-")[0]]
             if model.endswith("-X44"):
                 flags += ["-DNUM_EXTRUDER=1"]
+            if cutoffs is None:
+                cuts = work / "port-cuts"
+                subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                                "-I", str(FW), *flags, str(ROOT / "tests" / "eeprom-port-cuts.cpp"),
+                                "-o", str(cuts)], check=True)
+                subprocess.run([str(cuts)], check=True)
             if cutoffs:
                 cutoff0,cutoff1,expected=cutoffs
                 flags += [f"-DTEST_CUTOFF_0={cutoff0}",f"-DTEST_CUTOFF_1={cutoff1}",

@@ -204,6 +204,77 @@ void fullMotion(const std::string& test) {
     assert(!UsbSerial::available() && !GCodeInput::transportFailed() && replies.empty());
 }
 
+// A real host retains the unacknowledged originals across the 16-bit wrap.
+// The unnumbered ok after Resend does not release a slot in that window.
+void wrapWindow(bool v2, unsigned split) {
+    auto packet = [v2](uint16_t line) {
+        std::string bytes;
+        appendU16(bytes, v2 ? 0x11cd : 0x01cd);
+        if (v2) appendU16(bytes, 0);
+        appendU16(bytes, line);
+        bytes += '\1';
+        if (v2) bytes += '\0';
+        for (float v : {float(line), float(line)/16, 3600.0f}) appendFloat(bytes, v);
+        return withBinaryChecksum(bytes);
+    };
+    rxFeed("N65534 M110\n");
+    readReply("ok\r\n");
+    rxFeed(packet(65535));
+    readReply("ok 65535\r\n");
+    expectN(65535);
+    const unsigned size = v2 ? 22 : 19;
+    std::string original;
+    for (unsigned n = 0; n < 5; ++n) original += packet(n);
+    assert(original.size() == 5 * size && original.size() <= UsbSerial::hostReceiveCredit);
+    auto damaged = original;
+    damaged[size - 1] ^= 1;
+    rxFeed(damaged);
+    readReply("Error:Wrong checksum\r\n\r\nResend:65536\r\nok\r\n");
+    assert(recovery.phase() == ReplayPhase::Sending && recovery.expected() == 65536);
+    assert(!UsbSerial::available() && !GCodeInput::peekCurrentCommand());
+    readReply("");
+    const std::string sync(64, '\0');
+    for (unsigned wrong : {65535u, 1u}) {
+        rxFeed(sync + packet(wrong));
+        readReply("");
+        assert(recovery.phase() == ReplayPhase::Waiting && recovery.requests() == 1);
+        assert(serialReceive.lastLineNumber == 65535 && !GCodeInput::peekCurrentCommand());
+    }
+    // Split the sync and all five original commands at every byte boundary.
+    // The test clock is fixed. These are service boundaries, not baud claims.
+    const auto replay = sync + original;
+    assert(split <= replay.size());
+    unsigned accepted = 0;
+    unsigned begin = 0;
+    for (unsigned end : {split, unsigned(replay.size())}) {
+        rxFeed(replay.substr(begin, end - begin));
+        begin = end;
+        while (UsbSerial::available()) {
+            const auto before = UsbSerial::snapshotReceive().size;
+            canonicalRead();
+            assert(UsbSerial::snapshotReceive().size < before);
+            auto* command = GCodeInput::peekCurrentCommand();
+            if (!command) {
+                assert(replies.empty());
+                continue;
+            }
+            assert(accepted < 5 && command->hasN() && command->N == accepted);
+            assert(command->hasG() && command->G == 1 && command->isV2() == v2);
+            assert(command->hasX() && command->X == accepted);
+            assert(command->hasE() && command->E == float(accepted)/16);
+            assert(command->hasF() && command->F == 3600.0f);
+            assert(replies == "ok " + std::to_string(accepted) + "\r\n");
+            replies.clear();
+            Commands::executeGCode(command);
+            GCodeInput::popCurrentCommand();
+            ++accepted;
+        }
+        assert(accepted == (end > sync.size() ? (end - sync.size()) / size : 0));
+    }
+    assert(accepted == 5 && dispatchedCommands == 5 && extrusionRequests == 5);
+    assert(recovery.phase() == ReplayPhase::Healthy && !GCodeInput::transportFailed());
+}
+
 void run(const std::string& scenario) {
     if (scenario.compare(0,5,"move-")==0) return fullMotion(scenario.substr(5));
     if (scenario == "text" || scenario == "full") return storage(scenario == "text");
@@ -211,6 +282,7 @@ void run(const std::string& scenario) {
     const auto mode = scenario.substr(0, split);
     const auto test = scenario.substr(split + 1, end - split - 1);
     const unsigned cut = std::stoul(scenario.substr(end + 1));
+    if (test == "window") return wrapWindow(mode == "v2", cut);
     if (test == "handoff" || test == "rollover" || test == "buffered" || test == "stalled") {
         handoff(mode, test == "rollover" ? 0xfffffc00u : 10u, cut, test == "buffered", test == "stalled");
         return;
