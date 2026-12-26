@@ -38,9 +38,9 @@ def verify(a, ev):
             from domain import check
 
             rows = {}
-            for board in ("RF1000", "RF2000", "RF2000v2", b):
+            for board in ((b,) if a.single else ("RF1000", "RF2000", "RF2000v2", b)):
                 _, _, rows[board] = price(z, board, irq, ctx, mask, advance)
-            check(rows)
+            check(rows, single=a.single)
             return
         q, m, response = price(z, b, irq, ctx, mask, advance)
         assert response == 4225

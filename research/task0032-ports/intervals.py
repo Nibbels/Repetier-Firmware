@@ -417,7 +417,8 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows):
 def check(args, z, irq, ctx, mask, advance, price):
     assert (advance.DIRECTION_DELAY, advance.CHUNK, advance.PRESCALE) == (40, 254, 64)
     assert advance.phase_replay()["earliestFlagAfterCounterReadCycles"] == 129
-    for board in ("RF2000-X44", "RF1000", "RF2000", "RF2000v2"):
+    boards = ("RF2000-X44",) if args.single else ("RF2000-X44", "RF1000", "RF2000", "RF2000v2")
+    for board in boards:
         windows = {}
         q, m, response = price(z, board, irq, ctx, mask, advance, windows=windows)
         bounds = verify(z, args.harness / "tools", board, irq, q, m, advance, response, windows)

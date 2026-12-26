@@ -242,7 +242,10 @@ def main():
     p.add_argument("--poll", type=int, help="one extra host poll in the batch model")
     p.add_argument("--stall", type=int, default=0, help="additional clocks before the following packet")
     p.add_argument("--refill", choices=(*low_supply.CASES, "window", "guard", "uart"), help="fixed 98 mm/s replenishment case")
+    p.add_argument("--single", action="store_true", help="limit intervals or domain to RF2000-X44")
     a = p.parse_args()
+    if a.single and a.case not in ("intervals", "domain"):
+        p.error("--single requires intervals or domain")
     if a.refill:
         if (a.case != "stream" or a.speed != "98" or a.ack or a.packet is not None
                 or a.delay is not None or a.poll is not None or a.stall):
@@ -268,6 +271,8 @@ def main():
         assert a.source in (FIRMWARE, QUALIFICATION)
         inventory(a.current, a.harness, a.archive, a.digest, ev, a.source)
         print("INPUT", a.source, ELF, a.digest, a.case, setting, flush=True)
+        if a.single:
+            print("SCOPE RF2000-X44 only releaseProof=False", flush=True)
         if a.case in ("timing", "domain", "intervals"):
             if a.case != "timing" and a.source != QUALIFICATION:
                 p.error(f"{a.case} requires the qualification checkout and ZIP")

@@ -191,6 +191,20 @@ python3 upload_replay.py --candidate "$NEW" "$CLI" "$DATA"
 
 Use the clean firmware checkout at the pinned revision (`FW`), observer checkout `0e71ea8a15103c89ce9c47b9260db9541e0947a2` (`OBS`) and archive digest below. Run one selection per process. Keep the prior #2988 checkout and digest separate. No #2989 or native bundle may substitute for either input.
 
+### Current RF2000 Single checks
+
+For ongoing work on the one-hotend RF2000 use these two selections with the original archive. Both print `SCOPE RF2000-X44 only releaseProof=False`. They keep the same ADC checks, response bounds and negative controls for this board. The domain check retains the board-independent contiguous-slice test. The timing check and X44 Auto and X19 On packet replays already exercise only the single-hotend program.
+
+```sh
+SHA=12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1
+python3 startup_refill.py "$FW" "$OBS" "$NEW" "$SHA" intervals --single
+python3 startup_refill.py "$FW" "$OBS" "$NEW" "$SHA" domain --single
+```
+
+### Full reference replay
+
+Omitting `--single` preserves the four-board interval and domain checks. Use that scope for cross-board comparisons. A Single result covers only RF2000-X44.
+
 ```sh
 SHA=12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1
 python3 bridge.py "$FW"

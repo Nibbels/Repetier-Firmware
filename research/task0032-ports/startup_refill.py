@@ -2,7 +2,8 @@
 
 Supply the four inputs of timer3_prefix.py followed by X19 or X44 and
 edge or late. For a static check, append just one of timing, domain,
-intervals or profile98. No change to fixture state or pass criteria.
+intervals or profile98. For RF2000 Single alone use domain --single or
+intervals --single. No change to fixture state or per-board pass criteria.
 """
 from pathlib import Path
 import sys
@@ -18,7 +19,10 @@ def main():
     if not __debug__ or len(sys.argv) not in (6, 7) or IMAGES.get(sys.argv[4]) is not CANDIDATE:
         raise SystemExit("Supply firmware, observer, corrected archive, SHA-256 and one selector")
     options = sys.argv[5:]
-    if len(options) == 2:
+    if len(options) == 2 and options[1] == "--single":
+        if options[0] not in ("intervals", "domain"):
+            raise SystemExit("--single requires intervals or domain")
+    elif len(options) == 2:
         port, case = options
         if port not in ("X19", "X44") or case not in ("edge", "late"):
             raise SystemExit("Expected X19/X44 and edge/late")
@@ -29,7 +33,7 @@ def main():
         replay, QUALIFICATION=CANDIDATE.source, FIRMWARE=CANDIDATE.source,
         ELF=CANDIDATE.elf, HEX=CANDIDATE.hex_file, LISTING_BODY=CANDIDATE.listing,
     ):
-        if options == ["intervals"]:
+        if options[0] == "intervals":
             # The 25 exclusions and two CPSE equality arms retained their
             # offsets in the reviewed helpers and COMPB. adc_phase still
             # verifies every address against the newly constructed graph.

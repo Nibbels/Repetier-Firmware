@@ -12,8 +12,9 @@ def service(R, i):
     return B, F
 
 
-def check(rows):
-    assert rows == {"RF1000": 4096, "RF2000": 4673, "RF2000v2": 4673, "RF2000-X44": 4225}
+def check(rows, *, single=False):
+    expected = {"RF1000": 4096, "RF2000": 4673, "RF2000v2": 4673, "RF2000-X44": 4225}
+    assert rows == ({"RF2000-X44": expected["RF2000-X44"]} if single else expected)
     checked = 0
     for name, R in rows.items():
         calibrated = (79, 40, 20) if name.endswith("v2") else (72, 36, 18)
