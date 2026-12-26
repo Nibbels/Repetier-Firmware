@@ -249,7 +249,10 @@ PINS = {
     # Neither edit publishes a slot or changes base stores or retirement.
     # Use the actual newly committed geometry and vMax for the whole epoch.
     # No refill schedule, lead, E service or linked timing transfers.
-    'Repetier/Printer.cpp': 'e4de10884eea51671cff7a2f653cde4bc745a368d36a7bc18674fa564b720b88',
+    # 8eff05ff sets inactive XYZ levels in setup before serial and motion.
+    # No queue entries exist there. Runtime disable, admitted endpoints,
+    # nominal E publication and retirement are unchanged. Recheck timing.
+    'Repetier/Printer.cpp': '29cca09589e753645434278ea0eec22e30ab2ab3528742bc5fc566c415fae480',
     'Repetier/ZMotion.cpp': 'dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4',
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
