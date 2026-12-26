@@ -75,7 +75,7 @@ Die X-Spanne zeigt das kleinste und größte Mittel über N17 bis N269 einschlie
 
 **Entscheidung für den nächsten Test.** Für 0,20 mm ist 98 mm/s der günstigste Prüfpunkt nach der kleinsten Reserve mit Sendefenster (59 Takte). Von den vier Vorschüben bei dieser Segmentlänge hat 100 mm/s die größte direkt gemessene Mindestreserve (183 Takte). Der frühere Vorschlag von 99 mm/s bezog sich auf feste ACK-Zeiten. Bereits der Wechsel zum Millisekundenmodell macht diesen Wert zum engsten gemessenen Fall. Bei 0,0625 mm bleibt 45 mm/s die separate Referenz. Die tatsächliche mittlere X-Geschwindigkeit bei kurzen Segmenten liegt deutlich unter dem Soll. Aus keinem der Abschläge um 1, 2 oder 10 Prozent folgt eine allgemeine Zeitgarantie. Die Geschwindigkeitsgrenzen bleiben unverändert.
 
-Beim weiteren Zeitnachweis zuerst die Empfangsmöglichkeiten um Byte 4.284 bei X19 und 99 mm/s und um Byte 2.253 bei X44 und 99 mm/s mit k = 0 untersuchen. Nach einer veränderten Interruptauswahl müssen die folgenden Dienstzeiten und Freigaben neu bestimmt werden. Eine Verschiebung der Eingangsdaten auf der alten Zeitfolge genügt dafür nicht.
+**Nachprüfung mit neu berechneten Interrupts.** Die [neun Paketfenster bei 98 und 99 mm/s](Task0032-98.md#ergebnis-am-empfang) umfassen beide offenen Stellen. Bei X19 lässt sich die Reserve von 56 Takten an Byte 4.284 durch diese Verschiebungen nicht weiter verringern. Bei X44 und k = 0 verlagert sich das Minimum von Byte 2.253 auf 2.252 und fällt auf zwei Takte. Für 98 mm/s sind 61 Takte bei X19 und 59 bei X44 jetzt auch in vollständigen Abläufen beobachtet. Die Tabelle oben bleibt auf die ursprünglichen 52 Läufe beschränkt.
 
 ## Wiederanlauf und Gültigkeit der Nutzdaten
 
