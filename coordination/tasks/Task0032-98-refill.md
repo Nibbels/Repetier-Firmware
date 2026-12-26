@@ -128,6 +128,59 @@ Der [Quellentest](https://github.com/Nibbels/Repetier-Firmware/blob/3491e33410f6
 
 Unter diesen Bedingungen bleiben für das Einzelprofil mindestens **215 Takte bis zur PWM-Frist und 1.490 Takte bis zur Overflow-Frist**. Bei beiden Zweifachbildern sind es mindestens elf bzw. 597. Die jeweilige kleinste Differenz kann aus einer anderen Intervallklasse stammen. Eine Wiederholung wegen der physischen Z-Sperre, ein externer Neustart oder ein bisher nicht klassifizierter Übergang ist gesondert zu behandeln.
 
+## UART während der E-Wiederholung
+
+**Der erste Leseabschluss ist nur ein Teil der Prüfung.** Beim gemeinsamen RF2000-Bild erreicht die Rechnung für eine schnelle E-Abweisung mit einer einfachen PWM bis zur ersten UDR-Lesung 1.257 von 1.280 Takten. Die Rückkehr aus diesem RX-Interrupt kann bis Takt 1.310 dauern. Dann können schon zwei weitere Bytes angekommen sein. Deshalb prüft der [UART-Test](https://github.com/Nibbels/Repetier-Firmware/blob/c93d62068270aed8bde2d26b3b00f3a6a089693b/research/task0032-ports/rx_chain.py) zusammenhängende Folgen bis zur Rückkehr vor dem nächsten möglichen Byte. Die Ergebnisse sind Obergrenzen unter den folgenden Bedingungen. Die tatsächlich beobachteten 59 Takte im Heizlauf betreffen andere Zeitfenster.
+
+### Welche Fälle abgedeckt sind
+
+Bei 250.000 Baud und 8N1 liegen die Byteenden mindestens 640 CPU-Takte auseinander. Zu Beginn ist RX eingeschaltet, ohne älteres Byte und ohne früheren RX-Dienst. Das erste Byte endet an beliebiger Stelle im angegebenen Timer1-Aufruf, auch während eines eingeschobenen Interrupts. Der Test berechnet für jedes Byte die Zeit bis zur UDR-Lesung und bis zum Ende des zugehörigen RX-Interrupts. Die Lesung muss strikt vor dem übernächsten Byte fertig sein. Endet das nächste Byte genau bei der Rückkehr, zählt es noch zur Folge.
+
+Die Bedingungen von [RETRY_BOUND](#timergrenzen-mit-wiederholung) gelten weiter. Zusätzlich muss das Hauptprogramm nach jeder Rückkehr bei anstehendem Empfang binnen sechs Takten wieder einen Interrupt zulassen. Das ist eine eigene Voraussetzung. Eine beliebige Folge gesperrter Befehle erfüllt sie nicht automatisch. Die vorliegende Rechnung setzt fehlerfreien Timerbetrieb ohne überlaufende Fristrechnung, Besitzerwechsel, direkte Bewegung, EEPROM- oder Flash-Wartezeiten voraus. Eine Schutzabschaltung hat Vorrang.
+
+- Bei **Abweisung** können im aktiven Eintrag keine zwei E-Plätze reserviert werden. Der Aufruf gibt 512 zurück. Das ist ein Rückgabewert und kein Abstand zwischen zwei Interrupts.
+- Bei **E-Rest** ist der letzte logische Schritt abgearbeitet. Ohne Advance sind noch nominelle E-Pulse offen. Die Abfrage gibt 1.280 zurück. Bei **fortgesetztem E-Rest** folgen ausschließlich weitere solche Abfragen oder CMP-Fortsetzungen.
+- **Flag frei** bedeutet, dass beim Prüfen nach der ersten TOP-Änderung kein altes Vergleichsflag ansteht. Spätere Änderungen dürfen es wieder vorfinden. Der Zusatz **X/E** beschränkt alle folgenden Timer1-Aufrufe auf schnelle Abweisungen, CMP-Fortsetzungen oder die bereits erfassten Bewegungspfade mit tatsächlicher X-Flanke, gesetztem E-Bit und gelöschtem Z-Bit. Der [Flankentest](https://github.com/Nibbels/Repetier-Firmware/blob/c93d62068270aed8bde2d26b3b00f3a6a089693b/research/task0032-ports/edge_floor.py) prüft die beiden Richtungsentscheidungen am AVR-Code.
+- Die Konkurrenz gilt für die **gesamte Folge**. Jede genannte Quelle tritt höchstens einmal auf. Auch ein bereits laufender Dienst zählt voll. A ist COMPA, O der Timer0-Überlauf und T ein bereits laufender TX-Dienst. Basis-PWM enthält keines der vier Zusatzereignisse. Einfache PWM erlaubt höchstens eines aus Heizrahmen, Kompensation oder Tasten. PWM ohne ADC erlaubt auch die erreichbaren Kombinationen dieser drei Ereignisse. Eine ADC-Veröffentlichung ist in diesen Tabellen ausgeschlossen.
+
+### Ergebnisse für das gemeinsame RF2000-Bild
+
+Alle Zeiten zählen ab Ende des ersten Bytes. Die letzte Spalte nennt die späteste RX-Rückkehr, falls die ganze angegebene Folge eintritt.
+
+| Anfang und Bedingungen | Konkurrenz | Kosten | Obergrenzen der UDR-Lesungen in Takten | Letzte Rückkehr |
+|---|---|---:|---|---:|
+| Abweisung | Einfache PWM | 510 | 1.257 / 1.550 / 2.335 / 2.615 / 2.908 | 2.961 |
+| Abweisung | A | 262 | 1.009 / 1.302 / 2.087 / 2.367 | 2.420 |
+| Abweisung, Flag frei | PWM ohne ADC | 578 | 1.137 / 1.445 / 2.403 / 2.683 / 2.976 | 3.029 |
+| Abweisung, Flag frei, X/E | A und O | 349 | 1.130 / 1.703 / 2.045 / 2.325 | 2.378 |
+| Abweisung, Flag frei, X/E | Basis-PWM und O | 411 | 1.192 / 1.765 / 2.107 / 2.387 | 2.440 |
+| E-Rest | PWM ohne ADC | 578 | 978 / 1.253 / 2.211 / 2.309 | 2.362 |
+| Fortgesetzter E-Rest | PWM ohne ADC und O | 665 | 1.187 / 1.279 / 1.371 | 1.424 |
+| Fortgesetzter E-Rest | Einfache PWM, O und T | 687 | 1.215 / 1.307 / 1.964 / 2.056 | 2.109 |
+
+Für die erste Zeile gilt auf RF1000 eine Obergrenze von 1.256, auf RF2000 und v2 mit zwei Hotends von 1.270 Takten. Alle acht Fallgruppen bestehen auf allen vier Bildern. Die Namen der Prüffälle und die Eingaben stehen im [Diagnosezweig](https://github.com/Nibbels/Repetier-Firmware/blob/c93d62068270aed8bde2d26b3b00f3a6a089693b/research/task0032-ports/README.md#uart-chains-during-e-retries).
+
+### Bereits belegter Empfangspuffer
+
+Hier startet die Uhr **am Ende des zweiten Bytes**. Ein älteres Byte ist noch ungelesen. Ein eingeschobener Dienst unterbricht gerade den jeweiligen Timer1-Aufruf. Bis zum Ende der Folge gibt es außer RX und den zulässigen Timer1-Aufrufen keine weitere Konkurrenz. Das erste Byte muss vor Takt 640 und das zweite vor Takt 1.280 gelesen sein. Der laufende Dienst muss inklusive seiner Rückkehr spätestens nach den folgenden Restzeiten fertig werden.
+
+| Unterbrochener Aufruf | Höchstens verbleibende Takte auf allen vier Bildern |
+|---|---:|
+| Abweisung, altes Flag möglich | 86 |
+| Abweisung, Flag frei | 298 |
+| E-Rest, altes Flag möglich | 278 |
+
+Im ersten Fall belegen Timer1 und Hauptprogramm zusammen höchstens 520 Takte bis zur RX-Auswahl. Mit 86 Takten Rest und 33 Takten bis zum Lesen sind das 639. Bei einer einfachen PWM mit bis zu 510 Takten auf dem Einzelprofil genügen also 424 bereits verstrichene Takte. Es folgt daraus keine Aussage, dass die PWM beim zweiten Byte immer so weit ist. Der Test versagt an jeder berechneten Grenze mit einem zusätzlichen Takt. Das zeigt, wo die Abschätzung endet. Es belegt keinen tatsächlichen Byteverlust.
+
+### Wie die Zeitgrenze entsteht
+
+1. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/c93d62068270aed8bde2d26b3b00f3a6a089693b/research/task0032-ports/intervals.py) verwendet dieselben Timer1-Graphen wie die Timer0-Rechnung. Für PWM berechnet er die Ereigniskombinationen mit einem eventuell schon gesetzten TOV3 und höchstens einem weiteren Überlauf. Die spezifische Obergrenze über alle PWM-Ereignisse einschließlich ADC beträgt im Einzelbild 1.104 Takte. Für die Timer0-Prüfung bleiben die bisherigen umfassenderen Kosten bestehen.
+2. Solange RX ansteht, kann Timer1 an einer offenen Stelle nur nach einem anderen Interrupt weiterlaufen. Je Rückkehr wird eine solche Instruktion erlaubt. Am Anfang wird entweder der gesamte noch mögliche Eintritt berechnet oder eine bereits laufende beziehungsweise wiederaufgenommene Instruktion. Jede Rückkehr ins Hauptprogramm bekommt ein eigenes Zeitbudget.
+3. Der geprüfte Weg nach der Timerprobe dauert höchstens 115 Takte inklusive Rückkehr. Der nächste neu gesetzte Vergleich liegt mindestens 128 Takte nach der Probe. Auch mit sechs weiteren Takten kann nur ein altes Flag sofort wieder Timer1 auswählen. Dann erzwingt die gespeicherte Restzeit eine CMP-Fortsetzung. Mit einem dazwischen ausgeführten Dienst bleiben auch reguläre Folgeaufrufe möglich. Eine vollständige neue Abweisung verbraucht mindestens zwei eingeschobene Dienste. Die übrigen erfassten neuen Aufrufe können mit bis zu sieben offenen Instruktionen nicht zurückkehren.
+4. Zum längsten zulässigen Timer1- und Hauptprogrammanteil kommen die Konkurrenzkosten, je 86 Takte für frühere RX-Dienste und 33 Takte bis zur aktuellen Lesung oder 86 bis zur Rückkehr. Für die Lesungen gelten nacheinander die strikten Fristen 1.280, 1.920, 2.560 Takte und so weiter. Die Prüfung bricht ohne Nachweis ab, falls die Folge das errechnete Fenster überschreitet.
+
+**Grenze des Ergebnisses.** Bei der schnellen Abweisung mit möglichem altem Flag reichen die 532 verfügbaren Takte für einen einfachen PWM-Dienst. Die allgemeinere Kombination ohne ADC kann 578 Takte auf dem Einzelbild beanspruchen. Auch A und O zusammen sind mit freiem Flag erst unter der zusätzlichen X/E-Bedingung in dieser Rechnung abgedeckt. Bei fortgesetztem E-Rest mit O und T darf die PWM nicht beliebig lange dauern. Die Gegenprobe mit maximaler ADC-Last schließt die Rechnung nicht.
+
 ## Was aus der Vorschubkorrektur wurde
 
 Der [Hostvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/3491e33410f6ed2cfbcac7c30e6c68c7f134ffbf/research/task0032-ports/pace_study.py) verwendet den echten Planer und die idealisierte Timerbedienung des [bestehenden Replays](../../research/task0044-lookahead/trace_replay.py). Geändert wurden nur temporäre Testkopien. Verglichen werden der bisherige Stand, die [vorschubunabhängige Mindestdauer](Task0032-low-depth.md) mit 1.536 Takten je Primärschritt als Eingang der früheren Formel, eine zusätzliche Schätzung aus dem ersten Nachschubintervall auch bei zwei Einträgen und beides zusammen. Die Zeitschranke ist auf gewöhnliche kurze XY-Hostbewegungen ohne Z bei null oder einem Eintrag begrenzt.
@@ -148,4 +201,4 @@ Bei 16 Schritten, F3600, 4 ms und 80 ms zusätzlich nach jedem zweiten Befehl re
 
 [Anleitung und exakte Einstellungen](https://github.com/Nibbels/Repetier-Firmware/blob/3491e33410f6ed2cfbcac7c30e6c68c7f134ffbf/research/task0032-ports/README.md#low-supply-at-98-mms) im vorhandenen Diagnosezweig. [Archiviertes Arduino-Paket aus #2988](Task0032-p0-ownership.md#gemeinsames-einzelprofil-am-26-dezember-2026) von `ce532c78757fd675aa8905cb166600bee2ee52e3`, SHA-256 `d54c0c85719cac0ee9d306e1fd1dc7a2a3d04f938aa0f8cca69046e920d152ef`. ELF-SHA-256 des Einzelprofils `4d9df1aa1ee7299bbb3ae03a7d720a0e7e2b521ce3cb51d8ba35f0f36a251cdb`. [Beobachter](https://github.com/Nibbels/Repetier-Firmware/tree/0e71ea8a15103c89ce9c47b9260db9541e0947a2). Die [16 ELF- und HEX-Vergleiche zu #2989](Task0032-ack-phase.md#integrationsnachweis-vom-26-dezember-2026) gelten weiter. Zusätzlich liefen die bisherigen 5.760 Paketphasen und 13 Komplettprotokolle erneut durch den Auswerter. Keine neue Firmware, keine neue Freigabe und kein neues Abnahmeartefakt.
 
-Nächster Schritt ist der gemeinsame UART-Nachweis für den eben abgegrenzten Timer1-Pfad einschließlich der 512er-Wiederholungen. Zuerst das Fenster vom zweiten dicht folgenden Byte bis zur UDR-Lesung mit dem möglichen Timer1-Rücksprung und einer verzögerten PWM-Bedienung verbinden. Die engsten gemessenen 59 Takte sind keine allgemeine Untergrenze. Für die gemeinsame Rechnung fehlen weiter UART und Vordergrund über beliebige zulässige Zeitfenster, Kalibrierungs- und Besitzerwechsel, die übrige Bewegungsdomäne und die abschließende unabhängige Prüfung. [H1 bis H4](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) bleiben offen.
+Als Nächstes die tatsächliche Restlaufzeit des PWM-Dienstes bei belegtem FIFO mit Timer1 und den Sperrzeiten des Hauptprogramms verbinden. Insbesondere fehlen die gemeinsame ADC-Veröffentlichung und längere Vordergrundsperren. Die engsten gemessenen 59 Takte sind keine allgemeine Untergrenze. Für die gemeinsame Rechnung fehlen weiter UART und Vordergrund über beliebige zulässige Zeitfenster, Kalibrierungs- und Besitzerwechsel, die übrige Bewegungsdomäne und die abschließende unabhängige Prüfung. [H1 bis H4](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) bleiben offen.
