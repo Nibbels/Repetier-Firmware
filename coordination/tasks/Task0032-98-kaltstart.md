@@ -1,6 +1,8 @@
 # Task0032 · RF2000 Single vor dem ersten Kaltstart
 
-Stand 26. Dezember 2026. Der Eigentümer hat für den ersten Versuch den luftgekühlten RF2000 mit einem Vulcano-Hotend, Lüfter an X44 und späterem Betrieb über Repetier-Server gewählt. Alle bisherigen Versuche liefen ohne Drucker. Es gab keinen Flashvorgang am Gerät und keine Änderung der Produktionsfirmware. Der Entwicklungsstand enthält sämtliche Heiz- und Bewegungsfunktionen. Der geplante Kaltstart umfasst nur Identifikation, Anzeige, Messwerte und Prüfung der Startmeldungen. Eine Freigabe für Betrieb oder Veröffentlichung bleibt offen.
+**Historischer Vergleich.** Dieses Paket wurde nach der Korrektur der seriellen Startfolge durch den [neu geprüften Standardstand](Task0032-98-start.md) abgelöst. #2989 nicht mehr für den Geräteversuch verwenden.
+
+Stand der damaligen Prüfung am 26. Dezember 2026. Der Eigentümer hat für den ersten Versuch den luftgekühlten RF2000 mit einem Vulcano-Hotend, Lüfter an X44 und späterem Betrieb über Repetier-Server gewählt. Alle bisherigen Versuche liefen ohne Drucker. Es gab keinen Flashvorgang am Gerät und keine Änderung der Produktionsfirmware. Der Entwicklungsstand enthält sämtliche Heiz- und Bewegungsfunktionen. Der geplante Kaltstart umfasst nur Identifikation, Anzeige, Messwerte und Prüfung der Startmeldungen. Eine Freigabe für Betrieb oder Veröffentlichung bleibt offen.
 
 ## Welches Programm wurde geprüft?
 
