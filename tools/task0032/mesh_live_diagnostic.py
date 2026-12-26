@@ -47,11 +47,14 @@ def main():
     p.add_argument('--active-cmp',choices=('down','partial-up'),help='one explicitly declared active CMP case')
     p.add_argument('--cmp-pair',action='store_true',help='one continuous DOWN/UP active CMP pair')
     p.add_argument('--powered',action='store_true',help='one explicitly declared positive heater case')
+    p.add_argument('--accessory',choices=('X19 On','X44 Auto'),help='single-tool panel setting for --powered')
     p.add_argument('--short-reserve',type=int,choices=(4,6,7,8),help='one explicitly declared short queue tail case')
     p.add_argument('--powered-fault',choices=('M112','sticky-FE'),help='terminal admission with actual positive heater')
     p.add_argument('--fault',choices=('M112','sticky-FE'),help='one explicitly declared terminal admission case')
     p.add_argument('--control-order',choices=('early','late'),default='early')
     a=p.parse_args()
+    if a.accessory and (not a.powered or a.board!='RF2000-X44'):
+        p.error('--accessory requires --powered on the RF2000 single-tool build')
     if sum(v is not None for v in (a.credit,a.fault,a.measured,a.active_cmp,a.powered_fault,a.short_reserve))+int(a.powered)+int(a.cmp_pair)>1:p.error('choose at most one mesh case')
     # Do not publish a stale successful diagnostic when rerun fails.
     a.out.unlink(missing_ok=True)
@@ -86,7 +89,7 @@ def main():
             a.out.write_text(json.dumps(rows))
             return
         if a.powered:
-            rows=replay_powered(mod,img,bi,bt,a.control_order)
+            rows=replay_powered(mod,img,bi,bt,a.control_order,accessory=a.accessory)
             a.out.write_text(json.dumps(rows))
             return
         if a.cmp_pair:

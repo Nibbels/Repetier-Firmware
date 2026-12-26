@@ -97,7 +97,7 @@ List of placeholder:
 %of : flow multiplier
 %o0..9 : Output level extruder 0..9 is % including %sign
 %ob : Output level heated bed
-%oc : X45 mode, Off/Auto 50°C+/On
+%oc : X45 mode, Off/Auto/On
 %%% : The % char
 %x0 : X position
 %x1 : Y position
@@ -155,10 +155,11 @@ List of placeholder:
 
 // RF specific:
 %s1 : current value of the strain gauge
-%lo : light state
+%lo : RGB light state
+%l9 : X19 mode, Off/Auto/On
 %ou : 230V output on/off
-%ol : FET1 output on/off
-%on : FET2 output on/off
+%ol : X42 mode, Off/Auto/On
+%on : X44 mode, Off/Auto/On
 %z0 : Z Offset
 %zs : Z-Schraube korrektur mm
 %zS : Z-Schraube korrektur Umdrehungen
@@ -375,38 +376,46 @@ UI_MENU_CHANGEACTION(ui_menu_speedmultiply,UI_TEXT_SPEED_MULTIPLY,UI_ACTION_FEED
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output, UI_TEXT_230V_OUTPUT, UI_ACTION_230V_OUTPUT)
-#define OUTPUT_230V_ENTRY &ui_menu_toggle_230V_output,
-#else
-#define OUTPUT_230V_ENTRY
-#endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-
 UI_MENU_ACTIONCOMMAND(ui_menu_light_mode, UI_TEXT_LIGHTS_ONOFF, UI_ACTION_LIGHTS_ONOFF)
+#define OUTPUT_FIXED_ENTRIES &ui_menu_toggle_230V_output, &ui_menu_light_mode,
+#else
+#define OUTPUT_FIXED_ENTRIES
+#endif // RF2000 family
+
+#if X19_IS_ACCESSORY
+UI_MENU_ACTIONCOMMAND(ui_menu_x19, UI_TEXT_X19_OUTPUT, UI_ACTION_X19_OUTPUT)
+#define OUTPUT_X19_ENTRY &ui_menu_x19,
+#else
+#define OUTPUT_X19_ENTRY
+#endif
 
 #if FET1_IS_ACCESSORY
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET1_output, UI_TEXT_FET1_OUTPUT, UI_ACTION_FET1_OUTPUT)
-#define OUTPUT_FET1_ENTRY , &ui_menu_toggle_FET1_output
+#define OUTPUT_FET1_ENTRY &ui_menu_toggle_FET1_output,
 #else
 #define OUTPUT_FET1_ENTRY
 #endif // FET1 accessory output
 
 #if FET2_IS_ACCESSORY
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET2_output, UI_TEXT_FET2_OUTPUT, UI_ACTION_FET2_OUTPUT)
-#define OUTPUT_FET2_ENTRY , &ui_menu_toggle_FET2_output
+#define OUTPUT_FET2_ENTRY &ui_menu_toggle_FET2_output,
 #else
 #define OUTPUT_FET2_ENTRY
 #endif // FET2 accessory output
 
 #if X45_IS_CASE_FAN
 UI_MENU_ACTIONCOMMAND(ui_menu_case_fan, UI_TEXT_CASE_FAN, UI_ACTION_CASE_FAN)
-#define OUTPUT_CASE_FAN_ENTRY , &ui_menu_case_fan
+#define OUTPUT_CASE_FAN_ENTRY &ui_menu_case_fan,
 #else
 #define OUTPUT_CASE_FAN_ENTRY
 #endif // X45 case fan
 
 UI_MENU_ACTION4(ui_menu_restart_ack, UI_ACTION_RF_RESET_ACK, UI_TEXT_RESET_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
 UI_MENU_LINK(ui_menu_restart,UI_TEXT_RESET,ui_menu_restart_ack)
-#define UI_MENU_PORTS {OUTPUT_230V_ENTRY &ui_menu_light_mode OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY OUTPUT_CASE_FAN_ENTRY}
+#if X19_IS_ACCESSORY || X45_IS_CASE_FAN
+#define UI_MENU_PORTS {OUTPUT_FIXED_ENTRIES OUTPUT_X19_ENTRY OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY OUTPUT_CASE_FAN_ENTRY}
 UI_MENU(ui_menu_ports,UI_MENU_PORTS)
+#endif
 /** \brief Fan menu */
 
 UI_MENU_CHANGEACTION(ui_menu_fan_fanspeed, UI_TEXT_ACTION_FANSPEED, UI_ACTION_FANSPEED)
@@ -624,11 +633,16 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_eeprom_recovery, "EEPROM check", UI_ACTION_
 #define UI_MENU_MAINTENANCE_SETTINGS {&ui_menu_restore_defaults, &ui_menu_eeprom_recovery}
 UI_MENU(ui_menu_maintenance_settings, UI_MENU_MAINTENANCE_SETTINGS)
 UI_MENU_LINK_FILTER(ui_menu_conf_maintenance, "Maintenance", ui_menu_maintenance_settings, 0, MENU_MODE_BUSY)
+#if X19_IS_ACCESSORY || X45_IS_CASE_FAN
 UI_MENU_LINK(ui_menu_main_ports, UI_TEXT_PORTS, ui_menu_ports)
+#define UI_PORTS_LINK &ui_menu_main_ports,
+#else
+#define UI_PORTS_LINK
+#endif
 
 #define UI_MENU_CONFIGURATION {&ui_menu_conf_calibration, &ui_menu_conf_dms, &ui_menu_conf_pid, \
     &ui_menu_conf_motor, &ui_menu_conf_accel, &ui_menu_conf_feed, UI_MENU_CONFIGURATION_FAN_COND \
-    &ui_menu_main_ports, &ui_menu_conf_idle, &ui_menu_conf_maintenance}
+    UI_PORTS_LINK &ui_menu_conf_idle, &ui_menu_conf_maintenance}
 UI_MENU(ui_menu_configuration,UI_MENU_CONFIGURATION)
 /** \brief Main menu */
 UI_MENU_LINK_FILTER(ui_menu_main2, UI_TEXT_POSITION, ui_menu_positions, 0, MENU_MODE_BUSY)

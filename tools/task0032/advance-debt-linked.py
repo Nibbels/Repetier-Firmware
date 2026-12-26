@@ -605,6 +605,13 @@ def replay_board(task):
     mesh_powered=replay_powered(mod,img,board_irq,rx_transport,'early')
     if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_powered):
         mesh_powered.extend(replay_powered(mod,img,board_irq,rx_transport,'late'))
+    if board=='RF2000-X44':
+        # The same single-tool ELF, with only the operator setting changed.
+        for accessory in ('X19 On','X44 Auto'):
+            early=replay_powered(mod,img,board_irq,rx_transport,accessory=accessory)
+            mesh_powered.extend(early)
+            if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
+                mesh_powered.extend(replay_powered(mod,img,board_irq,rx_transport,'late',accessory=accessory))
     from mesh_fault_linked import replay_fault_case
     mesh_fault=[];mesh_powered_fault=[]
     for powered,rows in ((False,mesh_fault),(True,mesh_powered_fault)):

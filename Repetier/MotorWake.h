@@ -47,7 +47,8 @@ public:
         return (requested & ready_) == requested;
     }
     Mask readyMask() const { return ready_; }
-    Mask awakeMask() const { return awake_; }
+    // Single-byte observation from the foreground temperature service.
+    Mask awakeMask() const volatile { return awake_; }
     // Clear the cached wake state only; this does not operate the GPIOs.
     void reset() { ready_ = awake_ = 0; assertedAt_ = 0; }
 private:

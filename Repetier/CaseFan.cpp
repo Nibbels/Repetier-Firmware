@@ -19,35 +19,46 @@
 #include "Extruder.h"
 #include "CaseFan.h"
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+#include "AccessoryOutputs.h"
+#include "MotorWake.h"
+
 namespace CaseFan {
 
+bool coolingRequested() {
+    // Includes holding torque and the wake interval. A queued move alone
+    // has not yet asserted the driver's SLEEPn input.
+    if (motorWake.awakeMask()) return true;
+    const millis_t now = HAL::timeInMilliseconds();
+    for (uint8_t i = 0; i < NUM_TEMPERATURE_LOOPS; ++i) {
+        const auto* heater = tempController[i];
+        // An unknown reading (including NaN) cannot establish a cold machine.
+        if (heater->sensorType && (!heater->displayReadingFresh(now)
+            || !(heater->currentTemperatureC <= CASE_FAN_ON_TEMPERATURE))) return true;
+    }
+    return false;
+}
+
+#if X45_IS_CASE_FAN
 namespace {
 Mode selected = Mode::Auto;
 }
 
 Mode mode() { return selected; }
-
 void restoreMode(Mode mode) { selected = mode; }
+#endif
 
 void service() {
-    // Fault cooling outranks the saved operator choice. Unknown enabled
-    // sensor readings in Auto are not evidence that every heater is cold.
-    bool on = ThermalEmergency::faultLedger().active() || selected == Mode::On;
-    if (!on && selected == Mode::Auto) {
-        const millis_t now = HAL::timeInMilliseconds();
-        for (uint8_t i = 0; i < NUM_TEMPERATURE_LOOPS; ++i) {
-            const auto* heater = tempController[i];
-            if (heater->sensorType &&
-                (!heater->displayReadingFresh(now) || !(heater->currentTemperatureC < CASE_FAN_ON_TEMPERATURE))) {
-                on = true;
-                break;
-            }
-        }
-    }
+    const bool cooling = coolingRequested();
+    AccessoryOutputs::applyAuto(cooling);
+#if X45_IS_CASE_FAN
+    // Only the case fan has a forced-on override when explicitly off.
+    const bool on = ThermalEmergency::faultLedger().active() || selected == Mode::On
+        || (selected == Mode::Auto && cooling);
     Gpio::Pin<X45_PIN>::write(on);
+#endif
 }
 
+#if X45_IS_CASE_FAN
 void setMode(Mode mode) {
     restoreMode(mode);
     service();
@@ -59,9 +70,7 @@ void initialize() {
 }
 
 void cutForReset() {
-    // The terminal reset owner has stopped the PWM and motion timers.
     Gpio::Pin<X45_PIN>::low();
 }
-
-} // namespace CaseFan
 #endif
+} // namespace CaseFan

@@ -127,7 +127,7 @@ def run(source, out, extract_only):
         binary = out / board
         flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + board.split("-")[0]]
         if board.endswith("-X44"):
-            flags += ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]
+            flags += ["-DNUM_EXTRUDER=1"]
         command = [*compiler, "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                    "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
                    "-I", str(source / "Repetier"), "-I", str(out), *flags, str(harness), "-o", str(binary)]

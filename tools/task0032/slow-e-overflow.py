@@ -79,7 +79,8 @@ PINS = {
     # A settled, active pure-E plateau excludes this branch. Segment
     # handoff and idle corrections stay outside this induction. Account
     # for the new linked paths in the whole-vector analysis.
-    "HAL.cpp": "65b780caf7ef1513b1db177bbc6a3483d959b584",
+    # Only the trailing X19 connector diagnostic changed. Timer code is identical.
+    "HAL.cpp": "58716431533db41329676a9efc81d31303833abd",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.

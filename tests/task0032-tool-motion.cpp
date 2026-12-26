@@ -14,6 +14,7 @@
 #include <vector>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "AccessoryOutputs.h"
 #include "Eeprom.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneSession.h"
@@ -617,6 +618,7 @@ namespace BedMesh {bool setManualOffset(int32_t){assert(false);return false;}}
 namespace AccessoryOutputs {
     void initializeBoardOutputs(){assert(false);}
     void initializeCaseLight(){assert(false);}
+    void set(Output,char){assert(false);}
 }
 TemperatureController& controller(uint8_t){assert(false);return heatedBedController;}
 unsigned loadedBlocks=0;

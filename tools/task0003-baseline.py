@@ -22,7 +22,8 @@ TARGETS = {
     "RF1000": ["DEVICE_TYPE_RF1000"],
     "RF2000": ["DEVICE_TYPE_RF2000"],
     "RF2000v2": ["DEVICE_TYPE_RF2000v2"],
-    "RF2000-X44": ["DEVICE_TYPE_RF2000", "NUM_EXTRUDER=1", "EXT0_EXTRUDER_COOLER_PIN=X44_PIN"],
+    # Historical CI key. Both single-hotend machines select cooling via Ports.
+    "RF2000-X44": ["DEVICE_TYPE_RF2000", "NUM_EXTRUDER=1"],
 }
 
 

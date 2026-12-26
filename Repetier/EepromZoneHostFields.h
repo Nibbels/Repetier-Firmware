@@ -99,13 +99,14 @@
     // X24 carrier and duty endpoints are panel-only settings.
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+    EEPROM_HOST_ITEM(address(Field::F_RF_CASE_LIGHT_MODE), Com::tEPRCaseLightsMode, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, FET1_IS_ACCESSORY)
     EEPROM_HOST_ITEM(address(Field::F_RF_FET2_MODE), Com::tEPRFET2Mode, 3, FET2_IS_ACCESSORY)
     // X45 mode is panel-only.
     EEPROM_HOST_ITEM(address(Field::F_RF_FET3_MODE), Com::tEPRFET3Mode, 3, false)
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-    EEPROM_HOST_ITEM(address(Field::F_RF_CASE_LIGHT_MODE), Com::tEPRCaseLightsMode, 3, true)
+    EEPROM_HOST_ITEM(address(Field::F_RF_X19_MODE), Com::tEPRX19Mode, 3, X19_IS_ACCESSORY)
 
 
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_A_BED), zonePreheatABed, 3, true)

@@ -10,6 +10,7 @@ from command_foreground import checked_frames
 from mesh_live_linked import MeshLiveWitness, ReadyAtAddressStart, initial_image, PRESS, MAXIMUM_RATE, SEGMENT_SLOTS, HEADER_ADDRESS, header, transport_terminal_owner
 from nested_e_linked import MotionPathCharge, receiver_bounds, transmitter_bounds, trial
 from printline_layout import QUEUE_METADATA
+from twi_peripheral import SCL_CYCLES
 from usart_rx import UsartRx
 from usart_tx import replay_store_orders
 
@@ -42,12 +43,16 @@ def verify_header_program(ee, write_stop, polls, now, require_pending):
     assert bytes(program['data'])==data and write_stop==program['stopCycle']
     ready=program['readyCycle']
     assert ready==write_stop+80000
-    assert polls and all(not p['transmitted'] for p in polls)
+    # ReadyAtAddressStart samples SLA+W, after the separate START and its ISR.
+    # A busy chip at START can already be ready before the address clocks.
+    assert polls and all(not p['transmitted'] and
+        write_stop < p['startWrite'] < p['addressStart'] and
+        p['addressStart'] + 9*SCL_CYCLES < p['stopComplete'] <= now for p in polls)
     ack=polls[-1]['addressAccepted']
     nacks=polls[:-1] if ack else polls
-    assert nacks and all(not p['addressAccepted'] and p['startWrite']<ready for p in nacks)
+    assert nacks and all(not p['addressAccepted'] and p['addressStart']<ready for p in nacks)
     if ack:
-        assert ready<=polls[-1]['startWrite']
+        assert ready<=polls[-1]['addressStart']
     expected=bytearray(initial_image())
     expected[HEADER_ADDRESS:HEADER_ADDRESS+len(data)]=data
     pending=now<ready
@@ -64,6 +69,7 @@ def verify_header_program(ee, write_stop, polls, now, require_pending):
     assert completed.memory==expected
     return dict(stopCycle=write_stop,lastPollStop=polls[-1]['stopComplete'],
                 readyCycle=ready,nacks=len(nacks),programPending=pending,
+                lastPollStart=polls[-1]['startWrite'],lastPollAddress=polls[-1]['addressStart'],
                 finalPollAck=ack,unchangedRam=True,completedCopyVerified=pending,
                 committedImageVerified=not pending,requiredPending=require_pending)
 

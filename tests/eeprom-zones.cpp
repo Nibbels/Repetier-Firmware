@@ -20,6 +20,7 @@ struct Memory {
         for(uint16_t p=Base;p<End;++p) bytes[p]=0xff;
         // A retired slot may contain arbitrary old data. Power cuts and
         // initialization must preserve every byte, not normalize it.
+        for(uint16_t p=0x0A60;p<0x0A80;++p) bytes[p]=uint8_t(p*11U+5U);
         for(uint16_t p=0x0AC0;p<0x0AE0;++p) bytes[p]=uint8_t(p*13U+7U);
     }
     uint8_t read(uint16_t pos) {
@@ -60,7 +61,7 @@ static void assertOutside(const Memory& a,const Memory& b) {
     for(unsigned p=0;p<a.bytes.size();++p) {
         if(p<Base || p>=End || blockOf(p)>Last)
             assert(a.bytes[p]==b.bytes[p]);
-        if(p>=address(1) && p<address(Last+1)
+        if(blockOf(p)>=1 && blockOf(p)<=Last
            && (p-address(blockOf(p)))>=unsigned(PayloadOffset+length(blockOf(p))))
             assert(a.bytes[p]==b.bytes[p]);
     }
@@ -174,6 +175,7 @@ int main() {
     {Field::F_RF_MOD_WOBBLE_FIX_AMPX, 2},
     {Field::F_RF_MOD_WOBBLE_FIX_AMPY1, 2},
     {Field::F_RF_MOD_WOBBLE_FIX_AMPY2, 2},
+    {Field::F_RF_X19_MODE, 1},
     {Field::F_RF_CASE_LIGHT_MODE, 1},
     {Field::F_RF_FET1_MODE, 1},
     {Field::F_RF_FET2_MODE, 1},
@@ -184,6 +186,9 @@ int main() {
     {Field::F_MOTOR_IDLE_QUANTA, 1},
     {Field::F_HEAT_IDLE_QUANTA, 1},
     };
+    assert(address(Ports)==0x0AE0 && length(Ports)==5);
+    for(uint16_t p=0x0A60;p<0x0A80;++p)assert(blockOf(p)>Last && !fieldWidth(p));
+    for(uint8_t id=0;id<=Last;++id)assert(blockOf(address(id))==id);
     bool occupied[1024]={};unsigned payload=0;
     for(const auto& f:fields) {
         const uint16_t start=address(f.field);const uint8_t id=blockOf(start);
@@ -194,7 +199,7 @@ int main() {
         }
     }
     // Independent compact-layout inventory, with only fitted calibration fields.
-    assert(payload==(NUM_EXTRUDER==1?241:249) && sizeof(fields)/sizeof(fields[0])==(NUM_EXTRUDER==1?88:90));
+    assert(payload==(NUM_EXTRUDER==1?242:250) && sizeof(fields)/sizeof(fields[0])==(NUM_EXTRUDER==1?89:91));
     assert(length(SenseOffset)==7 && fieldWidth(0x09C7)==0 && fieldWidth(0x09C8)==0 && fieldWidth(0x09C9)==0);
     assert(fieldWidth(0x0823)==4 && fieldWidth(0x0827)==1);
     assert(length(Geometry)==21 && address(Field::F_RF_MICRO_STEPS_XY)==0x0827);
@@ -227,6 +232,8 @@ int main() {
         uint8_t old=actual;
         if(pos>=0x0827 && pos<=0x083B)
             old=pos==0x083B ? 1 : (pos-0x0827)%4==0 ? 4 : 0;
+        if(pos>=0x0A63 && pos<=0x0A66)old=1; // historical lighting record
+        if(pos>=0x0AE3 && pos<=0x0AE7)old=0;
         if(pos==0x09C9)old=1; // historical Digit CMP
         widthDigest=(widthDigest^old)*16777619UL;
     }
@@ -260,7 +267,7 @@ int main() {
             assert(old || fresh);
         }
         if(done) assert(c==90 && !i.invalid && !i.uncertain && i.clean);
-        assert(sameBlock(s,Lighting,factory));
+        assert(sameBlock(s,Ports,factory));
     });
     Memory low=good;Store l(low,Profile);assert(l.commit(blockBit(BedSafety),changed));assert(cutoff(l)==90);
     // A single flipped bit anywhere in the defined KiB never raises the
@@ -271,12 +278,12 @@ int main() {
     }
     // Master alone cannot see a changed data byte; inspect must recompute
     // the actual block CRCs before use.
-    Memory local=low;local.bytes[address(Lighting)+PayloadOffset]^=1;
+    Memory local=low;local.bytes[address(Ports)+PayloadOffset]^=1;
     Store ls(local,Profile);auto i=ls.inspect();
-    assert(i.masterValid && i.invalid==blockBit(Lighting) && i.eligible(BedSafety));
-    cuts(local,[&](Store& s){return s.repair(blockBit(Lighting),factory);},[&](Memory& m,bool done){
+    assert(i.masterValid && i.invalid==blockBit(Ports) && i.eligible(BedSafety));
+    cuts(local,[&](Store& s){return s.repair(blockBit(Ports),factory);},[&](Memory& m,bool done){
         Store s(m,Profile);const auto st=s.inspect();assert(cutoff(s)<=90);
-        if(done) assert(st.clean && st.masterValid && !st.invalid && (st.alerts&blockBit(Lighting)) && cutoff(s)==90);
+        if(done) assert(st.clean && st.masterValid && !st.invalid && (st.alerts&blockBit(Ports)) && cutoff(s)==90);
     });
     Memory bad=low;bad.bytes[address(BedSafety)+PayloadOffset]^=1;Store bs(bad,Profile);
     assert(!bs.commit(blockBit(BedSafety),factory));assert(cutoff(bs)==0);

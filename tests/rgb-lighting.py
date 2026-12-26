@@ -46,13 +46,7 @@ checks=r'''
 using namespace Lighting;
 static void check(Color c) {
     set(c);
-#if HOTEND_COOLER_USES_PIN(X19_PIN)
     assert(!writes[X19_PIN] && !output[X19_PIN]);
-#elif defined(X43_R_PIN)
-    assert(level[X19_PIN]==bool(c.r && c.r==c.g && c.g==c.b));
-#else
-    assert(level[X19_PIN]==bool(c.r||c.g||c.b));
-#endif
 #ifdef X43_R_PIN
     const uint8_t channels[]={c.r,c.g,c.b};
     const uint8_t pins[]={PH3,PH4,PH5};
@@ -73,7 +67,7 @@ int main() {
 #ifdef X43_R_PIN
     assert(available());
 #else
-    assert(available()==!HOTEND_COOLER_USES_PIN(X19_PIN));
+    assert(!available());
 #endif
     check(Black);check(White);check({255,0,0});
     for(unsigned i=0;i<256;++i)check({uint8_t(i),uint8_t(255-i),uint8_t(i^0x55)});
@@ -82,9 +76,8 @@ int main() {
 #ifdef X43_R_PIN
         assert(bool(PORTH.bits&(1<<PH3))==bool(now&512u));
         assert(!(PORTH.bits&((1<<PH4)|(1<<PH5))) && (PORTH.bits&0xC7)==0xC7);
-#elif !HOTEND_COOLER_USES_PIN(X19_PIN)
-        assert(level[X19_PIN]==bool(now&512u));
 #endif
+        assert(!writes[X19_PIN]);
     }
     check({255,125,10});
 #ifdef X43_R_PIN
@@ -96,15 +89,12 @@ int main() {
     assert((PORTH.bits & 0xC7)==0xC7 && !irq);
     irq=true;
 #endif
-#if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    assert(!level[X19_PIN]);
-#else
-    assert(!writes[X19_PIN]);
-#endif
+    assert(!writes[X19_PIN] && !output[X19_PIN]);
     initialize();check(Black);
 }
 '''
 variants=[
+["-DMOTHERBOARD=DEVICE_TYPE_RF2000","-DNUM_EXTRUDER=1"],
 ["-DMOTHERBOARD=DEVICE_TYPE_RF1000"],
 ["-DMOTHERBOARD=DEVICE_TYPE_RF2000"],
 ["-DMOTHERBOARD=DEVICE_TYPE_RF2000v2"],

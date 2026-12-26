@@ -324,6 +324,13 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
         case 'l': {
             if (c2 == 'o')
                 addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight) ? ui_text_on : ui_text_off);
+#if X19_IS_ACCESSORY
+            if (c2 == '9') {
+                const auto mode = static_cast<CaseFan::Mode>(AccessoryOutputs::state(AccessoryOutputs::Output::X19));
+                addStringP(mode == CaseFan::Mode::Auto ? PSTR("Auto") :
+                           mode == CaseFan::Mode::On ? ui_text_on : ui_text_off);
+            }
+#endif
             break;
         }
 
@@ -410,23 +417,14 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 break;
             }
 
-            if (c2 == 'l') {
-                addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::Fet1) ? ui_text_on : ui_text_off); // %ol : FET 1 X42 output on/off
+            if (c2 == 'l' || c2 == 'n' || c2 == 'c') {
+                const auto mode = c2 == 'c' ? CaseFan::mode() :
+                    static_cast<CaseFan::Mode>(AccessoryOutputs::state(c2 == 'l'
+                        ? AccessoryOutputs::Output::Fet1 : AccessoryOutputs::Output::Fet2));
+                addStringP(mode == CaseFan::Mode::Auto ? PSTR("Auto") :
+                           mode == CaseFan::Mode::On ? ui_text_on : ui_text_off);
                 break;
             }
-
-            if (c2 == 'n') {
-                addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::Fet2) ? ui_text_on : ui_text_off); // %on : FET 2 X44 output on/off
-                break;
-            }
-#if X45_IS_CASE_FAN
-            if (c2 == 'c') {
-                const auto mode = CaseFan::mode();
-                addStringP(mode == CaseFan::Mode::Auto ? PSTR("Auto 50\002C+") :
-                           mode == CaseFan::Mode::On ? ui_text_on : ui_text_off); // %oc : X45 mode
-                break;
-            }
-#endif // X45 case fan
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
             // Only configured hotends and the bed are heater fields.

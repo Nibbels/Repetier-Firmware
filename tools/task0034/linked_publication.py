@@ -10,10 +10,10 @@ from linked_response import absolute, direct_writes, symbol, word
 # First check, snapshot, grant, WDI edges, rising heater writes, full and
 # successful snapshot times, successful grant and last HIGH (clocks).
 PATHS = {
-    'RF1000': (0xe996,0xe9c6,0xeab6, (0xe38e,0xe392), (0xe494,0xe4aa), 479,333,661,189),
-    'RF2000': (0x283dc,0x2840c,0x28506, (0x27d9a,0x27d9e), (0x27ea4,0x27eba,0x27eca), 710,487,829,227),
-    'RF2000v2': (0x139dc,0x13a0c,0x13b06, (0x1339a,0x1339e), (0x134a4,0x134ba,0x134ca), 710,487,829,227),
-    'RF2000-X44': (0x132da,0x1330a,0x13404, (0x12cb0,0x12cb4), (0x12dba,0x12dc8), 557,385,719,176),
+    'RF1000': (0x24c16,0x24c46,0x24d36, (0x2460e,0x24612), (0x24714,0x2472a), 479,333,661,189),
+    'RF2000': (0x28c3a,0x28c6a,0x28d64, (0x285f8,0x285fc), (0x28702,0x28718,0x28728), 710,487,829,227),
+    'RF2000v2': (0xf6f8,0xf728,0xf822, (0xf0b6,0xf0ba), (0xf1c0,0xf1d6,0xf1e6), 710,487,829,227),
+    'RF2000-X44': (0x12a3c,0x12a6c,0x12b66, (0x1243a,0x1243e), (0x12542,0x12550), 557,385,719,176),
 }
 
 
@@ -142,7 +142,8 @@ def verify(board, row, code, symbols, ins, entries):
     single_entry(vp-8, vp+18)
     check(vp+16, 0x2388)
     branch = vp+18
-    if board == 'RF1000':
+    # Both single-tool vectors reach the zero frame with a forward BREQ.
+    if board in ('RF1000','RF2000-X44'):
         w = word(code, branch)
         assert w & 0xfe07 == 0xf001
         zero = branch+2+2*((w >> 3) & 63)

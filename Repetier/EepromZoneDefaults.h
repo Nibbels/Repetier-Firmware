@@ -220,18 +220,14 @@ public:
             X(F_RF_MOD_WOBBLE_FIX_AMPY2,0)
         EEPROM_FACTORY_RECORD(Wobble,EEPROM_FACTORY_Wobble)
 #undef EEPROM_FACTORY_Wobble
-        case Lighting: {
-            w.u8(Field::F_RF_CASE_LIGHT_MODE,CASE_LIGHTS_DEFAULT_ON);
-#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-            w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?FET1_DEFAULT_ON:0);
-            w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?FET2_DEFAULT_ON:0);
-            // X45 factory mode: Auto (0).
-            w.u8(Field::F_RF_FET3_MODE,0);
-#else
-            w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);
-#endif
-            break;
-        }
+#define EEPROM_FACTORY_Ports(X) \
+            X(F_RF_X19_MODE,0) \
+            X(F_RF_FET1_MODE,0) \
+            X(F_RF_FET2_MODE,0) \
+            X(F_RF_FET3_MODE,X45_IS_CASE_FAN ? 2 : 0) \
+            X(F_RF_CASE_LIGHT_MODE,CASE_LIGHTS_DEFAULT_ON)
+        EEPROM_FACTORY_RECORD(Ports,EEPROM_FACTORY_Ports)
+#undef EEPROM_FACTORY_Ports
 #define EEPROM_FACTORY_PartFan(X) \
             X(F_RF_PART_FAN_SPEED,PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) \
             X(F_RF_PART_FAN_PWM_MIN,PART_FAN_PWM_MIN) \

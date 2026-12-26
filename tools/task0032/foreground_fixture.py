@@ -744,12 +744,7 @@ class Foreground:
             controllers.append(row)
         cooler_names=[name for name,addr in c.img.symbols.items() if addr >= 0x800200
                       and ('hotend0CoolerDuty' in name or 'hotend1CoolerDuty' in name)]
-        if c.img.board == 'RF2000-X44':
-            assert cooler_names == [ram_symbol(c.img,'hotend0CoolerDuty')]
-        else:
-            assert not cooler_names, cooler_names
-        coolers=[c.symget(name) for name in cooler_names]
-        assert all(duty == 255 for duty in coolers)
+        assert not cooler_names, cooler_names
         return dict(initialState=c.img.foreground_initial,mainEntry=hex(self.prelude),
             loopHead=hex(self.head),crtReturnPc=hex(self.crt_return),mainStackBytes=0x21ff-self.main_sp,
             queueStrideRegister=self.stride_reg,queueStrideUses=[hex(pc) for pc in self.stride_uses],completedMainRounds=self.rounds,
@@ -763,7 +758,7 @@ class Foreground:
                 commandQueueCount=c.symget(q,1,c.img.sizes[q]-1),ucsr0b=c.mem[0xc1],
                 rxHead=c.mem[self.rx_base+self.rx_size],rxTail=c.mem[self.rx_base+self.rx_size+1],
                 lossFlags=c.symget('UsbSerial::lossFlags_')),
-            temperatureControllers=controllers,coolerPwm=coolers,
+            temperatureControllers=controllers,coolerPwm=[],
             releaseProof=False,scope=('Actual persistent main with conditional warm state; one checked G1 planner append followed by G21/ACK dispatch; no boot, sustained refill or global response proof'
                 if self.planner is not None else 'Actual persistent main with conditional warm state; finite checked G21 parser/ACK/dispatch and comment RX; no boot, planner admission/refill or global response proof'
                 if self.commands is not None else 'Actual persistent main with conditional warm state; finite comment RX and seeded TX consumer; no command/ACK publication, boot or global response proof'

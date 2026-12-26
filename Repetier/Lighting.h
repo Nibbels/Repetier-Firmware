@@ -2,7 +2,7 @@
 #include <stdint.h>
 namespace Lighting {
 // RGB888, independent linear 8-bit intensities, no alpha.
-// Black is off. Monochrome maps nonblack to on.
+// Black is off. Only X43 is owned by this service.
 struct Color { uint8_t r,g,b; };
 constexpr Color Black{0,0,0}, White{255,255,255};
 bool available();

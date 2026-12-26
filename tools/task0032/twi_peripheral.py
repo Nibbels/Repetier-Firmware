@@ -407,6 +407,7 @@ class WarmTwi:
             if self.fault == 'address-nack' and len(self.transactions) == 1:
                 status = 0x48 if self.data & 1 else 0x20
             if self._eeprom_transaction():
+                self.transaction['addressStart'] = now
                 self.transaction['addressAccepted'] = status in (0x18, 0x40)
             self._schedule('address', now, self.byte_cycles, status=status)
         elif self._eeprom_transaction() and self.transaction['addressByte'] & 1 and self.phase in ('address', 'receive'):

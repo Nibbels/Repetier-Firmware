@@ -1416,5 +1416,5 @@ ISR(EXTRUDER_TIMER_VECTOR, __attribute__((flatten))) {
 }
 
 #if !defined X19_PIN || X19_PIN < 0
-#error The case light pin must be defined in case the case light feature shall be used.
-#endif //!defined CASE_LIGHT_PIN || CASE_LIGHT_PIN < 0
+#error The RFx000 board must define the physical X19 connector.
+#endif

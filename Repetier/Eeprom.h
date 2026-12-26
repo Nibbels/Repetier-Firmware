@@ -40,8 +40,7 @@ public:
     static void storeDriveLimit(uint8_t heater, bool maximum, uint8_t value);
     // Semantic persistence entrypoints. Callers never choose addresses.
     static void storeCaseLight(bool on);
-    static void storeFet(uint8_t channel,bool on);
-    static void storeCaseFanMode(uint8_t mode);
+    static void storePortMode(uint8_t channel,uint8_t mode);
     static void storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY);
     static void storeFanDivisor(uint8_t divisor);
     static void storeFanDuty(bool maximum,uint8_t duty);

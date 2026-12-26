@@ -28,11 +28,15 @@
 namespace AccessoryOutputs {
 namespace {
 char states[] = {
-    CASE_LIGHTS_DEFAULT_ON,
+    CASE_LIGHTS_DEFAULT_ON, 0, 0,
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    0, FET1_DEFAULT_ON, FET2_DEFAULT_ON,
+    0, 0,
 #endif
 };
+
+bool portLevel(char mode) {
+    return mode == char(CaseFan::Mode::Auto) ? CaseFan::coolingRequested() : mode != 0;
+}
 }
 
 char state(Output output) {
@@ -43,16 +47,32 @@ void stage(Output output, char value) {
     states[static_cast<uint8_t>(output)] = value;
 }
 
+void applyAuto(bool cooling) {
+#if X19_IS_ACCESSORY
+    if (state(Output::X19) == char(CaseFan::Mode::Auto)) Gpio::Pin<X19_PIN>::write(cooling);
+#endif
+#if FET1_IS_ACCESSORY
+    if (state(Output::Fet1) == char(CaseFan::Mode::Auto)) Gpio::Pin<X42_PIN>::write(cooling);
+#endif
+#if FET2_IS_ACCESSORY
+    if (state(Output::Fet2) == char(CaseFan::Mode::Auto)) Gpio::Pin<X44_PIN>::write(cooling);
+#endif
+    (void)cooling;
+}
+
 void apply(Output output) {
     switch (output) {
+#if X19_IS_ACCESSORY
+    case Output::X19: Gpio::Pin<X19_PIN>::write(portLevel(state(output))); break;
+#endif
     case Output::CaseLight: Lighting::set(state(output) ? Lighting::White : Lighting::Black); break;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     case Output::Mains: Gpio::Pin<OUTPUT_230V_PIN>::write(state(output)); break;
 #if FET1_IS_ACCESSORY
-    case Output::Fet1: Gpio::Pin<X42_PIN>::write(state(output)); break;
+    case Output::Fet1: Gpio::Pin<X42_PIN>::write(portLevel(state(output))); break;
 #endif
 #if FET2_IS_ACCESSORY
-    case Output::Fet2: Gpio::Pin<X44_PIN>::write(state(output)); break;
+    case Output::Fet2: Gpio::Pin<X44_PIN>::write(portLevel(state(output))); break;
 #endif
 #endif
     default: break;
@@ -70,6 +90,9 @@ void toggle(Output output) {
 
 // No persistence or reporting during the terminal transition.
 void cutForReset() {
+#if X19_IS_ACCESSORY
+    Gpio::Pin<X19_PIN>::low();
+#endif
     Lighting::cutForReset();
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     Gpio::Pin<OUTPUT_230V_PIN>::low();
@@ -86,6 +109,10 @@ void cutForReset() {
 }
 
 void initializeBoardOutputs() {
+#if X19_IS_ACCESSORY
+    Gpio::Pin<X19_PIN>::setOutput();
+    apply(Output::X19);
+#endif
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     stage(Output::Mains, 0);
     Gpio::Pin<OUTPUT_230V_PIN>::setOutput();

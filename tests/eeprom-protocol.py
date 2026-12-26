@@ -24,7 +24,7 @@ strings=dict(re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',com
 assert labels<=strings.keys(), labels-strings.keys()
 definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels))
 case_fan=(fw/"CaseFan.cpp").read_text()
-case_fan=case_fan[case_fan.index("#if (MOTHERBOARD"):]
+case_fan=case_fan[case_fan.index("namespace CaseFan {"):]
 report=section(runtime,"const char zonePreheatABed","}\nbool EEPROM::settingsReady()")
 report+=section(runtime,"void EEPROM::writeSettings()","bool EEPROM::storePidCalibration(")
 report=report.replace("reinterpret_cast<PGM_P>(pgm_read_word(&field.label))","pgm_read_word(&field.label)")
@@ -43,6 +43,7 @@ pre=r'''
 #include <initializer_list>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "AccessoryOutputs.h"
 #include "CaseFan.h"
 #include "Eeprom.h"
 #include "EepromZoneDefaults.h"
@@ -135,6 +136,9 @@ namespace ThermalEmergency {
 struct Fault {bool active()const{return false;}};
 Fault faultLedger(){return {};}
 }
+#include "MotorWake.h"
+MotorWake motorWake;
+namespace AccessoryOutputs { void applyAuto(bool) {} }
 CASE_FAN_OWNER
 #endif
 TemperatureController& controller(uint8_t id){return controllers[id==BedPid?NUM_EXTRUDER:id-Hotend0];}
@@ -143,8 +147,12 @@ bool heatersOff(){return cold;}
 unsigned meshInvalidations=0;
 bool invalidateMeshes(){++meshInvalidations;return true;}
 namespace AccessoryOutputs {
-void initializeBoardOutputs(){}
-void initializeCaseLight(){}
+unsigned writes=0;
+Output last=Output::Mains;
+char level=0;
+void set(Output output,char value){
+    assert(output!=Output::Mains);++writes;last=output;level=value;
+}
 }
 void failSettings(Result){settingsFaultLatched=true;++errors;}
 struct LiveSettings{
@@ -154,14 +162,7 @@ struct LiveSettings{
     }
     bool applyBlock(uint8_t id,const uint8_t* d,uint8_t n,uint32_t){
         assert(busy&&validBlock(id,d,n)&&!terminal);++applies;
-#if X45_IS_CASE_FAN
-        // Model the loaded Lighting mode; unrelated host edits must neither
-        // change it nor drive the real X45 owner.
-        if(id==Lighting) {
-            BlockDecoder decoded(id,d,n);
-            CaseFan::restoreMode(static_cast<CaseFan::Mode>(decoded.u8(Field::F_RF_FET3_MODE)));
-        }
-#endif
+        assert(id!=Ports); // Port changes must not republish the whole block.
         return true;
     }
     void finishMotion(){++finishes;}
@@ -238,12 +239,35 @@ static void rejected(GCode c){
                 long(c.P),unsigned(c.T),long(c.S),int(accepted),int(unchanged));
     assert(!accepted&&unchanged);
 }
+static void verifyPortHost(){
+    using namespace AccessoryOutputs;
+    for(int pos=0x0A60;pos<=0x0A7F;++pos) {
+        GCode edit;edit.P=pos;edit.S=1;rejected(edit);
+    }
+    const Output target[]={Output::X19,Output::Fet1,Output::Fet2,Output::CaseLight};
+    const int pos[]={0x0AE3,0x0AE4,0x0AE5,0x0AE7};
+    unsigned expected=0;
+    for(unsigned i=0;i<4;++i){
+        GCode edit;edit.P=pos[i];edit.S=1;
+        if(hostAccess(edit.P,0)!=HostAccess::Writable) {rejected(edit);continue;}
+        for(int value:{1,2,0}) {
+            edit.S=value;
+            if(i==3 && value==2) {rejected(edit);continue;}
+            assert(EEPROM::update(&edit));
+            ++expected;
+            assert(writes==expected && last==target[i] && level==value);
+            assert(EEPROM::update(&edit) && writes==expected);
+        }
+        for(int value:{-1,3,255,256}) {edit.S=value;rejected(edit);}
+    }
+    assert(expected && writes==expected);
+}
 static void verifyCaseFanHost(){
 #if X45_IS_CASE_FAN
-    constexpr uint16_t pos=0x0A66;
+    constexpr uint16_t pos=0x0AE6;
     assert(address(Field::F_RF_FET3_MODE)==pos);
     assert(hostAccess(pos,0)==HostAccess::ReadOnly);
-    assert(std::string(Com::tEPRFET3Mode)=="24V X45 mode [0=auto 1=off 2=on]");
+    assert(std::string(Com::tEPRFET3Mode)=="X45 0=off 1=on 2=auto");
     CaseFan::initialize();
     for(uint8_t raw:{0,1,2}) {
         const Patch preference=Patch::byte(Field::F_RF_FET3_MODE,raw);
@@ -252,8 +276,8 @@ static void verifyCaseFanHost(){
         const auto otherMode=static_cast<CaseFan::Mode>((raw+1)%3);
         CaseFan::restoreMode(otherMode);
         output.clear();EEPROM::writeSettings();
-        const auto row=std::string("EPR:0 2662 ")+std::to_string(raw)
-            +" 24V X45 mode [0=auto 1=off 2=on]\r\n";
+        const auto row=std::string("EPR:0 2790 ")+std::to_string(raw)
+            +" X45 0=off 1=on 2=auto\r\n";
         assert(output.find(row)!=std::string::npos && CaseFan::mode()==otherMode);
         for(int32_t value:{0,1,2,3,255}) {
             GCode denied;denied.P=pos;denied.T=0;denied.S=value;
@@ -266,27 +290,27 @@ static void verifyCaseFanHost(){
             assert(CaseFan::mode()==otherMode);
         }
         const auto mode=static_cast<CaseFan::Mode>(raw);
-        for(Field other:{Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
+        for(Field other:{Field::F_RF_X19_MODE,Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
             if(hostAccess(address(other),0)!=HostAccess::Writable)continue;
             uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
-            assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
-            BlockDecoder decoded(Lighting,data,length(Lighting));
+            assert(session().read(Ports,data,length(Ports),alerts)==Result::Ok);
+            BlockDecoder decoded(Ports,data,length(Ports));
             GCode edit;edit.P=address(other);edit.T=0;edit.S=decoded.u8(other)==0;
             controllers[NUM_EXTRUDER].currentTemperatureC=60;
             CaseFan::setMode(mode);
-            assert(caseFanPin==(raw!=1));
+            assert(caseFanPin==(raw!=0));
             const bool before=caseFanPin;
             assert(EEPROM::update(&edit));
             assert(caseFanPin==before && CaseFan::mode()==mode);
-            assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
-            assert(BlockDecoder(Lighting,data,length(Lighting)).u8(Field::F_RF_FET3_MODE)==raw);
+            assert(session().read(Ports,data,length(Ports),alerts)==Result::Ok);
+            assert(BlockDecoder(Ports,data,length(Ports)).u8(Field::F_RF_FET3_MODE)==raw);
             controllers[NUM_EXTRUDER].currentTemperatureC=20;
-            CaseFan::service();assert(caseFanPin==(raw==2));
+            CaseFan::service();assert(caseFanPin==(raw==1));
         }
     }
     puts("X45 M205 saved modes, M206 read-only/echo and sibling-field isolation PASS");
 #else
-    assert(std::string(Com::tEPRFET3Mode)=="24V X45 mode [0=auto 1=off 2=on]");
+    assert(std::string(Com::tEPRFET3Mode)=="X45 0=off 1=on 2=auto");
 #endif
 }
 int main(){
@@ -426,6 +450,7 @@ int main(){
         assert(extruder[tool].stepsPerMM==400&&extruder[tool].maxAcceleration==10000000);
     }
     puts("M206 E calibration field-only and volatile counterpart rejection PASS");
+    verifyPortHost();
     verifyCaseFanHost();
     GCode xy;xy.P=0x0823;xy.T=3;xy.X=160.25f;
     const auto oldApplies=applies,oldFinishes=finishes;
@@ -468,11 +493,11 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"protocol.cpp";exe=Path(d)/"protocol"
     profiles = (("RF1000", [], 1), ("RF2000", [], 2), ("RF2000v2", [], 4),
-                ("RF2000", ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"], 8))
+                ("RF2000", ["-DNUM_EXTRUDER=1"], 8))
     fixture = root / "tests" / "fixtures" / "eeprom-host-schema6.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 80
+    assert len(rows) == 81
     for model, extra, profile in profiles:
         prefix_cases = "".join(f"case 0x{pos}: return {prefix};"
                                for present, writable, pos, wire, digits, label, prefix in rows
@@ -491,7 +516,7 @@ with tempfile.TemporaryDirectory() as d:
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
                     for present, writable, pos, wire, digits, label, prefix in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 61, 2: 80, 4: 80, 8: 64}[profile]
+        assert len(expected) == {1: 61, 2: 81, 4: 81, 8: 65}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],

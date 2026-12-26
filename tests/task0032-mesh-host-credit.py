@@ -250,8 +250,8 @@ def fault_program_controls():
     data=HEADER_ADDRESS.to_bytes(2,'big')+header(5)
     device.stop(dict(addressAccepted=True,addressByte=0xa0,
         transmitted=[dict(value=b) for b in data]),100)
-    nack=dict(startWrite=200,stopComplete=1000,addressAccepted=False,transmitted=[])
-    ack=dict(startWrite=80200,stopComplete=81500,addressAccepted=True,transmitted=[])
+    nack=dict(startWrite=200,addressStart=400,stopComplete=2000,addressAccepted=False,transmitted=[])
+    ack=dict(startWrite=80200,addressStart=80400,stopComplete=81900,addressAccepted=True,transmitted=[])
     def verify(ee, probes, at, required=False):
         return verify_header_program(ee,100,probes,at,required)
     assert verify(device,[nack],80099,True)['programPending']
@@ -263,7 +263,14 @@ def fault_program_controls():
     assert verify(device,[nack,ack],82000)['finalPollAck']
     rejected(lambda:verify(device,[nack],82000,True))
     rejected(lambda:verify(device,[ack],82000))
-    rejected(lambda:verify(device,[nack,dict(ack,startWrite=80099)],82000))
+    # START before readiness, address on/after readiness, then the opposite cases.
+    crossing=dict(ack,startWrite=79800,addressStart=80100)
+    assert verify(device,[nack,crossing],82000)['finalPollAck']
+    assert verify(device,[nack,dict(crossing,addressStart=80101)],82000)['finalPollAck']
+    rejected(lambda:verify(device,[nack,dict(crossing,addressStart=80099)],82000))
+    rejected(lambda:verify(device,[dict(crossing,addressAccepted=False)],82000))
+    rejected(lambda:verify(device,[nack,dict(ack,addressStart=80200)],82000))
+    rejected(lambda:verify(device,[nack,dict(ack,addressStart=81500)],82000))
     rejected(lambda:verify(device,[nack,ack,nack],82000))
     rejected(lambda:verify(device,[dict(nack,transmitted=[1])],82000))
     bad=deepcopy(device)

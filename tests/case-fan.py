@@ -29,7 +29,7 @@ assert "case 3:" not in (fw / "GCodeThermal.cpp").read_text().split("void setAcc
 with TemporaryDirectory(prefix="rfx-x45-") as temp:
     build = Path(temp)
     (build / "case-fan-firmware.inc").write_text(
-        threshold[0] + "\n" + fan[fan.index("namespace CaseFan {"):fan.rindex("#endif")] +
+        threshold[0] + "\n" + fan[fan.index("namespace CaseFan {"):] +
         "\nvoid replayTemperatureTick() {\n" + call + "\n}\n")
     for count in (1, 2):
         exe = build / f"case-fan-{count}"

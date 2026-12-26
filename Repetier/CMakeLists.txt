@@ -6,7 +6,7 @@ project(Repetier NONE)
 option(RF1000 "Build for the RF1000 printer" OFF)
 option(RF2000 "Build for the RF2000 printer" OFF)
 option(RF2000v2 "Build for the RF2000v2 printer" OFF)
-option(RF2000_X44 "Build for RF2000 with X44 cooler" OFF)
+option(RF2000_X44 "RF2000 single hotend, EEPROM port modes (historical target name)" OFF)
 
 set(selected "")
 foreach(board RF1000 RF2000 RF2000v2 RF2000_X44)

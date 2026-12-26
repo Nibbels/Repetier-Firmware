@@ -34,6 +34,11 @@ struct Heater {
 };
 static Heater heaters[NUM_TEMPERATURE_LOOPS];
 static Heater* tempController[NUM_TEMPERATURE_LOOPS];
+#define X45_IS_CASE_FAN 1
+#include "MotorWake.h"
+MotorWake motorWake;
+bool autoDemand=false;
+namespace AccessoryOutputs { void applyAuto(bool on){autoDemand=on;} }
 #include "case-fan-firmware.inc"
 
 using CaseFan::Mode;
@@ -42,7 +47,7 @@ static void check(bool expected) {
     assert(pin==expected);
 }
 int main() {
-    static_assert(uint8_t(Mode::Auto)==0&&uint8_t(Mode::Off)==1&&uint8_t(Mode::On)==2,"EEPROM encoding");
+    static_assert(uint8_t(Mode::Auto)==2&&uint8_t(Mode::Off)==0&&uint8_t(Mode::On)==1,"EEPROM encoding");
     for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)tempController[i]=heaters+i;
     assert(CaseFan::mode()==Mode::Auto);
     CaseFan::restoreMode(Mode::On);
@@ -55,7 +60,7 @@ int main() {
     struct Sample {float value; bool fresh; bool enabled; bool callsForCooling;};
     const Sample samples[]={
         {20,true,true,false},{49.999f,true,true,false},
-        {50,true,true,true},{50.001f,true,true,true},{250,true,true,true},
+        {50,true,true,false},{50.001f,true,true,true},{250,true,true,true},
         {20,false,true,true},{250,false,true,true},
         {std::numeric_limits<float>::quiet_NaN(),true,true,true},
         {250,false,false,false}
@@ -63,6 +68,10 @@ int main() {
     constexpr unsigned count=sizeof(samples)/sizeof(samples[0]);
     unsigned combinations=1;
     for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)combinations*=count;
+    for(unsigned m=0;m<(1u<<(NUM_EXTRUDER+3));++m) {
+    motorWake.reset();
+    motorWake.afterAsserted(m,123);
+    assert(!motorWake.readyMask());
     for(unsigned code=0;code<combinations;++code) {
         unsigned n=code,cooling=0;
         for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) {
@@ -75,8 +84,8 @@ int main() {
         }
         for(Mode mode : {Mode::Off,Mode::Auto,Mode::On}) {
             CaseFan::setMode(mode);
-            const bool wanted=mode==Mode::On||(mode==Mode::Auto&&cooling);
-            assert(pin==wanted);
+            const bool wanted=mode==Mode::On||(mode==Mode::Auto&&(cooling||m));
+            assert(pin==wanted && autoDemand==bool(cooling||m));
             check(wanted);
             for(auto& h:heaters)h.targetTemperatureC=300-h.targetTemperatureC;
             check(wanted);
@@ -86,10 +95,13 @@ int main() {
             ++cases;
         }
     }
+    }
+    motorWake.reset();
     for(auto& h:heaters)h=Heater{};
     CaseFan::setMode(Mode::Auto);assert(!pin);
     for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i){
-        heaters[i].currentTemperatureC=50;check(true);
+        heaters[i].currentTemperatureC=50;check(false);
+        heaters[i].currentTemperatureC=50.001f;check(true);
         heaters[i].targetTemperatureC=0;check(true);
         heaters[i].currentTemperatureC=49.99f;check(false); // next tick, no delay
     }
@@ -102,5 +114,13 @@ int main() {
     CaseFan::restoreMode(Mode::Auto);CaseFan::initialize();assert(pin);
     for(auto& h:heaters)h.fresh=true;
     check(false);
+    motorWake.afterAsserted(0x0c,1);check(true);
+    motorWake.service(28);check(true);
+    motorWake.beforeDisable(8);check(true);
+    motorWake.beforeDisable(4);check(false);
+    motorWake.afterAsserted(1,50);check(true);
+    heaters[0].currentTemperatureC=75;
+    motorWake.beforeDisable(1);check(true);
+    heaters[0].currentTemperatureC=50;check(false);
     std::printf("X45 %u heater loops: %u mode/measurement combinations, all threshold and fault/reset/startup transitions PASS\n",NUM_TEMPERATURE_LOOPS,cases);
 }

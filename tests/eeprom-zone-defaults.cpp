@@ -131,9 +131,10 @@ static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::in
 // eeprom-storage replay exercises actual LiveSettings owner methods.
 static uint16_t publishedPreheat[4]={};
 namespace AccessoryOutputs {
-enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2 };
-uint8_t states[4]={};
+enum class Output : uint8_t { CaseLight, Mains, X19, Fet1, Fet2 };
+uint8_t states[5]={};
 void stage(Output o,uint8_t v){states[uint8_t(o)]=v;}
+void set(Output o,char v){assert(o!=Output::Mains);stage(o,v);}
 void initializeBoardOutputs(){assert(loaded || !outputsAdmitted);}
 void initializeCaseLight(){assert(loaded || !outputsAdmitted);}
 }
@@ -149,7 +150,7 @@ namespace EepromZones {
 struct LiveSettings {
     uint8_t cutoff=0;
     bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts) {
-        assert((!outputsAdmitted || id==Lighting) && validBlock(id,data,n));
+        assert((!outputsAdmitted || id==Ports) && validBlock(id,data,n));
         BlockDecoder d(id,data,n);
         if(id==Preheat) {
             publishedPreheat[0]=d.u16(Field::F_RF_PREHEAT_A_BED);
@@ -159,7 +160,7 @@ struct LiveSettings {
         }
         if(id==BedSafety && !(alerts&blockBit(BedSafety)))cutoff=data[0];
         switch(id) {
-            // Actual Lighting and SenseOffset publication; the remaining
+            // Actual Ports and SenseOffset publication; the remaining
             // live owners stay modeled. Keep durable restore observable.
             #include "lighting-apply.inc"
             #include "sense-offset-apply.inc"
@@ -186,15 +187,15 @@ static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
     assert(EEPROM::acknowledgeRecovery());
     auto s=session();
     const auto lighting=[&](){
-        std::array<uint8_t,4> data{};uint32_t alerts=0;
-        assert(length(Lighting)==data.size());
-        assert(s.read(Lighting,data.data(),data.size(),alerts)==Result::Ok);
+        std::array<uint8_t,5> data{};uint32_t alerts=0;
+        assert(length(Ports)==data.size());
+        assert(s.read(Ports,data.data(),data.size(),alerts)==Result::Ok);
         return data;
     };
-    assert(lighting()[3]==0); // unchanged old record/default representation
+    assert(lighting()[3]==(X45_IS_CASE_FAN?2:0));
 #if X45_IS_CASE_FAN
     for(uint8_t saved : {uint8_t(0),uint8_t(1),uint8_t(2)}) {
-        EEPROM::storeCaseFanMode(saved);
+        EEPROM::storePortMode(3,saved);
         assert(lighting()[3]==saved);
         CaseFan::restoreMode(static_cast<CaseFan::Mode>((saved+1)%3));
         CaseFan::pinHigh=true;
@@ -204,15 +205,15 @@ static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
         assert(CaseFan::initializations==initializations);
         assert(CaseFan::pinHigh);
         for(bool outputBefore : {false,true}) {
-            for(Field field : {Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
+            for(Field field : {Field::F_RF_X19_MODE,Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
                 if(hostAccess(address(field),0)!=HostAccess::Writable)continue;
                 CaseFan::pinHigh=outputBefore;
                 const auto before=lighting();
                 GCode edit;edit.P=address(field);
-                edit.S=!before[address(field)-address(Lighting)-PayloadOffset];
+                edit.S=!before[address(field)-address(Ports)-PayloadOffset];
                 assert(EEPROM::update(&edit));
                 const auto after=lighting();
-                assert(after[address(field)-address(Lighting)-PayloadOffset]==edit.S);
+                assert(after[address(field)-address(Ports)-PayloadOffset]==edit.S);
                 assert(after[3]==saved);
                 assert(uint8_t(CaseFan::mode())==saved && CaseFan::pinHigh==outputBefore);
                 assert(CaseFan::initializations==initializations);
@@ -223,18 +224,18 @@ static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
         assert(!EEPROM::update(&denied) && menuDevice.programs==writes);
         assert(lighting()[3]==saved);
     }
-    EEPROM::storeCaseFanMode(2);
+    EEPROM::storePortMode(3,1);
     CaseFan::restoreMode(CaseFan::Mode::On);
     CaseFan::pinHigh=true;
     const auto initializations=CaseFan::initializations;
     assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
-    assert(lighting()[3]==0 && CaseFan::mode()==CaseFan::Mode::Auto);
+    assert(lighting()[3]==2 && CaseFan::mode()==CaseFan::Mode::Auto);
     assert(CaseFan::initializations==initializations+1);
     assert(!CaseFan::pinHigh);
-    puts("X45 actual EEPROM: save/reload 0/1/2, legacy Auto/Off, runtime Defaults, readonly host mode and M206 sibling isolation PASS");
+    puts("X45 actual EEPROM: save/reload 0/1/2, factory Auto, runtime Defaults, readonly host mode and M206 sibling isolation PASS");
 #else
     const auto writes=menuDevice.programs;
-    EEPROM::storeCaseFanMode(0);EEPROM::storeCaseFanMode(1);EEPROM::storeCaseFanMode(2);
+    EEPROM::storePortMode(3,0);EEPROM::storePortMode(3,1);EEPROM::storePortMode(3,2);
     assert(menuDevice.programs==writes && !CaseFan::restores && !CaseFan::initializations);
     assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
     assert(!CaseFan::restores && !CaseFan::initializations);
@@ -291,7 +292,7 @@ static void preheatRecoveryReplay(FactoryDefaults& defaults) {
             ReadyByteIO<BusyDevice> io(menuDevice);
             Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
             PatchProvider<decltype(raw)> provider{raw,bad,uint8_t(failures)};
-            const uint32_t mask=blockBit(Preheat)|(failures==2?blockBit(Lighting):0);
+            const uint32_t mask=blockBit(Preheat)|(failures==2?blockBit(Ports):0);
             assert(raw.commit(mask,provider));
             const auto before=raw.inspect();
             assert(before.headerValid && before.masterValid && before.clean && !before.invalid);
@@ -316,8 +317,8 @@ static void preheatRecoveryReplay(FactoryDefaults& defaults) {
                && publishedPreheat[2]==100 && publishedPreheat[3]==210);
         assert(heatedBedController.cutoff==(failures==1?90:0));
         uint8_t light[MaxPayload];uint32_t alerts=0;
-        assert(s.read(Lighting,light,length(Lighting),alerts)==Result::Ok);
-        assert(BlockDecoder(Lighting,light,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)
+        assert(s.read(Ports,light,length(Ports),alerts)==Result::Ok);
+        assert(BlockDecoder(Ports,light,length(Ports)).u8(Field::F_RF_CASE_LIGHT_MODE)
                ==(failures==1?retainedLight:CASE_LIGHTS_DEFAULT_ON));
         assert(EEPROM::acknowledgeRecovery() && EEPROM::settingsReady());
         assert(pending==(failures==1?0:blockBit(BedSafety)));
@@ -394,8 +395,8 @@ static void xyRecoveryReplay(FactoryDefaults& defaults) {
             assert(menuDevice.bytes[pos]==old[pos]);
             menuDevice.bytes[pos]^=0xff;
         }
-        assert(s.read(Lighting,restored,length(Lighting),alerts)==Result::Ok);
-        assert(BlockDecoder(Lighting,restored,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)==!CASE_LIGHTS_DEFAULT_ON);
+        assert(s.read(Ports,restored,length(Ports),alerts)==Result::Ok);
+        assert(BlockDecoder(Ports,restored,length(Ports)).u8(Field::F_RF_CASE_LIGHT_MODE)==!CASE_LIGHTS_DEFAULT_ON);
         assert(EEPROM::acknowledgeRecovery() && EEPROM::settingsReady());
         assert(loadFull(false,true) && !pending && meshInvalidations==invalidations+1);
     }
@@ -534,7 +535,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
         assert(!before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
         auto plan=recoveryPlan(before,blockBit(Geometry));
         assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Geometry));
-        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Lighting));
+        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Ports));
         assert(plan.kind==RecoveryKind::Reset);
     }
     count=0;
@@ -542,13 +543,13 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.restore(defaults,state)==Result::Ok);
     {
         uint8_t lighting[MaxPayload];uint32_t alerts=0;
-        assert(session.read(Lighting,lighting,length(Lighting),alerts)==Result::Ok);
-        assert(BlockDecoder(Lighting,lighting,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)==preferenceValue);
+        assert(session.read(Ports,lighting,length(Ports),alerts)==Result::Ok);
+        assert(BlockDecoder(Ports,lighting,length(Ports)).u8(Field::F_RF_CASE_LIGHT_MODE)==preferenceValue);
     }
     // Restore exact factory preference for the existing replay below.
-    uint8_t lightingDefault[MaxPayload];assert(defaults(Lighting,lightingDefault,length(Lighting)));
+    uint8_t lightingDefault[MaxPayload];assert(defaults(Ports,lightingDefault,length(Ports)));
     const Patch resetPreference=Patch::byte(Field::F_RF_CASE_LIGHT_MODE,
-        BlockDecoder(Lighting,lightingDefault,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE));
+        BlockDecoder(Ports,lightingDefault,length(Ports)).u8(Field::F_RF_CASE_LIGHT_MODE));
     assert(session.patch(&resetPreference,1)==Result::Ok);
     writes=dev.programs;
 #if NUM_EXTRUDER > 1
@@ -600,7 +601,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.patch(patches,2)==Result::Ok);
     auto patched=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t){
         BlockDecoder d(id,data,n);
-        if(id==Lighting) assert(d.u8(Field::F_RF_CASE_LIGHT_MODE)==preferenceValue);
+        if(id==Ports) assert(d.u8(Field::F_RF_CASE_LIGHT_MODE)==preferenceValue);
         if(id==SenseOffset) {
             assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS)==500);
             assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX)==120);
@@ -776,7 +777,7 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
     const bool dual=profile==0x0e20 || profile==0x0f20;
     const bool v2=profile==0x0f20;
     const bool rf1000=profile==0x0d10;
-    assert(rf1000 || dual || profile==0x0e11);
+    assert(rf1000 || dual || profile==0x0e10 || profile==0x0e11);
     assert(NUM_EXTRUDER==(dual?2:1));
     switch(id) {
     case 1: {
@@ -809,6 +810,10 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
             dual?(v2?33.6f:33.9f):0.0f,dual&&!v2?0.1f:0.0f};
         return n==20 && !memcmp(payload,motion,n);
     }
+    case 19: {
+        const uint8_t expectedPorts[]={0,0,0,uint8_t(rf1000?0:2),0};
+        return n==5 && !memcmp(payload,expectedPorts,n);
+    }
     case 21:
         return n==2 && payload[0]==6 && payload[1]==6;
     default:assert(false);return false;
@@ -821,8 +826,8 @@ static void factoryImageReplay() {
     // Pin record sizes independently of length(): no silently dropped bytes,
     // extra absent-tool calibration or surviving retired timeout records.
     const uint8_t sizes[]={0,21,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
-        20,20,19,1,8,4,7,12,6,20,20,4,3,2};
-    const uint8_t changed[]={1,6,7,14,17,18,21};
+        20,20,19,1,8,4,7,12,6,20,20,5,3,2};
+    const uint8_t changed[]={1,6,7,14,17,18,19,21};
     assert(Schema==6 && Last==21 && length(22)==0);
     for(float lift:{1.0f,0.3f,6.0f})
         for(unsigned idx:{0u,5u})
@@ -895,6 +900,8 @@ static void factoryImageReplay() {
                         } else if(id==18) {
                             n=6;payload[0]=payload[1]=payload[2]=1;
                             payload[3]=3;payload[4]=xy;payload[5]=fr;
+                        } else if(id==19) {
+                            n=4; // Historical factory record contained four zero bytes.
                         } else if(id==21) {
                             // Pinned schema-5 configuration: MAX_INACTIVE_TIME
                             // 0 s, STEPPER_INACTIVE_TIME 600 s. Little endian ms.
@@ -919,12 +926,13 @@ static void factoryImageReplay() {
     case 0x0d10:expected=0xfc281a3dUL;break;
     case 0x0e20:expected=0x15d67d55UL;break;
     case 0x0f20:expected=0x90eba785UL;break;
+    case 0x0e10:
     case 0x0e11:expected=0x54c331adUL;break;
     default:assert(false);
     }
     assert(bytes==6600 && digest==expected);
-    assert(compactBytes==24U*(NUM_EXTRUDER==2?254U:246U));
-    assert(exactBytes==24U*(NUM_EXTRUDER==2?94U:86U) && negative==8*exactBytes);
+    assert(compactBytes==24U*(NUM_EXTRUDER==2?255U:247U));
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?99U:91U) && negative==8*exactBytes);
     printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
         bytes,compactBytes,exactBytes,negative);
 }
@@ -1240,9 +1248,9 @@ int main(){
     assert(length(System)==2 && system.u8(Field::F_MOTOR_IDLE_QUANTA)==6);
     assert(system.u8(Field::F_HEAT_IDLE_QUANTA)==6);
     for(uint16_t pos=0x0AA5;pos<=0x0AAE;++pos)assert(fieldWidth(pos)==0);
-    assert(store.readBlock(Lighting,block,length(Lighting)));
-    BlockDecoder light(Lighting,block,length(Lighting));
-    assert(length(Lighting)==4 && light.u8(Field::F_RF_CASE_LIGHT_MODE)==CASE_LIGHTS_DEFAULT_ON);
+    assert(store.readBlock(Ports,block,length(Ports)));
+    BlockDecoder light(Ports,block,length(Ports));
+    assert(length(Ports)==5 && light.u8(Field::F_RF_CASE_LIGHT_MODE)==CASE_LIGHTS_DEFAULT_ON);
     for(uint16_t pos=0x0A67;pos<=0x0A76;++pos)assert(fieldWidth(pos)==0);
     if(X44_PIN >= 0 && HOTEND_COOLER_USES_PIN(X44_PIN)) {
         assert(configuredProfile()&1);assert(light.u8(Field::F_RF_FET2_MODE)==0);
@@ -1345,7 +1353,7 @@ int main(){
     rejected(Pressure,Field::F_RF_EMERGENCYPAUSEDIGITSMIN,32767,4);
     rejected(Scan,Field::F_RF_MOD_ZOS_SCAN_POINT_Y,255,1);
     rejected(Wobble,Field::F_RF_MOD_WOBBLE_FIX_AMPX,1000,2);
-    rejected(Lighting,Field::F_RF_CASE_LIGHT_MODE,2,1);
+    rejected(Ports,Field::F_RF_CASE_LIGHT_MODE,2,1);
     rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,255,1);
     rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,0,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,4,1);

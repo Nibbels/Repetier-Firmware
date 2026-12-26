@@ -108,7 +108,7 @@ def main():
     fixture=Path(__file__).with_name('current-z-owner-replay.cpp')
     boards={'RF1000':['DEVICE_TYPE_RF1000'],'RF2000':['DEVICE_TYPE_RF2000'],
         'RF2000v2':['DEVICE_TYPE_RF2000v2'],
-        'RF2000-X44':['DEVICE_TYPE_RF2000','NUM_EXTRUDER=1','EXT0_EXTRUDER_COOLER_PIN=X44_PIN']}
+        'RF2000-X44':['DEVICE_TYPE_RF2000','NUM_EXTRUDER=1']}
     with tempfile.TemporaryDirectory() as d:
         exe=Path(d)/'replay'
         for board,defs in boards.items():

@@ -653,8 +653,8 @@ def foreground_ownership():
         p.t0=NormalTimer(8,64);p.t3=NormalTimer(16,256,ocr=(0,0,0))
         p.t5=NormalTimer(16,256,ocr=(12500,0,0));p.adc=WarmAdc()
         p.temp={3:0,5:0};p.current=None;p.foreground=p.foreground_active=True
-        p.outputs=[(0x23,4),(0x20,5),(0x2c,2),(0x26,5)]
-        p.off_outputs=p.outputs[:-1];p.wdi=(0x20,7)
+        p.outputs=[(0x23,4),(0x20,5),(0x2c,2)]
+        p.off_outputs=list(p.outputs);p.wdi=(0x20,7);p.accessory=None
         p.deadline_writes=[];p.watchdog_resets=[];p.gpio_writes=[]
         p.get=lambda name:1
         return p
@@ -662,8 +662,14 @@ def foreground_ownership():
         p=fixture()
         rejects('heater/part-fan-off',lambda:p.write(addr,value,1))
     p=fixture()
-    assert p.write(0x28,32,1) is False # Delegate only the real GPIO store.
-    assert p.gpio_writes==[(1,0x28,0,32)]
+    rejects('foreground changed unrelated GPIO',lambda:p.write(0x28,32,1))
+    p.current={'vector':22}
+    rejects('lower IRQ changed another GPIO owner',lambda:p.write(0x28,32,1))
+    assert not p.gpio_writes
+    p=fixture()
+    p.c.mem[0x25]=16
+    assert p.write(0x25,0,1) is False # Delegate only the real heater clear.
+    assert p.gpio_writes==[(1,0x25,16,0)]
     for addr in (0x36,0x3a,0x35,0x47,0x48,0x6e,0x6f,0x88,0x89,0x21,0x7a):
         p=fixture()
         rejects('foreground changed another MMIO owner',lambda:p.write(addr,2,1))

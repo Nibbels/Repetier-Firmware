@@ -9,50 +9,40 @@ import hashlib
 import re
 
 
-# Canonical #2979 and #2983. Bind each complete ELF to its own
-# SHA-256 of symbols + NUL + objdump body. They differ in one M115
-# build-date byte. No date wildcard and no ownership certificate.
+# RF2000 single shares one program for X19 On and X44 Auto. Pin each
+# complete ELF and the SHA-256 of symbols + NUL + objdump body.
 IMAGES = {
     "RF1000": {
-        "b3a6f722c56393aab150f5f86dc6acc79b8a36f6a64266583cb4c62c3b82b6fc":
-            "beb1856d8fb2969a71647f7f99e663b5f086c544ee014625315c1c87cae12f35",
-        "f4140a2ce4210710fdfba53245b199c81b8c282415e0eb9f2e3672a8a9703885":
-            "99418cfa8e66fc3a8aaae1ec021a1913f1c28ec839d70e75fabde544e5f7b26b",
+        "c8e0996fd7d25a68279d8c91cec977eb65e007900942928a0f58e4aa61d9d5f3":
+            "8c9e149f7411a4575483fa8c46be764a962b086560f49d04ffd26958896a7cc9",
     },
     "RF2000": {
-        "4056ebe7c86802a188664bdcd51e4a5499d2bd12c8ecb3656cc51e8dd6e96733":
-            "f044b892838e6a8e53f12877adc07ffabf2423938fff1387fe610bb573659f37",
-        "ec06cb505f387b61ad54e8d246dfff852e3fe35625116406be625b5a28d42d1a":
-            "95e67d4b78826548b83ceef141bacc58e57fdd36bb5da10c0d6a1e3b5fde0761",
+        "9abaaffbeaec8c2e9118646b0b11aeec82d32ad1bd7948fb17444c45317fb3fd":
+            "5823d46acb70b229bd28186c09214bf7f0218243a33f2dd61bb8e3f0e431be77",
     },
     "RF2000v2": {
-        "5c36d3838cc6bc8434108440e5c4d06cbeff8fe67118098efd8c8b35b66ba0bf":
-            "9a5a7cb4d0d94225b8adb7bcaff7091342a61213ea71b754af7af8953dc0a0a4",
-        "8eafad55a0311f138986beb4bff33c7ad6891ef3f1dfd361041567d5eab2823e":
-            "933acd8455ef091a61b0ec30feb0ef67ba73eed553499be161806e5127ad95d4",
+        "002b7de4f2aa6c29f51b5324efab5b1818a958bb80bc3b68f8bf3d6b56e4b0de":
+            "395d3b3f3ba8146f234f142cac5459af083444e42973f731933e4eced03c25be",
     },
     "RF2000-X44": {
-        "ca51812726ee0641120e210bc2fcceca4b2556d072d6f3902e5f49b2ed805212":
-            "eb1bd1817c1287854933f9c4f447a0f4790f2db0ea37890a44b5888e75bb2fc8",
-        "f8135f8ca24b35e1bb44a1a24c4e51d7b8e78b29fab64e671012a12bddab5603":
-            "a54fd473c18ff8aadc0d9ddb9afec0ce75b25068307cbca5ab764cefa5dcb2d4",
+        "4d9df1aa1ee7299bbb3ae03a7d720a0e7e2b521ce3cb51d8ba35f0f36a251cdb":
+            "5e97650c15d7468e8ef636c85a97212c231fa2e81b4d595be5eb0846eb77b9a3",
     },
 }
-SOURCE = "0905946af65a879cdb98fd394399d667670db1ea6bfb2f6501741209e356e44b"
-# Startup table, trampoline, constructor, instruction count, first terminal
-# endpoint, cycles from entry until heaters, STEP, enables and all outputs.
+SOURCE = "2fe76242b1f4ccadff994734b0b619c9025e45df6b74da7930d0eb3ddf0ac0b4"
+
 START_STOP = {
-    "RF1000": (0x4e7c, 0x26e, 0x3ab94, 236, 0x6c78, (29, 66, 79, 83)),
-    "RF2000": (0x52fc, 0x25e, 0x3c6a4, 234, 0x712e, (31, 67, 82, 108)),
-    "RF2000v2": (0x52de, 0x1f2, 0x3c67c, 234, 0x710e, (31, 67, 82, 108)),
-    "RF2000-X44": (0x50a8, 0x1ee, 0x3b29e, 234, 0x6e94, (24, 56, 69, 95)),
+    'RF1000': (0x4e78, 0x39a, 0x3ac4a, 236, 0x6c96, (29, 66, 79, 83)),
+    'RF2000': (0x52e2, 0x33a, 0x3c73e, 234, 0x713a, (31, 67, 82, 108)),
+    'RF2000v2': (0x52c4, 0x33a, 0x3c716, 234, 0x711a, (31, 67, 82, 108)),
+    'RF2000-X44': (0x5092, 0x38e, 0x3b2d4, 234, 0x6ea0, (24, 56, 69, 95)),
 }
 # Timer1 admission, COMPA body, lease handler, PWM base and event costs.
 DUAL = (1378, 273, 110, 385, (207, 73, 865, 246))
 IRQ = {
     "RF1000": (1383, 255, 106, 365, (175, 73, 630, 246)),
     "RF2000": DUAL, "RF2000v2": DUAL,
-    "RF2000-X44": (1378, 252, 101, 387, (167, 73, 712, 246)),
+    "RF2000-X44": (1378, 252, 101, 361, (165, 73, 712, 246)),
 }
 
 

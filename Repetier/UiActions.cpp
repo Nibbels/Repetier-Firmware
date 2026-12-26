@@ -167,34 +167,36 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 
+#endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+
+#if X19_IS_ACCESSORY || FET1_IS_ACCESSORY || FET2_IS_ACCESSORY
+#if X19_IS_ACCESSORY
+    case UI_ACTION_X19_OUTPUT:
+#endif
 #if FET1_IS_ACCESSORY
-    case UI_ACTION_FET1_OUTPUT: {
-        AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet1);
-
-        EEPROM::storeFet(1,AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
-        break;
-    }
-#endif // FET1 accessory output
+    case UI_ACTION_FET1_OUTPUT:
+#endif
 #if FET2_IS_ACCESSORY
-    case UI_ACTION_FET2_OUTPUT: {
-        AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet2);
-
-        EEPROM::storeFet(2,AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+    case UI_ACTION_FET2_OUTPUT:
+#endif
+    {
+        const uint8_t channel = action - UI_ACTION_X19_OUTPUT;
+        const auto output = static_cast<AccessoryOutputs::Output>(
+            uint8_t(AccessoryOutputs::Output::X19) + channel);
+        const auto next = CaseFan::next(static_cast<CaseFan::Mode>(AccessoryOutputs::state(output)));
+        AccessoryOutputs::set(output, uint8_t(next));
+        EEPROM::storePortMode(channel, uint8_t(next));
         break;
     }
-#endif // FET2 accessory output
+#endif
 #if X45_IS_CASE_FAN
     case UI_ACTION_CASE_FAN: {
-        const auto mode = CaseFan::mode();
-        const auto next = mode == CaseFan::Mode::Off ? CaseFan::Mode::Auto :
-                          mode == CaseFan::Mode::Auto ? CaseFan::Mode::On : CaseFan::Mode::Off;
+        const auto next = CaseFan::next(CaseFan::mode());
         CaseFan::setMode(next);
-        EEPROM::storeCaseFanMode(static_cast<uint8_t>(next));
+        EEPROM::storePortMode(3, uint8_t(next));
         break;
     }
 #endif // X45 case fan
-#endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-
 
     case UI_ACTION_PREHEAT_A:
     case UI_ACTION_PREHEAT_B: {

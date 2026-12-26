@@ -75,7 +75,7 @@ def main():
             encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
-        lighting_start = live.index("    case Lighting:\n")
+        lighting_start = live.index("    case Ports:\n")
         (work / "lighting-apply.inc").write_text(
             live[lighting_start:live.index("    case PartFan:\n", lighting_start)], encoding="utf-8")
         sense_start = live.index("    case SenseOffset: {\n")
@@ -96,7 +96,7 @@ def main():
             + section("bool EEPROM::restoreEEPROMSettingsFromConfiguration()", "void EEPROM::writeSettings()")
             + section("bool EEPROM::update(", "bool EEPROM::storePidCalibration(")
             + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration(")
-            + section("void EEPROM::storeCaseFanMode(", "void EEPROM::storeFet("),
+            + section("void EEPROM::storePortMode(", "void EEPROM::storeScanPoint("),
             encoding="utf-8")
         for tools in (1, 2):
             zone_exe = work / "zones"
@@ -148,7 +148,7 @@ constexpr HotendProfile testHotend1=withTestCutoff(DEFAULT_HOTEND_PROFILE,TEST_C
         for model, cutoffs in cases:
             flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + model.split("-")[0]]
             if model.endswith("-X44"):
-                flags += ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]
+                flags += ["-DNUM_EXTRUDER=1"]
             if cutoffs:
                 cutoff0,cutoff1,expected=cutoffs
                 flags += [f"-DTEST_CUTOFF_0={cutoff0}",f"-DTEST_CUTOFF_1={cutoff1}",

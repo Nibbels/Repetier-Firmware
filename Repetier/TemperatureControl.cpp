@@ -563,9 +563,7 @@ void Extruder::manageTemperatures() {
         for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)
             HAL::setHeaterDuty(tempController[h]->pwmIndex,0);
     }
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::service();
-#endif
     // A momentarily zero PID duty does not mean the heating session ended.
     // Retain reset evidence across the whole target/autotune session.
     bool heatDemand=autotuneIndex!=255;

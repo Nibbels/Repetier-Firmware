@@ -109,8 +109,4 @@
 // Default Z lift during print pause (mm).
 #define DEFAULT_PAUSE_MM_Z_PRINT 30
 
-// 24 V FET output defaults (1 = on, 0 = off).
-#define FET1_DEFAULT_ON 0
-#define FET2_DEFAULT_ON 0
-
 #include "RFx000Defaults.h"

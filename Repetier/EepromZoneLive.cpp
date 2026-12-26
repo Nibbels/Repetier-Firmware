@@ -148,7 +148,10 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         Printer::wobbleCorrection.setProfile({int8_t(d.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2))});break;
-    case Lighting:
+    case Ports:
+#if X19_IS_ACCESSORY
+        AccessoryOutputs::stage(AccessoryOutputs::Output::X19,d.u8(Field::F_RF_X19_MODE));
+#endif
         AccessoryOutputs::stage(AccessoryOutputs::Output::CaseLight,d.u8(Field::F_RF_CASE_LIGHT_MODE));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         if(FET1_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));

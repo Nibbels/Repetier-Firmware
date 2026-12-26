@@ -43,27 +43,13 @@ template<int Number> struct Pin {
 #include "Lighting.h"
 // The physical light register implementation has a separate replay.
 namespace Lighting {
-void initialize() { 
-#if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    Gpio::Pin<X19_PIN>::low(); Gpio::Pin<X19_PIN>::setOutput();
-#endif
-}
-void cutForReset() {
-#if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    Gpio::Pin<X19_PIN>::low();
-#endif
-}
-void set(Color c) {
-#if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    Gpio::Pin<X19_PIN>::write(c.r||c.g||c.b);
-#else
-    (void)c;
-#endif
-}
+void initialize() {}
+void cutForReset() {}
+void set(Color) {}
 }
 """
 fan = (SRC / "CaseFan.cpp").read_text()
-fan = fan[fan.index("#if (MOTHERBOARD"):]
+fan = fan[fan.index("namespace CaseFan {"):]
 
 commands = (SRC / "GCodeThermal.cpp").read_text()
 commands = commands[commands.index("static void reportFet("):commands.index("void setMainsOutput(")]
@@ -71,17 +57,22 @@ actuators = r"""
 using millis_t = uint32_t;
 namespace HAL { millis_t timeInMilliseconds() { return 0; } }
 namespace ThermalEmergency {
-struct FaultLedger { bool active() const { return false; } };
+bool fault=false;
+struct FaultLedger { bool active() const { return fault; } };
 const FaultLedger& faultLedger() { static const FaultLedger ledger; return ledger; }
 }
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 struct Controller {
     uint8_t sensorType=13; float currentTemperatureC=20;
-    bool displayReadingFresh(millis_t) const {return true;}
+    bool fresh=true;
+    bool displayReadingFresh(millis_t) const {return fresh;}
 };
 Controller heaters[NUM_TEMPERATURE_LOOPS];
 Controller* tempController[NUM_TEMPERATURE_LOOPS] = {};
 #include "CaseFan.h"
+#include "MotorWake.h"
+MotorWake motorWake;
+namespace AccessoryOutputs { void applyAuto(bool); }
 """
 command_stubs = r"""
 #define PSTR(label) (label)
@@ -98,7 +89,7 @@ void printErrorFLN(const char*) { assert(false); }
 }
 namespace EEPROM {
 int stores = 0;
-void storeFet(int, bool) { ++stores; }
+void storePortMode(int, uint8_t) { ++stores; }
 }
 """
 
@@ -108,6 +99,9 @@ int main() {
     std::vector<Event> expected;
     assert(state(Output::CaseLight) == CASE_LIGHTS_DEFAULT_ON);
     stage(Output::CaseLight, 1);
+    stage(Output::X19, 1);
+    expected.emplace_back(X19_PIN,2);
+    expected.emplace_back(X19_PIN,1);
 #if MOTHERBOARD != DEVICE_TYPE_RF1000
     stage(Output::Mains, 1);
     stage(Output::Fet1, 1);
@@ -128,18 +122,13 @@ int main() {
 #if MOTHERBOARD != DEVICE_TYPE_RF1000
     assert(state(Output::Mains)==0);
 #endif
-#if X45_IS_CASE_FAN
     for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)tempController[i]=heaters+i;
+#if X45_IS_CASE_FAN
     CaseFan::restoreMode(CaseFan::Mode::On);
     CaseFan::initialize();
     expected.emplace_back(X45_PIN,2);expected.emplace_back(X45_PIN,1);
 #endif
     initializeCaseLight();
-#if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    expected.emplace_back(X19_PIN,0);
-    expected.emplace_back(X19_PIN,2);
-    expected.emplace_back(X19_PIN,1);
-#endif
     assert(actual==expected);
     actual.clear(); expected.clear();
     stage(Output::CaseLight, static_cast<char>(255));
@@ -147,9 +136,6 @@ int main() {
     assert(actual.empty());
     toggle(Output::CaseLight);
     assert(state(Output::CaseLight)==0);
-#if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    expected.emplace_back(X19_PIN,0);
-#endif
 #if MOTHERBOARD != DEVICE_TYPE_RF1000
     set(Output::Mains,1);
     expected.emplace_back(OUTPUT_230V_PIN,1);
@@ -168,6 +154,43 @@ int main() {
 #endif
 #endif
     assert(actual==expected);
+    // Every combination of installed modes. Only Auto channels may be
+    // touched by the shared tick, except for X45's own safety override.
+    const Output outputs[]={Output::X19,Output::Fet1,Output::Fet2};
+    const int pins[]={X19_PIN,X42_PIN,X44_PIN};
+    const unsigned ports=1+FET1_IS_ACCESSORY+FET2_IS_ACCESSORY;
+    unsigned combinations=1;
+    for(unsigned i=0;i<ports+X45_IS_CASE_FAN;++i)combinations*=3;
+    for(unsigned code=0;code<combinations;++code) {
+        unsigned modes=code;
+        for(unsigned i=0;i<ports;++i) {
+            set(outputs[i],modes%3);
+            modes/=3;
+        }
+#if X45_IS_CASE_FAN
+        CaseFan::restoreMode(static_cast<CaseFan::Mode>(modes));
+#endif
+        auto tick=[&](bool demand) {
+            actual.clear();expected.clear();
+            CaseFan::service();
+            for(unsigned i=0;i<ports;++i) {
+                if(state(outputs[i])==2)expected.emplace_back(pins[i],demand);
+            }
+#if X45_IS_CASE_FAN
+            expected.emplace_back(X45_PIN,ThermalEmergency::fault || modes==1 || (modes==2 && demand));
+#endif
+            assert(actual==expected);
+        };
+        heaters[0].currentTemperatureC=50;tick(false);
+        motorWake.afterAsserted(3,10);tick(true);
+        motorWake.service(40);motorWake.beforeDisable(1);tick(true);
+        motorWake.beforeDisable(2);tick(false);
+        heaters[NUM_EXTRUDER].currentTemperatureC=51;tick(true);
+        heaters[NUM_EXTRUDER].currentTemperatureC=20;
+        heaters[0].fresh=false;tick(true);
+        heaters[0].fresh=true;ThermalEmergency::fault=true;tick(false);
+        ThermalEmergency::fault=false;tick(false);
+    }
     actual.clear();expected.clear();
     AccessoryOutputs::cutForReset();
 #if !HOTEND_COOLER_USES_PIN(X19_PIN)
@@ -197,6 +220,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ("RF1000", ["-DMOTHERBOARD=DEVICE_TYPE_RF1000"]),
         ("RF2000", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000"]),
         ("RF2000v2", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000v2"]),
+        ("RF2000-Single", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DNUM_EXTRUDER=1"]),
         ("RF2000-X44", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]),
     ]:
         executable = pathlib.Path(tmp)/model

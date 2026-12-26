@@ -110,7 +110,7 @@ class WarmPeripherals:
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject',
-                 panel_bed_down=None,panel_bed_up=None,powered_heater=False):
+                 panel_bed_down=None,panel_bed_up=None,powered_heater=False,accessory=None):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         self.c = c
@@ -200,17 +200,29 @@ class WarmPeripherals:
         self.outputs += [(0x100, 5)] if c.img.board == 'RF1000' else [(0x2c, 2)]
         if c.img.board in ('RF2000', 'RF2000v2'):
             self.outputs.append((0x100, 6))
-        if c.img.board == 'RF2000-X44':
-            self.outputs.append((0x26, 5))
+        # No standard build assigns X44 to the PWM ISR. PC5 must never
+        # appear in the set of pins writable by a lower interrupt.
         # X45 has a separate foreground owner. Keep PF4 out of the PWM
         # and lower-IRQ masks, even when the case fan is fitted.
         if foreground and c.img.board in ('RF2000', 'RF2000v2', 'RF2000-X44'):
             c.mem[0x30] |= 0x10  # DDRF4, initialized output
             assert not c.mem[0x31] & 0x10
-        # Of the PWM outputs only the fitted X44 cooler may be raised
-        # after a thermal pass. No part-fan command is present.
-        self.off_outputs=[item for item in self.outputs if not
-                          (foreground and c.img.board=='RF2000-X44' and item==(0x26,5))]
+        # These two traces start after the menu/EEPROM owner has restored
+        # the selected mode. A static pump starts high, Auto starts cold.
+        self.accessory = accessory
+        if accessory is not None:
+            assert foreground and powered_heater and c.img.board == 'RF2000-X44'
+            assert accessory in ('X19 On', 'X44 Auto')
+            states = ram_symbol(c.img, 'AccessoryOutputs12_GLOBAL__N_16statesE')
+            assert c.img.sizes[states] == 5 and not c.symget(states, 5)
+            c.symput(states, 1 if accessory == 'X19 On' else 2, 1, 2 if accessory == 'X19 On' else 4)
+            c.mem[0x21] |= 8     # DDRA3, X19
+            c.mem[0x27] |= 0x30  # DDRC4/5, X42/X44
+            assert not c.mem[0x22] & 8 and not c.mem[0x28] & 0x30
+            if accessory == 'X19 On':
+                c.mem[0x22] |= 8
+        # No part-fan command. PoweredLease removes only its admitted heater.
+        self.off_outputs = list(self.outputs)
         for pin, bit in self.outputs + [self.wdi]:
             c.mem[pin + 1] |= 1 << bit
             c.mem[pin + 2] &= ~(1 << bit)
@@ -244,23 +256,31 @@ class WarmPeripherals:
             from mesh_powered import PoweredLease
             self.power=PoweredLease(self)
 
-    def check_case_fan_rise(self, pc, changed, value):
-        """Only the warm Auto trace with a fresh, hot E0 sample may raise X45."""
+    def check_cooling_rise(self, pc, addr, changed, value):
+        """Prove the foreground writer and fresh hot E0 premise at each Auto edge."""
         c = self.c
         img = c.img
         assert self.foreground and self.foreground_active and self.current is None
         assert img.board in ('RF2000', 'RF2000v2', 'RF2000-X44')
-        assert changed == 0x10 and value & 0x10 and c.mem[0x30] & 0x10
+        if addr == 0x28:
+            assert self.accessory == 'X44 Auto'
+            states = ram_symbol(img, 'AccessoryOutputs12_GLOBAL__N_16statesE')
+            assert c.symget(states, 1, 4) == 2
+            bit = 5
+        else:
+            assert addr == 0x31
+            bit = 4
+        assert changed == 1 << bit and value & changed and c.mem[addr-1] & changed
         fan = 'CaseFan::service()'
         owner = 'Extruder::manageTemperatures()'
         assert img.symbols[fan] <= pc < img.symbols[fan] + img.sizes[fan]
-        assert img.code[pc][:3] == (2, 'sbi', ('0x11', '4'))
+        assert img.code[pc][:3] == (2, 'sbi', (f'0x{addr-0x20:02x}', str(bit)))
         assert c.return_stack
         call = c.return_stack[-1] - 4
         assert img.symbols[owner] <= call < img.symbols[owner] + img.sizes[owner]
         assert img.code[call][:2] == (4, 'call') and int(img.code[call][2][0], 0) == img.symbols[fan]
         mode = ram_symbol(img, 'CaseFan12_GLOBAL__N_18selectedE')
-        assert img.sizes[mode] == 1 and c.symget(mode, 1) == 0
+        assert img.sizes[mode] == 1 and c.symget(mode, 1) == 2  # Auto
         ledger = ram_symbol(img, 'ThermalEmergency12_GLOBAL__N_16ledgerE')
         assert not any(c.mem[img.addr(ledger):img.addr(ledger) + img.sizes[ledger]])
         readings = ram_symbol(img, 'controllerReadings')
@@ -272,7 +292,7 @@ class WarmPeripherals:
         assert c.mem[e0 + HEATER['pwmIndex']] == 0 and c.mem[e0 + HEATER['sensorType']]
         start = e0 + HEATER['currentTemperatureC']
         temperature = struct.unpack('<f', bytes(c.mem[start:start + 4]))[0]
-        assert math.isfinite(temperature) and temperature >= 50.0
+        assert math.isfinite(temperature) and temperature > 50.0
 
     def get(self, name, size=1):
         return self.c.get(self.addresses[name], size)
@@ -622,13 +642,13 @@ class WarmPeripherals:
                     allowed_bits=sum(1<<b for p,b in self.outputs+[self.wdi] if p+2==addr)
                     assert self.current['vector']==22 and not changed & ~allowed_bits, (
                         'lower IRQ changed another GPIO owner', self.current['vector'],hex(addr),changed)
-                case_fan = addr == 0x31 and changed & 0x10
-                if case_fan:
-                    self.check_case_fan_rise(pc, changed, value)
+                cooling = (addr == 0x31 and changed & 0x10) or (self.accessory == 'X44 Auto' and addr == 0x28 and changed & 0x20)
+                if cooling:
+                    self.check_cooling_rise(pc, addr, changed, value)
                 if self.foreground_active and not lcd:
                     allowed_bits=sum(1<<b for p,b in self.outputs if p+2==addr)
-                    if case_fan:
-                        allowed_bits |= 0x10
+                    if cooling:
+                        allowed_bits |= changed  # exact single-bit rise verified above
                     if self.power is not None and self.c.img.board=='RF1000' and addr==0x25 and changed&128:
                         assert self.power.thermal<=pc<self.power.thermal_end and self.c.mem[0x24]&128
                         allowed_bits|=128 # RF1000 temperature demand LED, not a heater
@@ -758,6 +778,15 @@ class WarmPeripherals:
             result['actualTwi'] = self.twi.report(now)
         if self.lcd is not None:
             result['actualPanelLcd'] = self.lcd.report()
+        if self.accessory is not None:
+            water = self.accessory == 'X19 On'
+            assert bool(self.c.mem[0x22] & 8) == water
+            assert self.c.mem[0x28] & 0x30 == (0 if water else 0x20)
+            assert self.c.mem[0x31] & 0x10 and not self.c.mem[0x2e] & 0x20
+            edges = [(t, a, old ^ new) for t, a, old, new in self.gpio_writes
+                     if (old ^ new) & {0x22:8, 0x28:0x30, 0x31:0x10, 0x2e:0x20}.get(a, 0)]
+            assert [(a, mask) for _, a, mask in edges] == ([] if water else [(0x28, 0x20)]) + [(0x31, 0x10)]
+            result['accessory'] = dict(setting=self.accessory, risingEdges=edges, mainsOn=False)
         if self.power is not None:
             result['actualPoweredLease']=self.power.report()
             result['scope']='finite conditional powered hotend0 main fixture; actual nonexpired lease, no boot or expiry interrupt'

@@ -17,21 +17,12 @@ import linked_stack
 import linked_structure
 import system_register_sites
 
-# SHA-256 over board, complete ELF, source, symbols/listing and the
-# reconstructed review below. Separate pins even for the M115 date change.
+# SHA-256 over board, complete ELF, sources, symbols, listing and store review.
 REVIEW = {
-    'RF1000': (
-        'aa6631c095d8d6ae99465c863cdf23350e377b5b67330c6f51d0b23fec5d3f9f',
-        'b2d7d6c10fdba871dbf8d0f6e5340747d09722f8165eb0ae2ffe22f2d3f70196'),
-    'RF2000': (
-        'f35e0303ff837aa6954eb4293380482ec51884c086aa4a51d4ec7b3874b38ecb',
-        'e7a882c760fd4237cbdfad76045d945934019fb9a88d2842e3acb3e72a2f51f5'),
-    'RF2000v2': (
-        'ca9333afae117eca43f340b4db7605b89d334e57a36794d695ec5486bc231b7b',
-        '2da2c0212368ee555d989802a91ce09e87674bd7b56526b9960a1029cffea677'),
-    'RF2000-X44': (
-        '399e17ea0d0117e4f2aaac5e24faf58f8e8becc61085de0d8d3704f6fde54ff0',
-        '20ba78736d7f5d49d5cf97e25031b5daefe0a5f0b1fae6648395384cd88e5088'),
+    'RF1000': 'cc05ffd5095b06183799491efa1ea0c97d35a2a737f2ceb90d2ff1b67e9a2823',
+    'RF2000': 'dbc0a76495af27bc6a6ce33a1ece9f5aaf5af7ca1206608cf9854cba954a9daa',
+    'RF2000v2': 'bf9137b157ae64dbd5126434739fc2526f76dd577d7f2e364123f16d5a67bd63',
+    'RF2000-X44': 'fe8b5dad44fb66279018a7c4a9076b7229d2980ba39be76ab851f0452e8606ba',
 }
 LIB = {'.do_clear_bss_loop': 1, '__do_copy_data': 1, 'strtod': 8, 'memcpy': 1, 'memcpy_P': 1}
 
@@ -63,7 +54,7 @@ def literal_sites(board, labels):
     else:
         add('broadcastRegister', [22,38,58,70,102,114,134,146], ([0x105]+[0x10b]*3)*2)
         add('lcdStartController', [10,22,28,34,48,60,72], [0x107,0x104,0x107,0x107]+[0x108]*3)
-        add('AccessoryOutputs::initializeCaseLight', [12,18,32,42,92,96],
+        add('AccessoryOutputs::initializeCaseLight', [8,14,28,38,88,92],
             [0xa0,0xa1,0x102,0x101,0xa0,0xa1])
         add('cutMachineOutputsForReset', [28,44,54] if board == 'RF2000-X44' else [30,48,58],
             [0x108,0x102,0xa0])
@@ -189,7 +180,7 @@ def verify(z, board, row, code, symbols, ins, labels, entries):
     assert __debug__ and linked_stack.accepted(board, row, row['interrupts'])
     assert not re.search(r'\b(port_to_\w+_PGM|digital_pin_to_\w+_PGM|digitalWrite|pinMode)\b', symbols)
     flags = re.findall(r'^compiler\.cpp\.extra_flags=(.*)$', z.read(board+'/properties.txt').decode(), re.M)
-    suffix = 'RF2000 -DNUM_EXTRUDER=1 -DEXT0_EXTRUDER_COOLER_PIN=X44_PIN' if board == 'RF2000-X44' else board
+    suffix = 'RF2000 -DNUM_EXTRUDER=1' if board == 'RF2000-X44' else board
     assert flags == ['-DMOTHERBOARD=DEVICE_TYPE_'+suffix]
     assert b'774/774 identical instruction sequences' in z.read('host/fastio-template.txt')
     reg = direct(board, code, ins, row, row['interrupts'])
@@ -210,7 +201,7 @@ def verify(z, board, row, code, symbols, ins, labels, entries):
 def accepted(board, row, irq):
     review = row['reviewedImageOwnership']
     fg = row['foreground']
-    return (digest(review) in REVIEW[board] and review['board'] == board
+    return (digest(review) == REVIEW[board] and review['board'] == board
             and review['sourceFingerprint'] == row['sourceOwnershipFingerprint']
             and review['elf'] == row['hashes']['build/Repetier.ino.elf']
             and review['inputDigest'] == linked_structure.listing_digest(board, row)

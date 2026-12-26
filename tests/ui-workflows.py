@@ -120,7 +120,7 @@ def main():
         + section(act, "    case UI_ACTION_DISABLE_STEPPER:", "    case UI_ACTION_ACTIVE_EXTRUDER:")
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_DISABLE_STEPPER:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
-        + section(act, "#if X45_IS_CASE_FAN\n    case UI_ACTION_CASE_FAN:", "#endif // X45 case fan") + "#endif\n"
+        + section(act, "#if X19_IS_ACCESSORY || FET1_IS_ACCESSORY || FET2_IS_ACCESSORY", "    case UI_ACTION_PREHEAT_A:")
         + "default: assert(false); } }\n"
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
@@ -174,9 +174,10 @@ def main():
                            ("info-pages.inc", section(ui, "#define UI_INFO_PAGE_POINTER(", "// A request invalidates all rows."))):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
-        # Match stock extruder counts and the X44 retrofit from the AVR build.
+        # Test both single-tool printer settings in one build. Keep the dedicated cooler as a role guard.
         for board, columns, extruders, x44 in (("RF1000", 16, 1, False), ("RF2000", 20, 2, False),
-                                              ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, True)):
+                                              ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, False),
+                                              ("RF2000", 20, 1, True)):
             # BoardConfiguration resolves actual fitted profiles and pin-role
             # expressions. Only the supported cooler retrofit is overridden.
             features = ["-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
@@ -189,7 +190,7 @@ def main():
                 f"-DNUM_EXTRUDER={extruders}", *features,
                 str(build / "test.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10, env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0"})
-            print(f"UI workflow replay: model {board}, {columns} columns, X44={x44} PASS", flush=True)
+            print(f"UI workflow replay: model {board}, {columns} columns, tools={extruders}, fixed X44={x44} PASS", flush=True)
 
 
 HARNESS = r'''
@@ -211,6 +212,7 @@ using std::fabs;
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
 #include "CaseFan.h"
+#include "AccessoryOutputs.h"
 #include "DecimalDigits.h"
 using millis_t = uint32_t;
 #include "defs.inc"
@@ -404,11 +406,13 @@ float scanStartLiftMm(){return scanLift;}
 void setScanStartLiftMm(float v){scanLift=v;}
 namespace EEPROM {
 void storeFanDivisor(uint8_t); void storeFanDuty(bool,uint8_t);
-#if X45_IS_CASE_FAN
-unsigned caseFanStores=0;
-uint8_t storedCaseFanMode=0;
-void storeCaseFanMode(uint8_t mode){++caseFanStores;storedCaseFanMode=mode;}
-#endif
+unsigned portStores[4]={};
+uint8_t storedModes[4]={0,0,0,2};
+void storePortMode(uint8_t index,uint8_t mode){
+    assert(index<4 && mode<=2);
+    ++portStores[index];
+    storedModes[index]=mode;
+}
 unsigned liftStores=0;
 void storeScanLift(float value){assert(value==scanLift);++liftStores;}
 void storePreheatProfiles();
@@ -592,9 +596,7 @@ public:
     void executeMenuCommand(int action) {
         executed=action;
         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
-#if X45_IS_CASE_FAN
-        if(action==UI_ACTION_CASE_FAN)mainSwitchCase(action);
-#endif
+        if(action>=UI_ACTION_X19_OUTPUT && action<=UI_ACTION_CASE_FAN)mainSwitchCase(action);
     }
     void finishAction(int action) { finished=action; }
     uint8_t pidMenuHeater() const;
@@ -652,9 +654,10 @@ void startHeatBedScan() {
 #define FSTRINGPARAM(name) const char* name
 const char ui_text_on[]=UI_TEXT_ON, ui_text_off[]=UI_TEXT_OFF, ui_text_z_compensation[]="Z", ui_text_operation_denied[]="Denied";
 namespace AccessoryOutputs {
-    enum class Output { CaseLight, Mains, Fet1, Fet2 };
-    bool enabled=false;
-    bool state(Output){return enabled;}
+    char values[5]={};
+    char state(Output output){return values[unsigned(output)];}
+    void set(Output output,char value){values[unsigned(output)]=value;}
+    void resetFixture(bool enabled){for(auto& value:values)value=enabled;}
 }
 #if X45_IS_CASE_FAN
 namespace CaseFan {
@@ -1197,9 +1200,9 @@ void reorganizedMenus() {
         &ui_menu_conf_wobble};
     const UIMenuEntry* const ports[]={
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        &ui_menu_toggle_230V_output,
+        &ui_menu_toggle_230V_output,&ui_menu_light_mode,
 #endif
-        &ui_menu_light_mode
+        &ui_menu_x19
 #if FET1_IS_ACCESSORY
         ,&ui_menu_toggle_FET1_output
 #endif
@@ -1489,15 +1492,14 @@ void linkedAncestorGuards() {
 void portsAlignment() {
     const char* prefixes[]={
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        "230V Output: ","X19 Light:   "
-#else
-        "X19 Light: "
+        "230V ","Light ",
 #endif
+        "X19 "
 #if FET1_IS_ACCESSORY
-        ,"X42 Mosfet1: "
+        ,"X42 "
 #endif
 #if FET2_IS_ACCESSORY
-        ,"X44 Mosfet2: "
+        ,"X44 "
 #endif
 #if X45_IS_CASE_FAN
         ,"X45 "
@@ -1515,7 +1517,7 @@ void portsAlignment() {
             if(index>=count) { rowIs(row,' ',""); continue; }
             std::string value=accessoryOn?"On":"Off";
 #if X45_IS_CASE_FAN
-            if(index==count-1)value=fanMode==0?"Auto 50\002C+":fanMode==2?"On":"Off";
+            if(index==count-1)value=fanMode==2?"Auto":fanMode==1?"On":"Off";
 #endif
             rowIs(row,index==selected?CHAR_SELECTOR:' ',std::string(prefixes[index])+value);
             assert(uid.lcd[row].substr(1+std::strlen(prefixes[index]),value.size())==value);
@@ -1523,7 +1525,7 @@ void portsAlignment() {
     };
     // All three X45 modes are independent of every accessory output.
     for(bool accessoryOn:{false,true}) for(unsigned fanMode=0;fanMode<=(X45_IS_CASE_FAN?2U:0U);++fanMode) {
-        AccessoryOutputs::enabled=accessoryOn;
+        AccessoryOutputs::resetFixture(accessoryOn);
 #if X45_IS_CASE_FAN
         CaseFan::selected=static_cast<CaseFan::Mode>(fanMode);
 #endif
@@ -1547,15 +1549,16 @@ void portsAlignment() {
         expect(count-1,lastTop,accessoryOn,fanMode);
 #if X45_IS_CASE_FAN
         assert(menuEntry(&ui_menu_ports,count-1)==&ui_menu_case_fan);
-        const unsigned stores=EEPROM::caseFanStores, calls=CaseFan::setCalls;
+        const unsigned stores=EEPROM::portStores[3], calls=CaseFan::setCalls;
         const unsigned next[]={2,0,1};
         unsigned wanted=fanMode;
         for(unsigned press=1;press<=3;++press) {
             wanted=next[wanted];
             uid.okAction();uid.redraw();
             assert(uid.executed==UI_ACTION_CASE_FAN && unsigned(CaseFan::mode())==wanted);
-            assert(CaseFan::setCalls==calls+press && EEPROM::caseFanStores==stores+press);
-            assert(EEPROM::storedCaseFanMode==wanted && AccessoryOutputs::enabled==accessoryOn);
+            assert(CaseFan::setCalls==calls+press && EEPROM::portStores[3]==stores+press);
+            assert(EEPROM::storedModes[3]==wanted);
+            for(auto value:AccessoryOutputs::values)assert(value==accessoryOn);
             expect(count-1,lastTop,accessoryOn,wanted);
         }
         assert(wanted==fanMode);
@@ -1567,11 +1570,60 @@ void portsAlignment() {
             expect(selected-1,top,accessoryOn,fanMode);
         }
     }
-    AccessoryOutputs::enabled=false;
+    AccessoryOutputs::resetFixture(false);
 #if X45_IS_CASE_FAN
     CaseFan::selected=CaseFan::Mode::Auto;
 #endif
     uid.executed=0;
+}
+// Same RF2000 single-tool executable, two independent sets of factory settings.
+// Exercise real navigation, mode changes, LCD rows and requests to the storage layer.
+void singlePrinterPorts() {
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 && NUM_EXTRUDER == 1 && FET2_IS_ACCESSORY
+    using AccessoryOutputs::Output;
+    for(bool water:{false,true}) {
+        AccessoryOutputs::resetFixture(false);
+        CaseFan::selected=CaseFan::Mode::Auto;
+        for(unsigned i=0;i<4;++i) {
+            EEPROM::portStores[i]=0;
+            EEPROM::storedModes[i]=i==3?2:0;
+        }
+        openConfiguration();
+        chooseEntry(&ui_menu_main_ports);
+        assert(uid.menu[uid.menuLevel]==&ui_menu_ports);
+        const unsigned target=water?2:4; // X19 or X44
+        for(unsigned i=0;i<target;++i)uid.nextPreviousAction(1);
+        for(unsigned press=1;press<=(water?2U:1U);++press) {
+            uid.okAction();
+            uid.redraw();
+            assert(uid.executed==(water?UI_ACTION_X19_OUTPUT:UI_ACTION_FET2_OUTPUT));
+            rowIs(target-uid.menuTop[uid.menuLevel],CHAR_SELECTOR,
+                  water?(press==1?"X19 Auto":"X19 On"):"X44 Auto");
+            for(unsigned channel=0;channel<4;++channel) {
+                const bool changed=channel==(water?0U:2U);
+                assert(EEPROM::portStores[channel]==(changed?press:0U));
+                assert(EEPROM::storedModes[channel]==(changed?(press==1?2:1):(channel==3?2:0)));
+            }
+        }
+        assert(!AccessoryOutputs::state(Output::Mains) && !AccessoryOutputs::state(Output::CaseLight));
+        assert(AccessoryOutputs::state(Output::X19)==(water?1:0));
+        assert(!AccessoryOutputs::state(Output::Fet1));
+        assert(AccessoryOutputs::state(Output::Fet2)==(water?0:2));
+        assert(CaseFan::mode()==CaseFan::Mode::Auto);
+        openConfiguration();
+        chooseEntry(&ui_menu_main_ports);
+        const char* rows[]={"230V Off","Light Off",water?"X19 On":"X19 Off",
+                            "X42 Off",water?"X44 Off":"X44 Auto","X45 Auto"};
+        assert(ui_menu_ports.numEntries==6);
+        for(unsigned i=0;i<6;++i) {
+            if(i)uid.nextPreviousAction(1);
+            uid.redraw();
+            rowIs(i-uid.menuTop[uid.menuLevel],CHAR_SELECTOR,rows[i]);
+        }
+    }
+    AccessoryOutputs::resetFixture(false);
+    uid.executed=0;
+#endif
 }
 void wobblePauseTransitions() {
     UIMenu* pages[]={&ui_menu_main,&ui_menu_positions,&ui_menu_extruder,&ui_menu_ports,
@@ -1626,6 +1678,7 @@ void visibility() {
     cu068ModeTransitions();
     linkedAncestorGuards();
     wobblePauseTransitions();
+    singlePrinterPorts();
     portsAlignment();
     setMenuState(0);
     // Position retains its one Move route; Extruder has no redundant route.

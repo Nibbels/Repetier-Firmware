@@ -131,8 +131,8 @@ namespace Printer {
     void disableAllSteppersNow(){} void updateDerivedParameter(){} void applyAdvanceSettings(){}
 }
 namespace AccessoryOutputs {
-    enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2 };
-    char states[4]{};
+    enum class Output : uint8_t { CaseLight, Mains, X19, Fet1, Fet2 };
+    char states[5]{};
     char state(Output o){return states[static_cast<uint8_t>(o)];}
     void stage(Output o,char v){states[static_cast<uint8_t>(o)]=v;}
 }
@@ -233,7 +233,8 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX,p.xMicrometers);w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,p.yAtXMinMicrometers);
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
     }
-    case Lighting: {
+    case Ports: {
+        w.u8(Field::F_RF_X19_MODE,X19_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::X19):0);
         w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet1):0);
@@ -263,27 +264,27 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
 static void verifyCaseFanLive(EepromZones::LiveSettings& live,EepromZones::FactoryDefaults& defaults) {
     using namespace EepromZones;
     uint8_t data[MaxPayload],out[MaxPayload];
-    assert(defaults(Lighting,data,length(Lighting)));
-    const uint8_t offset=address(Field::F_RF_FET3_MODE)-address(Lighting)-PayloadOffset;
-    assert(data[offset]==0); // previous images and factory defaults both allow Auto
+    assert(defaults(Ports,data,length(Ports)));
+    const uint8_t offset=address(Field::F_RF_FET3_MODE)-address(Ports)-PayloadOffset;
+    assert(data[offset]==(X45_IS_CASE_FAN?2U:0U)); // Auto on X45, reserved elsewhere
     const unsigned before=CaseFan::restores;
     for(unsigned raw=0;raw<256;++raw) {
         data[offset]=uint8_t(raw);
         const bool acceptable=raw<=(X45_IS_CASE_FAN?2U:0U);
         CaseFan::selected=CaseFan::Mode::Off;
-        assert(validBlock(Lighting,data,length(Lighting))==acceptable);
-        assert(live.applyBlock(Lighting,data,length(Lighting),0)==acceptable);
-        assert(uint8_t(CaseFan::mode())==(X45_IS_CASE_FAN && acceptable?raw:1));
+        assert(validBlock(Ports,data,length(Ports))==acceptable);
+        assert(live.applyBlock(Ports,data,length(Ports),0)==acceptable);
+        assert(uint8_t(CaseFan::mode())==(X45_IS_CASE_FAN && acceptable?raw:0));
         if(acceptable) {
-            assert(projectRestored(Lighting,out,length(Lighting)));
-            assert(!memcmp(data,out,length(Lighting)));
+            assert(projectRestored(Ports,out,length(Ports)));
+            assert(!memcmp(data,out,length(Ports)));
         }
     }
     assert(CaseFan::restores==before+(X45_IS_CASE_FAN?3U:0U));
-    assert(defaults(Lighting,data,length(Lighting)));
-    assert(live.applyBlock(Lighting,data,length(Lighting),0));
+    assert(defaults(Ports,data,length(Ports)));
+    assert(live.applyBlock(Ports,data,length(Ports),0));
     assert(CaseFan::mode()==(X45_IS_CASE_FAN?CaseFan::Mode::Auto:CaseFan::Mode::Off));
-    puts("CaseFan actual live record: legacy Auto/Off, new On, all 256 byte values and RF1000 exclusion PASS");
+    puts("CaseFan actual live record: Off/On/Auto, all 256 byte values and RF1000 exclusion PASS");
 }
 static void verifyIdleLive(EepromZones::LiveSettings& live) {
     using namespace EepromZones;

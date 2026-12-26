@@ -36,7 +36,7 @@ enum Block : uint8_t {
     Scan = 16,
     Extruder0Motion = 17,
     Extruder1Motion = 18,
-    Lighting = 19,
+    Ports = 19,
     PartFan = 20,
     System = 21,
     Last = System
@@ -44,15 +44,27 @@ enum Block : uint8_t {
 constexpr uint32_t blockBit(uint8_t id) { return id < 32 ? (uint32_t(1) << id) : 0; }
 constexpr uint32_t Active = (blockBit(Last+1) - 1) & ~uint32_t(1);
 constexpr uint32_t AllAlerts = Active | blockBit(Admin);
-constexpr uint16_t address(uint8_t id) { return Base + (uint16_t(id) << 5); }
-constexpr uint8_t blockOf(uint16_t pos) { return pos >= Base && pos < End ? uint8_t((pos-Base)>>5) : 255; }
+// Keep the logical alert/transaction bit independent of the physical slot.
+// Slot 19 (former lighting settings) and slot 22 stay outside the active map.
+constexpr uint8_t PortsSlot = 23;
+constexpr uint16_t address(uint8_t id) {
+    return Base + (uint16_t(id == Ports ? PortsSlot : id) << 5);
+}
+constexpr uint8_t logicalBlock(uint8_t slot) {
+    return slot == PortsSlot ? uint8_t(Ports) : slot == Ports ? 255 : slot;
+}
+constexpr uint8_t blockOf(uint16_t pos) {
+    return pos >= Base && pos < End ? logicalBlock(uint8_t((pos-Base)>>5)) : 255;
+}
+static_assert(PortsSlot > Last && PortsSlot < 32 && address(Ports) == 0x0AE0, "dedicated port slot");
+static_assert(blockOf(0x0A60) > Last && blockOf(0x0AC0) > Last, "retired slots");
 
 inline uint8_t length(uint8_t id) {
     static const uint8_t lengths[]
 #ifdef __AVR__
         PROGMEM
 #endif
-        = {0,21,24,8,26,5,1+CalibrationStride*NUM_EXTRUDER,7,20,20,19,1,8,4,7,12,6,20,20,4,3,2};
+        = {0,21,24,8,26,5,1+CalibrationStride*NUM_EXTRUDER,7,20,20,19,1,8,4,7,12,6,20,20,5,3,2};
 #ifdef __AVR__
     return id <= Last ? pgm_read_byte(lengths + id) : 0;
 #else

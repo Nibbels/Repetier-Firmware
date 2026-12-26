@@ -415,7 +415,7 @@
     (EXT0_EXTRUDER_COOLER_PIN == (pin) || (NUM_EXTRUDER > 1 && EXT1_EXTRUDER_COOLER_PIN == (pin)))
 
 // Compile-time accessory role catalogue; physical connector identities stay above.
-#define X19_IS_CASE_LIGHT (X19_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X19_PIN))
+#define X19_IS_ACCESSORY (X19_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X19_PIN))
 #define FET1_IS_ACCESSORY (X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN))
 #define FET2_IS_ACCESSORY (X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN))
 

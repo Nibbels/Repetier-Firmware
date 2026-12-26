@@ -156,7 +156,7 @@ class PoweredMeshWitness(MeshLiveWitness):
         return out
 
 
-def replay_powered(mod,img,irq,transport,control_order='early'):
+def replay_powered(mod,img,irq,transport,control_order='early',*,accessory=None):
     profile=off_seed();lines=tuple(range(1,21));frames=checked_frames(lines,'binary-v2')
     def run(tx):
         ee=ReadyAtAddressStart(profile.image());rx=UsartRx([],peripheral_first=True)
@@ -165,7 +165,7 @@ def replay_powered(mod,img,irq,transport,control_order='early'):
         try:
             return trial(mod,img,MotionPathCharge(irq),((SEGMENT_SLOTS,SEGMENT_SLOTS,1,1310),)*3,MAXIMUM_RATE,0,True,
                 40 if img.board=='RF2000v2' else 36,False,rx=rx,rx_bounds=receiver_bounds(transport),
-                peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,powered_heater=True,
+                peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,powered_heater=True,accessory=accessory,
                     timer_read_order='early-before-clock',panel_bed_down=PRESS,
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,

@@ -54,7 +54,8 @@
 // Optional retrofit settings. Use the named connectors for the selected board.
 // See docs/board-connectors.md for the output mapping and the RF2000 example.
 //#define NUM_EXTRUDER 1
-//#define EXT0_EXTRUDER_COOLER_PIN X44_PIN
+// RF2000 single: select X44 Auto or X19 On in Configuration > Ports.
+// A custom dedicated PWM cooler, if required, reserves its GPIO exclusively.
 //#define EXT1_EXTRUDER_COOLER_PIN -1
 //#define EXT0_HOTEND_PROFILE HotendProfiles::v2
 

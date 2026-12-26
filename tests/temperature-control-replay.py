@@ -430,6 +430,7 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
     TIMSK3|=leaseMask(channel);
 }
 #include "pid-autotune-eeprom-fixture.h"
+namespace CaseFan { void service() {} }
 #include "control.inc"
 #include "hotend-setter.inc"
 #include "bed-setter.inc"

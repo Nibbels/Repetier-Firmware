@@ -27,6 +27,10 @@ parts = [
 #define DEVICE_TYPE_RF2000 13
 #define DEVICE_TYPE_RF2000v2 14
 #define MOTHERBOARD DEVICE_TYPE_RF2000
+#define X45_IS_CASE_FAN 1
+#include "MotorWake.h"
+MotorWake motorWake;
+namespace AccessoryOutputs {void applyAuto(bool){}}
 #define X45_PIN 58
 #define X45_IS_CASE_FAN 1
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
@@ -98,7 +102,7 @@ struct GCode {
 void reportTempsensorAndHeaterErrors(){ assert(false); }
 void showInvalidSyntax(int){ assert(false); }
 """,
-    section(fan, "namespace CaseFan {", "\n#endif"),
+    fan[fan.index("namespace CaseFan {"):],
     section(extruder, "bool Extruder::setTemperatureForExtruder(", "void Extruder::setTemperatureForAllExtruders("),
     # M104 needs actual tool admission and activity publication, but does not
     # use the independent blocking-wait result adapter between these helpers.
@@ -115,7 +119,8 @@ int main() {
     for(uint8_t nozzle=0;nozzle<NUM_EXTRUDER;++nozzle) {
         m104(0,nozzle,180);assert(!pin);
         CaseFan::service();assert(!pin); // cold actual temperature
-        tools[nozzle].currentTemperatureC=50;CaseFan::service();assert(pin);
+        tools[nozzle].currentTemperatureC=50;CaseFan::service();assert(!pin);
+        tools[nozzle].currentTemperatureC=51;CaseFan::service();assert(pin);
         m104(100,nozzle,0);assert(pin); // target off, still physically hot
         CaseFan::service();assert(pin);
         tools[nozzle].currentTemperatureC=49.9f;CaseFan::service();assert(!pin);

@@ -137,6 +137,7 @@ public:
     FSTRINGVAR(tEPRZOffset)
     FSTRINGVAR(tEPRExtruderCoolerSpeed)
     FSTRINGVAR(tEPRAdvanceL)
+    FSTRINGVAR(tEPRX19Mode)
     FSTRINGVAR(tEPRCaseLightsMode)
     FSTRINGVAR(tEPRFET1Mode)
     FSTRINGVAR(tEPRFET2Mode)

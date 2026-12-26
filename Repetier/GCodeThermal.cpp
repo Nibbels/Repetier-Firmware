@@ -201,7 +201,7 @@ static void reportFet(bool on, const char* label) {
 static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output output, uint8_t index, bool on, const char* label) {
     AccessoryOutputs::set(output, on);
     reportFet(on, label);
-    EEPROM::storeFet(index, AccessoryOutputs::state(output));
+    EEPROM::storePortMode(index, on);
 }
 
 void setAccessoryFet(GCode* pCommand) {

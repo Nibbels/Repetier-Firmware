@@ -112,17 +112,14 @@ def verify(board, ins, labels, symbols, target, cost):
         take("cbi", "0x08, 7") # E1 ENABLE
     enables_low_cycles = cycles
     take("cbi", "0x02, 5")     # X24 part fan
-    take("cbi", "0x02, 3")     # X19 white
+    take("cbi", "0x02, 3")     # X19 accessory
     if board != "RF1000":
         port_mask(0x102, 0xc7) # preload three RGB latches low
         port_mask(0x0a0, 0x57) # disconnect all three hardware PWM pins
         take("cbi", "0x0e, 5") # X39 auxiliary mains
         take("cbi", "0x08, 4") # X42
-        if board != "RF2000-X44":
-            take("cbi", "0x08, 5") # X44 general-purpose FET
+        take("cbi", "0x08, 5")     # X44 accessory, including RF2000 single
         take("cbi", "0x11, 4")     # X45 case fan / FET
-        if board == "RF2000-X44":
-            take("sbi", "0x08, 5") # X44 dedicated hotend cooler stays on
     outputs_set_cycles = cycles
     take("ret")
 

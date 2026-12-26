@@ -15,9 +15,10 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARDS = (
-    ("RF1000", ["-DMOTHERBOARD=DEVICE_TYPE_RF1000"], 1, (245, 245, 195), True),
+    ("RF1000", ["-DMOTHERBOARD=DEVICE_TYPE_RF1000"], 1, (245, 245, 195), False),
     ("RF2000", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000"], 2, (180, 245, 200), True),
     ("RF2000v2", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000v2"], 2, (170, 290, 185), True),
+    ("RF2000-Single", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DNUM_EXTRUDER=1"], 1, (230, 245, 200), True),
     ("RF2000-X44", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DNUM_EXTRUDER=1",
                    "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"], 1, (230, 245, 200), True),
     ("RF1000-X19-cooler", ["-DMOTHERBOARD=DEVICE_TYPE_RF1000",
@@ -90,7 +91,7 @@ def generated(src, position_test=True):
     thermal = "\n".join((body(th, "enum : uint16_t { BedAbsoluteCeilingC") + ";",
                         body(th, "uint16_t effectiveCutoffC()"),
                         body(th, "uint16_t maximumTargetC()")))
-    lighting = ("namespace Lighting { namespace {\n" + line(light, "constexpr bool hasWhite") +
+    lighting = ("namespace Lighting { namespace {\n" +
                 "\n#ifdef X43_R_PIN\nconstexpr bool hasRgb = true;\n#else\n"
                 "constexpr bool hasRgb = false;\n#endif\n}\n" +
                 body(light, "bool available()") + "\n}\n")

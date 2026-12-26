@@ -367,12 +367,18 @@ bool EEPROM::update(GCode* com) {
             }
             return false;
         }
+        if(id==EepromZones::Ports) {
+            // M206 has already validated the one writable field. Never run
+            // boot initialization here: it would also turn off X39.
+            using AccessoryOutputs::Output;
+            const uint8_t channel=edits[0].pos-address(Field::F_RF_X19_MODE);
+            const Output output=edits[0].pos==address(Field::F_RF_CASE_LIGHT_MODE)
+                ?Output::CaseLight:static_cast<Output>(uint8_t(Output::X19)+channel);
+            AccessoryOutputs::set(output,char(edits[0].bits));
+            return true;
+        }
         if(!live.applyBlock(id,data,n,alerts))return false;
         if(motionBlock(id))live.finishMotion();
-        if(id==EepromZones::Lighting) {
-            AccessoryOutputs::initializeBoardOutputs();
-            AccessoryOutputs::initializeCaseLight();
-        }
         return true;
     };
     auto s=session();
@@ -533,22 +539,14 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
     return accept(s.patchAndPublish(edits,1+members,publish));
 }
 void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_MODE,on));}
-void EEPROM::storeCaseFanMode(uint8_t mode) {
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    persist(Patch::byte(Field::F_RF_FET3_MODE,mode));
-#else
-    (void)mode;
-#endif
-}
-void EEPROM::storeFet(uint8_t channel,bool on) {
-    if(channel<1 || channel>2)return;
-#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    if((channel==1 && !FET1_IS_ACCESSORY) ||
-       (channel==2 && !FET2_IS_ACCESSORY))return;
-    persist(Patch::byte(at(Field::F_RF_FET1_MODE,channel-1),on));
-#else
-    (void)on;
-#endif
+void EEPROM::storePortMode(uint8_t channel,uint8_t mode) {
+    // Port order matches the four contiguous mode fields. Reserved outputs
+    // are never writable, even when the requested value is zero.
+    if(mode>2 || channel>3)return;
+    const uint8_t available=X19_IS_ACCESSORY | (FET1_IS_ACCESSORY<<1)
+        | (FET2_IS_ACCESSORY<<2) | (X45_IS_CASE_FAN<<3);
+    if(available & (1u<<channel))
+        persist(Patch::byte(at(Field::F_RF_X19_MODE,channel),mode));
 }
 void EEPROM::storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY) {
     Patch p[2];uint8_t n=0;

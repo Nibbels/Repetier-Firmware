@@ -95,11 +95,8 @@
 #define UI_TEXT_MOTOR_IDLE "Motor idle off"
 #define UI_TEXT_STEPPER "Stepper"
 #define UI_TEXT_HEAT_IDLE "Heat idle off"
-#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-#define UI_TEXT_LIGHTS_ONOFF "X19 Light:   %lo"
-#else
-#define UI_TEXT_LIGHTS_ONOFF "X19 Light: %lo"
-#endif
+#define UI_TEXT_LIGHTS_ONOFF "Light %lo"
+#define UI_TEXT_X19_OUTPUT "X19 %l9"
 #define UI_TEXT_IDLE "Standby"
 #define UI_TEXT_EXTR_STEPS1 "E1-Steps/mm:%S1"
 #define UI_TEXT_EXTR_DMAX "I-drive max:%XM"
@@ -227,9 +224,9 @@
     #define UI_TEXT_SENSE_OFFSET_MENU "SenseOffset"
     #define UI_TEXT_STRAIN_GAUGE "P: %s1 L: %Fs%%%"
     #define UI_TEXT_STRAIN_GAUGE_SPEED "P: %s1     V: %om%%%"
-    #define UI_TEXT_230V_OUTPUT "230V Output: %ou"
-    #define UI_TEXT_FET1_OUTPUT "X42 Mosfet1: %ol"
-    #define UI_TEXT_FET2_OUTPUT "X44 Mosfet2: %on"
+    #define UI_TEXT_230V_OUTPUT "230V %ou"
+    #define UI_TEXT_FET1_OUTPUT "X42 %ol"
+    #define UI_TEXT_FET2_OUTPUT "X44 %on"
     #define UI_TEXT_CASE_FAN "X45 %oc"
     #define UI_TEXT_ACTION_FANSPEED "Fan Speed:%Fs%%%"
     #define UI_TEXT_PAGE_EXTRUDER1 "E0:%e0/%E0\002C->%o0"
