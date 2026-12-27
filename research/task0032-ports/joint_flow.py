@@ -49,10 +49,10 @@ def elapsed(name, row, adc, motion):
                 commandWindowClocks=w["elapsed"], exclusiveClocks=costs)
 
 
-def read(name, path):
+def read(name, path, *, image=IMAGE, entry="0x955c"):
     lines = path.read_text().splitlines()
     assert not any("Traceback" in line for line in lines)
-    assert lines.count(f"LOCAL DIAGNOSTIC {IMAGE} entry=0x955c openings=3 releaseProof=False") == 1
+    assert lines.count(f"LOCAL DIAGNOSTIC {image} entry={entry} openings=3 releaseProof=False") == 1
 
     def section(tag, decode=json.loads):
         value, = (line[len(tag)+1:] for line in lines if line.startswith(tag + " "))

@@ -190,8 +190,8 @@ def price(timing, period, multiplicity, cap):
                 drainThroughLastPulse=drain)
 
 
-def check(name, path, bound):
-    row = read(name, path)
+def check(name, path, bound, **ledger_args):
+    row = read(name, path, **ledger_args)
     lines = path.read_text().splitlines()
 
     def section(tag, decode=json.loads):
