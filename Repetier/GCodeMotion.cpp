@@ -197,7 +197,16 @@ void configureAdvance(GCode* com) {
 }
 
 void finishMotion() {
-    Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume);
+    while (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume)) {
+        // The last move can finish between two mesh updates. Publish its
+        // endpoint outside the interrupt mask before the next command runs.
+        if (!Printer::zMotion.compensationEnabled() || Printer::printJob.machineFaulted() ||
+            Printer::printJob.commandsBlocked())
+            return;
+        recalculateZCompensation();
+        if (!Printer::needsCMPwait())
+            return;
+    }
 }
 
 void setManualZOffset(GCode* pCommand) {

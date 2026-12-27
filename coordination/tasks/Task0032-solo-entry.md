@@ -2,6 +2,12 @@
 
 **Entwicklungsstand, kein Flash.** [d2be5cec](https://github.com/Nibbels/Repetier-Firmware/commit/d2be5cec649a1002d8c705218560e2c287bae441) ist per Fast-Forward in `ai-firmware-review` integriert. Der Standardbuild für ein Vulcano-Hotend bleibt `RF2000-X44`. Die Tests setzen X44 Auto über die gespeicherte Einstellung. Nach Rücksetzen ist X44 aus. Die [ältere Messreihe](Task0032-solo-validation.md) beschreibt eine Vorstufe. #2989 und #2992 bleiben für den Druckerversuch zurückgestellt.
 
+## M400 am letzten Mesh-Schritt
+
+**#2994 zurückgestellt.** Nach einer kalten Referenzfahrt und der Fahrt auf X = 35 mm bei Z = 0,20 mm trat M114 mit 249 Z-Motorschritten ein. Der achte Korrekturschritt auf 248 folgte erst 176.910 Takte später. Das nominelle Z blieb bei 256 Schritten. Der periodische Mesh-Abgleich hatte vor dem Ende der Bewegung zuletzt sieben Korrekturschritte veröffentlicht.
+
+M400 wartet nun auf alle Ausgänge, berechnet bei aktiver Kompensation das Ziel für den erreichten Endpunkt und wartet bei ausführbarer Restkorrektur erneut. Die gemeinsame Wartefunktion bleibt unverändert. Der [Regressionstest](../../tests/m400-compensation.py) prüft unter anderem die Wiederholung, Grenzen, Pause und Stopp. Er reproduziert die Abweichung auf #2994 und besteht mit der Änderung. Für den neuen Link sind CI, Fahrten und Zeitnachweise getrennt zu bestätigen. Alle älteren Ergebnisse unten bleiben an ihre jeweiligen Programme gebunden.
+
 ## Zwei Paketverluste mit Z-Korrekturen
 
 Der Timer1-Eintritt gibt an der ersten Stelle zwei weitere Befehlsgrenzen für anstehende Interrupts frei. Die separate Prüfung des E-Dienstes bleibt erhalten. Der reguläre Linker bestimmt die Anordnung. [Prüfer und Eingaben](https://github.com/Nibbels/Repetier-Firmware/blob/d1520ab2c568d27cae370d440041a549307e852d/research/task0032-ports/three-opening.md) dokumentieren auch die Gegenproben. Die Zahlen beziehen sich ausschließlich auf das ausgeführte AVR-Modell des einzelnen RF2000.
