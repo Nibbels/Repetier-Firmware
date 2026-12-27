@@ -82,7 +82,7 @@ def code_identity(z, board):
     assert "return nominalTop > programmedTop ? nominalTop - programmedTop : 0;" in deadline
 
 
-def check(z, board, src, graph, root, ins, *, landmarks=None):
+def check(z, board, src, graph, root, ins, *, landmarks=None, triple=False):
     symbols = z.read(board + "/symbols.txt").decode().splitlines()
 
     def symbol(pattern):
@@ -152,7 +152,12 @@ def check(z, board, src, graph, root, ins, *, landmarks=None):
         after = min(t for v, t in d.items() if ins[v[0]][1] == "lds"
                     and ins[v[0]][2].split(";")[0].strip().endswith(", 0x0084"))
         post.append(after - 2)  # previous SBI completion to LDS start
-    assert (tuple(ordinary), tuple(depositing), tuple(post)) == (PLAIN, WITH_E, POST)
+    # Every linked prefix of the three-opening Solo program executes
+    # the extra two NOPs. Preserve the older conservative 496 for callers.
+    delta = 2 if triple else 0
+    assert tuple(ordinary) == tuple(n + delta for n in PLAIN)
+    assert tuple(depositing) == tuple(n + delta for n in WITH_E)
+    assert tuple(post) == POST
     assert EXTRA == 496
     if landmarks is not None:
         landmarks.update(direction=limits, rise=rises[0])

@@ -53,7 +53,7 @@ def idle_path(z, board, root, gate, idle, ins, target):
     return idle + 24, {age + 26: age + 28}, {slow + 82: slow + 84, slow + 106: slow + 118}
 
 
-def entry(graph, root, ins, t1, src, rise, direction, *, inactive=None):
+def entry(graph, root, ins, t1, src, rise, direction, *, inactive=None, triple=False):
     """Match edge_floor's direction tests, and the zero-remainder dispatch.
 
     Require either a queued X rise without the idle gate, or the inactive
@@ -152,6 +152,12 @@ def entry(graph, root, ins, t1, src, rise, direction, *, inactive=None):
         quiet = trace(saturated | settled)
         any_age = trace(settled)
         correction = trace({})
+        if triple:
+            assert quiet[0] == [145, 146, 147, 210, 212, 372, 374]
+            assert any_age[0] == [172, 173, 174, 237, 239, 399, 401]
+            assert correction[0] == [172, 173, 174, 237, 239, 859, 861]
+            assert quiet[1] == any_age[1] == [0, 1, 2, 65, 67, 227, 229]
+            return quiet, any_age, correction
         assert quiet[0][:3] == [145, 208, 210] and quiet[0][3:] in (
             [370, 372, 373, 374],
             [372, 374, 375, 376],
@@ -161,7 +167,10 @@ def entry(graph, root, ins, t1, src, rise, direction, *, inactive=None):
         assert correction[0][:3] == any_age[0][:3] and correction[0][3] > any_age[0][3]
         return quiet, any_age, correction
     pre, resume = trace(direction)
-    assert pre == [172, 347, 430, 432, 434, 436] and resume[1] == 175
+    if triple:
+        assert pre == [172, 173, 174, 349, 432, 434] and resume[1] == 1
+    else:
+        assert pre == [172, 347, 430, 432, 434, 436] and resume[1] == 175
     return pre, resume
 
 

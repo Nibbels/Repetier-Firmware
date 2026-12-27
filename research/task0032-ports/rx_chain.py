@@ -164,7 +164,7 @@ def inputs(z, board, q, own):
     assert "if (pendingNominalExtrusion()) return 1280;" in z.read(sketch + "StepExecutor.cpp").decode()
 
 
-def check(z, board, q, own, curves, expanded, parts, xef, pwm):
+def check(z, board, q, own, curves, expanded, parts, xef, pwm, *, triple=False):
     inputs(z, board, q, own)
     retry, poll, cmp = (parts[name] for name in ("fast_retry", "etail", "continuation"))
     a, ovf, rx, tx = (own[v] for v in (21, 23, 25, 26))
@@ -179,7 +179,8 @@ def check(z, board, q, own, curves, expanded, parts, xef, pwm):
 
     z_retry.rx(board, pwm, parts["admission_retry"], cmp, moving, own)
     assert all(row[3][:LIMIT + 1] == [None] * (LIMIT + 1) for row in (moving, x_step, cmp, poll))
-    assert retry[3][:2] == [None, None] and retry[3][2] is not None
+    need = 4 if triple else 2
+    assert retry[3][:need] == [None] * need and retry[3][need] is not None
     ordinary = [moving, retry]
     stalled = price(retry, ordinary, cmp, False)
     fresh = price(retry, ordinary, cmp, True)
@@ -212,7 +213,14 @@ def check(z, board, q, own, curves, expanded, parts, xef, pwm):
             assert chain(work, n, max(pwm.values()) + ovf + tx, rx) is None
     # This failure is a limitation of the estimate, not a timed overrun.
     assert chain(stalled, 1, no_adc, rx) is None
-    assert chain(fresh, 2, a + ovf, rx) is None
+    # On a fresh retry with COMPA and overflow the earlier entry
+    # now resolves both RX selections within their own deadlines.
+    pair = chain(fresh, 2, a + ovf, rx)
+    if triple:
+        assert pair == [(1097, 1150), (1189, 1242)]
+        print("FRESH_A_OVF", board, pair, flush=True)
+    else:
+        assert pair is None
     residual = [threshold(work, 0, rx, True) for work in (stalled, fresh, tail)]
     print("RX_LIMIT", board, limits, "residual", residual, "XEF", x_step[1][:5],
           "releaseProof=False", flush=True)

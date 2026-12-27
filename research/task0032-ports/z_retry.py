@@ -49,7 +49,7 @@ def pwm_costs(table, unrestricted):
     return costs
 
 
-def check(z, board, cover, curves, expanded, ordered, parts, args, table):
+def check(z, board, cover, curves, expanded, ordered, parts, args, table, *, triple=False):
     """Use timer-waits' checked Z-bit exclusion, not the fast E path."""
     prefix = board + "/build/sketch/"
     code = z.read(prefix + "StepExecutor.cpp").decode()
@@ -64,9 +64,10 @@ def check(z, board, cover, curves, expanded, ordered, parts, args, table):
     # Both capacity rejection and Z rejection retain the same active
     # slot. A long Z return cannot take the between-slot correction.
     retry = parts["admission_retry"]
-    assert retry[3][:3] == [None, None, 872]
-    assert max(n for n in retry[3] if n is not None) == 913
-    assert parts["retry"][3][2] > 913
+    need, first, peak = (4, 874, 915) if triple else (2, 872, 913)
+    assert retry[3][:need+1] == [None] * need + [first]
+    assert max(n for n in retry[3] if n is not None) == peak
+    assert parts["retry"][3][need] > peak
     assert all(
         a <= b
         for e, r in zip(parts["fast_retry"], retry, strict=True)

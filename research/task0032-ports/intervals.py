@@ -135,7 +135,7 @@ def include_waits(parts, motion, idle):
     return (combined, starts), (other, parts["empty"][2], parts["front"][1])
 
 
-def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, retry=None):
+def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, retry=None, triple=False):
     # Every eligible path belongs to each graph. Use the tighter upper
     # value for each fragment without splicing their control flow.
     normal, arms = curves
@@ -189,11 +189,17 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
         for actual, ceiling in zip(retry[:3], (fragment, prefix, suffix), strict=True):
             assert all(x <= y for x, y in zip(actual, ceiling, strict=True))
         assert all(x <= y for x, y in zip(retry[2], ordered[0], strict=True))
-        assert retry[3][:2] == [None, None] and retry[3][2]
+        need = 4 if triple else 2
+        assert retry[3][:need] == [None] * need and retry[3][need]
         assert limits[0] == 1 + int(long) and max(limits.values()) < 8
         whole_cost = ENTRY + max(t for t in retry[3] if t is not None)
-        assert whole_cost in (744, 923)
-        if long:
+        assert whole_cost in ((746, 925) if triple else (744, 923))
+        if triple:
+            # Even a close COMPA pair cannot buy a complete retry.
+            # Every fresh whole therefore spends at least one B return.
+            assert limits[0] < need
+            assert list(limits.values()) == sorted(limits.values())
+        if long and not triple:
             # One closely spaced A pair may use a final short chunk.
             # No complete 254-tick predecessor fits inside a wrap.
             assert latency + 64 * 255 + 1 > WRAP
@@ -232,7 +238,7 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
         best = 0
         for i in range(count + 1):
             fresh = min(limits[b], i + b)
-            if long and not b and i > 2:
+            if long and not triple and not b and i > 2:
                 # Two nested A in this prefix require a short final gap.
                 # Three A in the first window cannot contain its 254-tick
                 # predecessor, even reaching back over a full A carry.
@@ -240,33 +246,37 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
                 assert DEADLINE + a < 254 * 64
                 fresh = min(fresh, 1)
             pool = i + b + 1
-            # Each complete fresh retry needs two nested returns and
-            # one B, except for at most one close A pair on a long I.
-            # If that exception buys a whole, do not spend it twice.
-            # No fresh non-retry can finish. At the first B deadline
-            # the close-pair whole rules out any third A (see above).
-            whole_limit = min(b + int(long), (i + b)//2) if retry is not None else 0
-            if long and not b and i > 2:
+            # Count only complete fresh retries while a lower-priority
+            # flag is continuously pending. The initial suffix is extra.
+            # On three-entry Solo each whole needs four returns, including
+            # a B. Only the older two-return curve admits a close A pair
+            # without a B. Do not spend that exception twice.
+            returns = 4 if triple else 2
+            whole_limit = min(b + int(long and not triple), (i + b)//returns) if retry is not None else 0
+            if long and not triple and not b and i > 2:
                 whole_limit = 0
             for whole in range(whole_limit + 1):
                 # If a whole consumed the exceptional pair but used
                 # no B, up to b-whole+1 B remain for the last prefix.
                 # Charge the full fresh limit whenever any B remains.
                 prefix_cap = 1 if whole > b else fresh
-                if not long:
+                if not long or triple:
                     prefix_cap = limits[b-whole]
-                opens = min(fresh, prefix_cap, i + b - 2*whole)
+                opens = min(fresh, prefix_cap, i + b - returns*whole)
                 for u in range(opens + 1):
-                    for w in range(pool + 1 - u - 2*whole):
+                    for w in range(pool + 1 - u - returns*whole):
                         body = crossing(w, u)
                         if whole:
                             # A passive suffix cannot put an already
                             # active retry in the immediately next T1.
                             body = min(suffix[w], ordered[0][w]) + prefix[u] + whole*whole_cost
-                        body += fg[pool + 1 - u - w - whole]
+                        body += fg[pool + 1 - u - w - (returns-1)*whole]
                         best = max(best, body + 2 * ENTRY + i * a)
         return best
 
+    # Stop at the first gap in continuous B occupancy. A RETI before
+    # the next B flag starts a new busy window at that flag. These
+    # charges require no uncounted interrupt or external E restart.
     writes = []
     for j in range(3):
         length = DEADLINE - 1 + j * GRID
@@ -304,7 +314,7 @@ def cover(curves, motion, fg, pwm, cpu, write, latency, *, long, ordered=None, r
     return writes, wrap
 
 
-def verify(z, tools, board, src, q, foreground, advance, response, windows):
+def verify(z, tools, board, src, q, foreground, advance, response, windows, *, triple=False):
     """Reuse the pinned graphs, reprice the B event mix and the actual image."""
     assert foreground["maskedCalleesAllClosed"] and not foreground["unresolvedContexts"]
     assert not foreground["changedReturnIContexts"]
@@ -318,7 +328,14 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows):
         own[v] = ENTRY + row["ownCpuBodyCycles"]
 
     def load(name):
-        return runpy.run_path(str(tools / ("task0032-" + name + ".py")))
+        path = tools / ("task0032-" + name + ".py")
+        if triple and name in ("timer-waits", "wait-edges"):
+            from joint_timer import observer
+            return observer(path, name)
+        return runpy.run_path(str(path))
+
+    def timed(*args, **kwargs):
+        return cover(*args, **kwargs, triple=triple)
 
     carry = load("timer-carry")
     runpy.run_path(str(carry["ANALYSIS"] / "slow-e-overflow.py"))["source_identity"](z, board)
@@ -366,7 +383,7 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows):
         import edge_floor
 
         landmarks = {}
-        edge = edge_floor.check(z, board, src, graph, root, ins, landmarks=landmarks)
+        edge = edge_floor.check(z, board, src, graph, root, ins, landmarks=landmarks, triple=triple)
         print("EDGE", board, edge, flush=True)
         blocked = src["admission_blocked_states"](graph, ins)
         assert len(blocked) == t1["cumulativeAdmission"]["blockedStates"]
@@ -381,19 +398,19 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows):
         idle_contract(z, board)
         expanded, ordered = include_waits(parts, motion, idle)
         xef = rx_chain.xef_paths(graph, root, ins, blocked, arm, src, moving["paths"], **landmarks)
-        pre, resume = intergate.entry(graph, root, ins, t1, src, **landmarks)
-        quiet = intergate.entry(graph, root, ins, t1, src, **landmarks, inactive=(z, board))
+        pre, resume = intergate.entry(graph, root, ins, t1, src, **landmarks, triple=triple)
+        quiet = intergate.entry(graph, root, ins, t1, src, **landmarks, inactive=(z, board), triple=triple)
         gates.append((pre, resume, intergate.suffix(z, board, graph, ins, src), quiet))
         rx_paths.append((curves, expanded, parts, xef))
         for long in (False, True):
             args = fg, pwm, own.__getitem__, write, latency
-            results.append(cover(curves, motion, *args, long=long))
-            broad = cover(curves, expanded, *args, long=long, ordered=ordered)
+            results.append(timed(curves, motion, *args, long=long))
+            broad = timed(curves, expanded, *args, long=long, ordered=ordered)
             assert all(x <= y for x, y in zip(results[-1][0], broad[0], strict=True))
             assert results[-1][1] <= broad[1]
             print("WAIT_BOUND", board, "long" if long else "short", broad,
                   "releaseProof=False", flush=True)
-            retry = cover(curves, expanded, *args, long=long, ordered=ordered,
+            retry = timed(curves, expanded, *args, long=long, ordered=ordered,
                           retry=parts["fast_retry"])
             assert all(x <= y for x, y in zip(broad[0], retry[0], strict=True))
             assert broad[1] <= retry[1]
@@ -408,9 +425,13 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows):
     with patch.dict(src["inventory"].__globals__, timer1_exclusion=inspect, event_costs=capture):
         src["inventory"](z, board, constant_pwm=True)
     assert len(results) == 2 and len(rx_paths) == 1
-    rx_chain.check(z, board, q, own, *rx_paths[0], prices)
-    phasebounds.check(board, fg, windows, groups, own, *gates[0])
-    z_retry.check(z, board, cover, *retries[0], prices)
+    rx_chain.check(z, board, q, own, *rx_paths[0], prices, triple=triple)
+    observed = gates[0]
+    if triple:
+        from joint_timer import conservative
+        observed = conservative(*observed)
+    phasebounds.check(board, fg, windows, groups, own, *observed)
+    z_retry.check(z, board, timed, *retries[0], prices, triple=triple)
     return results
 
 
