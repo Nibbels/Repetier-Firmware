@@ -62,6 +62,8 @@ Bleiben langsamere Bewegungen und die Regel ab zwei Plätzen gleich, erzwingt di
 
 ## Offen für den Abschluss
 
+Der [Folgestand mit vollständigen Rampen](Task0032-solo-profile.md) löst die Zählbedingung der mechanischen Rückwege unter den dort genannten Voraussetzungen ab. Er ergänzt die Entscheidung zum ersten E-Schritt, den erneuten Hostverkehr und die gemeinsame Prüfung mit Task0039. Die folgenden Punkte beschreiben den Ausgangsstand.
+
 - **H1** erfordert die Grenzen der E-Bedienung bei anderen Zielzeiten, Wechseln und aktiver Druckkorrektur, die Entscheidung zur ersten Einzelforderung, Gruppierung, logischem Takt und zum Anlauf mit wenig Nachschub.
 - **H2** erfordert die verbleibenden Timer- und Rückkehrfälle, längste gemeinsame Sperrzeiten, Folgezustände bei wiederholt verschobenen Bytes, beschädigter Eingabe und einem über den Neustart hinweg weitersendenden Host. Die hier geprüften Taktlagen dürfen nicht als allgemeine Zusage für einen Dauerstrom verwendet werden.
 - **H3 und H4** erfordern weiterhin die gemeinsame Abnahme mit Task0039 auf dem endgültigen Programm, die unabhängige Prüfung der verbleibenden Zeit- und Stackannahmen und die Sicherung der noch verwendeten Nachweise. Hardware und Task0036 bleiben getrennt.
