@@ -120,15 +120,41 @@ Die [fünf Entleerungswege](https://github.com/Nibbels/Repetier-Firmware/blob/84
 
 Der [Neustart im Leerlauf](https://github.com/Nibbels/Repetier-Firmware/blob/84d600f408bc776a8cebfb48608617f3dc052d6c/research/task0032-ports/solo-reach.md#befehlsannahme-vor-und-nach-einem-transportstopp) bestätigt die Trennung von Befehlsannahme und Ausführung. Ein vor dem Transportfehler bestätigtes M115 kann noch entfallen. Bei Datenüberlauf bleiben auch die OK-Taste und weitere Empfangsdaten ohne Wiederfreigabe. Zwei neue Anwendungsstarts mit den alten SRAM- und EEPROM-Inhalten verwerfen die alten Befehle. Je eine neue Abfrage erhält genau eine Versionsantwort. Die bewegte N169-Spur und der reale Server wurden hier nicht fortgesetzt.
 
+### Empfangszeit im Druckstrom
+
+In [sieben vollständigen Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/91f632e9cce262c53e997b4996b6f51ed90a190c/research/task0032-ports/solo-reach.md#erreichbarkeit-langer-empfangslücken) wurden die Auswahlmöglichkeiten für den Empfang nach allen höher priorisierten Diensten verfolgt. Von 39.424 gelesenen Bytes waren 91 das zweite einer durchgehend wartenden Folge. 19 erste Bytes trafen alle drei Timer0-Dienste an, sieben Wartezeiten enthielten einen laufenden Sendeinterrupt. Das höchste beobachtete Alter war 986 Takte. Das ist keine allgemeine Frist.
+
+Die längste Lücke der Folge phase91 würde bei passender Ankunft nur 22 Takte Reserve lassen. Die nötige Bestätigung für das nächste Paket erlaubt dort den ersten Byteabschluss aber frühestens 13.170 Takte nach Ende dieser Lücke. Anders bei N138. Mit einer zusätzlichen Abholung der bestätigten Befehle erreicht die Simulation die vorausberechneten **1.070 Takte bis zum Registerlesen** exakt. 640 Lagen zu je 22 Bytes bestanden, knappste Reserve 210 Takte.
+
+Die [Paarung der Timer0-Anforderungen](https://github.com/Nibbels/Repetier-Firmware/blob/91f632e9cce262c53e997b4996b6f51ed90a190c/research/task0032-ports/solo-reach.md#gemeinsames-auftreten-der-drei-timer0-dienste) verbindet das gemeinsame Raster des Überlaufs und der PWM mit den Kosten der unterschiedlichen ADC- und E-Pfade. In den 13 untersuchten Klassen bleiben mindestens zwei Takte bis zur ersten Grenze. Für die Kombination aus aktiver Bewegung, E-Puls und gleichzeitigem Abgleich der Heizungsuhr bei der ADC-Veröffentlichung fehlt die allgemeine Schranke.
+
+### M400 mit frischen Timerphasen
+
+Bei leerer Queue und ohne überfällige freigegebene Interrupts begrenzt [die Rechnung ab Beginn der M400-Verarbeitung](https://github.com/Nibbels/Repetier-Firmware/blob/91f632e9cce262c53e997b4996b6f51ed90a190c/research/task0032-ports/solo_handoff_timing.md) den offenen E-Gegenschritt genauer. Es gelten I = 36, durchgehender Besitz des Ausgangs und die genannten Timerbedingungen. Bei serieller Last wird in jeder Richtung höchstens eine Anforderung je 640 Takte angesetzt.
+
+| Z am Eintritt | Bis E-STEP ohne UART | Mit RX und TX |
+|---|---:|---:|
+| Ziel erreicht | 13.733 | 16.764 |
+| Genau ein rechtzeitig fälliger Z-Schritt | 13.965 | 16.996 |
+| Feste untere Weggrenze | 14.133 | 19.307 |
+
+540 Ausführungen mit eingeschobenem Timer1 und vier Gegenproben ergänzen die Zeitrechnung. Ein letzter Z-Schritt setzt unter anderem mindestens 51.017 Takte Z-Alter, einen betriebsbereiten Motor und die erste sichtbare Timer1-Anforderung spätestens bei Takt 176 voraus. Die Höchstwerte reichen bis zur E-Flanke. Sie schließen weder das Warten vor Beginn der Befehlsverarbeitung noch das Ende des Kommandos ein.
+
+### Abgleich der Verwendungen mit Task0039
+
+[Alle 253 Python-Hosttests und drei Workflows](https://github.com/Nibbels/Repetier-Firmware/blob/91f632e9cce262c53e997b4996b6f51ed90a190c/research/task0032-ports/consumer_scope.md) wurden statisch auf Verweise untersucht. Für die 51 gemeinsamen C++-Einheiten des Solo-Sketches stimmen die 3.669 lokalen Zuordnungen zu 196 Quellen und Headern in beiden Builds überein. Ältere Prüfstände bleiben unter anderem für die Rampen, die negative FIFO-Gegenprobe, den Wurzelvergleich und die Ganzzahlwerte des Zahlenvergleichs in Benutzung. Der Prüfer umfasst 693 Dateien. Er weist keine Ausführung der optionalen Jobs nach.
+
+Der reguläre Simulationstest für die Phasenuhr verwendet eine ältere Kopfdatei ohne `edgeDeadline()`. Der [zusätzliche Produktionsvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/91f632e9cce262c53e997b4996b6f51ed90a190c/research/task0032-ports/solo-reach.md#direkter-vergleich-mit-der-z-uhr-der-firmware) liefert auf beiden Versionen dieselben Summen über 3,2 Millionen Operationen. Die Methode selbst besteht 67.502.076 Rechenvergleiche. Im AVR-Programm von #2994 wurden außerdem 5.918 Paare von Aufrufen zur Vorbereitung und Freigabe der Z-Flanke geprüft.
+
 ## Verbleibende Bedingungen
 
 Die [gemeinsamen Abschlussbedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) gelten weiter.
 
 | Teil | Nächster offener Nachweis für Solo |
 |---|---|
-| H1 | E-Schuld und Wartezeit über Richtungswechsel, einzelne zurückgehaltene Schritte und den Eintritt in die Entleerung begrenzen. Zulässige Bereiche und Gruppierungsentscheidung abschließen. |
+| H1 | E-Schuld und Wartezeit über weitere Richtungswechsel, den Nachschub bis zur Entleerungsanforderung und noch laufende Bewegungen begrenzen. Zulässige Bereiche und Gruppierungsentscheidung abschließen. |
 | H2 | Erreichbarkeit und Wiederherstellung der Startbedingungen für die Zeitfenster nachweisen, einschließlich früher COMPA-, gleichzeitiger TX- und übernommener PWM-Arbeit. Boot, Referenzfahrt und gültiges Mesh durchgehend bis zur Bewegung verbinden. Neustart nach einem Fehler in Bewegung und längste Unterbrechung begrenzen. |
 | H3 | Die unabhängige Prüfung und Zuordnung der neuen Programmversion abschließen. Die vier bestandenen Solo-Bedingungen ersetzen die vollständige P0-Prüfung nicht. |
-| H4 | Verbleibende Nutzer alter Teststände prüfen, fortbestehende Gegenproben sichern und den gemeinsamen Abschluss mit Task0039 dokumentieren. |
+| H4 | Vor einer Ablösung weitere indirekte Verwendungen prüfen, die aktiven Gegenproben erhalten und nach den übrigen Nachweisen den gemeinsamen Abschluss mit Task0039 festhalten. |
 
 Diese Versuche waren rein softwarebasiert. Weder der reale Drucker noch der Repetier-Server waren angeschlossen.
