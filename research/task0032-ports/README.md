@@ -383,6 +383,42 @@ code, preserving the incoming SRAM, register and peripheral state. It ends
 before returning to the interrupted foreground. Neither method replaces
 the required new linked proofs and integration CI.
 
+### Automatically linked three-opening Solo comparison
+
+Use the same #2992 inputs (`FW`, `OBS`, `NEW`, `SHA`), tools and environment
+as above. Set `THREE` to a separate clean checkout of
+`d2be5cec649a1002d8c705218560e2c287bae441`, `CLI` to the pinned Arduino CLI,
+and `out` to a fresh scratch directory outside the checkouts. All programs
+below run offline. Keep assertions enabled and use one process per case.
+
+```sh
+python3 joint_build.py "$FW" "$NEW" "$CLI" "$out/two"
+python3 joint_build.py "$THREE" "$NEW" "$CLI" "$out/three"
+PYTHONPATH="$OBS/tools/task0032" python3 test_adc_tail.py
+python3 -u joint_n106.py "$FW" "$OBS" "$NEW" "$SHA" "$out/two" >"$out/old106.log"
+python3 -u joint_z.py "$FW" "$OBS" "$NEW" "$SHA" 19 0 14528 --fault >"$out/old169.log"
+for trial in N106 N169 x8 x19 x19r x45 x47 x47r phase29 phase91 zero17 zero18 zero19 zero20 zero45 zero47; do
+    python3 -u joint_three.py "$FW" "$OBS" "$NEW" "$SHA" "$out/three" "$trial" >"$out/$trial.log"
+done
+```
+
+[joint_build.py](joint_build.py) selects the RF2000-X44 profile and normal
+automatic linker. The older two-opening comparison uses a temporary copy
+of #2992. The three-opening program builds from the candidate sources.
+[The observer](joint_auto.py) pins each alternate HEX, symbol table and
+listing body to the three-opening build and checks the new ELF against the
+generated IRQ report. It checks all Timer1 landmarks, initialized SRAM and
+the two serial handlers before running the trial. The CI identifiers in
+the original INPUT lines still name the reference fixture.
+
+[The two N cases](joint_three.py) repeat the corresponding packet from
+the changed program's own ACK history, using the original 1 ms polling
+interval. N106 adds 13,024 clocks before the sweep. N169 adds none.
+Each child verifies two preceding deadlines and all 22 UDR reads for
+its packet. The 14 remaining cases run the entire stream and drain.
+An early stop at the critical read cannot stand in for the full stream.
+These finite comparisons do not close H2 or qualify a flash image.
+
 ### Full reference replay
 
 Omitting `--single` preserves the four-board interval and domain checks. Use that scope for cross-board comparisons. A Single result covers only RF2000-X44.
