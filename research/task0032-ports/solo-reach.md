@@ -95,3 +95,28 @@ Der [Prüfer](solo_z_deadline.py) verwendet g++ mit C++11 und der Prüfung auf u
 Die [gesonderte Rechenprüfung](solo_z_deadline.cpp) erfasst jeden ganzzahligen Alterswert von −65.535 bis 16.777.215 für vier Mindestabstände je Wert und prüft weitere Fälle für Sättigung und ausstehende Vergleiche. Alle 67.502.076 Vergleiche mit der vorzeichenbehafteten Differenz, der Freigabe und dem nächsten Versuch bestehen. TOP null dient nur dem Durchlaufen der ganzzahligen Werte.
 
 Im AVR-Modell des verknüpften Programms folgen 5.918 direkte Aufrufe von `prepareGuardedEdge` und `guardedRise` als Paare. Die erste Routine braucht je 41 Takte. Bei 970 stabilen Freigaben liegt die Z-Flanke neun Takte nach Ende des Befehls zum Lesen des unteren Zählerbytes. Die Uhr speichert den Zeitpunkt einen Takt später. Bei 1.322 vorgegebenen Übertritten an der Flanke liest das Programm den Zähler erneut und markiert den nächsten Vergleich zum Überspringen. 2.256 bereits anstehende Vergleiche, 908 zu frühe Phasen und 462 Werte über 65.535 lösen keinen Schritt aus. Die Auswahl der Eingabewerte prüft Grenzfälle der beiden Routinen, einschließlich künstlicher Registerzustände. Eine gemessene reale Z-Bewegung folgt daraus nicht.
+
+## Gemeinsames Auftreten der drei Timer0-Dienste
+
+```bash
+python3 solo_pair.py "$CHECKOUT" "$OBS" "$CI2994"
+```
+
+[solo_pair.py](solo_pair.py) verwendet zusätzlich den [Beobachter der Zeitprüfung](three-opening.md) auf `0e71ea8a15103c89ce9c47b9260db9541e0947a2`. Er prüft die tatsächlichen Verzweigungen des E-Dienstes, die beiden Überlaufpfade und die Kosten von COMPB einschließlich der ADC-Kanäle 13, 15 und 12. Die 13 Rechnungen lassen alle drei Dienste bereits vor der ersten RX-Auswahl zu. Der Prüfer übernimmt den Vergleich mit der unabhängigen Aufzählung aus [solo_early.py](solo_early.py).
+
+Betrachtet werden die Paare von COMPB- und Überlaufanforderungen, deren Flags im festgelegten Fenster bis Takt 1.279 sichtbar sind. Die anfangs wartenden Flags dürfen bei fortlaufendem Raster und ohne Ereignisverlust höchstens 1.560 bzw. 2.880 Takte alt sein. Bei Vorteiler 64 liegt die Differenz der Flagzeiten dann zwischen −2.839 und 4.159 Takten. Von den Werten `64 + 4096 × (n − 4m)` liegt nur 64 in diesem Bereich. Für solche Paare ist COMPB Nummer 4m. Der Überlauf wird 64 Takte früher sichtbar, die Reihenfolge der Bearbeitung bleibt offen.
+
+Ausgewählte Obergrenzen in CPU-Takten für den frischen Timer1-Pfad mit höchstens sechs eigenen Vordergrundtakten je Öffnung. Es gelten weiterhin die Bedingungen an die erste RX-Folge, das Ausbleiben weiterer Konkurrenten, den normalen Heiz- und Bewegungszustand und das autonome E-Intervall. Jede Zeile setzt die angegebene Pfadklasse für das ganze Fenster voraus.
+
+| Fall | COMPA | COMPB | Überlauf | TX-Rest | Erste Lesung | Letzte Rückkehr |
+|---|---:|---:|---:|---:|---:|---:|
+| Aktiv, freie Tasten, keine ADC-Veröffentlichung, X24 beliebig | 250 | 461 | 87 | 90 | 1.276 | 1.590 |
+| Aktiv, ADC ohne Tastenscan, Kompensation oder Synchronisierung | 250 | 552 | 87 | 0 | 1.277 | 1.591 |
+| Aktiv, ADC mit Tasten oder Kompensation, ohne beide Tick-Aktualisierungen und Synchronisierung | 233 | 569 | 87 | 0 | 1.277 | 1.591 |
+| Aktiv, ADC mit erster Synchronisierung, ohne Tasten und Kompensation, E-Schuld leer | 147 | 656 | 87 | 0 | 1.278 | 1.592 |
+| Leerlauf inklusive Z, alle acht Paargruppen ohne Synchronisierung | 250 | 653 | 87 | 0 | 1.266 | 2.205 |
+| Leerlauf inklusive Z, ADC mit erster Synchronisierung und Kompensation ohne Tasten oder E-Puls | 188 | 724 | 87 | 0 | 1.275 | 2.214 |
+
+In den letzten vier Zeilen gilt X24 gleich null. Bei Tastenscan sind die Tasten losgelassen, es gibt keine frühere Tastenaktion und kein manuelles Bremsen. Die Synchronisierung darf beim ersten Test stattfinden, ohne Wiederholung. Die kleineren COMPA-Werte setzen insbesondere ausbleibende Heizfehler und den ausgewiesenen Puls- oder Leerlaufzweig voraus. Ein allgemeiner Grenzwert für eine aktive Bewegung mit E-Puls und gleichzeitiger ADC-Veröffentlichung samt Timer3-Synchronisierung fehlt.
+
+Bei PWM-Start 0 trifft die gepaarte ADC-Veröffentlichung keinen Tastenscan. Bei Start 204 trifft sie ihn. Beginnen ADC- und Tick-Zähler bei null und wird in jedem COMPB eine Wandlung gelesen, fällt die erste Kombination aus ADC-Veröffentlichung, Kompensation und Scan-Tick in den Phasen 0, 29 und 91 auf COMPB Nummer 117.312, 57.408 und 96.096. Bis einschließlich Nummer 57.407 genügt im Fall mit PWM-Start 0 ohne Synchronisierung, ohne TX und bei X24 gleich null daher für die gepaarte Veröffentlichung ein COMPB-Preis von 568. Mit einem regulären E-Puls bei I = 36 beträgt die erste Leseschranke 1.276. Die Rechnung setzt die genannten Zählerzustände und das Dienstmuster voraus. Sie ist keine Garantie für beliebige vorangegangene Betriebszeiten.
