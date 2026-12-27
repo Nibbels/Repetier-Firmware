@@ -159,3 +159,26 @@ Für variable Paketlagen darf das nächste Paket frühestens nach dem vorherigen
 - **zero17** erlaubt einen früheren Paketbeginn. [N138](joint_credit138.py) prüft 640 Lagen nach der Bestätigung bei 14.150.848 und einem zusätzlichen Abholen bei 14.154.560. Frühester Testbeginn ist 14.154.727. Die engste Lage ist Nummer 320. Das erste Byte ist bei 14.155.663 fertig und wird bei 14.156.733 gelesen, genau wie vorausberechnet. Das lässt **210 Takte** bis 1.280. Alle 14.080 Lesezeitpunkte bestehen einschließlich der Kontrolle des vorherigen Paketendes. Fünf verfälschte Protokolle werden verworfen. SHA256 der 32-Bit-Zeitpunkte in Little-Endian-Reihenfolge ist `88f6b251e8f06ca6107e9a91b7d505e3e0d2446e2164f08c386f5301b16ad2ee`.
 
 Alle zusätzlichen Paketreihen enden beim letzten UDR-Lesen des jeweils verschobenen oder angehängten Pakets. Über die weitere Bewegung nach dieser Abweichung treffen sie keine Aussage.
+
+## Zusätzliches Paket nach der letzten Bestätigung
+
+[joint_tail271.py](joint_tail271.py) verlängert zwei der obigen Abläufe um das nächste reguläre 22-Byte-Paket `N271 G1 X51.4 E3.2125 F5880`. Zuvor sind alle 256 Pakete vollständig bestätigt und die 127 Bytes Kredit wieder frei. Es gelten dieselben Eingaben wie oben.
+
+```bash
+for t in phase29 x45; do
+    python3 -u joint_tail271.py "$FW" "$OBS" "$NEW" "$SHA" "$DIR/input" "$CI2994" "$t" > "$DIR/N271-$t.log"
+    python3 joint_tail271.py "$DIR/N271-$t.log"
+done
+```
+
+| Ablauf | Letzte Bestätigung am Draht | Host hat sie abgeholt | Frühester Testbeginn | Byte fertig in Lage 320 | Lesen in Lage 320 | Höchstalter | Kleinste Reserve |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| phase29 | 27.545.600 | 27.552.000 | 31.849.531 | 31.850.467 | 31.851.645 | 1.178 | 102 |
+| x45 | 27.369.088 | 27.376.000 | 28.965.756 | 28.966.692 | 28.967.782 | 1.090 | 190 |
+
+Je 640 Lagen mit 22 Lesungen ergeben je 640 verschiedene Zeitreihen. Bei beiden Reihen ist das erste Byte in Lage 320 am ältesten. Die vorhergesagten Auswahlen stimmen auf den Takt genau. Alle 28.160 Lesungen liegen innerhalb der Frist. Die Auswertung weist je fünf veränderte Protokolle zurück. Die SHA256-Summen der 32-Bit-Zeitpunkte in Little-Endian-Reihenfolge lauten
+
+- phase29 `d251ea6a66e5640d3b0c29800668fe7aad18031c176720f2b432bf8b3b345781`
+- x45 `51b83696adbb836c50ef25b982e56106fc8b8e032c2d5fa09238da4f95b13f95`
+
+Das belegt den Empfang bis zur letzten Registerlesung von N271. Die Weiterverarbeitung des Zusatzpakets und die nächste Bestätigung liegen außerhalb des Versuchs.
