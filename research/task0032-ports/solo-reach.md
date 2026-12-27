@@ -34,3 +34,7 @@ Ein vorgegebener Status für Datenüberlauf, Rahmen- oder Paritätsfehler vor de
 Beim Datenüberlauf startet der Prüfer die Anwendung getrennt unmittelbar nach der Stopproutine und nach der Meldungsfolge mit übernommenem SRAM und EEPROM sowie zurückgesetzter Peripherie. Zuvor ist die Warteschlange einmal belegt und einmal leer. Beide Durchläufe entfernen die alten Befehlsdaten und lassen den EEPROM-Inhalt unverändert. Drei Schleifendurchläufe melden nur `wait`. Eine neu zugestellte Abfrage liefert genau eine Bestätigung und eine Versionsantwort.
 
 Dieser Funktionstest benutzt simulierte Geräte, Tasten, Takte und serielle Ereignisse. Er zeigt zwei Neustartpunkte im Leerlauf. Die Dauer eines realen Resets, der Bootloader, das Verhalten des Servers und die Fortsetzung der bewegten N169-Spur sind offen.
+
+## Übergabe des letzten E-Schritts
+
+Der [Prüfer für fünf Entleerungswege](solo_handoff.md) stellt die stabile Einzelumkehr im Leerlauf nach. Die bedingte Zeit bis zur tatsächlichen Flanke beginnt am jeweiligen Übergabepfad. Zwischen dem Lesen des Statusregisters und dem Sperren der Interrupts bleibt eine Unterbrechung möglich.
