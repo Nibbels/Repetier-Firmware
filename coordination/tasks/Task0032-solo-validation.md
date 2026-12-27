@@ -1,6 +1,8 @@
 # Task0032 · RF2000 Solo · Zwischenstand am 27. Dezember 2026
 
-**H2 bleibt offen. Kein Flash.** Im AVR-Modell behebt eine zweite frühe Interruptauswahl den [dokumentierten Byteverlust von #2992](Task0032-joint-solo.md). In einem anderen Druckabschnitt verliert auch dieser Versuch ein Byte. Eine dritte Auswahl hat beide konkreten Fälle im lokalen Vergleich entschärft. Im Standardprogramm ist keine dieser Änderungen enthalten.
+**Nachtrag.** [Die wiederhergestellten Tests und der automatisch verknüpfte Entwicklungsstand](Task0032-solo-entry.md) lösen den folgenden historischen Zwischenstand ab. H2 bleibt offen. Kein Flash.
+
+**Vor der Integration.** Im AVR-Modell behebt eine zweite frühe Interruptauswahl den [dokumentierten Byteverlust von #2992](Task0032-joint-solo.md). In einem anderen Druckabschnitt verliert auch dieser Versuch ein Byte. Eine dritte Auswahl hat beide konkreten Fälle im lokalen Vergleich entschärft. Zum Zeitpunkt dieser Messung enthielt das Standardprogramm keine dieser Änderungen.
 
 **Stand der Nachweise.** Die Ergebnisse ab dem 8-mm-Fall sind aus den Ausgaben der lokalen Diagnoseläufe festgehalten. Nach dem Wechsel der Arbeitsumgebung fehlen deren noch nicht eingecheckte Skripte und Rohspuren. Dieser Bericht hält die Eingaben, die beobachteten Grenzen und den Wiederholungsbedarf fest. Er ist keine Abnahme. Die frühere Referenz und die [Prüfer für #2992 und den ersten Versuch](https://github.com/Nibbels/Repetier-Firmware/blob/2408ecbe6b074a68c2ca298e519645047330ef60/research/task0032-ports/README.md#joint-rf2000-solo-clocks) sind weiterhin versioniert.
 
