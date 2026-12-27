@@ -432,6 +432,28 @@ its packet. The 14 remaining cases run the entire stream and drain.
 An early stop at the critical read cannot stand in for the full stream.
 These finite comparisons do not close H2 or qualify a flash image.
 
+### Solo Advance and Timer1 timing on the automatic build
+
+Use the preceding three-opening build and the same clean candidate checkout.
+Supply the absolute path to this harness directory as `R`. Run the following
+from a new report directory outside both trees and the build output.
+`AUTO` is the absolute path to the `three` directory from joint_build.py.
+
+```sh
+for check in host advance energy nested chains bounds; do
+    python3 "$R/joint_motion.py" "$THREE" "$AUTO" "$check" "$check.json"
+done
+python3 "$R/joint_motion_compare.py" "$NEW" "$AUTO" .
+```
+
+[The linked tests](joint_motion.py) check actual E pulse times, pending
+steps, nested service of the Z correction, physical scheduling and the
+foreground timing used in the rearm calculation. [The comparison](joint_motion_compare.py)
+pairs the reports with their #2992 counterparts by input and observed
+work. The response bounds assume an enabled compare and continuously
+eligible E debt. A deliberately held reverse singleton is outside that
+assumption. The replay cannot set a mechanical or global timing limit.
+
 ### Full reference replay
 
 Omitting `--single` preserves the four-board interval and domain checks. Use that scope for cross-board comparisons. A Single result covers only RF2000-X44.
