@@ -64,3 +64,22 @@ Für TX und höchstens sechs Takte im Vordergrund ergeben sich zwei nützliche F
 - Bei **COMPB bis 588** einschließlich der genannten ADC- und Tastenklasse genügt ein noch ausstehender Überlauf ohne altes Flag, der frühestens bei 1.131 sichtbar wird. Die Rechnung ohne Überlauf erreicht die erste Auswahl spätestens bei 1.130, die Lesung bei 1.163. Danach ist der Überlauf voll enthalten. Die letzte Rückkehr liegt spätestens bei 2.242. Ein anfangs anstehendes COMPB darf höchstens 1.853 Takte alt sein.
 
 Bei I = 36 beträgt der Mindestabstand bis zur zweiten selbsttätigen COMPA-Auswahl 2.470 Takte, selbst wenn die erste sofort erfolgt. Das setzt den vollständigen autonomen Abstand ohne Rest einer früheren langen Wartezeit und ohne erneutes Aktivieren durch einen anderen Pfad voraus. Bis zum ersten weiteren Ereignis gelten die Preise der begrenzten Kette. In beiden Beispielen endet sie vorher. Die Tabelle allein setzt keine Abstände durch. Der Fall 588 mit frühem Überlauf und TX passt nicht in die obere Abschätzung. Das allein zeigt keinen Byteverlust.
+
+## Welche älteren Dateien weiterhin benötigt werden
+
+```bash
+python3 solo_consumers.py "$CHECKOUT" "$CI2994" "$NATIVE1430"
+python3 consumer_controls.py "$CHECKOUT" "$CI2994" "$NATIVE1430"
+```
+
+Der [Abgleich](solo_consumers.py) bindet 472 ausgewählte Quelldateien und die beiden vollständigen Archive. Die [neun Gegenproben](consumer_controls.py) erkennen unter anderem eine falsch zugeordnete gleichnamige Datei, den Verlust eines Testaufrufs und eine abweichende ELF-Zuordnung.
+
+Die Compilerlisten für alle 51 gemeinsamen C++-Übersetzungseinheiten im Solo-Sketch stimmen zwischen Arduino und dem nativen Build überein. Das sind 3.669 Zuordnungen zu 196 unterschiedlichen lokalen Dateien. Arduino fügt die Einheit für die leere `.ino` hinzu. In diesen Listen stehen keine Dateien aus `tools/task0032`. Die folgenden Feststellungen beziehen sich auf die Quellen und auf die in den Archiven protokollierten Prüfungen.
+
+- `PreparedStepCadence.h` und `RampArithmetic.h` unter `Repetier` sind im Quellinventar enthalten. Sie fehlen in den untersuchten Compilerlisten und werden weiter für Hosttests benötigt.
+- Drei ältere Vergleiche entsprechen byteweise ihren Produktionsdateien für Korrekturabstand, Vergleichsfrist und Bremsenergie. Bei Direktbewegungen, Phasenuhr und Resend-Regel unterscheiden sich die Inhalte. Der Dateiname allein entscheidet keine Zuordnung.
+- Der Test für das Raster von Task0044 bindet `task0032-ramp.inc` ein und ruft `rampDifferential()` auf. Die Meldung umfasst 24 Pfade, 26.186 Slots, 63 Übergänge und neun Wiederaufnahmen. Weitere aktive Prüfungen benötigen die Referenz für Segmentübergänge und die physische Schrittfolge.
+- Die alte FIFO-Gegenprobe mit −75 Takten bleibt absichtlich erhalten. Der Zahlenvergleich lädt zwei Task0039-Skripte für 191 frühere Ganzzahlwerte in 3.437 Fällen. Der separate Wurzelvergleich im Pausentest verwendet die frühere Referenz aus dem Forschungsordner.
+- Der erste Abgleich umfasst die Aufrufe und Berichte aller 35 direkten Task0032-Python-Tests unter 253 protokollierten Python-Aufrufen. Der separat archivierte Mesh-Quellstand enthält alle 171 Task0032-Pythondateien durch eine Sammelregel. Daraus allein folgt keine Ausführung.
+
+Für diese Befunde wurde nichts gelöscht oder archiviert. Eine Aufräumentscheidung muss auch indirekte Nutzer und die weiterhin benötigten Gegenproben berücksichtigen.
