@@ -1,0 +1,9 @@
+# Solo · Programmänderungen durch den M400-Abgleich
+
+Der [Adressvergleich](solo_m400_ownership.py) erhält den unveränderten Quellbaum von `1b16d0320fe91624862b47eaf07987b5c74c0f00` und die Arduino-Archive #2994 und #2995 in dieser Reihenfolge. Er benötigt Python ab 3.11 mit pyelftools und networkx 3.4.2. Die Eingaben sind durch ihre Prüfsummen gebunden. Der frühere [Vergleich von #2992 und #2994](solo-relocation.md) bleibt separat reproduzierbar.
+
+Der Prüfer ordnet die 97.831 bisherigen Befehle einschließlich der 128 Füllwörter zu. Die 17 hinzugekommenen Befehle in `dispatchMachine` belegen 44 Byte. Sie prüfen nach dem Warten die aktive Kompensation und die Fehler- und Stoppsperren. Der Aufruf von `recalculateZCompensation` steht bei 0xb372. Der folgende Aufruf von `needsCMPwait` entscheidet über die Wiederholung ab 0xb346. Keine der zusätzlichen Anweisungen schreibt selbst Register im I/O-Bereich. Die Schreibstellen der aufgerufenen Funktionen sind im Vergleich enthalten.
+
+Bei M104 sind zwei Blöcke mit der Prüfung auf P umgeordnet. Die beiden bedingten Sprünge kehren die Bedingung um und tauschen die nachfolgenden Sprungziele. Für beide Zustände des Nullflags verifiziert das Skript die Ziele. Bei positivem S ohne P verkürzt sich dieser Teil um einen Takt, mit P verlängert er sich um einen Takt. Der Weg für S0 umgeht diese beiden Blöcke. Der Test macht keine Aussage über die gesamte Antwortzeit.
+
+Geprüft sind 57 Vektoren, 177 Trampoline, der Konstruktor, 269 Einträge in 13 Sprungtabellen, 1.300 direkte Registerschreibstellen, 4.778 indirekte Schreibstellen, die 26 festen indirekten Registerziele und die 115 Systemregisterstellen mit ihren Ausführungskontexten. Alle 17 Gegenproben an veränderten Kopien wurden abgewiesen. Die Voraussetzungen zu gültigen Objekten, Stack, AVR-Aufrufkonventionen, Registerwiederherstellung, EIND und Tabellenindizes bleiben bestehen. Die P0-Entscheidung erfolgt separat mit dem vollständigen Viererprüfer.

@@ -1,7 +1,7 @@
-"""Read-only Task0032 consumer checks for RF2000-X44, 92c853c8.
+"""Read-only Task0032 consumer checks for RF2000-X44, 1b16d032.
 
-Arguments: matching source root, Arduino #2994 ZIP, native #1430 ZIP.
-The source pin covers the 472 files selected below. The test census follows
+Arguments: matching source root, Arduino #2995 ZIP, native #1431 ZIP.
+The source pin covers the 473 files selected below. The test census follows
 the 35 direct Task0032 Python commands and their ordinary project imports.
 Selected generated inputs and historical oracles are checked separately.
 No importing of project code, compilation, test execution or network access.
@@ -18,13 +18,13 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
-SHA = "92c853c816a87ebafe1fb12def40e025cdf3eb31"
+SHA = "1b16d0320fe91624862b47eaf07987b5c74c0f00"
 BOARD = "RF2000-X44"
 SKETCH = BOARD + "/build/sketch/"
-CI = "3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4"
-NATIVE = "21964319c51ef9482e7f3f02cbb6d28065b67327661bfd292b7f51f5a7ad7487"
-ELF = "044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0"
-INPUT = "43d7151411fd6d90bb9a5a716b1380adb6094149a9bfb8d3f9d538a2346ce1e3"
+CI = "c439f282cf8f7e8fe5c877e8691affd7e42268896bce2f65d9e1f152efee4b61"
+NATIVE = "811db3bf902b9e6ddee4b51e8bfe77f30b800e5fb6398bee209967a8ed2effde"
+ELF = "f23bc4cd807bdd71ec176ef26a41aae71dc4a449c4dba89d358bc26c28a57f7b"
+INPUT = "9c46699b390d00e22bfca3cc9261b4fe535b9814915c214d2a9509a9751c296f"
 TOOLS = "tools/task0032/"
 REPO = "/home/runner/work/Repetier-Firmware/Repetier-Firmware/"
 
@@ -51,6 +51,7 @@ def selected(root):
         "tools/avr-motion-diagnostics/linked_motion.py",
         "tests/task0027-timer-wait.py",
         "tests/bed-mesh.cpp",
+        "tests/m400-compensation.py",
         "tests/bed-mesh.py",
         "tests/pause-jog-handoff.inc",
         "tests/pause-sense-offset.cpp",
@@ -77,7 +78,7 @@ def selected(root):
         paths.extend(names)
     data = {name: (root / name).read_bytes() for name in sorted(paths)}
     record = "".join(k + " " + sha256(v).hexdigest() + "\n" for k, v in data.items())
-    assert len(data) == 472 and sha256(record.encode()).hexdigest() == INPUT
+    assert len(data) == 473 and sha256(record.encode()).hexdigest() == INPUT
     return data
 
 
@@ -120,7 +121,7 @@ def sketch(ci, data):
 
 def sketch_deps(z, native):
     # Match directory AND basename. Two test headers have production names.
-    root = REPO + "Repetier/" if native else "/tmp/rfx000-p0-9td9c2pi/" + SKETCH
+    root = REPO + "Repetier/" if native else "/tmp/rfx000-p0-zh0ouwlb/" + SKETCH
     other = "/home/runner/work/_temp/avr-toolchain/" if native else "/home/runner/.arduino15/"
     rows = {}
     for path in z.namelist():
@@ -184,7 +185,7 @@ def host(ci, data):
     python = [
         cmd.removeprefix("/usr/bin/python3 " + REPO) for cmd in commands if cmd.endswith(".py")
     ]
-    assert len(python) == len(set(python)) == 253
+    assert len(python) == len(set(python)) == 254
     selected_tests = {n for n in data if n.startswith("tests/") and n.endswith(".py")}
     assert selected_tests <= set(python) and "tests/task0039-arduino-inventory.py" in python
     names = [p for p in python if p.startswith("tests/task0032-")]
@@ -234,6 +235,12 @@ def evidence(ci, data):
         assert d["testedMerge"] == SHA and row["elfSha256"] == ELF
         return d, row
 
+    contains("tests/m400-compensation.py", 'section("GCodeMotion.cpp", "void finishMotion()"',
+             'section("BedMesh.cpp", "void recalculateZCompensation("')
+    contains("Repetier/GCodeCommands.cpp", "case 400: return finishMotion();")
+    contains("Repetier/GCodeMotion.cpp", "recalculateZCompensation();", "if (!Printer::needsCMPwait())")
+    log("host/m400-compensation.txt",
+        "M400 endpoint, reverse, limits, disabled CMP, pause, home and both stops PASS")
     # Older header locations alone cannot classify diagnostic dependencies.
     contains("tests/task0044-grid.py", 'tests / "task0044-grid.cpp"')
     contains("tests/task0044-grid.cpp", '#include "task0032-ramp.inc"', "rampDifferential();")
@@ -365,6 +372,7 @@ def evidence(ci, data):
         "decimalCases": 3437,
         "normalGeometryRootCases": 622,
         "retainedChecks": [
+            "M400 endpoint and cancellation",
             "FIFO2 -75",
             "historical observer exclusion",
             "junction reference",
@@ -397,6 +405,6 @@ def main(root, arduino, native):
 if __name__ == "__main__":
     if not __debug__ or len(sys.argv) != 4:
         raise SystemExit(
-            "Require assertions and source checkout, Arduino #2994 ZIP, native #1430 ZIP"
+            "Require assertions and source checkout, Arduino #2995 ZIP, native #1431 ZIP"
         )
     main(*map(Path, sys.argv[1:]))

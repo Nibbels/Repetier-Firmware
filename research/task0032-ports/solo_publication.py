@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """RF2000-X44 publication diagnostics, independent of production admission.
 
-    python3 -B solo_publication.py SRC ZIP2994 > publication.json
+    python3 -B solo_publication.py SRC ZIP > publication.json
 
-SRC is the firmware tree at 92c853c8. Python 3.11+ and networkx.
+Use 92c853c8 with #2994 or 1b16d032 with #2995. Python 3.11+ and networkx.
 CPU trials use fixed timer snapshots, W1C on TIFR3, idle PWM phase and
 a synthetic reserved sample. They do not model boot reachability, timer
 evolution, peripherals or analog heaters. No output image is produced.
@@ -19,8 +19,12 @@ from zipfile import ZipFile
 
 sys.dont_write_bytecode = True
 BOARD = 'RF2000-X44'
-ZIP = '3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4'
-ELF = '044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0'
+PINS = {
+    '3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4':
+        ('92c853c816a87ebafe1fb12def40e025cdf3eb31', '044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0'),
+    'c439f282cf8f7e8fe5c877e8691affd7e42268896bce2f65d9e1f152efee4b61':
+        ('1b16d0320fe91624862b47eaf07987b5c74c0f00', 'f23bc4cd807bdd71ec176ef26a41aae71dc4a449c4dba89d358bc26c28a57f7b'),
+}
 MODULES = '51f78cca77d70ab3104e75bf91e96f40e9532a3599cf2909e1db2932b7356e3d'
 CPU_SHA = 'bed61983256f5b40882fcaa15d8967f056c7a3d48c0e9b5003163ba8648c4c3e'
 
@@ -33,7 +37,7 @@ def reject(check):
     raise AssertionError('Changed evidence accepted')
 
 
-def static_checks(cfg, z, image, row):
+def static_checks(cfg, z, image, row, elf_digest):
     import linked_response as response
     def tool(name):
         return runpy.run_path(str(cfg/(name+'.py')))
@@ -42,7 +46,7 @@ def static_checks(cfg, z, image, row):
     elf = read('build/Repetier.ino.elf')
     listing = read('disassembly.txt').decode()
     symbols = read('symbols.txt').decode()
-    assert hashlib.sha256(elf).hexdigest() == row['hashes']['build/Repetier.ino.elf'] == ELF
+    assert hashlib.sha256(elf).hexdigest() == row['hashes']['build/Repetier.ino.elf'] == elf_digest
     text = tool('startup-stack')['elf_text'](elf)
     assert image.flash[:len(text)] == text
     fg = tool('contextual-stack-diagnostic')['fg']
@@ -283,7 +287,9 @@ def exercise(image, p, obj):
 def main(source, archive):
     cfg = source/'tools/task0034'
     avr = source/'tools/avr-motion-diagnostics'
-    assert hashlib.sha256(archive.read_bytes()).hexdigest() == ZIP
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert digest in PINS
+    revision, elf_digest = PINS[digest]
     modules = sorted(cfg.glob('*.py'))
     assert hashlib.sha256(b''.join(p.name.encode()+bytes(1)+hashlib.sha256(p.read_bytes()).digest()
                                    for p in modules)).hexdigest() == MODULES
@@ -294,12 +300,12 @@ def main(source, archive):
     with ZipFile(archive) as z:
         report = json.loads(z.read('a73-linked.json'))
         row = report['boards'][BOARD]
-        assert report['merge'] == '92c853c816a87ebafe1fb12def40e025cdf3eb31'
+        assert report['merge'] == revision
         assert not report['releaseProof'] and 'progressGrantBound' not in row
         assert not report['p0SoftwareGate']['boardChecks'][BOARD]['progressCheckToPublication']
-        p, obj, owners = static_checks(cfg, z, image, row)
+        p, obj, owners = static_checks(cfg, z, image, row, elf_digest)
     trials = exercise(image, p, obj)
-    print(json.dumps(dict(archiveSha256=ZIP, merge=report['merge'], elf=ELF, board=BOARD, diagnostic=p,
+    print(json.dumps(dict(archiveSha256=digest, merge=report['merge'], elf=elf_digest, board=BOARD, diagnostic=p,
                           directOwners=owners, structuralControls=2, trials=trials, releaseProof=False), indent=2))
 
 

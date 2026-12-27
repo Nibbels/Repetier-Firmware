@@ -49,6 +49,8 @@ def controls(data, ci, native):
         collision[key] = data[key]
     for name, before, after in [
         ("host/commands.txt", b"/tests/task0032-long-wait.py", b"/tests/unlisted.py"),
+        ("host/commands.txt", b"/tests/m400-compensation.py", b"/tests/removed.py"),
+        ("host/m400-compensation.txt", b"both stops PASS", b"both stops OMITTED"),
         ("host/task0044-grid.txt", b"26186 slots", b"26185 slots"),
         (
             "host/task0032-g1-pacing-scope.txt",
@@ -68,7 +70,7 @@ def controls(data, ci, native):
 if __name__ == "__main__":
     if not __debug__ or len(sys.argv) != 4:
         raise SystemExit(
-            "Require assertions and source checkout, Arduino #2994 ZIP, native #1430 ZIP"
+            "Require assertions and source checkout, Arduino #2995 ZIP, native #1431 ZIP"
         )
     source, a, b = map(Path, sys.argv[1:])
     check.archive(a, check.CI)

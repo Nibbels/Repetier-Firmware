@@ -1,6 +1,6 @@
-"""Offline cross-link diagnostic for the RF2000-X44 Arduino #2992 and #2994 ZIPs.
+"""Offline cross-link diagnostic for the RF2000-X44 Arduino #2992, #2994 and optional #2995 ZIPs.
 
-    python3 solo_start_stop.py ci-2992.zip ci-2994.zip
+    python3 solo_start_stop.py ci-2992.zip ci-2994.zip [ci-2995.zip]
 
 Requires pyelftools. Read-only. Decode the actual transfer words, compare
 constructor and data, then evaluate the terminal function on raw AVR words.
@@ -22,11 +22,12 @@ from elftools.elf.elffile import ELFFile
 BOARD = 'RF2000-X44'
 PINS = [
     ('12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1',
-     '357988099d0d52480b8ea785bb44b8549069eb46', 0xbb08, 0xbb08, 0x28650, 0x769a),
+     '357988099d0d52480b8ea785bb44b8549069eb46', 0xbb08, 0xbb08, 0x28650, 0x769a, 0x21bce),
     ('3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4',
-     '92c853c816a87ebafe1fb12def40e025cdf3eb31', 0x39e, 0x3b2c0, 0x890a, 0x36e52),
+     '92c853c816a87ebafe1fb12def40e025cdf3eb31', 0x39e, 0x3b2c0, 0x890a, 0x36e52, 0x21bce),
+    ('c439f282cf8f7e8fe5c877e8691affd7e42268896bce2f65d9e1f152efee4b61',
+     '1b16d0320fe91624862b47eaf07987b5c74c0f00', 0x39e, 0x3b2ec, 0xdb4e, 0x36e7e, 0x70a0),
 ]
-STOP = 0x21bce
 UPPER = (24,56,69,95)
 
 
@@ -100,7 +101,7 @@ def load(path, i):
 
 
 def linked(code, data, labels, row, i):
-    _, _, entry, ctor, heat, machine = PINS[i]
+    _, _, entry, ctor, heat, machine, STOP = PINS[i]
     entries = re.findall(r'^([0-9a-f]{8}) (?:([0-9a-f]{8}) )?\w (.+)$', labels, re.M)
 
     def symbol(part, size=None):
@@ -166,7 +167,10 @@ def linked(code, data, labels, row, i):
     calls = [(ui+0x82,False),(ui+0x3e0,True),(serial+14,True)]
     assert all(transfer(code,pc,call) == STOP for pc,call in calls)
     # Scan raw aligned absolute encodings. No claim about indirect calls.
-    assert sorted(m.start() for m in re.finditer(rb'[\x0d\x0f]\x94\xe7\x0d',code)
+    assert not STOP % 2 and STOP < 0x40000
+    pattern = (rb'[\x0d\x0f]' if STOP >= 0x20000 else rb'[\x0c\x0e]')
+    pattern += re.escape(b'\x94' + ((STOP // 2) & 65535).to_bytes(2, 'little'))
+    assert sorted(m.start() for m in re.finditer(pattern, code)
                   if not m.start()%2) == sorted(pc for pc,_ in calls)
     assert code[serial:serial+6] == bytes.fromhex('cf93 cfb7 f894')
     assert transfer(code,serial+6,True) == symbol('GCodeInput::transportFailed()')
@@ -180,7 +184,7 @@ def linked(code, data, labels, row, i):
     assert sorted((c['function'].split(' [')[0], c['entryI']) for c in contexts) == [
         ('Commands::emergencyStop()+0x0',0),('Commands::emergencyStop()+0x0',1),
         ('UIDisplay::executeAction(int)',1)]
-    assert all(c['sites'] == ['0x21bf2','0x21bf8'] for c in contexts)
+    assert all(c['sites'] == [hex(STOP+36),hex(STOP+42)] for c in contexts)
     assert (p['leaf'],p['machineLeaf'],p['loop'],p['restart'],p['normalReturn']) == (
         heat,machine,STOP+36,STOP+42,STOP+46)
     assert tuple(p['entryToAll'+s+'Cycles'] for s in ('Low','StepsLow','EnablesLow','OutputsSet')) == UPPER
@@ -193,7 +197,7 @@ MASK = {0x25:0xef,0x2e:0xdb,0x31:0xa2,0x22:0xc3,0x2b:0x7f,
 FIXED = {0x4d6:0,0x809:1,0x4fe:0,0x7ec:0,0x7ed:0,0x71:0,0x91:0,0x6f:0,0x6e:0}
 
 
-def terminal(code, state, watchdog, sreg, seed):
+def terminal(code, state, watchdog, sreg, seed, STOP):
     """Small raw-word evaluator for this routine only. No listing-derived operands."""
     mem = dict.fromkeys(MASK.keys() | FIXED.keys(),seed)
     mem.update({0xaa2:state,0x4bd:watchdog})
@@ -276,31 +280,40 @@ def run(paths):
         code,data,labels,report = load(path,i)
         record = linked(code,data,labels,report,i)
         rows.append((data,*record[:3]))
-        counts = Counter(terminal(code,state,watchdog,sreg,seed)
+        STOP = PINS[i][-1]
+        counts = Counter(terminal(code,state,watchdog,sreg,seed,STOP)
                          for state in range(256) for watchdog in (0,1)
                          for sreg in (0x35,0xb5) for seed in (0x00,0x55,0xaa,0xff))
         assert counts == {'return':96,'wait':2000,'restart':2000}
-        print(2992+2*i, 'ctor',hex(PINS[i][3]),'helper',hex(record[4]),'main',hex(record[5]),
+        print((2992,2994,2995)[i], 'ctor',hex(PINS[i][3]),'helper',hex(record[4]),'main',hex(record[5]),
               'callers',[hex(pc) for pc,_ in record[3]], dict(counts))
-    assert rows[0] == rows[1]
-    controls = 0
-    for pc in (0x5092,0x3a0,0x50a2,0x50d8,0x50fa,0x510a,0x3b2c4,0x10540,0x1e768,STOP+20,STOP+28,
-               STOP+10,STOP+46,STOP+42,0x8914,0x36e5a,0x36e8e):
+        if i:
+            assert rows[i] == rows[0]
+            controls(code,data,labels,report,i,record[3])
+
+
+def controls(code, data, labels, report, i, calls):
+    _, _, entry, ctor, heat, machine, STOP = PINS[i]
+    count = 0
+    dynamic = (STOP+10, STOP+46, STOP+42, heat+10, machine+8, machine+60)
+    for pc in (0x5092,entry+2,0x50a2,0x50d8,0x50fa,0x510a,ctor+4,calls[0][0]+2,calls[2][0]+2,
+               STOP+20,STOP+28,*dynamic):
         bad = bytearray(code)
         bad[pc] ^= 1
         try:
-            if pc in (STOP+10,STOP+46,STOP+42,0x8914,0x36e5a,0x36e8e):
-                terminal(bad,1 if pc == STOP+46 else 0,0,0xb5,255)
+            if pc in dynamic:
+                terminal(bad,1 if pc == STOP+46 else 0,0,0xb5,255,STOP)
             else:
-                linked(bad,data,labels,report,1)
+                linked(bad,data,labels,report,i)
         except AssertionError:
-            controls += 1
+            count += 1
         else:
             raise AssertionError(('accepted mutation',hex(pc)))
-    print('SOLO_START_STOP PASS controls',controls,'upper',UPPER,'releaseProof=False')
+    assert count == 17
+    print('SOLO_START_STOP PASS controls',count,'upper',UPPER,'releaseProof=False')
 
 
 if __name__ == '__main__':
-    if not __debug__ or len(sys.argv) != 3:
-        raise SystemExit('Supply #2992 and #2994 Arduino ZIPs with assertions enabled')
+    if not __debug__ or len(sys.argv) not in (3, 4):
+        raise SystemExit('Supply #2992, #2994 and optionally #2995 Arduino ZIPs with assertions enabled')
     run([Path(x) for x in sys.argv[1:]])

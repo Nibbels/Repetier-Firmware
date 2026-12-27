@@ -1,6 +1,6 @@
-"""Static supplement to solo_consumers.py for pinned event 92c853c8.
+"""Static supplement to solo_consumers.py for pinned event 1b16d032.
 
-Same three inputs. Scan the 253 Python entry points and three workflows.
+Same three inputs. Scan the 254 Python entry points and three workflows.
 No execution of repository code. Classify direct Task0032/39 shell command
 paths by job eligibility, not job outcome. Include explicit alternate source
 trees by relative name and expand two reviewed kinds of literal shell loops.
@@ -19,7 +19,7 @@ from zipfile import ZipFile
 
 import solo_consumers as base
 
-PIN = "c224e78dd5b69aa81d933ca1d98d4e360c2efd42679402068635a000ddeb3478"
+PIN = "5a7e2f57df986d3105b0536dddf488f7165516e7c6b8d2173d71fcba5b37e343"
 SIM = "task0032-simulation"
 HISTORY = "github.event_name == 'workflow_dispatch' && github.ref_name == 'task/Task0032-resend-preflight' && inputs.historical"
 COSTS = (
@@ -42,14 +42,14 @@ def sources(root):
         "tools/task0039-linked-inventory.py",
         "tools/task0039-native-build.py",
     ]
-    for glob, n in [("tests/*.py", 253), (".github/workflows/*.yml", 3)]:
+    for glob, n in [("tests/*.py", 254), (".github/workflows/*.yml", 3)]:
         names = sorted(p.relative_to(root).as_posix() for p in root.glob(glob))
         assert len(names) == n
         extra.extend(names)
     more = {p: (root / p).read_bytes() for p in sorted(extra)}
     digest = "".join(k + " " + sha256(v).hexdigest() + "\n" for k, v in more.items())
-    assert len(more) == 262 and sha256(digest.encode()).hexdigest() == PIN
-    assert data.keys() & more.keys() == prior and len(prior) == 41
+    assert len(more) == 263 and sha256(digest.encode()).hexdigest() == PIN
+    assert data.keys() & more.keys() == prior and len(prior) == 42
     return data | more, prior
 
 
@@ -167,7 +167,7 @@ def host(data, prior, ci):
     python = {
         cmd.removeprefix("/usr/bin/python3 " + base.REPO) for cmd in commands if cmd.endswith(".py")
     }
-    assert len(python) == 253 and python == {
+    assert len(python) == 254 and python == {
         k for k in data if k.startswith("tests/") and k.endswith(".py")
     }
     tools = {Path(k).name for k in data if k.startswith((base.TOOLS, "tools/task0039-"))}
@@ -261,6 +261,6 @@ def main(root, a, b):
 if __name__ == "__main__":
     if not __debug__ or len(sys.argv) != 4:
         raise SystemExit(
-            "Require assertions and source checkout, Arduino #2994 ZIP, native #1430 ZIP"
+            "Require assertions and source checkout, Arduino #2995 ZIP, native #1431 ZIP"
         )
     main(*map(Path, sys.argv[1:]))
