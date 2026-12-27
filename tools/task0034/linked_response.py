@@ -23,10 +23,10 @@ LIMITS = {
 }
 # Direct writes including the exact set of contexts reaching each site.
 WRITES = {
-    'RF1000': 'dd21573aee7053dd580ad1dff94b553a783cc2f01eed7d30c7b1a79c4179899f',
-    'RF2000': '7b5db94f96d0ae15370cee738f843447dbb0a84384e50d1a5ad122a1dab68ed6',
-    'RF2000v2': 'f5539ae65345f42144bec6e154205a0465d855401829c2fe9cba69562c87b62e',
-    'RF2000-X44': 'd627a19b38cd5fa770f3355ae109d4c8b13c89d12a81c7fb53f01cf44a945d0f',
+    'RF1000': 'd00bad2b0dd21fa3d893243b34f2c0e49920d494d47a5c43d0dccfdc96fb3f16',
+    'RF2000': 'b24a57ab68ef7970197f9b03fea51cc3e9cd6622d70167cab80dba5e7d4423e7',
+    'RF2000v2': 'd9467acdbe3595b6591aeb9a2e0f24acbd05b0283bacc2a5748c4ab06a873400',
+    'RF2000-X44': 'ab2761dde3048c75e238202bd4c5e8fa1d27cc24fdb6123d7e6c68dc96d81a72',
 }
 
 

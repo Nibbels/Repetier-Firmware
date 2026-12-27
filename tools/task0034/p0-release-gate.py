@@ -32,7 +32,7 @@ HISTORICAL_MERGES = (
     "ad56ada4251411d0af5eeadd418c93470cf05605",  # #1327
 )
 HISTORICAL_LOGS = "ab511fb5f19496b76e9063164e6fd3935364c00eaf1c68ba86985de9085ac917"
-HOST_LOG_INVENTORY = "81ff2f310a302efc04d3e3c956f7d44df3f550c1a5b18a9d424d878494517767"
+HOST_LOG_INVENTORY = "519c22f5a4361aa7b5cc1e73040f71ee3797ecef62ee9cff459df0a2c483eb99"
 BOOTLOADER_HEX = "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
 VECTORS = {17, 21, 22, 23, 25, 26, 32}
 
@@ -166,10 +166,10 @@ def reviewed_host_inventory(sha, merge, names, commands):
     digest = hashlib.sha256("\n".join(names).encode()).hexdigest()
     if merge in HISTORICAL_MERGES:
         return len(names) == 87 and digest == HISTORICAL_LOGS
-    if len(names) != 259 or digest != HOST_LOG_INVENTORY:
+    if len(names) != 260 or digest != HOST_LOG_INVENTORY:
         return False
 
-    # 253 Python drivers, two C++ compile/run pairs, compiler and command
+    # 254 Python drivers, two C++ compile/run pairs, compiler and command
     # logs. Match the canonical recipes independently of worker order.
     try:
         actual = [shlex.split(line) for line in commands.decode().splitlines()]
@@ -250,7 +250,9 @@ def self_test(z, report):
         (other, other, names, commands),
     ]
     if merge not in HISTORICAL_MERGES:
-        for token in (b"/usr/bin/python3", b"-Werror", b"/tests/bed-mesh.py", b"/host/z-offset.exe"):
+        controls.append((merge, merge, [n for n in names if n != "host/m400-compensation.txt"], commands))
+        for token in (b"/usr/bin/python3", b"-Werror", b"/tests/bed-mesh.py",
+                      b"/tests/m400-compensation.py", b"/host/z-offset.exe"):
             controls.append((merge, merge, names, commands.replace(token, b"changed", 1)))
     for case in controls:
         assert not reviewed_host_inventory(*case), "unreviewed host inventory accepted"
