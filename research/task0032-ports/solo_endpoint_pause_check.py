@@ -19,6 +19,19 @@ def inspect(d, ms, reference):
     if ms==0:
         assert {k:d[k] for k in reference}==reference
     age=print_check.wire(d,True,pause=ms*16000)
+    nested,hits=print_check.nested_tx(d)
+    assert len(nested)=={0:859,200:859,275:820,500:807}[ms]
+    expected=[(56,78,0xec12,114672122,114672196,114672175,114672230,2950,3014,None)]
+    if ms==275:
+        expected.extend([
+            (5027,204,0x2ed9a,148055897,148055971,148055899,148056005,9767,1639,None),
+            (5028,52,0x2d290,148056537,148056611,148056539,148056646,9127,999,None)])
+        n,begin,end=d['packets'][240-15]
+        assert n==240 and begin<hits[1][5]<hits[2][5]<end
+    assert hits==expected
+    for j,_,_,start,end,done,read,*_ in hits:
+        assert d['rows']['25'][j-1][-1]<start<done<end<read
+        assert d['rows']['25'][j][-1]<d['reads'][j+1][0]
     ovf=print_check.base.clocks(d)
     times, positions=print_check.base.path(d,print_count=266)
     et, steps, width=print_check.motor(d)
@@ -114,7 +127,7 @@ def inspect(d, ms, reference):
     if ms==500:
         assert finished[237]-raw==4889064 and publications[238][0]-sent==57445
     return dict(pauseMs=ms, start=raw, before=before, atSend=at_send, low=low,
-        empty=empty[:-1], emptyClocks=idle,
+        empty=empty[:-1], emptyClocks=idle, nested=len(nested), overlaps=len(hits),
         warm=warm, repeat=repeated, slots=len(plan),
         gap=right-left,maxGap=max(b-a for a,b in zip(cut,cut[1:])),
         duration=cut[-1]-cut[0], rx=age, ovf=ovf, reverse=reverse,

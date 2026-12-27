@@ -295,7 +295,7 @@ def check_six(rows, by_pc):
     print("TX_SIX",[(hex(p),x) for p,x in cuts.items()],"releaseProof=False",flush=True)
 
 
-def check(g, root, ins, irq, z):
+def check(g, root, ins, irq, z, follow=None):
     q = json.loads(z.read("task0032/irq-cpu.json"))["boards"][BOARD]
     gate = irq["pending_advance_gate"](z,BOARD+"/",g,root,ins)
     assert gate == q["17"]["pendingAdvanceGate"]
@@ -337,10 +337,12 @@ def check(g, root, ins, irq, z):
                 for a,count in zip((1218,1685),expected,strict=True):
                     assert allowed(boxes,a).bit_count() == count
     check_six(rows,output[LATCHED,False])
+    if follow is not None:
+        follow(g, root, ins, irq, gate, new, passed)
     return output
 
 
-def run(root, archive):
+def run(root, archive, *, follow=None):
     assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==m.COMMIT
     assert not subprocess.check_output(["git","status","--porcelain","--","tools","Repetier"],cwd=root)
     verify(archive,m.ARCHIVE)
@@ -367,7 +369,7 @@ def run(root, archive):
         def observe(g,entry,ins):
             result = original(g,entry,ins)
             assert result == q["boards"][BOARD]["17"]["selfMask"]
-            reports.append(check(g,entry,ins,irq,z))
+            reports.append(check(g,entry,ins,irq,z,follow))
             return result
 
         with patch.dict(irq["inventory"].__globals__,timer1_exclusion=observe):

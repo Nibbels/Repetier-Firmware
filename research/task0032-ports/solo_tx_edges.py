@@ -113,13 +113,14 @@ def implications(g, ins, irq, reverse):
     return active, forced
 
 
-def prefixes(g, ins, irq, base, gate):
+def prefixes(g, ins, irq, base, gate, *, refine=None):
     """Bound each possible TX return across every compatible call context."""
     from pwm_sample_state import edge_cycles
 
     blocked = irq["admission_blocked_states"](g, ins)
     reverse = list(reversed(list(nx.topological_sort(g.subgraph(blocked)))))
     entries, forced = implications(g, ins, irq, reverse)
+    choices = {} if refine is None else refine(g, ins, irq, reverse, entries, forced)
     # The pendingAdvanceGate check has verified the full enabled, sticky-A
     # test and sole entrance via SEI/NOP. Only A can win its following CLI.
     exclusive = int(gate["exclusiveRecheckInstructions"][-1], 16)
@@ -127,7 +128,8 @@ def prefixes(g, ins, irq, base, gate):
     sites = [u for u in g if u[-1] and u[0] != exclusive
              and any(ins[v[0]][1] != "sei" for v in g.pred[u])]
     assert len(sites) == 21312
-    costs = {u: [(v, edge_cycles(ins,irq["cost"],irq["target"],u,v)) for v in g[u]] for u in g}
+    costs = {u: [(v, edge_cycles(ins,irq["cost"],irq["target"],u,v))
+                 for v in g[u] if choices.get(u[0], v[0]) == v[0]] for u in g}
     assert {ins[u[0]][1] for u in g if not costs[u]} == {"reti"}
     last = dict.fromkeys(g, 0)
     rows = {u[0]: [] for u in sites}
@@ -155,6 +157,7 @@ def prefixes(g, ins, irq, base, gate):
     assert len(rows) == 4038
     for p,r in rows.items():
         assert r == sorted(r) and all(t <= b for t,b in zip(r,base[p],strict=True))
-    assert rows[0xe7a8][:3] == [1073,1416,1422]
-    assert rows[0x2d32c][:3] == [1127,1138,1139]
+    if refine is None:
+        assert rows[0xe7a8][:3] == [1073,1416,1422]
+        assert rows[0x2d32c][:3] == [1127,1138,1139]
     return {p:tuple(r) for p,r in rows.items()}

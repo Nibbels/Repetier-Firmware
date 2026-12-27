@@ -1,6 +1,6 @@
 # Solo #2995 · TX in Timer1 vor dem ersten Byte
 
-Die [bisherige Zeitrechnung](solo_m400_timing.md) ließ für COMPB mit bis zu 793 Takten 360 von 4.070 möglichen Rückkehradressen offen. **13 dieser 360 Adressen scheiden aus. Für weitere 88 genügt die neue Rechnung unabhängig von der Timer0-Phase. Bei 259 bleibt die zeitliche Lage wichtig.** Die folgenden Bedingungen reichen für alle Adressen gemeinsam. Ihre Einhaltung an jeder tatsächlichen Ankunft ist offen.
+Die [bisherige Zeitrechnung](solo_m400_timing.md) ließ für COMPB mit bis zu 793 Takten 360 von 4.070 möglichen Rückkehradressen offen. **Die [erweiterte Rechnung](#zusätzliche-rückgabewerte-und-laufender-druck) schließt 13 Stellen aus und deckt 91 weitere bei jeder Phase ab. Für 256 bleibt die zeitliche Lage wichtig.** Die erste Stufe unten erreicht 88 und lässt 259 offen. Die folgenden Bedingungen reichen für alle Adressen gemeinsam. Ihre Einhaltung an jeder tatsächlichen Ankunft ist offen.
 
 [solo_tx_phase.py](solo_tx_phase.py) baut auf [solo_m400_timing.py](solo_m400_timing.py) mit denselben Eingaben und aktiven Assertions auf. Die zwei Positionsargumente sind der saubere Firmware-Checkout `1b16d0320fe91624862b47eaf07987b5c74c0f00` und das [vollständige Arduino-Archiv #2995](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52119778279). Der Prüfer bindet die Eingaben, die 3.710 bisher bestandenen Adressen, die Selbstsperre, die Auswahlstellen sowie die RX- und TX-Pfade erneut an den RF2000-X44.
 
@@ -72,3 +72,39 @@ Die erste Rechnung führt für jede Menge bereits bedienter Konkurrenten und jed
 Für die Zuordnung einer realen Ankunft braucht der Beobachter die TX-Auswahl innerhalb des noch laufenden Timer1, die unterbrochene Befehlsadresse, den ersten Byteabschluss und die Zeit bis zum nächsten O-Flag. An den sechs Stellen ist zusätzlich der früheste A-Termin nötig. Die letzte A-Auswahl kann ihn nur bei nachgewiesenem vollem Folgeintervall ohne Neuaktivierung begründen. Einzelne Lesezeiten oder die Spitzenauslastung eines Fensters reichen dafür nicht aus.
 
 Wie [bisher](solo_m400_timing.md) gilt nomineller Empfang bei 250.000 Baud ohne älteres Byte, durchgehend wartend bis zur Rückkehr vor dem nächsten möglichen Abschluss. Ab einer Lücke sind die Voraussetzungen neu zu prüfen. Für B gelten weiterhin die Bedingungen an ADC, Heizfreigabe, freie Tasten, X24 und höchstens eine Synchronisierung ohne Wiederholung. Die gemeinsame Zeitbedingung entscheidet keine außerhalb dieser Klassen liegende Ankunft. `releaseProof=False`.
+
+## Zusätzliche Rückgabewerte und laufender Druck
+
+[solo_tx_queue.py](solo_tx_queue.py) wiederholt zuerst den vollständigen Nachweis oben und prüft dann die zurückgegebenen Wartezeiten aus der Bewegungsschlange. Gleiche Argumente und Versionen wie oben, Python ab 3.11 mit NetworkX 3.4.2 und aktiven Assertions.
+
+```sh
+python3 -B "$R/solo_tx_queue.py" "$FW2995" "$ARDUINO"
+```
+
+Drei weitere vollständige Ladefolgen legen den kurzen Pfad fest. Bei `0x313e6` sind es 1.000, bei `0x3142e` 2.000 und bei `0x2dcd4` 512 Takte. Das Programm lädt alle vier Bytes, restauriert andere Register und springt über `0xe8d0` zum Vergleich mit 3.000. Die Prüfung verlangt den vollständigen, nicht unterbrochenen Weg zum Vergleich. Für einen Einstieg innerhalb der Befehlsfolge gilt weiterhin die größere Schranke.
+
+Damit reichen die Fristen an `0x31398`, `0x313a8` und `0x313c8` unter den bisherigen Voraussetzungen in allen 16.384 Phasen. Von den ursprünglich 360 bleiben nach 13 Ausschlüssen und 91 vollständig abgedeckten Adressen **250 phasenabhängige und sechs zusätzlich vom A-Termin abhängige Adressen**. Bei `0xec26` sinkt der für mindestens eine gemeinsame B/O-Phase erforderliche A-Abstand von 1.180 auf 1.171 Takte. Die Rechnung mit 1.170 genügt dort noch nicht. Diese Verbesserungen setzen keine neue Beschränkung der Fahrt voraus.
+
+### Zwei Fälle mit Nachschub
+
+Nur für die folgenden Teilfälle wird der laufende Timer1 vom Eintritt bis zum Verlassen betrachtet. Auch vor der TX-Auswahl müssen die genannten Bedingungen an den jeweils erreichten Tests gelten. Die Freigabe nach dem Ende von Timer1, der Vordergrund und ein möglicher nachfolgender Timer1 behalten die bisherigen oberen Kosten. Die Beschränkungen der früheren Rechnung einschließlich ADC, PWM, Timer3 und ungestörter Folgedistanz für den zweiten A-Dienst gelten weiter.
+
+- Wo der Handler prüft, ist kein Direktauftrag aktiv, die Stoppbremsung aus und der Vorschub der Schlange erlaubt. Der Test bei `0xebf0` findet eine belegte Schlange. Ein nominaler Z-Schritt ist am Test `0x2d248` ausgeschlossen. Mesh-Korrekturen bleiben möglich.
+- Im Fall **Z bereit** meldet Bit 2 in `motorWake` beim Test `0x310c4` den Z-Antrieb als bereit. Eine X-Hauptachse ist hier nicht vorausgesetzt.
+- Im Fall **X-Schritt** ist bei `0x2d354` die X-Bewegung aktiv. Die Subtraktion für den anstehenden X-Schritt hat bei `0x2d59c` und `0x2d5b8` ein negatives Ergebnis. Damit folgt der Weg über die Interruptöffnung bei `0x2d5bc`. Die Bereitschaft von Z bleibt dabei frei.
+
+Die Teilfälle sind Alternativen. Die Suche ab Eintritt prüft die erreichbaren Rückkehrstellen zweimal. Der längste Rest je Adresse berücksichtigt weiterhin sämtliche Aufrufkontexte. Für beide Teilfälle verbleiben 2.661 Adressen. Von diesen waren 2.464 bereits in der ursprünglichen Rechnung abgedeckt. Sie sind in die folgenden Maxima einbezogen. Für die übrigen 197 vergleicht der Prüfer die Phasenmengen einzeln gegen alle 210 Dienstreihenfolgen.
+
+| Fall | Kosten A und TX | Von 197 in jeder Phase | Von 197 in einem Teil der Phasen | Mindestabstand B und O | Gemeinsame Phasen | Späteste Lesungen |
+|---|---|---:|---:|---:|---:|---|
+| Z bereit | 236 und 84 | 85 | 112 | 1.532 | 10.196 | 1.266, 1.354, 1.564 |
+| X-Schritt | 262 und 90 | 5 | 192 | 1.564 | 10.068 | 1.253, 1.345, 1.596 |
+| X-Schritt | 236 und 84 | 76 | 121 | 1.532 | 10.196 | 1.221, 1.313, 1.564 |
+
+Alle Zeiten zählen ab der TX-Auswahl in CPU-Takten. Für die erste mögliche A-Anforderung ist jeweils bereits Takt eins zugelassen. Die Spalte Mindestabstand beschreibt die erste zulässige Zeit für **beide** anderen Timer0-Dienste. Wird die gemeinsame Untergrenze um einen Takt verkürzt, reicht die Rechnung bei `0x28454` nicht mehr aus. Die angegebenen Lesungen sind obere Grenzen mit den Mindestabständen. Alle sechs engen Stellen sind in beiden Fällen enthalten. Keiner dieser Fälle beweist das tatsächliche Auftreten der vorausgesetzten Phasen. Insbesondere belegt ein abgeschaltetes A bei TX keine volle Wartezeit nach einer Neuaktivierung. Ein alter naher Vergleich kann schon beim Einschalten anstehen.
+
+### Beobachtung im Binärlauf
+
+Der [Vergleich der vier Sendepausen](solo_endpoint_pause_check.py) rekonstruiert aus den Zeitintervallen von Timer1 und TX unabhängig die Verschachtelung. Bei 0, 200, 275 und 500 ms treten 859, 859, 820 und 807 solche TX-Dienste auf. In jeder Fahrt liegt der bereits beschriebene Byteabschluss bei N14 in einem solchen Dienst. Die beobachtete Phase bei `0xec12` gehört zur allgemeinen zulässigen Menge unter den genannten Bedingungen.
+
+Bei 275 ms fallen im Paket N240 noch zwei Byteabschlüsse in zwei verschiedene eingeschachtelte TX-Dienste. Die Rückkehradressen `0x2ed9a` und `0x2d290` gehören beide bereits zu den ursprünglich bestandenen Stellen. Der Empfang endet jeweils zwei Takte nach Beginn von TX. Bis zum Registerlesen vergehen 106 bzw. 107 Takte ab Byteabschluss. Der jeweilige RX-Dienst ist vor dem nächsten Byteabschluss fertig. Die beiden Beobachtungen sind getrennt zu werten. Auch hier bleiben Drucker, Signalformen und reale Hostzeiten außerhalb der Modellprüfung.

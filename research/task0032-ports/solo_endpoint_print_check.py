@@ -82,7 +82,7 @@ def motor(d):
     return times, steps, min(durations,default=None)
 
 
-def binary_trace(d):
+def nested_tx(d):
     # Reconstruct nesting independently of the observer's return PC log.
     rows = d['rows']
     t1 = rows['17']
@@ -108,6 +108,12 @@ def binary_trace(d):
         if j<len(ends) and ends[j]<=b:
             ready, read, byte=d['reads'][j]
             overlaps.append((j,byte,pc,a,b,ready,read,o-a,c-a,e))
+    return nested,overlaps
+
+
+def binary_trace(d):
+    rows = d['rows']
+    nested,overlaps = nested_tx(d)
     assert overlaps==[(56,78,0xec12,114672122,114672196,114672175,114672230,2950,3014,None)]
     assert len(nested)==859 and len(rows['26'])==2726
     assert (len(rows['21']),len(rows['22']),len(d['published']))==(1816,34649,1082)
