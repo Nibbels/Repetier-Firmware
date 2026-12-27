@@ -174,8 +174,55 @@ def self_test():
     result = Plan(h,bounded).run({node(0):{0:0}},costs,{5:1},2)
     assert result[node(6)][0] == 1+2*4+2+1
 
-
+    test_nominal_y_site()
     test_nominal_z_reset()
+
+
+def test_nominal_y_site():
+    owner = "long StepExecutor::performMove<(unsigned char)1>(PrintLine*)"
+    symbol = "00800798 00000004 b StepExecutor::queuedPrimarySteps"
+    for shortcut in (False, True):
+        # Both forms execute the Y bit test. Only the secondary path of
+        # the second form needs to load the denominator before stepping.
+        base = 40 if shortcut else 6
+        code = {0: (2, "ldd", "r24, Y+3"), 2: (2, "sbrs", "r24, 5"),
+                4: (2, "rjmp", "0x50"), 70: (2, "sbi", "0x11, 6"),
+                80: (2, "ldd", "r24, Y+3"), 82: (2, "sbrs", "r24, 6")}
+        edges = [(0,2), (2,4), (2,6), (4,80), (70,80), (80,82)]
+        for i in range(4):
+            addr = base + 4*i
+            code[addr] = (4, "lds", f"r{20+i}, 0x{0x798+i:04X} ; <StepExecutor::queuedPrimarySteps>")
+            edges.append((addr, addr+4))
+        code[base+16] = (2, "rjmp", "0x46")
+        edges.append((base+16,70))
+        if shortcut:
+            code.update({6: (2, "ldd", "r24, Y+2"), 8: (2, "cpi", "r24, 0x01"),
+                         10: (2, "breq", "0x0e"), 12: (2, "rjmp", "0x28"), 14: (2, "sei", "")})
+            edges.extend([(6,8), (8,10), (10,12), (10,14), (12,40), (14,70)])
+
+        def site(links, instructions, nm=symbol):
+            graph = nx.DiGraph(((a, ()), (b, ())) for a, b in links)
+            return nominal_y_site(graph, instructions, lambda _: owner, [0], nm)
+
+        assert site(edges, code) == 6
+        rejects = [(edges, code, symbol.replace("0798", "0799")),
+                   (edges + [(0,70)], code, symbol),
+                   (edges + [(80,70)], code, symbol),
+                   (edges + [(80,6)], code, symbol),
+                   ([e for e in edges if e != (2,4)], code, symbol)]
+        if shortcut:
+            rejects.append(([e for e in edges if e != (10,14)], code, symbol))
+        check_pcs = [0, 2, 4, base, base+4, base+8, base+12, 70, 80, 82]
+        if shortcut:
+            check_pcs.extend([6, 8, 10, 12, 14])
+        for pc in check_pcs:
+            rejects.append((edges, {**code, pc: (2, "nop", "")}, symbol))
+        for links, instructions, nm in rejects:
+            try:
+                site(links, instructions, nm)
+            except AssertionError:
+                continue
+            raise AssertionError("invalid queued Y path accepted")
 
 
 def test_nominal_z_reset():
@@ -207,6 +254,80 @@ def test_nominal_z_reset():
         except AssertionError:
             continue
         raise AssertionError("invalid queued nominal Z reset accepted: " + reason)
+
+
+def nominal_y_site(graph, ins, name, annotations, symbols):
+    """Mark the whole queued Y body, including a primary-axis shortcut."""
+    states = defaultdict(list)
+    for node in graph:
+        if name(node[0]).startswith("long StepExecutor::performMove<(unsigned char)1>"):
+            states[node[0]].append(node)
+
+    def operands(pc):
+        return ins[pc][2].split(";")[0].strip()
+
+    def require(pc, op, args=None, targets=None):
+        size = 4 if op == "lds" else 2
+        assert pc in states and pc in ins and ins[pc][:2] == (size, op), ("Y instruction", pc, op)
+        assert args is None or operands(pc) == args, ("Y operands", pc, args)
+        if targets is not None:
+            for node in states[pc]:
+                assert {n[0] for n in graph.successors(node)} == targets, ("Y edges", pc, targets)
+
+    def jump(pc):
+        require(pc, "rjmp")
+        targets = {n[0] for node in states[pc] for n in graph.successors(node)}
+        assert len(targets) == 1 and pc+2 not in targets, ("Y target", pc, targets)
+        require(pc, "rjmp", targets=targets)
+        return targets.pop()
+
+    # The direction test skips the whole Y body when bit 5 is clear.
+    # Require the skip destination to be the following Z test.
+    heads = {pc for pc in annotations if pc in states}
+    assert len(heads) == 1, ("queued Y test", heads)
+    pc = heads.pop()
+    body = pc+6
+    require(pc, "ldd", "r24, Y+3", {pc+2})
+    require(pc+2, "sbrs", "r24, 5", {pc+4, body})
+    skip = jump(pc+4)
+    require(skip, "ldd", "r24, Y+3", {skip+2})
+    require(skip+2, "sbrs", "r24, 6")
+    for addr, parent in ((pc+2, pc), (pc+4, pc+2), (body, pc+2)):
+        assert {n[0] for node in states[addr] for n in graph.predecessors(node)} == {parent}, ("Y entry", addr)
+
+    # The secondary path must still read all four bytes of the actual
+    # denominator. A separate primary path tests primaryAxis == Y first.
+    loads = body
+    assert body in ins and body in states, ("Y body", body)
+    if ins[body][1] == "ldd":
+        require(body, "ldd", "r24, Y+2", {body+2})
+        require(body+2, "cpi", "r24, 0x01", {body+4})
+        require(body+4, "breq", targets={body+6, body+8})
+        require(body+8, "sei")
+        loads = jump(body+6)
+    rows = re.findall(r"^([0-9a-fA-F]+) 00000004 [bBdD] StepExecutor::queuedPrimarySteps$", symbols, re.M)
+    assert len(rows) == 1, ("queued Y denominator", rows)
+    first = int(rows[0], 16)-0x800000
+    assert loads in ins and loads in states, ("Y denominator load", loads)
+    assert 0x200 <= first <= 0x21ff-3 and "<StepExecutor::queuedPrimarySteps>" in ins[loads][2]
+    for i in range(4):
+        require(loads+4*i, "lds", f"r{20+i}, 0x{first+i:04X}", {loads+4*i+4})
+
+    # Pin 60 is PF6 on all four boards. Removing the proposed tag must
+    # disconnect every queued Y rise and the denominator load from entry.
+    # Traverse the complete Timer1 graph, retaining the call and IRQ state.
+    pulses = {p for p in states if ins[p][1] == "sbi" and operands(p) == "0x11, 6"}
+    assert len(pulses) == 1, ("queued Y STEP", pulses)
+    work = list(states[pulses.pop()]) + list(states[loads])
+    seen = set()
+    while work:
+        node = work.pop()
+        if node in seen or node[0] == body:
+            continue
+        assert graph.in_degree(node), ("untagged queued Y path", node)
+        seen.add(node)
+        work.extend(graph.predecessors(node))
+    return body
 
 
 def nominal_z_reset_site(graph, ins, name, symbols):
@@ -330,25 +451,8 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
         return [int(m[1],16) for m in re.finditer(
             pattern+r"\s*\n\s*([0-9a-f]+):[^\n]*",dump)]
     add("queueNominalZ",[nominal_z_reset_site(graph,ins,name,symbols)])
-    # Distinguish the optional Y-axis body from the X-only prepared
-    # workload. Require the exact linked bit test and skip topology;
-    # all general CFG branches are retained, including Y.
-    nominal_y=set()
-    for pc in annotated(r"if \(move->isYMove\(\)\) \{"):
-        if pc not in reached or not name(pc).startswith("long StepExecutor::performMove<(unsigned char)1>"):
-            continue
-        if not all(p in reached for p in (pc+2,pc+4,pc+6)):
-            continue
-        if ins[pc][1]!="ldd" or ins[pc][2].split(";")[0].strip()!="r24, Y+3":
-            continue
-        if ins[pc+2][1]!="sbrs" or ins[pc+2][2].split(";")[0].strip()!="r24, 5":
-            continue
-        if ins[pc+4][1]!="rjmp" or ins[pc+6][1]!="lds" or "<StepExecutor::queuedPrimarySteps>" not in ins[pc+6][2]:
-            continue
-        assert {y[0] for x in graph if x[0]==pc+2 for y in graph.successors(x)}=={pc+4,pc+6}
-        nominal_y.add(pc+6)
-    assert len(nominal_y)==1,nominal_y
-    add("queueNominalY",nominal_y)
+    y_tests = annotated(r"if \(move->isYMove\(\)\) \{")
+    add("queueNominalY", [nominal_y_site(graph, ins, name, y_tests, symbols)])
     if unified_energy:
         # The elapsed-time ramp is not a classification of the new code.
         # Prove absence in the actual context-sensitive graph; direct

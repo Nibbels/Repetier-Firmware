@@ -74,7 +74,40 @@ static void signRun(ExtrusionOutput e, uint8_t mask, int8_t sign,
                 pulses+pulse,nonpulse+!pulse);
     }
 }
+// Replaying the same fractional lead is not idempotent when a base
+// step arrives. Its IRQ may absorb that step before the next observation.
+static void repeatedLead() {
+    unsigned cases=0;
+    for (uint32_t speed : {1493u,1523u}) {
+        const uint32_t target=speed*163;
+        assert(target/65536==3 && target%65536);
+        for (bool serviced : {false,true}) {
+            ExtrusionOutput e;
+            e.direction_=1;
+            e.stepInterval_=36;
+            e.advanceEnabled_=true;
+            e.leadSteps_=4;
+            EXTRUDER_TIMSK=5;EXTRUDER_OCR=250;TCNT0=1;TIFR0=0;
+            e.trackLead(target);
+            assert(e.leadSteps_==4 && !e.pendingSteps() && EXTRUDER_TIMSK==5);
+            e.addSteps(1);
+            assert(e.pendingSteps()==1 && EXTRUDER_TIMSK==7);
+            if (serviced) e.serviceTimerCompare();
+            const auto deadline=EXTRUDER_OCR;
+            e.trackLead(target);
+            assert(e.leadSteps_==(serviced?4:3) && !e.pendingSteps());
+            assert(EXTRUDER_TIMSK==7 && EXTRUDER_OCR==deadline);
+            // An exact integral release cannot keep a fractional hold.
+            e.trackLead(3u<<16);
+            assert(e.leadSteps_==3 && e.pendingSteps()==(serviced?-1:0));
+            ++cases;
+        }
+    }
+    printf("%u repeated fractional lead interleavings PASS\n",cases);
+}
+
 int main() {
+    repeatedLead();
     unsigned long count=0;
     for (int32_t pending=INT16_MIN; pending<=INT16_MAX; ++pending)
         for (int8_t direction=-1; direction<=1; ++direction)

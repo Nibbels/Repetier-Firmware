@@ -204,17 +204,18 @@ static void queueTrial(uint16_t maximum,uint32_t accel,int32_t distance,bool mix
 // A brake request cannot retroactively consume a different armed
 // boundary. The first subsequent physical slot completes that arm;
 // all following boundaries reduce energy exactly until stationary.
-static void queueBrakeTrial(bool directRequest,int inject,bool negative){
-    reset(X_AXIS,negative?5000:100);armed=false;
+static void queueBrakeTrial(uint8_t primary,bool directRequest,int inject,bool negative){
+    const uint8_t secondary=primary==X_AXIS?Y_AXIS:X_AXIS;
+    reset(primary,negative?5000:100);armed=false;
     Printer::pause.running=true;
     PrintLine m{};
-    m.dir=0;m.flags=0;m.primaryAxis=X_AXIS;m.stepsRemaining=160;
-    m.delta[X_AXIS]=160;m.setMoveOfAxis(X_AXIS);
-    if(!negative)m.setPositiveDirectionForAxis(X_AXIS);
-    m.delta[Y_AXIS]=61;m.setMoveOfAxis(Y_AXIS);
-    if(!negative)m.setPositiveDirectionForAxis(Y_AXIS);
-    positive[X_AXIS]=positive[Y_AXIS]=!negative;
-    const int32_t originX=physical[X_AXIS],originY=physical[Y_AXIS];
+    m.dir=0;m.flags=0;m.primaryAxis=primary;m.stepsRemaining=160;
+    m.delta[primary]=160;m.setMoveOfAxis(primary);
+    if(!negative)m.setPositiveDirectionForAxis(primary);
+    m.delta[secondary]=61;m.setMoveOfAxis(secondary);
+    if(!negative)m.setPositiveDirectionForAxis(secondary);
+    positive[primary]=positive[secondary]=!negative;
+    const int32_t originPrimary=physical[primary],originSecondary=physical[secondary];
     m.lookahead.accelerationPrim=228570;m.stepProfile.vMax=5000;
     StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
     StepExecutor::queuedPrimarySteps=160;
@@ -248,10 +249,10 @@ static void queueBrakeTrial(bool directRequest,int inject,bool negative){
     }
     assert(StepExecutor::queuedRate==0 && clock.ticks==0);
     assert(queueOccupied==(done<160));
-    assert(!high[X_AXIS]&&!high[Y_AXIS]);
+    assert(!high[primary]&&!high[secondary]);
     const int sign=negative?-1:1;
-    assert(physical[X_AXIS]==originX+sign*done);
-    assert(physical[Y_AXIS]==originY+sign*((done*61+79)/160));
+    assert(physical[primary]==originPrimary+sign*done);
+    assert(physical[secondary]==originSecondary+sign*((done*61+79)/160));
     Printer::pause.running=true;PrintLine::direct.task=DIRECT_IDLE;
     if(queueOccupied){
         const auto oldErrors=StepExecutor::stepErrors[FOR_QUEUE];
@@ -264,8 +265,41 @@ static void queueBrakeTrial(bool directRequest,int inject,bool negative){
             ++done;
         }
     }
-    assert(done==160 && physical[X_AXIS]==originX+sign*160 && physical[Y_AXIS]==originY+sign*61);
+    assert(done==160 && physical[primary]==originPrimary+sign*160 && physical[secondary]==originSecondary+sign*61);
 }
+
+// Compare every slot with the closed-form centered Bresenham phase.
+// This also covers zero secondary travel, equal distances and both signs.
+static void queueXYPhaseTrial(uint8_t primary, int sx, int sy, int n, int secondary) {
+    reset(primary,100);armed=false;
+    Printer::pause.running=true;
+    PrintLine m{};
+    m.dir=0;m.flags=0;m.primaryAxis=primary;m.stepsRemaining=n;
+    for(uint8_t a:{X_AXIS,Y_AXIS}) {
+        m.delta[a]=a==primary?n:secondary;
+        if(m.delta[a])m.setMoveOfAxis(a);
+        positive[a]=(a==X_AXIS?sx:sy)>0;
+        if(positive[a] && m.delta[a])m.setPositiveDirectionForAxis(a);
+    }
+    m.lookahead.accelerationPrim=228570;m.stepProfile.vMax=5000;
+    StepExecutor::directionOwner=StepExecutor::DirectionOwner::Queued;
+    StepExecutor::queuedPrimarySteps=n;
+    auto& errors=StepExecutor::stepErrors[FOR_QUEUE];
+    errors.start(n);
+    queueOccupied=true;Printer::digitCompensation.scale=0;
+    {InterruptProtectedBlock lock;HAL::allowInterrupts();assert(StepExecutor::startQueuedEnergy(m));}
+    for(int k=1;k<=n;++k) {
+        {InterruptProtectedBlock lock;assert(StepExecutor::performMove<FOR_QUEUE>(&m));}
+        assert(m.stepsRemaining==n-k && queueOccupied==(k<n));
+        for(uint8_t a:{X_AXIS,Y_AXIS}) {
+            const int d=a==primary?n:secondary;
+            const int moved=(k*d+(n-1)/2)/n;
+            assert(!high[a] && physical[a]==100+(a==X_AXIS?sx:sy)*moved);
+            assert(errors.value[a]==n/2+moved*n-k*d);
+        }
+    }
+}
+
 // Exercise actual executor handoff (not GPIO/IRQ wall time). Two
 // different primary coordinates, pressure reduction, missing readiness,
 // blocked successor and a pause at the last admitted slot.
@@ -433,9 +467,19 @@ static void queueCandidateReplay(){
     for(uint16_t rate:{uint16_t(192),uint16_t(1000),uint16_t(5000)})
         for(bool mixed:{false,true})queueTrial(rate,228570,600,mixed,false,true);
     printf("Actual exact steady-period reuse: six 600-slot traces with scale change and stop horizon PASS\n");
-    for(bool direct:{false,true})for(bool negative:{false,true})
-        for(int inject:{1,7,30,70,100,140,159})queueBrakeTrial(direct,inject,negative);
-    printf("Actual queued pause/direct braking: 28 requests, exact armed prefix, zero speed and resumed geometry PASS\n");
+    unsigned lines=0,steps=0;
+    for(uint8_t primary:{X_AXIS,Y_AXIS}) {
+        for(int sx:{1,-1})for(int sy:{1,-1})
+            for(int n=1;n<=64;++n)for(int secondary=0;secondary<=n;++secondary) {
+                queueXYPhaseTrial(primary,sx,sy,n,secondary);
+                ++lines;steps+=n;
+            }
+        for(bool direct:{false,true})for(bool negative:{false,true})
+            for(int inject:{1,7,30,70,100,140,159})queueBrakeTrial(primary,direct,inject,negative);
+    }
+    assert(lines==17152 && steps==732160);
+    printf("Actual queued XY phase: %u lines, %u slots PASS\n",lines,steps);
+    printf("Actual queued pause/direct braking: 56 requests, exact armed prefix, zero speed and resumed geometry PASS\n");
     assert(queueSlots>10000 && queueRestarts);
     printf("Actual queued one-slot energy executor: %lu completed slots, %lu zero-progress re-arms PASS\n",
            queueSlots,queueRestarts);
