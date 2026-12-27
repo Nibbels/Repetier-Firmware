@@ -10,7 +10,7 @@ import solo_endpoint_print_check as printed
 from solo_group_long_check import Clock, timeline, inspect as inspect_long
 
 
-def inspect(d,ms,ref):
+def inspect(d,ms,ref,*,publish=0x1707a,retire=0x28484):
     assert d['mode']=='binary' and d['ms']==ms and d['adc13']==107 and not d['adcLost']
     assert d['external']==sha256(printed.base.external_mesh(False)).hexdigest()
     assert d['bank']=='4b7fb463be1148982a62de1717ec361c008ea4fb8aff7f8fe9a7791d08506499'
@@ -54,10 +54,10 @@ def inspect(d,ms,ref):
     for t,old,new,pc in stamps:
         assert t>last and old==depth and 0<=new<=40 and abs(new-old)==1
         if new>old:
-            assert pc==0x1707a
+            assert pc==publish
             pubs[bisect_right(cmd,t)+7].append(t)
         else:
-            assert pc==0x28484
+            assert pc==retire
             pop.append((t,new))
         last,depth=t,new
     assert not depth and max(r[2] for r in stamps)==d['sampledDepth']==40

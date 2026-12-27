@@ -5,6 +5,8 @@ from solo_group_stop import Stop, group
 
 
 class Tie(Stop):
+    at_clock=123430833
+    first_pc,change_pc,last_pc=0x2efb0,0x2f00a,0x2f00e
     shadow=None
     tie_info=None
     def send(self):
@@ -24,8 +26,8 @@ class Tie(Stop):
         return super().read(a)
 
     def write(self,a,v):
-        if a==0x35 and v==2 and self.t0 and self.cy-self.zero==123430833:
-            assert self.pc==0x2efb0 and self.tie_info is None and self.irq[-1][0]==17
+        if a==0x35 and v==2 and self.t0 and self.cy-self.zero==self.at_clock:
+            assert self.pc==self.first_pc and self.tie_info is None and self.irq[-1][0]==17
             assert not self.flag(7) and not self.mem[0x6e]&2
             now=self.cy-self.zero
             self.t0.advance(now)
@@ -45,11 +47,11 @@ class Tie(Stop):
             assert not self.flag(7) and not self.mem[0x6e]&2 and a!=0x6e
             now=self.cy-self.zero
             if a==0x47:
-                assert self.pc==0x2f00a and 'ocr' not in self.tie_info
+                assert self.pc==self.change_pc and 'ocr' not in self.tie_info
                 self.shadow.write_ocr(0,v,now)
                 self.tie_info.update(ocr=v,change=now)
             if a==0x35:
-                assert self.pc==0x2f00e and v==2 and 'ocr' in self.tie_info
+                assert self.pc==self.last_pc and v==2 and 'ocr' in self.tie_info
                 super().write(a,v)
                 self.shadow.clear(2,now,'W1C')
                 for k in ('now','ticks','ocr','flags','pending','events','retained_matches'):
