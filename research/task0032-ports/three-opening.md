@@ -96,3 +96,36 @@ In den 640 Lagen −64 bis +575 wurden alle 5.120 Befehlsbytes gelesen. Das höc
 Der zweite Aufruf vergleicht zwei Fortsetzungen desselben Zustands vor N169. Die Daten und alle Sendezeitpunkte stimmen überein. Alle 22 Bytes wurden jeweils vollständig gelesen. Nur im Fehlerzweig trägt das vierte Byte die DOR-Meldung des Modells. Kein Byte ging physisch verloren. Die Kontrolle bleibt bis Takt 17.361.150 im Druck.
 
 Nach dem Lesen der Fehlerstelle bei 17.282.639 folgen noch 23 X-, zwei Z- und zwei E-Schritte. Ab Eintritt in den Stoppfad bis zur beobachteten Rückkehr kommt kein Schritt mehr hinzu. Das Terminalflag steht bei 17.353.097. X4 ist bei 17.353.341 aus, der Bettausgang bei 17.353.453 weiter aus. Die Warteschlange wird bei 17.353.730 verworfen. Die Beobachtung endet bei 17.354.799. Die 70.702 Takte bis X4 aus entsprechen rund 4,42 ms in diesem einzelnen Fall. Eine allgemeine Reaktionsgrenze, Resynchronisation und Wiederanlauf bleiben gesonderte Aufgaben.
+
+## 16 Druckfolgen mit Advance, Z und UART
+
+Die [14 Grundläufe und zwei zusätzlichen Phasen](README.md#automatically-linked-three-opening-solo-comparison) sind vollständig nachgerechnet. Die zwei zusätzlichen Läufe übertragen ausschließlich die gemessene Phase des unkalibrierten Starts in den warmen Testzustand. Der Lauf beginnt mit einem vorbereiteten Modell. Eine lückenlose Fahrt vom Bootloader bis zum Druck ist damit offen.
+
+| Fälle | Timer1-Aufrufe | Z-Flanken aufwärts | UART-Bytes | ADC-Werte | ADC-Blöcke | Timer3-Umläufe |
+|---|---:|---:|---:|---:|---:|---:|
+| 14 Grundläufe | 205.739 | 248 | 78.848 | 161.329 | 5.040 | 29 |
+| einschließlich beider Zusatzläufe | 235.185 | 282 | 90.112 | 184.376 | 5.760 | 33 |
+
+Alle 16 Läufe enden nach je 9.606 X-Schritten mit 896 E-Schritten netto, Vorhalt und Restschuld null. Kein vorzeitiges Leerlaufen. Mit F5880 lag die durchschnittliche X-Geschwindigkeit im Abschnitt N17–269 je nach Messung bei **30,539 bis 33,056 mm/s**. Die kurzen Linien erreichten die Anforderung von 98 mm/s im Mittel nicht.
+
+- Maximales tatsächlich beobachtetes RX-Alter 986 Takte. Für die zusätzliche Rechnung mit freieren Bytezeiten bei unveränderter vorheriger Auswahl 1.070 Takte. Neue Ausführungsverläufe sind davon ausgenommen.
+- Größte beobachtete durchgehende Interruptsperre 661 Takte. Vom Timer0-Umlauf bis zur Bestätigung maximal 945 Takte, vom PWM-Vergleich bis zur Neuprogrammierung maximal 594 Takte. Die knappen Grenzen der Paketvarianten oben gehören zu anderen Sendezeitpunkten.
+- Die ADC-Prüfung aller 128 Teilerphasen auf jeder festen Zeitspur lässt mindestens 1.743 Takte Reserve. Die geringste beobachtete Restlaufzeit der Heizfreigabe beträgt 4.776 Timer3-Ticks.
+
+## E-Dienst bei kurzen Vorwärtslinien
+
+```sh
+python3 "$R/joint_eservice.py" "$THREE" "$AUTO" bounds.json "$out"
+python3 "$R/joint_eservice_controls.py" "$out"
+```
+
+Der [Prüfer](joint_eservice.py) bindet das COMPA-Modell und die Z-Wartepfade an den automatischen Link. Die [Gegenprüfung](joint_eservice_controls.py) zählt die Buchungen in je 125 Dreierfolgen für drei Modellannahmen und verwirft sechs gezielt veränderte Geometrie- und Bilanzdaten.
+
+Für die folgenden Grenzen gelten die IRQ-Voraussetzungen der Dienstrechnung, fester E-Abstand I = 36, anfangs ausgeglichene Bilanz, positiver Vorschub ohne ECMP und höchstens 17 Schritte Vorhalt. Die Anfahrt umfasst 1.402 X- und vier E-Schritte bei mindestens 1.072 Takten. Danach folgen 30 oder 31 X-Schritte mit drei oder vier E-Buchungen und mindestens 2.103 Takten innerhalb einer Linie. Der Ansatz setzt an den Linienübergängen keinen Zeitgewinn voraus.
+
+- Vom sichtbaren und freigegebenen Vergleich bis zum Ende des Aufrufs höchstens 4.225 Takte einschließlich EEPROM-Kosten. Mit bis zu neun weiteren Takten zur Freigabe eines übernommenen Ziels rechnet der Prüfer mit 4.234 Takten.
+- Bleiben mindestens zwei Schritte in gleicher Richtung offen, beträgt der Ansatz bis zum ersten Schritt höchstens 19.585 Takte, danach höchstens 6.666 Takte je Schritt. Unter diesen Voraussetzungen bleibt die Basisbilanz (offene Schritte minus Vorhalt) zwischen −17 und +4 und die gesamte offene Menge zwischen −17 und +21. Gemessen wurden maximal drei offene Schritte.
+- Ohne einen physischen Vorwärtsschritt zwingen spätestens 19 weitere positive Buchungen die Basisbilanz auf mindestens +2. Für die kurzen Linien folgen höchstens 221 X-Flanken ohne E-Vorwärtsschritt. Die Zeit dafür hängt von der Bewegung ab.
+- Ab erreichtem, ununterbrochenem `drain()` ohne weitere Buchung gelten höchstens 125.186 Takte bis zum letzten Schritt. Für den gehaltenen Rückwärtsschritt ohne Vorhalt, mit ausgeschaltetem E-Vergleich und abgelaufener Wartezeit ergeben sich ab dem untersuchten WAIT-Abschnitt bis zur Flanke 11.308 Takte bei ruhendem Z bzw. 11.367 bei begrenzter Korrektur. **Bis zum Erreichen dieses Abschnitts bleibt die Dauer offen.** Ohne Nachschub oder Entleerung kann eine einzelne Umkehr zurückgehalten bleiben.
+
+Andere Richtungen, eine neue Kalibrierung, Abbruch, mechanische Toleranz und ein beliebiger Wechsel der Geometrie sind damit nicht freigegeben.
