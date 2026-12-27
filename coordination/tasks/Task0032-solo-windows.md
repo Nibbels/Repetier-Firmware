@@ -33,7 +33,13 @@ Die [neue Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/d14fcf48f3
 
 Vorausgesetzt sind insbesondere der reguläre Timer1-Eintritt mit erster Freigabe bei `0xe7a0`, gültige Registerzugriffe und ein ununterbrochener Timer0-Betrieb ohne geerbten kurzen E-Rest. Bei Mindestintervall 30 reicht diese Abschätzung nicht. Daraus folgt kein gemessener Fehler.
 
-Die [Prüfung der Timer1-Eintritte](https://github.com/Nibbels/Repetier-Firmware/blob/f8fcb9e26e3898d21ff383755630c2779324a734/research/task0032-ports/solo_timer_entries.md) trennt Eigenzeit und eingeschobene Dienste. Auf den 13 bisherigen vollständigen Fahrten bleiben bei 194.634 Aufrufen nach Abzug von 78.806 Diensten mindestens 540 Takte. Ein vorzeitiger Rückweg vor der ersten Freigabe kann höchstens 306 benötigen. Die zwei neuen Fahrten ergänzen 37.816 Aufrufe mit mindestens 550 Takten. Damit gilt die Eintrittsbedingung auf allen 15 vollständigen Fahrten. Andere Interruptfolgen bei mechanischer Sperre, Notverriegelung oder Reset bleiben offen.
+Die [Prüfung der Timer1-Eintritte](https://github.com/Nibbels/Repetier-Firmware/blob/f8fcb9e26e3898d21ff383755630c2779324a734/research/task0032-ports/solo_timer_entries.md) trennt Eigenzeit und eingeschobene Dienste. Auf den 13 bisherigen vollständigen Fahrten bleiben bei 194.634 Aufrufen nach Abzug von 78.806 Diensten mindestens 540 Takte. Ein vorzeitiger Rückweg vor der ersten Freigabe kann höchstens 306 benötigen. Die zwei neuen Fahrten ergänzen 37.816 Aufrufe mit mindestens 550 Takten. Damit gilt die Eintrittsbedingung auf allen 15 vollständigen Fahrten. Die folgenden Grenzen für vorzeitige Rückwege sind davon unabhängig.
+
+### Notverriegelung und mechanische Sperre
+
+Die [Erweiterung für frühe Rückwege](https://github.com/Nibbels/Repetier-Firmware/blob/313cee7ecd7d58ba4d2d69445c9951e599a3810a/research/task0032-ports/solo_timer_bypass.md) trennt im verknüpften Programm die letzte Notverriegelung mit abgeschaltetem Timer1 von der mechanischen Sperre mit weiter aktivem Timer1. Die letzte Notverriegelung ist zulässig, solange Timer1 gesperrt bleibt und Timer0 bis zum Fristende weiterläuft. Ohne mechanische Rückwege liegen die engeren Obergrenzen bei I = 36 bei 3.708 Takten bis zum Schreiben von OCR0B und 15.220 Takten bis zur Überlaufquittung.
+
+Mit höchstens einem mechanischen Rückweg in jedem gleitenden Fenster von 4.032 Takten und höchstens drei in 16.384 Takten bei I = 36 ergeben sich 4.016 bzw. 16.348 Takte. Für wechselnde Intervalle zwischen 31 und 254 genügen höchstens zwei in 16.384 Takten bei derselben kurzen Grenze. Dann sind es 4.016 bzw. 16.278 Takte. Bereits begonnene Aufrufe zählen mit. **Diese Häufigkeit ist noch nachzuweisen.** OCR1A = 3.000 allein reicht dafür nicht. Bei einer höheren Zahl reichen die verwendeten Schranken nicht mehr aus. Ein Fristfehler wurde damit nicht beobachtet. Die Abschaltung vor einem Reset bleibt getrennt.
 
 ## Extruder und erste Richtung
 
