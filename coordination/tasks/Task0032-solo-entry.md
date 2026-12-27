@@ -96,6 +96,8 @@ Die reguläre CI ist grün. Das im Archiv enthaltene Ergebnis der P0-Prüfung la
 
 Die zusätzliche Nachrechnung auf #2994 bestätigt für die beiden Stackmodelle 770 und 720 Bytes freien SRAM. Die separate Überprüfung der Unterbrechungen einschließlich zehn Gegenproben und die Rechnung der maximalen Zeit ab Timer3-Vergleich mit EEPROM-Zuschlag (22.357 Takte) bestehen. Die 115 überprüften direkten Registerzugriffe entsprechen der Referenz, 114 davon sind verlagert. Die bedingte Kostenrechnung für Timer1 und die vollständige Laufzeit aller möglichen Aufrufe bleiben verschiedene Fragen. Das P0-Ergebnis für #2992 gilt ausschließlich für die seinerzeit geprüften Images.
 
+Der [Adressvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/5faf5f3a863155e3757af4e5b9262343016a52dd/research/task0032-ports/solo-relocation.md) zwischen #2992 und #2994 ordnet alle 97.829 bisherigen Befehle einschließlich Füllwörtern zu. Hinzu kommen zwei NOPs in Timer1. Geprüft sind auch 269 Sprungtabelleneinträge, 1.300 direkte Registerschreibstellen und die Zieladressen der 26 indirekten Schreibstellen mit konstantem Registerziel. Elf veränderte Kopien wurden erkannt. Für veränderliche Zeiger gelten weiterhin die Annahmen der bisherigen Zuordnung. Die formale P0-Bindung bleibt offen.
+
 ### Abgleich der Druckfolgen
 
 Für den [Vergleich der Zeitspuren](https://github.com/Nibbels/Repetier-Firmware/blob/b3fe885162065db4a3a3bf70d3adfa9ad8a11881/research/task0032-ports/three-opening.md#direkter-test-des-arduino-programms-vom-27-dezember) wurden die Wiederholungen bereits mit den verfügbaren Arduino-Programmdaten aus #2993 begonnen. ELF und HEX des RF2000-X44 stimmen bytegenau mit #2994 überein. Das gilt auch für die Symbole und den Befehlsabschnitt der Disassemblierung. Der temporäre Pfad im Dateikopf unterscheidet sich. Bei den vorab ermittelten IRQ-Daten stimmen Timer1 samt Wartestellen und Pfadkosten sowie die eigenständigen Angaben zu den Vektoren 21, 23, 25, 26 und 32 überein. Die vollständige Kostenrechnung für COMPB inklusive Ereignisklassen stammt aus dem bestandenen Lauf #2994. Der gebündelte Nachschubversuch ist zusätzlich vollständig mit dem aus #2994 extrahierten Verzeichnis einschließlich der dortigen IRQ-Daten wiederholt. Beide Vergleiche stimmen überein. #2993 selbst bleibt ein fehlgeschlagener CI-Lauf.
@@ -152,6 +154,12 @@ Bei leerer Queue und ohne überfällige freigegebene Interrupts begrenzt [die Re
 
 540 Ausführungen mit eingeschobenem Timer1 und vier Gegenproben ergänzen die Zeitrechnung. Ein letzter Z-Schritt setzt unter anderem mindestens 51.017 Takte Z-Alter, einen betriebsbereiten Motor und die erste sichtbare Timer1-Anforderung spätestens bei Takt 176 voraus. Die Höchstwerte reichen bis zur E-Flanke. Sie schließen weder das Warten vor Beginn der Befehlsverarbeitung noch das Ende des Kommandos ein.
 
+### Richtungswechsel am Extruder
+
+[Vorhalt und ECMP mit wechselnder Richtung](https://github.com/Nibbels/Repetier-Firmware/blob/5faf5f3a863155e3757af4e5b9262343016a52dd/research/task0032-ports/solo_signed_service.md) sind jetzt für vier Bewegungsfamilien begrenzt. Bei 30 oder 31 X-Schritten mit mindestens 2.103 Takten Abstand innerhalb jeder kurzen Linie, bis zu vier E-Buchungen, Vorhalt bis 17 und ECMP bis 100 % bleiben unter den angegebenen Interruptannahmen höchstens 22 E-Schritte offen. Ab Eintritt in `drain()` bis zum letzten Puls sind es höchstens 158.516 Takte (9,91 ms). Die Zeit bis zu dieser Anforderung kann bei ausbleibendem Nachschub und einem gehaltenen Gegenschritt beliebig lang sein.
+
+Der verlinkte Code durchlief 13.272 einzelne Buchungen, 1.620 Entleerungen mit 28.620 Pulsen, 16 Umkehrfolgen und eine Folge mit 256 wechselnden Buchungen. Die Laufzeitrechnung ist von diesen funktionalen Prüfungen getrennt.
+
 ### Abgleich der Verwendungen mit Task0039
 
 [Alle 253 Python-Hosttests und drei Workflows](https://github.com/Nibbels/Repetier-Firmware/blob/91f632e9cce262c53e997b4996b6f51ed90a190c/research/task0032-ports/consumer_scope.md) wurden statisch auf Verweise untersucht. Für die 51 gemeinsamen C++-Einheiten des Solo-Sketches stimmen die 3.669 lokalen Zuordnungen zu 196 Quellen und Headern in beiden Builds überein. Ältere Prüfstände bleiben unter anderem für die Rampen, die negative FIFO-Gegenprobe, den Wurzelvergleich und die Ganzzahlwerte des Zahlenvergleichs in Benutzung. Der Prüfer umfasst 693 Dateien. Er weist keine Ausführung der optionalen Jobs nach.
@@ -164,9 +172,9 @@ Die [gemeinsamen Abschlussbedingungen](Task0032.md#h-completion-gate--all-open-u
 
 | Teil | Nächster offener Nachweis für Solo |
 |---|---|
-| H1 | E-Schuld und Wartezeit über weitere Richtungswechsel, den Nachschub bis zur Entleerungsanforderung und noch laufende Bewegungen begrenzen. Zulässige Bereiche und Gruppierungsentscheidung abschließen. |
+| H1 | Die Annahmen für die E-Schuld an die tatsächlich erzeugten Linien binden. Zeit bis zur Entleerungsanforderung für begrenzten Nachschub und laufende Bewegungen bestimmen. Zulässige Bereiche und Gruppierungsentscheidung abschließen. |
 | H2 | Erreichbarkeit und Wiederherstellung der Startbedingungen für die Zeitfenster nachweisen, einschließlich früher COMPA-, gleichzeitiger TX- und übernommener PWM-Arbeit. Boot, Referenzfahrt und gültiges Mesh durchgehend bis zur Bewegung verbinden. Nach dem ersten N169-Neustartversuch die möglichen Fehlerzeitpunkte, den Einfluss noch sendender Gegenstellen und die längste Unterbrechung begrenzen. |
-| H3 | Die unabhängige Prüfung und Zuordnung der neuen Programmversion abschließen. Die vier bestandenen Solo-Bedingungen ersetzen die vollständige P0-Prüfung nicht. |
+| H3 | Die formale Prüfung der neuen Programmversion einschließlich der verbleibenden dynamischen Verwendungen abschließen. Die vier bestandenen Solo-Bedingungen ersetzen die vollständige P0-Prüfung nicht. |
 | H4 | Vor einer Ablösung weitere indirekte Verwendungen prüfen, die aktiven Gegenproben erhalten und nach den übrigen Nachweisen den gemeinsamen Abschluss mit Task0039 festhalten. |
 
 Diese Versuche waren rein softwarebasiert. Weder der reale Drucker noch der Repetier-Server waren angeschlossen.
