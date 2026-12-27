@@ -129,3 +129,28 @@ Für die folgenden Grenzen gelten die IRQ-Voraussetzungen der Dienstrechnung, fe
 - Ab erreichtem, ununterbrochenem `drain()` ohne weitere Buchung gelten höchstens 125.186 Takte bis zum letzten Schritt. Für den gehaltenen Rückwärtsschritt ohne Vorhalt, mit ausgeschaltetem E-Vergleich und abgelaufener Wartezeit ergeben sich ab dem untersuchten WAIT-Abschnitt bis zur Flanke 11.308 Takte bei ruhendem Z bzw. 11.367 bei begrenzter Korrektur. **Bis zum Erreichen dieses Abschnitts bleibt die Dauer offen.** Ohne Nachschub oder Entleerung kann eine einzelne Umkehr zurückgehalten bleiben.
 
 Andere Richtungen, eine neue Kalibrierung, Abbruch, mechanische Toleranz und ein beliebiger Wechsel der Geometrie sind damit nicht freigegeben.
+
+## Nachschub am selben Mesh
+
+```sh
+for trial in fixed batch hold drain
+do
+    python3 -u "$R/joint_supply.py" "$FW" "$OBS" "$NEW" "$SHA" "$AUTO" "$trial" > "$out/supply-$trial.log"
+done
+python3 "$R/joint_flow.py" "$out"
+```
+
+Alle vier Versuche verwenden den ersten Mesh-Knoten bei X = 19 mm, X44 Auto, q = 14.528, unveränderte Bytes und denselben vorbereiteten Druckzustand. Maximal fünf ganze Befehle mit 110 reservierten Bytes bei einem Kredit von 127 Bytes. Es werden nur Host-Zeitpunkte geändert. Die Auswertung trennt das Ende des ACK auf der Leitung, seine Abholung, die Veröffentlichung in der Bewegungswarteschlange und die physische Flanke im Modell.
+
+| Host | X-Mittel N17–269 in mm/s | Größter X-Abstand im Abschnitt in µs | Abstand N237 → N238 in Takten | Maximales RX-Alter |
+|---|---:|---:|---:|---:|
+| Feste Abholung 640 Takte nach ACK | 31,368 | 425,875 | 4.211 | 1.050 |
+| Abholung im 1-ms-Raster | 32,018 | 440,8125 | 4.522 | 934 |
+| 200 ms Sendepause vor N238 | 30,853 | 440,8125 | 5.943 | 934 |
+| 275 ms Sendepause vor N238 und gestaffelte Fortsetzung | 29,394 | 65.947,8125 | 1.055.165 | 934 |
+
+Beide Pausenläufe verzögern den Vorgänger um 316 Takte und sehen dieselbe zusätzliche Hostabfrage vor. Vor der Pause bei Takt 24.096.003 sind 30 Einträge vorhanden. Bei 200 ms bleiben bis zur Veröffentlichung mindestens vier Einträge. Keine vorherige Leerung und kein innerer Halt in den ersten drei Fällen.
+
+Der vierte Fall erreicht genau einen inneren Halt am Ende von N237. Der letzte Schritt vor der Lücke liegt bei 27.940.439, die Queue wird bei 27.941.050 leer. Die erste der vier Wartebuchungen folgt nach 605.397 Takten (37,84 ms). Die echte Bewegung N238 wird bei 28.547.267 veröffentlicht und ihre erste X-Flanke liegt bei 28.995.604. Die zusätzlichen Sendepausen von 4, 8, 20 und 15 ms sowie die weiteren Hostabfragen gehören nur zur anschließenden Fortsetzung. Der Vergleich bestimmt keine allgemein zulässige Pausendauer.
+
+Alle vier Folgen enthalten je 256 bestätigte Befehle, 5.632 gelesene Bytes, 9.606 X-Schritte, 16 Z-Korrekturen und netto 896 E-Schritte. Kein Schritt vor dem eingestellten Mindestintervall. Die größte beobachtete Verzögerung bis zur Timer0-Überlaufbestätigung beträgt 943 Takte. Der Wiederanlauf nach fehlendem Nachschub setzt einen intakten Datenstrom voraus. Der terminale Überlauffall oben bleibt davon getrennt.

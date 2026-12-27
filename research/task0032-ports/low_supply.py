@@ -105,7 +105,7 @@ def receipt(t, poll, after):
     return min(d for d in (end, poll, extra if t >= after else 0) if d > t)
 
 
-def measure(row, name, port, gaps):
+def measure(row, name, port, gaps, *, charged_depth=32):
     """Match physical queue transitions, decoded ACKs and first X edges."""
     p = row["actualPlanner"]
     h = row["hostCredit"]
@@ -134,7 +134,7 @@ def measure(row, name, port, gaps):
             extra.add(ack)
     assert len(extra) > 1 and gaps[j] == stall
     wire = issued[j]["wireStart"]
-    assert count(start) == 32 and wire == start + stall
+    assert count(start) == charged_depth and wire == start + stall
     done = issued[j]["lastFrameComplete"]
     ack = row["actualCommands"]["ackTimeline"][j]
     assert ack["line"] == generation and done < ack["publicationCycle"]
