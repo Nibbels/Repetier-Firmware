@@ -154,3 +154,35 @@ Beide Pausenläufe verzögern den Vorgänger um 316 Takte und sehen dieselbe zus
 Der vierte Fall erreicht genau einen inneren Halt am Ende von N237. Der letzte Schritt vor der Lücke liegt bei 27.940.439, die Queue wird bei 27.941.050 leer. Die erste der vier Wartebuchungen folgt nach 605.397 Takten (37,84 ms). Die echte Bewegung N238 wird bei 28.547.267 veröffentlicht und ihre erste X-Flanke liegt bei 28.995.604. Die zusätzlichen Sendepausen von 4, 8, 20 und 15 ms sowie die weiteren Hostabfragen gehören nur zur anschließenden Fortsetzung. Der Vergleich bestimmt keine allgemein zulässige Pausendauer.
 
 Alle vier Folgen enthalten je 256 bestätigte Befehle, 5.632 gelesene Bytes, 9.606 X-Schritte, 16 Z-Korrekturen und netto 896 E-Schritte. Kein Schritt vor dem eingestellten Mindestintervall. Die größte beobachtete Verzögerung bis zur Timer0-Überlaufbestätigung beträgt 943 Takte. Der Wiederanlauf nach fehlendem Nachschub setzt einen intakten Datenstrom voraus. Der terminale Überlauffall oben bleibt davon getrennt.
+
+## Direkter Test des Arduino-Programms vom 27. Dezember
+
+Für die Wiederholung sind `CURRENT` (sauberer Checkout von `92c853c816a87ebafe1fb12def40e025cdf3eb31`), `ZIP` (vollständiges Standardarchiv dieses Stands) und `DIGEST` (veröffentlichte SHA-256 des ZIP) zusätzliche Eingaben. `R` bezeichnet das Verzeichnis dieser Datei. Die [Referenzeingaben](README.md#automatically-linked-three-opening-solo-comparison) einschließlich `FW`, `NEW`, `SHA` bleiben auf #2992. Die alten Metadaten unter `JUNCTION` identifizieren die Testeingabe. Die Zeilen `ARDUINO SOLO` und `LOCAL DIAGNOSTIC` identifizieren den tatsächlich ausgeführten AVR-Code. `d` muss neu sein.
+
+```sh
+set -eu
+d="$out/arduino"
+mkdir "$d"
+python3 "$R/joint_dated.py" prepare "$ZIP" "$DIGEST" "$d/input"
+python3 "$R/joint_axes.py" "$NEW" "$BOOT" "$OBJDUMP" "$d/input"
+python3 "$R/joint_dated.py" three_start "$FW" "$NEW" "$BOOT" "$OBJDUMP" "$d/input"
+for t in N106 N169 x8 x19 x19r x45 x47 x47r phase29 phase91 zero17 zero18 zero19 zero20 zero45 zero47 cold19 cold47
+do
+    python3 -u "$R/joint_dated.py" three "$FW" "$OBS" "$NEW" "$SHA" "$d/input" "$t" >"$d/$t.log"
+done
+for t in fixed batch hold drain
+do
+    python3 -u "$R/joint_dated.py" supply "$FW" "$OBS" "$NEW" "$SHA" "$d/input" "$t" >"$d/$t.log"
+done
+python3 -u "$R/joint_dated.py" trip "$FW" "$OBS" "$NEW" "$SHA" "$d/input" >"$d/trip.log"
+python3 "$R/joint_dated.py" ledger "$d" --with-cold
+python3 "$R/joint_match.py" "$out" "$d" --all
+```
+
+Der [Vergleich](joint_match.py) benötigt im ersten Verzeichnis auch die beiden lokalen Phasen `cold19.log` und `cold47.log`, die vier `supply-*.log` und die Ausgabe des lokalen `joint_trip.py` als `status-trip.log`. Er vergleicht die Zeitstempel sämtlicher 640 × 22 Auslesungen pro Paket und die ausgewerteten Bewegungs-, Z-, ADC-, Warte- und Statusdaten. Die ausführbaren Programme vom 26. und 27. unterscheiden sich im M115-Datum.
+
+### Motorfreigaben und abgebrochene Speicherung
+
+Der [Startprüfer](joint_axes.py) beginnt am Timeout des Mega-Bootloaders. Für X, Y und Z verlangt er die expliziten Löschbefehle vor dem jeweiligen DDR-Schreibzugriff bei `0x35b10 → 0x35b12`, `0x35b14 → 0x35b16` und `0x35b1e → 0x35b28`. Ein früherer TWI-Portzugriff genügt für X nicht. Alle drei Ausgänge sind vor dem ersten internen EEPROM-Zugriff initialisiert. Zwölf veränderte Abläufe werden abgewiesen.
+
+Beim leeren EEPROM erfolgen 331 Programmiervorgänge, beim Neustart mit der vollständigen Bank keiner. Im Paneltest werden die Ausgänge in jedem der 24 Starts erneut geprüft. Dazu gehören die Erzeugung der Ausgangsdaten, 22 Neustartpunkte und eine erneute Bedienung nach Reparatur. Bei allen 19 unvollständigen Bytefolgen bleiben die Ausgänge gesperrt und X44 aus. Die fertige Bestätigung lässt X44 zunächst aus. Erst die vollständig gespeicherte Auto-Einstellung aktiviert diesen Modus. Das Bett bleibt unkonfiguriert. Beide Temperaturziele bleiben null. Der Paneltest fasst COMPB-Arbeit zusammen. Keine Aussage über teilweise programmierte Bytes, Spannungsausfall während der Reparatur oder den angeschlossenen Drucker.
