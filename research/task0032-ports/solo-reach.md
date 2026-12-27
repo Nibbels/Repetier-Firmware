@@ -82,7 +82,7 @@ Die Compilerlisten für alle 51 gemeinsamen C++-Übersetzungseinheiten im Solo-S
 - Die alte FIFO-Gegenprobe mit −75 Takten bleibt absichtlich erhalten. Der Zahlenvergleich lädt zwei Task0039-Skripte für 191 frühere Ganzzahlwerte in 3.437 Fällen. Der separate Wurzelvergleich im Pausentest verwendet die frühere Referenz aus dem Forschungsordner.
 - Der erste Abgleich umfasst die Aufrufe und Berichte aller 35 direkten Task0032-Python-Tests unter 253 protokollierten Python-Aufrufen. Der separat archivierte Mesh-Quellstand enthält alle 171 Task0032-Pythondateien durch eine Sammelregel. Daraus allein folgt keine Ausführung.
 
-Für diese Befunde wurde nichts gelöscht oder archiviert. Eine Aufräumentscheidung muss auch indirekte Nutzer und die weiterhin benötigten Gegenproben berücksichtigen.
+Der [erweiterte Abgleich](consumer_scope.md) bezieht alle 253 Python-Hosttests und die drei regulären Workflow-Dateien ein. Für diese Befunde wurde nichts gelöscht oder archiviert. Eine Aufräumentscheidung muss auch indirekte Nutzer und die weiterhin benötigten Gegenproben berücksichtigen.
 
 ## Direkter Vergleich mit der Z-Uhr der Firmware
 
