@@ -11,7 +11,7 @@ ASCII = ["G28\n", "M104 S210\nM105\nG1 Z0.2 F300\nG1 X35 E0.5 F5880\nM400\nM114\
          "G1 X1 E1 F5880\nM400\nM114\nG1 E0.9 F1200\nM400\nM114\nM104 S0\n"]
 
 
-def wire(d, binary):
+def wire(d, binary, *, pause=0):
     parts = [s for _,s in d['sender']]
     if binary:
         a, marker = parts[1].split('N14 M110*')
@@ -34,7 +34,7 @@ def wire(d, binary):
             assert n == ack == i+15 and t > packets[-1][0]-1 and t < end < done
             assert d['tx'].count('ok '+str(n)+'\r\n')==1
             if i>=5:
-                assert t == max(acks[i-5][1]+640, packets[-1][0])
+                assert t == max(acks[i-5][1]+640, packets[-1][0]) + (pause if n==238 else 0)
             if n<=270:
                 expected = struct.pack('<HHHHfff',4557,0,n,1,(n-14)/5,(n-14)/80,5880)
             else:
