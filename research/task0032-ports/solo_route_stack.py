@@ -68,12 +68,7 @@ def check(img, p, flag, mode):
         assert c.restores == 1 and c.deferred == [(2, p + 4, 0x21A4, 0x2112)]
 
 
-if __name__ == "__main__":
-    path = Path(sys.argv[1])
-    if not __debug__:
-        raise RuntimeError("Run without -O")
-    assert file_sha(path) == CI_SHA
-    img = cold_boot.linked.Image(path, BOARD)
+def exercise(img):
     seq = bytes.fromhex("debf 0fbe cdbf")
     cases = [p for p in img.code if p >= 0x5094 and img.flash[p : p + len(seq)] == seq]
     sph = {
@@ -83,8 +78,19 @@ if __name__ == "__main__":
     }
     assert len(cases) == 204 and sph == set(cases) | {0x509C}
     assert img.code[0x509E][1:3] == ("out", ("0x3d", "r28"))
-    assert 0x5D90 in cases and 0x5DEA in cases
+    start = img.find("dispatchMachine(GCode*)")
+    assert start in (0x5D60, 0xAF78)
+    assert start + 0x30 in cases and start + 0x8A in cases
     for p in cases:
         for mode, flag in (("current", 128), ("current", 0), ("legacy", 128), ("delayed", 128)):
             check(img, p, flag, mode)
     print("SPH/SREG/SPL", len(cases), "sites", 4 * len(cases), "checks")
+
+
+if __name__ == "__main__":
+    path = Path(sys.argv[1])
+    if not __debug__:
+        raise RuntimeError("Run without -O")
+    assert file_sha(path) == CI_SHA
+    img = cold_boot.linked.Image(path, BOARD)
+    exercise(img)

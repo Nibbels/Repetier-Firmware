@@ -24,7 +24,7 @@ COLD = 10330907
 PID = 10331585
 
 
-def image(root, objdump, ref):
+def image(root, objdump, ref, constructor=0x3B2C0):
     joint_auto.local_root = root
     img = cold_boot.linked.Image(joint_auto.data(), cold_boot.BOARD)
     board = root / img.board
@@ -46,12 +46,12 @@ def image(root, objdump, ref):
     assert img.initial == ref.initial and joint_auto.sram(img) == joint_auto.sram(ref)
     joint_auto.check_gates(img, vector["pendingAdvanceGate"])
     # The single constructor now runs through one extra three-clock JMP.
-    for program, entry, target in ((ref, 0xBB08, 0xBB08), (img, 0x39E, 0x3B2C0)):
+    for program, entry, target in ((ref, 0xBB08, 0xBB08), (img, 0x39E, constructor)):
         assert program.symbols["__ctors_start"] == 0x5092
         assert program.symbols["__ctors_end"] == 0x5094
         assert 2 * int.from_bytes(program.flash[0x5092:0x5094], "little") == entry
         assert program.find("global constructors keyed to ") == target
-    assert img.code[0x39E][:3] == (4, "jmp", ("0x3b2c0",))
+    assert img.code[0x39E][:3] == (4, "jmp", (hex(constructor),))
     print("COLD_THREE", img.board, "ELF", digest, "flash", sha256(img.flash).hexdigest(),
           "releaseProof=False", flush=True)
     return img

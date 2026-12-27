@@ -35,25 +35,30 @@ def data():
 
 
 def check_gates(alt, gates):
+    # The M400 build moves the whole Timer1 routine to a different LTO partition.
+    entry = alt.symbols["__vector_17"]
+    assert entry in (0x9376, 0xe5ba)
+    shift = entry - 0x9376
     for name, pc, count in (
             ("gateEntry", 0x955c, 3),
             ("cmpPreServiceAdmissionGate", 0x9584, 4),
             ("cmpServiceAdmissionGate", 0x95aa, 3),
             ("idleCorrectionAdmissionGate", 0x99ca, 2),
             ("idleCorrectionReturnGate", 0x99d6, 5)):
+        pc += shift
         assert gates[name] == hex(pc)
         sequence = ["sei"] + ["nop"] * count + ["cli"]
         assert [alt.code[pc+2*i][:2] for i in range(len(sequence))] == [(2, op) for op in sequence]
         raw = bytes.fromhex("7894" + "0000"*count + "f894")
         assert alt.flash[pc:pc+len(raw)] == raw
-    assert gates["gateInstructions"] == [hex(pc) for pc in range(0x955c, 0x9566, 2)]
+    assert gates["gateInstructions"] == [hex(pc + shift) for pc in range(0x955c, 0x9566, 2)]
     # OCIE0A and OCF0A must both still be set at the private E opening.
-    checks = [0x9566, *range(0x956a, 0x9578, 2)]
+    checks = [pc + shift for pc in (0x9566, *range(0x956a, 0x9578, 2))]
     assert gates["exclusiveRecheckInstructions"] == [hex(pc) for pc in checks]
     assert [alt.code[pc][1] for pc in checks] == [
         "lds", "sbrs", "rjmp", "sbis", "rjmp", "sei", "nop", "cli"]
-    assert gates["normalDispatchSuccessor"] == "0x9578"
-    assert alt.flash[0x9566:0x9578] == bytes.fromhex("00906e00 01fe 05c0 a99b 03c0 7894 0000 f894")
+    assert gates["normalDispatchSuccessor"] == hex(0x9578 + shift)
+    assert alt.flash[0x9566 + shift:0x9578 + shift] == bytes.fromhex("00906e00 01fe 05c0 a99b 03c0 7894 0000 f894")
 
 
 def sram(img):
@@ -93,5 +98,6 @@ def replace_inputs(mod, img, irq, transport, *args):
         assert length == alt.sizes[symbol] > 0
         assert img.flash[old:old+length] == alt.flash[new:new+length]
         assert irq[vector]["ownCpuBodyCycles"] == linked[vector]["ownCpuBodyCycles"]
-    print("LOCAL DIAGNOSTIC", sha256(alt.flash).hexdigest(), "entry=0x955c openings=3 releaseProof=False", flush=True)
+    gate = linked["17"]["pendingAdvanceGate"]["gateEntry"]
+    print("LOCAL DIAGNOSTIC", sha256(alt.flash).hexdigest(), f"entry={gate} openings=3 releaseProof=False", flush=True)
     return (mod, alt, linked, transport, *args)

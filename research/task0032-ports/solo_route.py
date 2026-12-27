@@ -280,6 +280,10 @@ class Route(start.Trial):
 
 def run(source, archive, loader, objdump, root, official, mode, target):
     validate(root, official)
+    simulate(source, archive, loader, objdump, root, mode, target, joint_dated.PINS, 0x3B2C0)
+
+
+def simulate(source, archive, loader, objdump, root, mode, target, pins, constructor):
     assert (
         sha256(archive.read_bytes()).hexdigest()
         == "12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1"
@@ -291,8 +295,8 @@ def run(source, archive, loader, objdump, root, official, mode, target):
     )
     ref = s.candidate_image(archive)
     with ExitStack() as stack:
-        stack.enter_context(patch.dict(joint_auto.PINS, joint_dated.PINS))
-        img = base.image(root, objdump, ref)
+        stack.enter_context(patch.dict(joint_auto.PINS, pins))
+        img = base.image(root, objdump, ref, constructor)
         base.observers(stack, ref, img)
         s.attach(img, loader, objdump)
         boot = s.timeout(img)
