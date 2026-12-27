@@ -11,10 +11,11 @@ from joint_three import TRACES, ALL_TRACES
 from joint_z import projection
 
 
-def read(name, path):
+def read(name, path, image=None, entry="0x955c", *, refill=False):
+    image = IMAGE if image is None else image
     lines = path.read_text().splitlines()
     assert not any("Traceback" in line for line in lines)
-    assert lines.count(f"LOCAL DIAGNOSTIC {IMAGE} entry=0x955c openings=3 releaseProof=False") == 1
+    assert lines.count(f"LOCAL DIAGNOSTIC {image} entry={entry} openings=3 releaseProof=False") == 1
 
     def section(tag, decode=json.loads):
         data, = [line[len(tag)+1:] for line in lines if line.startswith(tag+" ")]
@@ -37,7 +38,15 @@ def read(name, path):
     assert z["rises"] == adc["motion"]["z"] > 0
     assert z["lastStamp"] == adc["motion"]["lastZ"] + 26
     assert joint["rises"] == 9606 and e["net"] == adc["motion"]["base"] == 896
-    assert not z["violations"] and not joint["emptyBeforeEnd"] and not wire["earlyEmpty"]
+    if refill:
+        # Only the deliberately interrupted N238 control can have a drain.
+        assert name == "x19"
+        gap = section("REFILL")
+        assert gap["name"] == "relaxed" and gap["line"] == 238 and gap["port"] == "X44"
+        assert gap["gaps"] == [4400000, 64000, 128000, 320000, 240000]
+        assert gap["stops"] == [237] and gap["empty"] > 0 and not gap["releaseProof"]
+        assert gap["last"] < gap["retired"] < gap["clocks"][0] < gap["first"]
+    assert not z["violations"] and joint["emptyBeforeEnd"] == wire["earlyEmpty"] == int(refill)
     assert wire["board"] == BOARD and wire["bytes"] == joint["rx"] == 5632
     assert wire["udr"] == adc["rxAge"] == joint["worst"][0] <= z["rx"][0] < 1280
     assert wire["fifoSlack"] == 1280 - wire["udr"]
@@ -55,7 +64,7 @@ def read(name, path):
         assert sum(event["cpu"].values()) == event["clocks"]
     for row in j["motion"]:
         assert row["goal_mm_s"] == 98 and row["E_net_all"] == 896
-        assert not row["empty_before_tail"] and not row["earlier_than_armed"] and not row["above_vmax"]
+        assert row["empty_before_tail"] == int(refill) and not row["earlier_than_armed"] and not row["above_vmax"]
     middle, = [r for r in j["motion"] if r["window"] == "N17-269"]
     elapsed, armed, extra = adc["motion"]["clocksN17to269"]
     assert elapsed == armed + extra and middle["rises"] == 7710

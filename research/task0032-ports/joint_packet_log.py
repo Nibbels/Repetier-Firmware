@@ -7,10 +7,11 @@ from joint_three import SWEEPS
 IMAGE = "ffc9f14e2e5162cd7b22b925f3a605e6d898c29ef7d13abd1e5024a012c982b9"
 
 
-def audit(name, lines):
+def audit(name, lines, image=None, entry="0x955c"):
+    image = IMAGE if image is None else image
     _, packet, ack, _, queued, begin, pause = SWEEPS[name]
     start = begin + pause
-    assert lines.count(f"LOCAL DIAGNOSTIC {IMAGE} entry=0x955c openings=3 releaseProof=False") == 1
+    assert lines.count(f"LOCAL DIAGNOSTIC {image} entry={entry} openings=3 releaseProof=False") == 1
     assert lines.count(f"PACKET {packet} wireACK {ack} queued {queued} first {start} delay None") == 1
     assert not any("Traceback" in line for line in lines)
     worst, rows = [], []
@@ -34,7 +35,7 @@ def audit(name, lines):
     return min(worst), digest
 
 
-def controls(name, lines):
+def controls(name, lines, image=None, entry="0x955c"):
     i = next(i for i, line in enumerate(lines) if line.startswith("READS 0 "))
     fields = lines[i].split()
     replacements = ([], [lines[i], lines[i]], [" ".join(fields[:-1])],
@@ -42,7 +43,7 @@ def controls(name, lines):
                     [" ".join(fields[:2] + [str(int(fields[2])+1280)] + fields[3:])])
     for damaged in replacements:
         try:
-            audit(name, lines[:i]+damaged+lines[i+1:])
+            audit(name, lines[:i]+damaged+lines[i+1:], image, entry)
         except AssertionError:
             continue
         raise AssertionError("corrupted packet evidence was accepted")

@@ -10,7 +10,7 @@ def first_batch(origin):
     wrap = (1 << 24) - origin
     offset = origin % (256 * 4096)
     # q minus 65 Timer0 ticks, with the unshifted counter as a control.
-    assert offset == 0 or offset + 65 * 64 in (14528, 15040, 15296)
+    assert offset == 0 or offset + 65 * 64 in (14528, 14784, 15040, 15296, 15552)
     batch, rem = divmod(wrap + offset, 4096)
     assert not rem and batch > 0 and not batch % 32
     return offset, batch

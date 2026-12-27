@@ -101,7 +101,7 @@ def run(name):
     raise AssertionError('missing appended packet')
 
 
-def audit(path):
+def audit(path, entry_pc="0x955c"):
     lines = path.read_text().splitlines()
     entry, = [l for l in lines if l.startswith('APPEND ')]
     name = entry.split()[1]
@@ -110,8 +110,8 @@ def audit(path):
     assert (ack, poll, start) == (a,p,ready-936) and ack < poll < queued < start
     row = (joint_three.ALL_TRACES[name][0], 256, ack, poll, queued, start, 0)
     with patch.dict(logs.SWEEPS, N271=row), patch.object(logs, 'IMAGE', joint_dated.FLASH):
-        result = logs.audit('N271', lines)
-        logs.controls('N271', lines)
+        result = logs.audit('N271', lines, entry=entry_pc)
+        logs.controls('N271', lines, entry=entry_pc)
     cut, = [l for l in lines if l.startswith('READS 320 ')]
     assert int(cut.split()[2]) == slot+33
     print(name, 'N271', result, 'prefix age', slot+33-ready, 'controls', 5,

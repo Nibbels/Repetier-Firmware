@@ -37,7 +37,7 @@ def run():
         joint_z.run(17, None, None, sweep='local-sweep', local_packet=123, local_poll=POLL)
 
 
-def audit(path):
+def audit(path, entry_pc="0x955c"):
     lines = path.read_text().splitlines()
     receipt, = [l for l in lines if l.startswith('CREDIT138 ')]
     ack, poll, queued, first, delay = map(int, receipt.split()[1:])
@@ -45,8 +45,8 @@ def audit(path):
     assert delay >= 0 and first+delay == START
     row = (17, 123, ack, poll, queued, first, delay)
     with patch.dict(logs.SWEEPS, N138=row), patch.object(logs, 'IMAGE', joint_dated.FLASH):
-        result = logs.audit('N138', lines)
-        logs.controls('N138', lines)
+        result = logs.audit('N138', lines, entry=entry_pc)
+        logs.controls('N138', lines, entry=entry_pc)
     assert CRITICAL-START == 320 and CRITICAL+616 == 14155663
     cut, = [l for l in lines if l.startswith('READS 320 ')]
     assert int(cut.split()[2]) == 14156700+33
