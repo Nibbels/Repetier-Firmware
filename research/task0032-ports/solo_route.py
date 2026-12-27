@@ -232,6 +232,9 @@ class Route(start.Trial):
             print("DISPATCH", len(self.commands), self.cy, self.xyz, flush=True)
         return acted
 
+    def check_power(self):
+        assert not self.x4 and not self.grants
+
     def record(self, bank):
         assert (
             self.external == self.original
@@ -240,12 +243,8 @@ class Route(start.Trial):
             and not self.programs
         )
         assert not self.irq and not self.host and not self.fifo
-        assert (
-            not self.x4
-            and not self.grants
-            and not self.mem[0x71]
-            and not self.mem[0x6E] & 2
-        )
+        assert not self.mem[0x71] and not self.mem[0x6E] & 2
+        self.check_power()
         self.t0.advance(self.cy - self.zero)
         # Before W1C the masked B matches are intentionally discarded.
         # From the first enabled match on, each must have its own service.
@@ -283,7 +282,7 @@ def run(source, archive, loader, objdump, root, official, mode, target):
     simulate(source, archive, loader, objdump, root, mode, target, joint_dated.PINS, 0x3B2C0)
 
 
-def simulate(source, archive, loader, objdump, root, mode, target, pins, constructor):
+def simulate(source, archive, loader, objdump, root, mode, target, pins, constructor, trial=Route):
     assert (
         sha256(archive.read_bytes()).hexdigest()
         == "12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1"
@@ -311,7 +310,7 @@ def simulate(source, archive, loader, objdump, root, mode, target, pins, constru
             == "8d7d8cf5bebd46ff42cb7b53540cb8d19446f56ce4816aaa9ed702a9c0ff1a2a"
         )
         bank = start.synthetic(saved, source)
-        t = Route(boot, bank, mode)
+        t = trial(boot, bank, mode)
         try:
             t.run(0, 225000000)
         except cold_boot.Done:
