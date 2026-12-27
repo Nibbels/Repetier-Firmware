@@ -85,12 +85,13 @@ class PairedAdmissionTest(unittest.TestCase):
         hal = Path(audit.__file__).resolve().parents[2] / "Repetier" / "HAL.cpp"
         cls.archive = SimpleNamespace(read={"build/sketch/HAL.cpp": hal.read_bytes()}.__getitem__)
 
-    def check(self, *, change=None, omit=None, gap=False, extra=None):
+    def check(self, *, change=None, omit=None, gap=False, extra=None, cmp_below_entry=False):
         # Both disabled/not-pending exits converge on a long closed tail
         # or on CMP service or an idle correction. The two-cycle idle
         # branch replaces two closed NOPs. The terminal bypass stays closed.
         ops = [
-            ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"), ("first_cli", "cli"),
+            ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"),
+            ("second_nop", "nop"), ("third_nop", "nop"), ("first_cli", "cli"),
             ("enable", "lds r0, 0x006e"), ("mask", "sbrs r0, 1"), ("disabled", "rjmp dispatch"),
             ("flag", "sbis 0x15, 1"), ("absent", "rjmp dispatch"),
             ("e", "sei"), ("e_nop", "nop"), ("e_cli", "cli"), ("dispatch", "breq pre"),
@@ -105,12 +106,15 @@ class PairedAdmissionTest(unittest.TestCase):
             ("resume", "nop"), ("end", "reti"),
         ]
         if gap:
-            ops.insert(4, ("gap", "nop"))
+            ops.insert(ops.index(("enable", "lds r0, 0x006e")), ("gap", "nop"))
         if omit:
             ops = [(name, text) for name, text in ops if name != omit]
         graph, states, ins = nx.DiGraph(), {}, {}
-        pc = enabled = 0
+        enabled = 0
+        pc = 0x1000 if cmp_below_entry else 0
         for name, text in ops:
+            if cmp_below_entry and name == "pre":
+                pc = 0x100
             op, _, arg = (change or {}).get(name, text).partition(" ")
             states[name] = (pc, (), enabled)
             size = 4 if op == "lds" else 2
@@ -131,6 +135,13 @@ class PairedAdmissionTest(unittest.TestCase):
         if extra:
             graph.add_edge(states[extra[0]], states[extra[1]])
         return self.certify(self.archive, "", graph, states["start"], ins)
+
+    def test_entry_distinct_from_identical_post_cmp_gate(self):
+        for base, below in ((0, False), (0x1000, True)):
+            with self.subTest(cmp_below_entry=below):
+                report = self.check(cmp_below_entry=below)
+                self.assertEqual(report["gateInstructions"], [hex(base+i) for i in range(2, 12, 2)])
+                self.assertEqual(int(report["cmpServiceAdmissionGate"], 16) < base, below)
 
     def test_lower_vector_must_recheck_pending_advance(self):
         report = self.check()
@@ -154,7 +165,11 @@ class PairedAdmissionTest(unittest.TestCase):
             dict(change={"mask": "sbrs r0, 2"}), dict(change={"flag": "sbis 0x15, 2"}),
             dict(change={"enable": "lds r0, 0x006f"}), dict(change={"flag": "sbis 0x16, 1"}),
             dict(change={"disabled": "rjmp pre"}), dict(change={"absent": "rjmp pre"}),
-            dict(omit="first_nop"), dict(omit="e_nop"), dict(gap=True),
+            dict(omit="first_nop"), dict(omit="second_nop"), dict(omit="third_nop"),
+            dict(change={"second_nop": "sei"}), dict(change={"third_nop": "sei"}),
+            dict(extra=("dispatch", "second_nop")), dict(extra=("dispatch", "third_nop")),
+            dict(omit="post2"), dict(extra=("dispatch", "post2")),
+            dict(omit="e_nop"), dict(gap=True),
             dict(omit="first_cli"), dict(omit="e_cli"),
             dict(extra=("post_cli", "enable")), dict(extra=("post_cli", "e")),
             dict(extra=("post_cli", "first_cli")), dict(extra=("post_cli", "e_cli")),
