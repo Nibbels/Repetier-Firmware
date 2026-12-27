@@ -1,4 +1,4 @@
-"""14 complete Solo traces and two finite credited packet sweeps.
+"""Solo traces, startup phase comparisons and two credited packet sweeps.
 
 The CI archive supplies the reference inputs. All executed instructions
 in the trial come from the automatically linked three-opening program.
@@ -27,6 +27,12 @@ TRACES.update({
     "phase91": (19, 0, 14528, 91),
 })
 
+# Keep the original 14 traces intact. The uncalibrated boot has a
+# different phase on the new link. Project this timing only, never a
+# heater grant or a working PID configuration from an uncalibrated boot.
+RECOVERY_TRACES = {"cold19": (19, 0, 15040, 0), "cold47": (47, 512, 15040, 0)}
+ALL_TRACES = TRACES | RECOVERY_TRACES
+
 # Actual wire ACK, poll completion, enqueue and first available clock
 # for each changed history. Keep the 13024 cycles of additional host
 # delay for N106. N169 now queues one clock after its host poll.
@@ -38,8 +44,8 @@ SWEEPS = {
 
 def run(name):
     with patch.object(joint_extra, "replace_inputs", joint_auto.replace_inputs):
-        if name in TRACES:
-            joint_z.run(*TRACES[name], sweep="local-whole")
+        if name in ALL_TRACES:
+            joint_z.run(*ALL_TRACES[name], sweep="local-whole")
             return
         knot, packet, ack, poll, queued, first, pause = SWEEPS[name]
         original = pp.choose
@@ -57,9 +63,9 @@ def run(name):
 
 
 if __name__ == "__main__":
-    if not __debug__ or len(sys.argv) != 7 or sys.argv[-1] not in TRACES | SWEEPS:
+    if not __debug__ or len(sys.argv) != 7 or sys.argv[-1] not in ALL_TRACES | SWEEPS:
         raise SystemExit("Supply #2992 firmware, observer, archive, SHA-256, build root, "
-                         "and one of " + ", ".join(TRACES | SWEEPS))
+                         "and one of " + ", ".join(ALL_TRACES | SWEEPS))
     assert IMAGES[sys.argv[4]] is CANDIDATE
     name = sys.argv.pop()
     joint_auto.local_root = Path(sys.argv.pop()).resolve()

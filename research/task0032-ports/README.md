@@ -432,6 +432,20 @@ its packet. The 14 remaining cases run the entire stream and drain.
 An early stop at the critical read cannot stand in for the full stream.
 These finite comparisons do not close H2 or qualify a flash image.
 
+[Observed packet windows and checksums](three-opening.md)
+
+The relinked uncalibrated boot gives q = 15,040 at timer phase zero.
+Keep the previous 14 cases to compare like inputs. Additionally run the
+two warm projections below. These project only the counter phases.
+The uncalibrated startup itself must reject the heat command.
+
+```sh
+for trial in cold19 cold47; do
+    python3 -u joint_three.py "$FW" "$OBS" "$NEW" "$SHA" "$out/three" "$trial" >"$out/$trial.log"
+done
+python3 joint_ledger.py "$out" --with-cold
+```
+
 ### Solo Advance and Timer1 timing on the automatic build
 
 Use the preceding three-opening build and the same clean candidate checkout.

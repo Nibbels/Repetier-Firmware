@@ -25,7 +25,8 @@ def projection(prior, q):
     residues = {period * k % 4096 for k in range(16)}
     assert period == 487968000 and residues == set(range(0, 4096, 256))
     assert prior in residues
-    assert q in (RECOVERY, CALIBRATED)
+    # 15040 is the uncalibrated phase of the relinked three-opening build.
+    assert q in (RECOVERY, CALIBRATED, 15040)
     return (q - 65 * 64 + prior * 4096) % LAP
 
 

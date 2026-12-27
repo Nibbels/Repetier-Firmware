@@ -7,7 +7,7 @@ import sys
 from joint_auto import REF_ELF
 from joint_gate import BOARD, SHA, ARCHIVE
 from joint_packet_log import IMAGE
-from joint_three import TRACES
+from joint_three import TRACES, ALL_TRACES
 from joint_z import projection
 
 
@@ -20,7 +20,7 @@ def read(name, path):
         data, = [line[len(tag)+1:] for line in lines if line.startswith(tag+" ")]
         return decode(data)
 
-    x, residue, q, phase = TRACES[name]
+    x, residue, q, phase = ALL_TRACES[name]
     origin = projection(residue, q) if residue is not None else 0
     z = section("JOINT_Z")
     adc = section("ADC_WINDOW")
@@ -68,9 +68,12 @@ def read(name, path):
 
 
 if __name__ == "__main__":
+    roster = ALL_TRACES if sys.argv[-1] == "--with-cold" else TRACES
+    if roster is ALL_TRACES:
+        sys.argv.pop()
     if not __debug__ or len(sys.argv) != 2:
-        raise SystemExit("Supply the directory with fourteen complete logs")
-    rows = [read(name, Path(sys.argv[1])/(name+".log")) for name in TRACES]
+        raise SystemExit("Supply the directory with 14 logs, optionally --with-cold for 16")
+    rows = [read(name, Path(sys.argv[1])/(name+".log")) for name in roster]
     for row in rows:
         print(json.dumps(row))
     print("TOTAL", {k:sum(r[k] for r in rows) for k in ("epochs","z","samples","batches","wraps")},
