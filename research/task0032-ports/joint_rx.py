@@ -30,6 +30,7 @@ def snapshot(src):
 
 
 class Shifted(Trial):
+    flag_offset=10432
     checking=False
     pivot=None
 
@@ -38,7 +39,7 @@ class Shifted(Trial):
             if len(self.x4)==2:
                 raise cold_boot.Done
         elif self.pivot is None and self.first_wrap and self.cy>=self.first_wrap+10000:
-            assert len(self.host)==8 and self.host[0][0]==self.first_wrap+10432+128
+            assert len(self.host)==8 and self.host[0][0]==self.first_wrap+self.flag_offset+128
             assert len(self.rows[22])==4095 and len(self.adc.reads)==4095
             self.pivot=snapshot(self)
         return super().boundary(pc)

@@ -57,7 +57,7 @@ def image(root, objdump, ref, constructor=0x3B2C0):
     return img
 
 
-def observers(stack, ref, img):
+def observers(stack, ref, img, *, m400=False):
     def constants(f, table):
         old = f.__code__
         assert all(old.co_consts.count(k) == 1 for k in table)
@@ -103,10 +103,30 @@ def observers(stack, ref, img):
         10942595: 10943614, 10945172: 10945527,
         (12443258, True): (12443259, True),
     }
+    if m400:
+        # New link moves the startup call and the first claim. Check
+        # absolute events, including the two different COMPB orderings.
+        assert img.code[0x39E][:3] == (4, "jmp", ("0x3b2ec",))
+        clocks = {
+            36236: ZERO,
+            10330846: 10330604, 10331524: 10331282,
+            204: 201, 215: 211, 14528: 14784, 15296: 15552,
+            10942595: 10943306, 10945172: 10945340,
+        }
     constants(start.Trial.verify, clocks)
     constants(before_entry, clocks)
     # Recompute the same 256 initial phases and +/-1024 conditional
     # projection with measured timer origins. Ranges are half-open.
+    if m400:
+        assert 10331282 - 10330604 == 678
+        constants(start.phase_bounds, {
+            (-1313, 13230): (-1068, 13475),
+            15040: 15296, 15297: 15553,
+            14400: 14592, 14657: 14849,
+            14016: 14272, 16321: 16577,
+            "q>1792 if delta in [-1313,13230]": "q>1792 if delta in [-1068,13475]",
+        })
+        return before_entry
     assert PID - COLD == 678
     constants(start.phase_bounds, {
         (-1313, 13230): (-1371, 13172),
@@ -118,7 +138,7 @@ def observers(stack, ref, img):
     return before_entry
 
 
-def after_update(test):
+def after_update(test, offset=256):
     # Reuse the pre-B4096 interpreter snapshot. Complete the branch all
     # the way to the original stop condition, including the final TX.
     state = test.pivot
@@ -126,26 +146,26 @@ def after_update(test):
     assert state.cy < flag - 64 and state.host[0][0] == flag + 128
     late = snapshot(state)
     late.pivot = state
-    late.host = [(t + 128, byte) for t, byte in state.host]
+    late.host = [(t + offset - 128, byte) for t, byte in state.host]
     try:
         late.run(late.pc, 1000000)
     except cold_boot.Done:
         pass
-    assert late.reads[-8][0] == flag + 256
+    assert late.reads[-8][0] == flag + offset
     assert late.pre[4095] == test.pre[4095]
-    print("PID OFFSET 256 after update")
+    print("PID OFFSET", offset, "after update")
     late.verify(1)
 
 
-def run(source, archive, loader, objdump, root):
+def run(source, archive, loader, objdump, root, *, m400=False):
     assert sha256(archive.read_bytes()).hexdigest() == "12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1"
     model = Path(sys.modules["avr_peripherals"].__file__)
     assert sha256(model.read_bytes()).hexdigest() == "1517ac5a80ead6ae2aa8b2d3914784be8394469b8e46e9d6af134f06e6453636"
     ref = s.candidate_image(archive)
-    img = image(root, objdump, ref)
+    img = image(root, objdump, ref, 0x3B2EC if m400 else 0x3B2C0)
     with ExitStack() as stack:
-        before_entry = observers(stack, ref, img)
-        start.phase_bounds(zero=ZERO, lease=COLD)
+        before_entry = observers(stack, ref, img, m400=m400)
+        start.phase_bounds(zero=ZERO, lease=10330604 if m400 else COLD)
         s.attach(img, loader, objdump)
         boot = s.timeout(img)
         boot.candidate = True
@@ -161,10 +181,12 @@ def run(source, archive, loader, objdump, root):
             assert test.rows[22][0][0] == 10345920
             if pid:
                 assert test.reads[-8][0] == test.rows[22][4095][0] + 128
-                assert test.x4 == [(12443259, True), (27134842, False)]
+                expected = ([(12443258, True), (27131797, False)] if m400
+                            else [(12443259, True), (27134842, False)])
+                assert test.x4 == expected
                 print("PID OFFSET 128 before entry")
                 before_entry(test, 1)
-                after_update(test)
+                after_update(test, 384 if m400 else 256)
                 test.sweep()
             else:
                 test.verify(0)
