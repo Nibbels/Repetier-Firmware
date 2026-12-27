@@ -13,8 +13,9 @@ from solo_gain_check import PINS
 from solo_feed_debt_check import trace, controls, endpoint
 import solo_rate_check as checks
 
-SITES={'low':(0x2a302,0x15204),'rise':(0x1707a,0x28486),'hold':(0x1707a,0x28464),'half':(0x1707a,0x28484),'flat':(0x1707a,0x28464)}
+SITES={'phase':(0x1520c,0x2751a),'low':(0x2a302,0x15204),'rise':(0x1707a,0x28486),'hold':(0x1707a,0x28464),'half':(0x1707a,0x28484),'flat':(0x1707a,0x28464)}
 RECORDS={
+    'phase':'a5e075fcc8ea5861652962ab4676da304a33f0b03c9ba4511da1f55650f6efdb',
     'low':'7058778afa4cb966a5afe654320d3a71c6c0585626764295587ca37894180170',
     'rise':'a6d936b6f8031b2589e56b9745d69ad4e79deb97e4856451ee384d57f039d959',
     'hold':'e49a0ede4443fc4bca44ca39c2c4869075f90bed3f20bc328c3577ab3a8aa1c8',
@@ -24,7 +25,7 @@ RECORDS={
 
 
 def ceiling(n,q,rate,count,name):
-    if name in ('low','rise') or q<32 or not count or not rate or n==15:
+    if name in ('phase','low','rise') or q<32 or not count or not rate or n==15:
         return checks_original(n,q,rate,count)
     v=checks_original(n,q,0,0)[0]
     limit=max(rate,(checks.position(n)-checks.position(n-1))*8)
@@ -97,7 +98,7 @@ def inspect(d,ref,ms,linked,guards,name,pc,timing):
         else:
             assert n in s['repeated'] and value==last
         last=value
-    if name in ('half','hold','rise','low'):
+    if name in ('half','hold','rise','low','phase'):
         with patch.object(checks,'ceiling',lambda *args:ceiling(*args,name)):
             checks.test(d,s)
     window=checks.scan(d)

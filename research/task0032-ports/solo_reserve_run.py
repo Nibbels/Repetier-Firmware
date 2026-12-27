@@ -8,6 +8,7 @@ from solo_e_watch import Watch
 from solo_rate_run import group
 
 IMAGES={
+    'phase': ('d47df8ff63fd9bec2dbf89fd4f8a10165e1f04a37dc46cccccaec9ee4042e717', 247550, 'd39ea5482f29c4e6e0119c8b58b40cbd45dae5ceac175b2268f9c09735484045'),
     'low': ('17f4ce55b23b6bca522cb0b3db57cd10ad76fdde6ba87fab08ae7fb1cc899f19', 247324, '66f2b285c5368e33037a96690d45fdad0af42a81e835ec1990b617eaf5070176'),
     'rise': ('55ccf1f781bbee12c8e2aadf137c3ab4d0dccfbc3c78dc2baa3c32e8a7d6247b', 247318, 'b11471fbe974f44e50ba06455f1a950f3f03a9ace9f3c03ad206098c154ae557'),
     'hold': ('fe7be54ca8a26f11d01a35c51928376fc2f2b2d53515e7bf8e5f3aac33b644a6', 247284, 'fbd5e05710bc4dd882f8287b56d49a9af2b7e623f4de50379312ee1c403d99c3'),
