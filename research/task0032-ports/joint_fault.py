@@ -5,7 +5,9 @@ import os
 import packet_phase as pp
 
 
-def observe(rx, start, delay, output):
+def observe(rx, start, delay, output, *, index=3388, since=17280200,
+            cutoff=17284000, limit=17288000):
+    assert since < cutoff < limit and index == len(rx.frames)
     from foreground_fixture import Foreground
     from nested_e_linked import NestedE
     pp.child = rx, start, delay, output
@@ -15,29 +17,29 @@ def observe(rx, start, delay, output):
 
     def trace(clock, vector, entry, *args, **kw):
         done = run(clock, vector, entry, *args, **kw)
-        if vector == 17 and entry >= 17280200:
+        if vector == 17 and entry >= since:
             z = clock.c.symget("ZMotion::physicalClock_", 4, signed=True)
             marks.append([entry,done,z,list(clock.c.edges)])
         return done
 
     def boundary(fg, now, enabled):
         mask(fg, now, enabled)
-        if now < 17284000:
+        if now < cutoff:
             return
-        assert now < 17288000 and fg.clock.rx is rx
-        rows = rx.reads[3388:]
+        assert now < limit and fg.clock.rx is rx
+        rows = rx.reads[index:]
         assert rows and rx.peripheral_first
         assert all(r["value"] == rx.frames[r["id"]]["value"] and
-                   r["complete"] == first + 640*(r["id"]-3388) for r in rows)
+                   r["complete"] == first + 640*(r["id"]-index) for r in rows)
         spans = [[v["vector"],v["start"],v["end"]] for v in fg.clock.joint_spans
-                 if v["end"]>17280200]
+                 if v["end"]>since]
         t3 = fg.peripherals.t3
-        assert not any(c["cycle"]>=17280200 for c in t3.clears if c["bit"]==1)
+        assert not any(c["cycle"]>=since for c in t3.clears if c["bit"]==1)
         assert not fg.peripherals.get("heaterLeaseFailed")
         fg.peripherals.power.check_live()
         result = dict(first=first, now=now, marks=marks, spans=spans,
-                      reads=[[r["id"]-3388,r["readComplete"],r["status"]] for r in rows],
-                      lost=[[t,i-3388] for t,i in rx.dropped], hold=rx.max_shift_hold,
+                      reads=[[r["id"]-index,r["readComplete"],r["status"]] for r in rows],
+                      lost=[[t,i-index] for t,i in rx.dropped], hold=rx.max_shift_hold,
                       firmware=fg.c.symget("UsbSerial::lossFlags_"))
         data = json.dumps(result).encode()
         assert len(data)<4096 and os.write(output,data)==len(data)

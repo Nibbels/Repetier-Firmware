@@ -76,7 +76,9 @@ def align_compensation(tools, edit, phase):
             assert svc['start'] < stamp < svc['end']""")
 
 
-def run(knot, prior, q, phase=0, sweep=False):
+def run(knot, prior, q, phase=0, sweep=False, *, local_packet=None):
+    if local_packet is not None:
+        assert sweep == "local-sweep" and not phase and 5 <= local_packet < 256
     if sweep == "terminal" and (knot, prior, q, phase) != (19, 0, CALIBRATED, 0):
         raise ValueError("The terminal witness requires knot 19, residue 0, q 14528 and phase 0")
     configure = replay.add_fixture
@@ -148,11 +150,13 @@ def run(knot, prior, q, phase=0, sweep=False):
 
     def options():
         if sweep and sweep != 'local-whole':
-            assert knot == 19
+            assert knot == 19 or local_packet is not None
             # One extra ACK poll. The observed selection in the unshifted
             # phase-0 run implies a frame floor of 17280475 for byte 3388.
             # With compensation, center byte 3292 on the B4096 service.
             packet, poll = (149, 16767616) if phase else (154, 17279857)
+            if local_packet is not None:
+                packet = local_packet
             plain = sweep in ("fault", "terminal", "local-sweep", "local-cut")
             print("JOINT_SWEEP" if sweep not in ("local-sweep", "local-cut") else "LOCAL_EXPERIMENT",
                   knot, origin, phase, packet, None if plain else poll, flush=True)
