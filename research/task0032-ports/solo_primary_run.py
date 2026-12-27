@@ -1,4 +1,4 @@
-"""Measure primary-axis normalization on two local images. No printer connection."""
+"""Measure primary-axis normalization and feed on local images. No printer connection."""
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
@@ -8,6 +8,10 @@ from solo_group_long import Long
 import solo_group_prefix as cfg
 
 IMAGES={
+    'xygrowth': ('d79e739f07f04e3d1e2a88ba9a2d29246c9abdd5255be6faadf146362a1a3a7d', 247372, 'c423db8af23b6f5b52491c0632ef15c58aa06627625e7194272f49620fa82145'),
+    'growth': ('c1ae3742aa436220cbc859ade4328fad98068113ca00b217cc3d0cee00ece83e', 247352, '1d1f202b4935780b9d24c4ddaf25d1c9a4eb1c1f878c1d0dfb14b42e999e4c10'),
+    'lead': ('784c0e224ceb8007d647e5db3da7db3be7fc1ca0bda7e56073fdd2098c7fa5b4', 247322, '910a298e44516afbb13b6fff0a894dcaaaf32e73b3c3c596c7d0b26994cfdef9'),
+    'both': ('8532e9ca6b224b625905f6c3938b741cc74766ffb5f59ba0161cd6647dc010aa', 247342, '43db939a1803e394ab68c34b61c44c6dbc7fcd0153b05f1a9ac562c4b62d6ccf'),
     'plain': ('5be4fd0f44a7dfb56e2cbce5d65ea1b1df6fed086b837ce1e7eb9a7c24f80e1d', 247336, '1ed08d8f0a6b1b65e25dfd2f1cfa179b8652642f69feeccfc9b54793beb2d68a'),
     'prefix': ('5936591a86cb49f212414f5df84e475f4b5a769d832625adfe965707dcaffb01', 247400, 'cb0db698f11b061321e966ae8df6a80f45bee95bb6ae708c9a651c9c8a5979e4'),
 }

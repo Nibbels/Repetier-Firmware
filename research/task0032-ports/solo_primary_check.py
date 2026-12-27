@@ -24,7 +24,9 @@ def sites(objdump,folder,name):
                 assert register in ('r24','r25') and register not in targets
                 targets[register]=pc+size
     pair=targets['r25'],targets['r24']
-    assert pair=={'plain':(0x1707a,0x28484),'prefix':(0x2709c,0x155a0)}[name]
+    assert pair=={'plain':(0x1707a,0x28484),'prefix':(0x2709c,0x155a0),
+                  'lead':(0x27a6a,0x24d28),'both':(0x27a6a,0x24d28),
+                  'growth':(0x1707a,0x284a8),'xygrowth':(0x297e0,0x23bdc)}[name]
     return dict(publish=pair[0],retire=pair[1])
 
 
@@ -51,7 +53,7 @@ def read(folder,name='wet'):
 
 if __name__=='__main__':
     if not __debug__ or len(sys.argv)!=8 or sys.argv[1] not in IMAGES:
-        raise SystemExit('Supply plain|prefix OBJDUMP build-dir ramp-dir long-dir 0-dir 275-dir')
+        raise SystemExit('Supply plain|prefix|lead|both OBJDUMP build-dir ramp-dir long-dir 0-dir 275-dir')
     name=sys.argv[1]
     objdump,folder,ramp,long,zero,pause=(Path(x).resolve() for x in sys.argv[2:])
     linked=sites(objdump,folder,name)
