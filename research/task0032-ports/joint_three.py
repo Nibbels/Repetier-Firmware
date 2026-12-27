@@ -12,6 +12,7 @@ import joint_z
 import joint_extra
 import joint_auto
 import packet_phase as pp
+from solo_chain import first_batch
 from timer3_prefix import CANDIDATE, IMAGES
 
 # (knot, B residue or None for initial zero, q, compensation phase)
@@ -42,7 +43,16 @@ SWEEPS = {
 }
 
 
+def check_origins():
+    # Reject disagreement between the timer projection and the E/ADC
+    # observer before starting the long instruction replay.
+    for _, prior, q, _ in ALL_TRACES.values():
+        origin = joint_z.projection(prior, q) if prior is not None else 0
+        assert first_batch(origin) == ((q-4160) if q else 0, 4096-(prior or 0))
+
+
 def run(name):
+    check_origins()
     with patch.object(joint_extra, "replace_inputs", joint_auto.replace_inputs):
         if name in ALL_TRACES:
             joint_z.run(*ALL_TRACES[name], sweep="local-whole")

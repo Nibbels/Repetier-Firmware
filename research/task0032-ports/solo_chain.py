@@ -4,6 +4,18 @@ from collections import Counter
 from struct import unpack
 
 
+def first_batch(origin):
+    """Match the first TOV3 to a complete 32-sample PWM/ADC batch."""
+    assert 0 <= origin < (1 << 24)
+    wrap = (1 << 24) - origin
+    offset = origin % (256 * 4096)
+    # q minus 65 Timer0 ticks, with the unshifted counter as a control.
+    assert offset == 0 or offset + 65 * 64 in (14528, 15040, 15296)
+    batch, rem = divmod(wrap + offset, 4096)
+    assert not rem and batch > 0 and not batch % 32
+    return offset, batch
+
+
 def check_chain(row, policy, *, origin=0):
     p = row["actualPlanner"]
     requested = [v for v in p["completedCalls"] if "requestedEStepsHex" in v]
@@ -66,10 +78,7 @@ def check_chain(row, policy, *, origin=0):
     wrap = (1 << 24) - origin
     # In the shifted test the conversion ending the 32-sample block is
     # published later. A foreground read may already have cleared TOV3.
-    offset = origin % (256 * 4096)
-    assert offset in (0, 10368, 11136)
-    batch, rem = divmod(wrap + offset, 4096)
-    assert not rem and batch > 0 and not batch % 32
+    offset, batch = first_batch(origin)
     first = p["actualPwmServices"][batch-1]
     clear = next(event["cycle"] for event in p["timer3"]["clears"] if event["bit"] == 1)
     assert first["due"] == wrap + offset + 64
