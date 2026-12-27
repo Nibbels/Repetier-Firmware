@@ -77,6 +77,8 @@ def align_compensation(tools, edit, phase):
 
 
 def run(knot, prior, q, phase=0, sweep=False):
+    if sweep == "terminal" and (knot, prior, q, phase) != (19, 0, CALIBRATED, 0):
+        raise ValueError("The terminal witness requires knot 19, residue 0, q 14528 and phase 0")
     configure = replay.add_fixture
     origin = projection(prior, q) if prior is not None else 0
     completed = []
@@ -130,7 +132,11 @@ def run(knot, prior, q, phase=0, sweep=False):
             from joint_extra import replace_inputs
             args = replace_inputs(*args)""")
             elif sweep and not phase:
-                module = {"fault": "joint_fault", "local-cut": "joint_extra"}.get(sweep, "joint_loss")
+                if sweep == "terminal":
+                    import joint_terminal
+                    joint_terminal.adapt(tools, edit)
+                module = {"fault": "joint_fault", "local-cut": "joint_extra",
+                          "terminal": "joint_terminal"}.get(sweep, "joint_loss")
                 edit(feed, "        from packet_phase import protect",
                      f"        from {module} import install\n        install()\n        from packet_phase import protect")
             return tools
@@ -147,7 +153,7 @@ def run(knot, prior, q, phase=0, sweep=False):
             # phase-0 run implies a frame floor of 17280475 for byte 3388.
             # With compensation, center byte 3292 on the B4096 service.
             packet, poll = (149, 16767616) if phase else (154, 17279857)
-            plain = sweep in ("fault", "local-sweep", "local-cut")
+            plain = sweep in ("fault", "terminal", "local-sweep", "local-cut")
             print("JOINT_SWEEP" if sweep not in ("local-sweep", "local-cut") else "LOCAL_EXPERIMENT",
                   knot, origin, phase, packet, None if plain else poll, flush=True)
             sys.argv.extend(["--packet", str(packet)])
@@ -164,10 +170,10 @@ def run(knot, prior, q, phase=0, sweep=False):
 
 
 if __name__ == "__main__":
-    sweep = "fault" if sys.argv[-1] == "--fault" else sys.argv[-1] == "--sweep"
+    sweep = {"--fault": "fault", "--sweep": True, "--terminal": "terminal"}.get(sys.argv[-1], False)
     if sweep:
         sys.argv.pop()
     if (not __debug__ or len(sys.argv) not in (6, 8, 9) or IMAGES.get(sys.argv[4]) is not CANDIDATE
             or int(sys.argv[5]) not in KNOTS):
-        raise SystemExit("Supply firmware, observer, archive, SHA-256, first knot [prior B residue and q [compensation phase]] [--sweep | --fault]")
+        raise SystemExit("Supply firmware, observer, archive, SHA-256, first knot [prior B residue and q [compensation phase]] [--sweep | --fault | --terminal]")
     run(int(sys.argv[5]), *(map(int, sys.argv[6:]) if len(sys.argv) >= 8 else (None, None)), sweep=sweep)

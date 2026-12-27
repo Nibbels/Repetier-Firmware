@@ -324,7 +324,36 @@ timing boundaries and corrupt-record controls. Without `--expect-loss` it exits
 nonzero on this known failure. The option only verifies reproduction of this
 historical defect. It does not qualify a new application.
 
+#### Transport stop after the Z and RX collision
+
+[The stop observer](joint_terminal.py) takes the same inputs as the first
+`--fault` run above, replacing that option with `--terminal`. It branches at
+ACK 150, at every offset from 282 through 319 inclusive. It checks all 22
+byte positions against the peripheral records, including the missing byte
+and the following DOR in each of the 36 failing branches. Both adjacent
+controls must remain operational through the observation window.
+
+The observer follows the actual foreground call from `serviceTransportFailure`
+to its return address. Once transport fault 3 is stored, the abort can clear
+the planner in one transaction. Each metadata store is checked against its
+instruction, address, value and interrupt mask. The only extra foreground
+TIMSK0 owner is the masked `resetClock` instruction. The duty and pin checks,
+lease mask stores, motor lock, direct slot, pending steps, cancelled Advance
+lead and timer wait are verified separately. Axis and E pulses are counted
+from the actual FIFO loss. These checks cover a terminal stop on #2992. They
+do not establish uninterrupted printing, restart or a general response bound.
+
 #### Isolated admission experiment
+
+[Rebuild and gate check](joint_gate.py) takes the clean reference checkout,
+the #2992 archive and the path to the pinned Arduino CLI, in that order.
+Run it with Python 3.11 or newer in the #2992 Arduino AVR environment.
+It applies the single NOP and the two corresponding checker changes to a
+temporary copy, runs all 14 exclusion tests, builds RF2000-X44 only and
+checks the linked Timer1 graph. The HEX, symbols and complete text listing
+are pinned. Only the object header with path-dependent debug section offsets
+is excluded from the listing check. The temporary build is discarded.
+The cost comparison excludes nested interrupts.
 
 [Local comparison](joint_extra.py) is limited to a separately linked diagnostic
 input. No experimental binary is in Git. For reproduction, use the same pinned

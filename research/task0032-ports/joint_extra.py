@@ -17,7 +17,11 @@ def data():
             if path=="symbols.txt":
                 assert hashlib.sha256(blob).hexdigest()=="93daf92174d6d39cbbfd656ae930e079c82f409a3d4a0abfa7a02eecdee344b5"
             if path=="disassembly.txt":
-                assert hashlib.sha256(blob.split(b"\n",2)[2]).hexdigest()=="61e182b70d1e85bbe68a04f7154e0e7b11271c3294c67688e67a9b886bc66cf5"
+                # Build-directory length changes DWARF section offsets.
+                # Pin the complete text listing and never parse the header.
+                _, code = blob.split(b"Disassembly of section .text:\n")
+                assert hashlib.sha256(code).hexdigest()=="869bacd185838109220784bad83f10d9623362326d1ecbbefa61f1880fcbfd13"
+                blob = code
             archive.writestr(board+'/'+path,blob)
     return buf
 
