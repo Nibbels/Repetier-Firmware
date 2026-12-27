@@ -2,7 +2,7 @@
 
 **Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Für weitere Vergleiche bleibt der einzelne physische Schritt die Referenz. Die vereinfachte XY-Rechnung spart messbar Prozessorzeit. Ein früherer Termin hilft bei langen Geraden, kostet auf kurzen Linien aber Zeit und Laufruhe. Mehrere Schritte im selben Aufruf erhöhen hier die Belastung von Timer1. Drei lokale Versuchsfahrten enden mit einer thermischen Fehlermeldung. Der Druckertest bleibt zurückgestellt.
 
-Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 sind identisch. Alle Versuche verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
+Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 und #2997 sind identisch. Alle Versuche verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
 
 ## Schritte je Timer1-Aufruf
 
@@ -48,8 +48,63 @@ Der [Folgeversuch auf zwei weiteren lokalen Bildern](https://github.com/Nibbels/
 | Ohne Vorlauf | 58,46 mm/s | 59,74 mm/s | 377.030 Takte |
 | Mit Vorlauf | 69,08 mm/s | 70,91 mm/s | 377.464 Takte |
 
-Bei der Variante ohne Vorlauf fällt mit 275 ms Sendepause das Minimum der Pufferbelegung von zwei Einträgen auf einen. Auch ohne Pause schwankt das Tempo auf kurzen Linien stärker. Der reguläre IRQ-Prüfer erwartet am Y-Einstieg noch die alte Befehlsfolge. Eine getrennte Prüfung ordnet beide neuen Zweige zu und lässt alle Pfade im Graphen. Die schnellere Rechnung bleibt ein Kandidat. Eine Übernahme erfordert die reguläre Prüfung und eine Bewertung unter wechselndem Nachschub.
+Bei der Variante ohne Vorlauf fällt mit 275 ms Sendepause das Minimum der Pufferbelegung von zwei Einträgen auf einen. Auch ohne Pause schwankt das Tempo auf kurzen Linien stärker. Der damalige IRQ-Prüfer konnte den veränderten Y-Einstieg nicht zuordnen. Diese Lücke ist inzwischen geschlossen. Die Streuung bei wechselndem Nachschub bleibt offen.
+
+## Prüfung der Y-Verzweigung
+
+Der [reguläre Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/22defc3618ba3445c4eafe324529fe8e9aa73f17/tools/task0034/timer1_path_budget.py) erkennt jetzt beide Y-Einstiege. Er prüft die Verzweigung nach dem Y-Bit, den Sprung zum Z-Test, den Nenner mit allen vier Bytes und den Weg zum Schrittpin. In der verkürzten Variante umfasst die Markierung auch die Unterscheidung der führenden Achse. Die Zeitrechnung behält alle Pfade bei. Die Markierung belegt die Zuordnung der Arbeit, die tatsächlichen Schritte prüfen eigene Hostläufe.
+
+Auf den vier bisherigen Bildern sind die Timer1-Berichte unverändert. Die [Inventur auf vier lokalen Varianten](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_lead.md#reguläre-irq-prüfung) besteht ebenfalls. Im [regulären Bewegungstest](https://github.com/Nibbels/Repetier-Firmware/blob/22defc3618ba3445c4eafe324529fe8e9aa73f17/tools/task0032/current-direct-energy-cases.inc) werden jetzt pro Board 17.152 XY-Linien mit 732.160 Schritten und 56 Brems- und Wiederanläufe überprüft. Der [Advance-Test](https://github.com/Nibbels/Repetier-Firmware/blob/22defc3618ba3445c4eafe324529fe8e9aa73f17/tools/task0032/advance-potential-replay.py) unterscheidet vier Abläufe mit identischem Ziel und einem zwischendurch gebuchten Grundschritt.
+
+## Advance und Nachschub
+
+Eine [frühe Rückkehr beim gleichen ganzzahligen Vorlauf](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_lead.md) spart 22 Takte pro Schritt auf der langen Geraden. Zusammen mit vereinfachtem XY sinkt die Eigenzeit von Timer1 auf 12.026.052 Takte. Für 10.190 Abstände mit jeweils 1.072 Takten fehlen damit 1.102.372 Takte allein für Timer1. Gegenüber der XY-Variante steigt die Zeit außerhalb aller Interrupts um 222.578 Takte. Die Geschwindigkeit bleibt gerundet bei 59,74 mm/s.
+
+Die [Zeitfolge der kurzen Linien](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_primary_phase.md) zeigt sieben Veröffentlichungen während der langen ersten Bewegung. N37 bis N44 bringen 213 weitere X-Schritte. Die Belegung steigt dabei von 22 auf 29. Der [Versuch mit begrenztem Abfall der Schätzung](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_growth.md) greift einmal bei N44 ein und verhindert den zusätzlichen E-Rückschritt nahe N45 auf der vereinfachten XY-Variante. Ohne Sendepause steigt die Streuung der Geschwindigkeit gegenüber der Referenz von 11,96 auf 14,50 Prozent. Bei 275 ms Pause bleibt nur ein Eintrag im Puffer. Eine andere [Regel bei geringem Vorrat](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_slow.md) vermindert die Leerläufe in 388 von 936 Fällen, erhöht sie aber in vier Fällen. 744 Fahrten dauern länger, im Extremfall um 81,84 Prozent.
+
+Der [Abgleich der zwölf E-Verläufe](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_feed_debt.md) verbindet die 896 Grundschritte mit den Änderungen des Vorlaufs, dem offenen Auftrag, der Richtung, den beiden Flanken jedes Pulses und dem Abbau vor M114. Je Bild wurden 256 G1 ohne Sendepause und mit 275 ms Pause vor N238 geprüft. In allen zwölf Abläufen stimmen die Nettoschritte. Bei der Referenz bleiben höchstens zwei Schritte in jeder Richtung offen. Die Kombination aus XY und Advance erreicht bei 275 ms Pause drei in jeder Richtung. Zehn Verfälschungen pro Ablauf werden erkannt. Die Vorlaufwerte sind beobachtete Eingänge dieser Auswertung.
+
+## Gemeinsame Zeitfenster
+
+Für die [sechs vollständigen Eingaben auf #2995](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_joint_cpu.md) wurden die Zeiten aller sechs Interruptdienste zwischen N15 und M114 gemeinsam nachgerechnet. Verschachtelte Aufrufe zählen einmal. Die Suche an den Intervallgrenzen und die getrennte Prüfung jedes einzelnen Takts liefern über 789.441.056 Fenster dieselben kleinsten Restzeiten.
+
+| Fenster in Takten | Verbleibend außerhalb aller Interrupts |
+|---:|---:|
+| 640 | 0 |
+| 4.096 | 0 |
+| 16.384 | 247 |
+| 160.000 | 6.775 |
+
+Im knappsten 16.384-Takte-Fenster laufen 17 RX-Dienste. Die längste zusammenhängende Folge in Interrupts dauert 6.412 Takte und enthält zehn RX-Dienste. In allen sechs vollständigen Abläufen bleibt die Zeit vom Überlauf bis zur Quittierung bei höchstens 1.013 Takten. Es gehen keine ADC-Wandlungen verloren. Die Restzeiten schließen alle Aufgaben des Hauptprogramms ein. Sie belegen für diese Eingaben weder ein garantiertes Zeitbudget des Planers noch eine Obergrenze für beliebige Eingangsfolgen.
+
+Die [Messung an allen Befehlsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/0d9d043aad1b4f680fbbfc444c8c8fc1c75b95a8/research/task0032-ports/solo_joint_admit.md) erfasst ab der Hauptschleife sechs unveränderte Verläufe. Der größte Abstand zwischen zwei Gelegenheiten zur Interruptannahme beträgt 703 Takte. Darin liegen 488 Takte Timer0 COMPB, 213 Takte fortgesetzter Timer1 und zwei Takte im Hauptprogramm. Die Priorität weiterer Quellen und die Zeit bis zur tatsächlichen Registerlesung sind bei der UART getrennt zu berücksichtigen. Das höchste beobachtete RX-Alter beträgt 1.054 Takte. Bei den vier festen Pausen stimmt die Differenz zur Zahl der bisherigen RX-Gelegenheiten exakt mit der Zahl der höher priorisierten Auswahlen überein.
+
+## Bestätigung der Builds
+
+Alle drei Push-Prüfungen auf [22defc36](https://github.com/Nibbels/Repetier-Firmware/commit/22defc3618ba3445c4eafe324529fe8e9aa73f17) sind grün. Geändert wurden zwei Hosttests und der Prüfer für Timer1. [Simulation #1953](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912562) bestand mit [161296579371](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912562/job/161296579371) und [161296580107](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912562/job/161296580107). Übersprungene historische Zusatzjobs sind nicht als ausgeführt gezählt.
+
+| Lauf | Artefakt | Byte | SHA-256 |
+|---|---|---:|---|
+| [Arduino #2997](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912577/job/161296578660) | [17997638792](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912577/artifacts/17997638792) | 90.703.143 | `47ad5c08122c866c3744d55097444b50421ae90fbbb17a026231f45fafe94aa6` |
+| [Native #1433](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912556/job/161296578254) | [17998104001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52161912556/artifacts/17998104001) | 31.461.018 | `623b472ddb69950ab0dc4dacf5f2fcca96f46da36d6cdf79649624a791e03429` |
+
+Beide ZIPs wurden nach dem Download auf Größe, SHA-256, CRC und doppelte Namen geprüft. Alle 20 Dateien der Arduino-Bildlisten und alle zwölf der nativen Listen sind mit [#2996 und #1432](Task0032-m400.md#bestätigung-des-prüferstands) bytegleich. Die dort aufgeführten Einzelwerte für ELF und HEX gelten weiter. Die Prüfsummen der jeweiligen Map-Dateien wurden gegen ihre eigenen Berichte verifiziert. Beim Inhaltsvergleich der Maps und Listings sind nur wechselnde temporäre Buildpfade und die Zufallsnamen der LTO-Objekte vereinheitlicht. Symbole, Wiederherstellung und Speicherwerte stimmen je Bauweg überein.
+
+Die vollständigen Timer1-Ergebnisse stimmen mit #2996 überein. Das umfasst 38.401 Zustände auf RF1000, jeweils 39.948 auf RF2000 und RF2000v2 und 38.254 auf RF2000-X44. Die vier Protokolle enthalten die neuen XY- und Bremsprüfungen. Auch die vier Fälle mit wiederholtem Advance-Ziel sind im Archiv bestätigt.
+
+### Strenge Nachprüfung
+
+Mit dem Quellstand `22defc36` und den beiden Download-ZIPs die [beiden Prüfkommandos](Task0032-m400.md#strenge-wiederholung-auf-den-fertigen-zips) erneut ausführen. `A` und `N` bezeichnen die beiden Dateien, `AH` und `NH` die Prüfsummen aus der Tabelle.
+
+```sh
+set -eu
+source_commit=22defc3618ba3445c4eafe324529fe8e9aa73f17
+python3 -B tools/task0034/global-a73-evidence.py "$A" "$AH" "$source_commit" --linked --require-p0-proof
+python3 -B tools/task0039-compare-builds.py "$A" "$AH" "$N" "$NH"
+```
+
+Die strenge P0-Wiederholung ergibt 48 bestandene Softwareprüfungen und 366 abgewiesene Gegenproben. SHA-256 des neu erzeugten Berichts ist `60c77500ce790da9904a0010de4f6e87a485069b3c41f8df7667b603cb6905f7`. Bis auf den Bezug des Feldes `archiveSha256` auf das fertige statt des vorläufigen ZIPs stimmt er mit dem eingebetteten Bericht überein. Der native Vergleich ergibt `88c9d460a05be938c3539d1f60edfeb2ae5dd896cbb7935e7bd459e65f4280aa`. Alle Abweichungen von 562, 548, 621 und 530 Bytes sind aufgelöst. Die Startberichte stimmen je Board überein. Sechs Gegenproben bestanden. Die längerfristig aufbewahrten Eingaben bleiben #2995 und #1431. Die erneute Prüfung mit den Werkzeugen aus `22defc36` und den [Hashwerten des archivierten Paars](Task0032-m400.md#task0039-und-reproduzierbare-eingaben) besteht ebenfalls. Für diese Wiederholung ist `source_commit=1b16d0320fe91624862b47eaf07987b5c74c0f00`. Die Berichte ergeben `de6a3758197e54d42b0a0f630108ae84e94bfcf614f09521e648c4879cd5dd16` für P0 und `fc8d932b69803e2fcefd2f87167d14bcf59a5aa68a5b14e88079e40e5740033b` für den Vergleich. Die Bestätigung gilt für die geprüften Softwarekriterien. Ein gemeinsamer Nachweis der endgültigen Druckleistung und die Hardwareprüfung stehen aus.
 
 ## Folgerung für den Abschluss
 
-Der nächste Entwurf muss die Rechenarbeit pro X-Schritt im Timer1-Pfad senken und die Auswirkung auch auf kurzen Linien prüfen. Die Fristen und die regulären Prüfer bleiben unverändert. [H1 bis H4](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) bleiben offen. Vor einer Übernahme fehlen eine tragfähige Ausführungs- und Nachschubregel, der gemeinsame Zeitnachweis, die unabhängige Prüfung des endgültigen Builds und der kombinierte Abschluss mit [Task0039](Task0039.md).
+Der bisherige einzelne Schritt bleibt die Referenz. Die kürzere Rechnung reicht für das untersuchte 98-mm/s-Profil nicht aus. Vor der Übernahme einer geänderten Taktung muss der Vergleich auch die unterbrochene Folge, die E-Wartezeit und den verbleibenden Anteil des Hauptprogramms einschließen. [H1 bis H4](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) bleiben offen. Es fehlen eine tragfähige Ausführungs- und Nachschubregel, der allgemeine gemeinsame Zeitnachweis, die unabhängige Prüfung des endgültigen Builds und der kombinierte Abschluss mit [Task0039](Task0039.md).
