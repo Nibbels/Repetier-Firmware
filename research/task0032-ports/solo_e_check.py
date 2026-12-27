@@ -62,6 +62,12 @@ def transition(events, x):
 
 
 def replay(d, log, timing):
+    assert len(d['commands'])==266
+    result,events,x=replay_owner(d,log,timing,path=geometry,amount=896,segments=256)
+    return dict(result,transition=transition(events,x),ms=d['ms'])
+
+
+def replay_owner(d, log, timing, *, path, amount, segments):
     # Inputs are T1 base clocks and lead *arguments*, the foreground
     # drain entries and the selected COMPA invocation intervals. Predict
     # the whole linked transaction stream, including retained compares.
@@ -73,9 +79,9 @@ def replay(d, log, timing):
     for stream in (writes,entries,d['controls']):
         assert all(r[0]<s[0] for r,s in zip(stream,stream[1:]))
     bases = [t for t,pc,*_ in writes if pc==0x2d454]
-    x = geometry(d,bases)
+    x = path(d,bases)
     drains = [t for t,pc,*_ in entries if pc==0x2eeb0]
-    assert drains and d['commands'][263]<d['depths'][-1][0]<drains[0]<=drains[-1]<d['commands'][264]
+    assert drains and d['commands'][-3]<d['depths'][-1][0]<drains[0]<=drains[-1]<d['commands'][-2]
     leads = [(t,arg) for t,pc,arg,i,k in entries if pc==0x2ee78 and k==17]
     timer = d['rows']['17']
     starts = [a for _,a,b in timer]
@@ -86,7 +92,7 @@ def replay(d, log, timing):
     visits = {t1(t) for t,v in leads}
     assert len(visits)==len(leads) and {t1(t) for t in x}<=visits
     rows = d['rows']['21']
-    assert begin<rows[0][1] and rows[-1][-1]<d['commands'][264]
+    assert begin<rows[0][1] and rows[-1][-1]<d['commands'][-2]
     todo = ([(t,'base',1) for t in bases]+[(t,'lead',v) for t,v in leads]+
             [(t,'drain',0) for t in drains]+[(a,'compare',(due,b)) for due,a,b in rows])
     todo.sort()
@@ -222,7 +228,7 @@ def replay(d, log, timing):
         else:
             assert not inhibit
             actual.append(row)
-    assert resets==256 and relax==0 and motor==-1
+    assert resets==segments and relax==0 and motor==-1
     assert len(expected)==len(actual),(len(expected),len(actual))
     for a,b in zip(expected,actual,strict=True):
         assert a==b,(a,b)
@@ -230,7 +236,7 @@ def replay(d, log, timing):
     assert stop>d['commands'][-1]
     assert [final,comp,mask,target,port&0x54]==['00000000002400000000000000ff000100','00'*8,5,ocr,4]
     assert all(a[0]<b[0] for a,b in zip(events,events[1:]))
-    result = ledger(events,drains[0],timing,x)
+    result = ledger(events,drains[0],timing,x,amount=amount)
     steps = [t for t,k,x in events if k=='step']
     dirs = [t for t,k,x in events if k=='dir']
     setup = min(steps[bisect_right(steps,t)]-t for t in dirs)
@@ -238,12 +244,12 @@ def replay(d, log, timing):
     spacing = min(b-a for a,b in zip(steps,steps[1:]))
     assert setup>=40*64 and spacing>=36*64 and hold>=36*64
     assert steps[-1]<=drains[0]+result['bound']['drainToLast']
-    return dict(result,transition=transition(events,x),ms=d['ms'],firstBase=bases[0],secondBase=bases[1],firstRise=steps[0],
+    return dict(result,firstBase=bases[0],secondBase=bases[1],firstRise=steps[0],
                 directions=dirs,spacing=spacing,setup=setup,holdFromRise=hold,
                 compares=len(rows),arms=arms,retained=retained,leadCalls=len(leads),
                 maxResponse=max(b-f for f,a,b in rows),
-                m400Wire=d['packets'][-3],m400=d['commands'][263],lastX=x[-1],retire=d['depths'][-1][0],drains=drains,status=status,
-                lastE=steps[-1],lastOwner=rows[-1][-1],m114=d['commands'][264])
+                m400Wire=d['packets'][-3],m400=d['commands'][-3],lastX=x[-1],retire=d['depths'][-1][0],drains=drains,status=status,
+                lastE=steps[-1],lastOwner=rows[-1][-1],m114=d['commands'][-2]),events,x
 
 
 def negatives(d, log, timing):

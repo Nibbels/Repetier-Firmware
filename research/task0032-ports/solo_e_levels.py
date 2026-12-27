@@ -158,7 +158,7 @@ def deadlines(updates, drain_at, timing):
     return bound,expiry,reach,residual
 
 
-def ledger(events,drain_at,timing,x_rises):
+def ledger(events,drain_at,timing,x_rises,*,amount=896):
     """Events are (clock, kind, delta). Direction changes use kind DIR."""
     g=m=b=0
     updates=[]
@@ -223,7 +223,7 @@ def ledger(events,drain_at,timing,x_rises):
             stallsince=None
         if held and stallsince is None:
             stallsince=(t,s)
-    assert not levels and not stallsince and not on and b==g==m==896
+    assert not levels and not stallsince and not on and b==g==m==amount
     bound,expiry,reach,residual=deadlines(updates,drain_at,timing)
     assert (before_drain or (g-m,motor)) in residual
     assert all(state in possible for state,possible in zip(states,reach,strict=True))
