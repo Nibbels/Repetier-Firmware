@@ -44,6 +44,25 @@ Für die im [Dienstnachweis](https://github.com/Nibbels/Repetier-Firmware/blob/2
 
 [Arduino #2993](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52095504904) scheiterte an vier Quelltests. [Native #1429](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52095504986) brach deshalb den Vergleich ab. [Simulation #1949](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52095504980) bestand. Die [Testkorrektur 92c853c8](https://github.com/Nibbels/Repetier-Firmware/commit/92c853c816a87ebafe1fb12def40e025cdf3eb31) unterscheidet die zwei gleich langen Öffnungen über ihre Lage, prüft den unveränderten E-Nachtest und bindet die geprüften Quellausschnitte neu. Alle vier Tests bestanden lokal. Sechs Veränderungen der Öffnungslängen wurden verworfen. Keine weiteren Änderungen am Firmwarecode.
 
+## Reguläre CI am 27. Dezember
+
+Für den [Push 92c853c8](https://github.com/Nibbels/Repetier-Firmware/commit/92c853c816a87ebafe1fb12def40e025cdf3eb31) auf `ai-firmware-review` bestanden die drei regulären Workflows. Es gab keinen separaten Test-Merge. Die nachfolgenden reinen Dokumentationsänderungen liegen außerhalb der Buildpfade. Die Standardmatrix blieb unverändert. Die ergänzenden Ergebnisse hier gelten nur für das Solo-Profil.
+
+| Lauf | Auftrag | Ergebnis |
+|---|---|---|
+| [Arduino #2994](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52096765307/job/161088117234) | 161088117234 | Host-, Wiederherstellungs- und AVR-Tests bestanden |
+| [Native #1430](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52096765271/job/161088117063) | 161088117063 | Standardvergleich mit dem Arduino-Lauf bestanden |
+| [Simulation #1950](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52096765243) | 161088117437 und 161088117995 | Archivierte Kosten und aktuelle Vergleichsuhr bestanden. Die optionalen Aufträge liefen nicht. |
+
+### Getrennte Nachweise für den Solo-Link
+
+Die folgenden Vorabprüfungen binden das Arduino-Programm vom 27. Dezember über die ELF-Prüfsumme `044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0`. Die Zeitrechnung wurde zunächst am gleich verknüpften lokalen Programm mit M115 vom Vortag ausgeführt.
+
+- [Start und EEPROM](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/three-opening.md#motorfreigaben-und-abgebrochene-speicherung). Im Modell werden X, Y und Z vor dem ersten internen EEPROM-Zugriff mit korrektem Ausgangspegel initialisiert. 331 Schreibvorgänge am leeren Speicher, kein weiterer beim Neustart. Alle 19 unterbrochenen Bytefolgen hielten die Ausgänge gesperrt. X44 Auto war erst nach vollständiger Speicherung aktiv. Die Bedienung nach Reparatur wurde an einem Punkt wiederholt.
+- [C27/C28 und Rampen](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/math27.md). Alle 65.536 Quotientenfälle im AVR-Interpreter, 2.147.483.648 Wurzelfälle in der Hostübersetzung, 3.842 Randwertvergleiche und 8.188 direkte Wurzelproben bestanden. Die sieben Rampenpaare kosten pro Richtung über 8.884 Schritte 572.167 Periodentakte und 1.517.929 Wurzeltakte. Die gemeinsame Spitze der beiden Helfer beträgt 956 Takte aufwärts und 944 abwärts. Zeit für Aufrufer, Timerübergaben und Unterbrechungen ist separat zu berücksichtigen.
+- [Timer0 mit Z-Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/three-opening.md#zeitgrenzen-mit-den-drei-frühen-öffnungen). Die berechnete Grenze vom Überlauf bis zur Bestätigung sinkt bei festem I zwischen 18 und 254 von 14.991 auf 13.809 Takte und ab 255 von 13.872 auf 11.103 Takte. Für die PWM-Neuprogrammierung sind es höchstens 3.817 bzw. 3.543 Takte. Diese Ergebnisse setzen die dort angegebenen Bewegungs- und Wartepfade sowie korrekt bediente Vorgänger voraus.
+- [UART mit ADC und Tastenscan](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/three-opening.md#empfang-mit-adc-tasten-und-z-korrektur). Bei frischem Timer1 und spätem COMPA gilt für die erste Lesung ab Beginn der beschriebenen Heizfreigabesperre bei Byteabschluss eine Grenze von 1.277 Takten. Im zweiten eingeschränkten Vordergrundfall sind es 1.279. Die Preisgrenze ist damit auf einen Takt genau relevant. Die Auswertung aller erlaubten Reihenfolgen bestätigt beide Grenzen. Sie setzen unter anderem die ausgewiesenen Vorbelastungen und das Ausbleiben weiterer Konkurrenten voraus. Die 247 Takte aus den gezielten Pakettests beschreiben andere Fälle.
+
 ## Verbleibende Bedingungen
 
 Die [gemeinsamen Abschlussbedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) gelten weiter. Dazu gehören die durchgehende E-Bedienung, der zulässige Ankunftsbereich bei wechselndem Nachschub, der Übergang vom Start zur referenzierten Bewegung mit gültigem Mesh, Wiederanlauf sowie die endgültige Bindung der P0-, Ressourcen- und Vergleichsprüfungen. Diese Versuche waren rein softwarebasiert. Weder der reale Drucker noch der Repetier-Server waren angeschlossen.
