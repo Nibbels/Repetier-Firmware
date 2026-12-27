@@ -19,7 +19,7 @@ Der [Ausgabetest](solo_advance_cache_host.py) verwendet den tatsächlichen Code 
 
 ## Wiederholung
 
-`CURRENT` steht für den Quellstand `1b16d032`, `CHECKER` für `22defc36`, `R` für dieses Prüfverzeichnis und `g` für das Verzeichnis der beiden vorbereiteten lokalen Bilder. Die Ausgabeverzeichnisse des regulären Prüfers müssen neu sein.
+`CURRENT` steht für den Quellstand `1b16d032`, `CHECKER` für `22defc36`, `R` für dieses Prüfverzeichnis und `g` für das Verzeichnis der vier vorbereiteten lokalen Bilder. Die Ausgabeverzeichnisse des regulären Prüfers müssen neu sein.
 
 ```sh
 set -eu
