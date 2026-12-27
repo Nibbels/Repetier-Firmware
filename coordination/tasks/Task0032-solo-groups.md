@@ -1,6 +1,6 @@
 # Task0032/0039 · Schritttakt und Nachschub auf RF2000-X44
 
-**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt nach dem Vergleich der acht Bilder unverändert.** Für die weitere Arbeit bleibt der einzelne physische Schritt die Referenz. Ein früherer Termin hilft bei langen Geraden, kostet auf kurzen Linien aber Zeit und Laufruhe. Mehrere Schritte im selben Aufruf erhöhen hier die Belastung von Timer1. Drei lokale Versuchsfahrten enden mit einer thermischen Fehlermeldung. Der Druckertest bleibt zurückgestellt.
+**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Für weitere Vergleiche bleibt der einzelne physische Schritt die Referenz. Die vereinfachte XY-Rechnung spart messbar Prozessorzeit. Ein früherer Termin hilft bei langen Geraden, kostet auf kurzen Linien aber Zeit und Laufruhe. Mehrere Schritte im selben Aufruf erhöhen hier die Belastung von Timer1. Drei lokale Versuchsfahrten enden mit einer thermischen Fehlermeldung. Der Druckertest bleibt zurückgestellt.
 
 Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 sind identisch. Alle Versuche verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
 
@@ -38,6 +38,17 @@ Vier [Änderungen an Start und Erholung](https://github.com/Nibbels/Repetier-Fir
 Auf #2995 beträgt bei den [drei 20-mm-Rampen](https://github.com/Nibbels/Repetier-Firmware/blob/fa539c91ce196c3814ab9b2e6057655d36e2de04/research/task0032-ports/solo_ramp_guard.md) das höchste Alter eines zulässigen ersten N20-Bytes bis zum Registerlesen 1.130 Takte. Über 18.950.222 mögliche Zeitlagen bleiben mindestens 150 Takte bis zur strikten Grenze von 1.280. Bei beiden E-Fahrten überlappen in jeweils 155 Fällen drei Dienste. Die 30 Bytes von N20 bis N22 wurden jeweils am Maximum nachgespielt. Die 1.054 Takte [vor N238](Task0032-solo-windows.md) gelten weiter nur im dort definierten Fenster.
 
 Die [eigenen Berechnungen für 1b und 2b](https://github.com/Nibbels/Repetier-Firmware/blob/ec5fa68a368f9d22013d400d3f838ecca83ad6bc/research/task0032-ports/solo_group_rx.md) ergeben für die jeweiligen drei Rampen maximal 1.065 und 1.119 Takte. Diese Ergebnisse lassen sich weder auf andere Programme noch auf beliebige Paketfolgen übertragen.
+
+## Vereinfachte XY-Rechnung
+
+Der [Folgeversuch auf zwei weiteren lokalen Bildern](https://github.com/Nibbels/Repetier-Firmware/blob/856f166d52be8572f40dccd66df1f95a4a7506c5/research/task0032-ports/solo_primary.md) spart auf der führenden X- oder Y-Achse die Aktualisierung eines konstanten Bresenham-Fehlers. Die Schrittfreigabe bleibt erhalten. Je Hostprofil bestehen 17.152 XY-Bewegungen mit 732.160 Schritten und 28 gespiegelte Bremsfälle. Die folgenden Zeiten gelten nur für das verknüpfte RF2000-X44 im Simulator.
+
+| 80 mm mit E, mittlere 10.190 Abstände | Bisher | Vereinfachtes XY | Ersparnis in Timer1 |
+|---|---:|---:|---:|
+| Ohne Vorlauf | 58,46 mm/s | 59,74 mm/s | 377.030 Takte |
+| Mit Vorlauf | 69,08 mm/s | 70,91 mm/s | 377.464 Takte |
+
+Bei der Variante ohne Vorlauf fällt mit 275 ms Sendepause das Minimum der Pufferbelegung von zwei Einträgen auf einen. Auch ohne Pause schwankt das Tempo auf kurzen Linien stärker. Der reguläre IRQ-Prüfer erwartet am Y-Einstieg noch die alte Befehlsfolge. Eine getrennte Prüfung ordnet beide neuen Zweige zu und lässt alle Pfade im Graphen. Die schnellere Rechnung bleibt ein Kandidat. Eine Übernahme erfordert die reguläre Prüfung und eine Bewertung unter wechselndem Nachschub.
 
 ## Folgerung für den Abschluss
 
