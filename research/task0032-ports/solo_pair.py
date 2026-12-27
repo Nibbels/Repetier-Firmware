@@ -37,42 +37,42 @@ FAN, RETRY, LOW_MUX, RAIL, FIRST_LIVE = 256, 512, 1024, 2048, 4096
 KEYS = adc_phase.OUTSIDE
 
 
-def linked(ins, cost, target):
+def linked(ins, cost, target, compa, overflow):
     """Enumerate both arms, including infeasible combinations, except
     the fixed eight-pass pulse delay. No nested interrupt in either ISR.
     """
     from pwm_sample_state import edge_cycles, SKIP, operands
 
-    assert ins[0x8806][1] == "ldi" and operands(ins[0x8806][2]) == ("r18", "0x08")
-    assert ins[0x8808][1:] == ("dec", "r18") and ins[0x880a][1] == "brne"
-    assert target(ins[0x880a][2]) == 0x8808
-    assert ins[0x86b8][1] == "breq" and target(ins[0x86b8][2]) == 0x86d4
-    assert ins[0x8800][1] == "sbi" and operands(ins[0x8800][2]) == ("0x02", "4")
+    assert ins[compa + 0x17e][1] == "ldi" and operands(ins[compa + 0x17e][2]) == ("r18", "0x08")
+    assert ins[compa + 0x180][1:] == ("dec", "r18") and ins[compa + 0x182][1] == "brne"
+    assert target(ins[compa + 0x182][2]) == compa + 0x180
+    assert ins[compa + 0x30][1] == "breq" and target(ins[compa + 0x30][2]) == compa + 0x4c
+    assert ins[compa + 0x178][1] == "sbi" and operands(ins[compa + 0x178][2]) == ("0x02", "4")
     # Interval read in the already closed pulse path, immediately compared
-    # to 255 before the chunk split. A valid I=36 cannot reach 0x8850.
+    # to 255 before the chunk split. A valid I=36 cannot reach compa + 0x1c8.
     for i in range(4):
-        op, args = ins[0x8810+4*i][1:]
+        op, args = ins[compa + 0x188 + 4*i][1:]
         assert op == "lds" and operands(args) == (f"r{20+i}", f"0x{0xa3a+i:04x}")
-        assert ins[0x8846+2*i][1] == ("cpc" if i else "cpi")
-        assert operands(ins[0x8846+2*i][2]) == (f"r{20+i}", "r1" if i else "0xff")
-    assert ins[0x884e][1] == "brcs" and target(ins[0x884e][2]) == 0x8858
+        assert ins[compa + 0x1be + 2*i][1] == ("cpc" if i else "cpi")
+        assert operands(ins[compa + 0x1be + 2*i][2]) == (f"r{20+i}", "r1" if i else "0xff")
+    assert ins[compa + 0x1c6][1] == "brcs" and target(ins[compa + 0x1c6][2]) == compa + 0x1d0
     # Remainder increases by 3. BRCC selects the correction arm for
     # old fractions 122..124, subtracting 125 modulo 256 via +134.
-    assert operands(ins[0x251f2][2]) == ("r19", "0x04a8")
-    assert operands(ins[0x251f6][2]) == ("r18", "0x03")
-    assert ins[0x251f8][1:] == ("add", "r18, r19")
-    assert operands(ins[0x251fa][2]) == ("r18", "0x7d")
-    assert ins[0x251fc][1] == "brcc" and target(ins[0x251fc][2]) == 0x2522e
-    assert operands(ins[0x2522e][2]) == ("r18", "0x86")
-    assert ins[0x25230][1:] == ("add", "r18, r19")
-    assert operands(ins[0x25204][2]) == ("0x04a8", "r18")
+    assert operands(ins[overflow + 0x26][2]) == ("r19", "0x04a8")
+    assert operands(ins[overflow + 0x2a][2]) == ("r18", "0x03")
+    assert ins[overflow + 0x2c][1:] == ("add", "r18, r19")
+    assert operands(ins[overflow + 0x2e][2]) == ("r18", "0x7d")
+    assert ins[overflow + 0x30][1] == "brcc" and target(ins[overflow + 0x30][2]) == overflow + 0x62
+    assert operands(ins[overflow + 0x62][2]) == ("r18", "0x86")
+    assert ins[overflow + 0x64][1:] == ("add", "r18, r19")
+    assert operands(ins[overflow + 0x38][2]) == ("0x04a8", "r18")
     # The normal empty pending-step branch disables further A service.
-    assert ins[0x87dc][1] == "sbiw" and operands(ins[0x87dc][2]) == ("r24", "0x00")
-    assert ins[0x87de][1] == "brne" and target(ins[0x87de][2]) == 0x87e2
-    assert ins[0x87e0][1] == "rjmp" and target(ins[0x87e0][2]) == 0x88ae
-    assert ins[0x88b2][1] == "andi" and operands(ins[0x88b2][2]) == ("r24", "0xfd")
-    assert ins[0x88b4][1] == "sts" and operands(ins[0x88b4][2]) == ("0x006e", "r24")
-    marks = {0x86ba: 1, 0x8800: 2, 0x8850: 4, 0x2522e: 8, 0x87e0: 16}
+    assert ins[compa + 0x154][1] == "sbiw" and operands(ins[compa + 0x154][2]) == ("r24", "0x00")
+    assert ins[compa + 0x156][1] == "brne" and target(ins[compa + 0x156][2]) == compa + 0x15a
+    assert ins[compa + 0x158][1] == "rjmp" and target(ins[compa + 0x158][2]) == compa + 0x226
+    assert ins[compa + 0x22a][1] == "andi" and operands(ins[compa + 0x22a][2]) == ("r24", "0xfd")
+    assert ins[compa + 0x22c][1] == "sts" and operands(ins[compa + 0x22c][2]) == ("0x006e", "r24")
+    marks = {compa + 0x32: 1, compa + 0x178: 2, compa + 0x1c8: 4, overflow + 0x62: 8, compa + 0x158: 16}
 
     @cache
     def path(pc, count=8):
@@ -84,7 +84,7 @@ def linked(ins, cost, target):
             choices = (target(args),)
         elif op.startswith("br"):
             choices = (follow, target(args))
-            if pc == 0x880a:
+            if pc == compa + 0x182:
                 count -= 1
                 choices = (choices[count > 0],)
         elif op in SKIP:
@@ -103,17 +103,18 @@ def linked(ins, cost, target):
     def times(pc):
         return {m: t + rx_chain.ENTRY for m, t in path(pc).items()}
 
-    a, o = times(0x8688), times(0x251cc)
+    a, o = times(compa), times(overflow)
     assert a == {1: 202, 3: 247, 7: 250, 0: 188, 2: 233, 6: 236, 16: 147, 17: 161}
     assert o == {0: 82, 8: 87}
     print("PAIR_A_O", a, o, "releaseProof=False", flush=True)
 
 
-def classes(z, tools, observer, q):
+def classes(z, tools, observer, q, *, shift=0, overflow=0x251cc, returns=None):
     """Keep the original event proof, then separate X24 and retry from
     the other released-key exclusions. Price only full RETI paths.
     """
     from pwm_sample_state import operands
+    compa, compb, sync = 0x8688 + shift, 0x8c4e + shift, 0x7efa + shift
     compare = tools / "task0039-compare-builds.py"
     verify(compare, TOOL_SHA)
     flash = runpy.run_path(str(compare))["decode_hex"](z.read(BOARD+"/build/Repetier.ino.hex"))
@@ -134,7 +135,8 @@ def classes(z, tools, observer, q):
         source = z.read(base+name).decode()
         assert all(m in source for m in markers)
     symbols = z.read(BOARD+"/symbols.txt").decode()
-    for tag in ("00008688 00000232 T __vector_21", "000251cc 0000006e T __vector_23",
+    for tag in (f"{compa:08x} 00000232 T __vector_21", f"{overflow:08x} 0000006e T __vector_23",
+                f"{compb:08x} 0000054c T __vector_22",
                 "008004a8 00000001 b (anonymous namespace)::remainder", "00001a37 00000003 T "):
         assert tag in symbols
     assert any(line.startswith("00001a37 00000003 T ") and "temperatureAdcChannels" in line
@@ -146,43 +148,43 @@ def classes(z, tools, observer, q):
 
     def visit(analyze, *args):
         def observe(z, board, g, root, ins, cost, target, report, *, stream, profile):
-            linked(ins, cost, target)
-            for pc, op, args in ((0x8ca4, "in", ("r24", "0x28")),
-                                 (0x8ca6, "subi", ("r24", "0xc0")),
-                                 (0x8ca8, "out", ("0x28", "r24")),
-                                 (0x8d42, "subi", ("r24", "0xfe")),
-                                 (0x8f02, "sbrs", ("r24", "2"))):
+            linked(ins, cost, target, compa, overflow)
+            for pc, op, args in ((compb + 0x56, "in", ("r24", "0x28")),
+                                 (compb + 0x58, "subi", ("r24", "0xc0")),
+                                 (compb + 0x5a, "out", ("0x28", "r24")),
+                                 (compb + 0xf4, "subi", ("r24", "0xfe")),
+                                 (compb + 0x2b4, "sbrs", ("r24", "2"))):
                 assert ins[pc][1] == op and operands(ins[pc][2]) == args
             # Next ADC index is in 0..2 by the valid-owner assumption.
             # LPM from 0x1a37+index always loads a byte with bit 3 set.
-            assert operands(ins[0x8ed2][2]) == ("r30", "0xc9")
-            assert operands(ins[0x8ed4][2]) == ("r31", "0xe5")
-            assert ins[0x8ed6][1:] == ("lpm", "r30, Z")
-            assert ins[0x8edc][1:] == ("sbrs", "r30, 3")
-            assert ins[0x8ede][1] == "rjmp" and ins[0x8ee0][1] == "ori"
+            assert operands(ins[compb + 0x284][2]) == ("r30", "0xc9")
+            assert operands(ins[compb + 0x286][2]) == ("r31", "0xe5")
+            assert ins[compb + 0x288][1:] == ("lpm", "r30, Z")
+            assert ins[compb + 0x28e][1:] == ("sbrs", "r30, 3")
+            assert ins[compb + 0x290][1] == "rjmp" and ins[compb + 0x292][1] == "ori"
 
             # ADC rail test: unsigned(raw - 1) < 4091 branches past
-            # 0x8e30. Do not remove the rail arm from the base table.
-            assert ins[0x8e24][1:] == ("movw", "r18, r14")
-            assert operands(ins[0x8e26][2]) == ("r18", "0x01")
-            assert ins[0x8e28][1:] == ("sbc", "r19, r1")
-            assert operands(ins[0x8e2a][2]) == ("r18", "0xfb")
-            assert operands(ins[0x8e2c][2]) == ("r19", "0x0f")
-            assert ins[0x8e2e][1] == "brcs" and target(ins[0x8e2e][2]) == 0x8e36
+            # compb + 0x1e2. Do not remove the rail arm from the base table.
+            assert ins[compb + 0x1d6][1:] == ("movw", "r18, r14")
+            assert operands(ins[compb + 0x1d8][2]) == ("r18", "0x01")
+            assert ins[compb + 0x1da][1:] == ("sbc", "r19, r1")
+            assert operands(ins[compb + 0x1dc][2]) == ("r18", "0xfb")
+            assert operands(ins[compb + 0x1de][2]) == ("r19", "0x0f")
+            assert ins[compb + 0x1e0][1] == "brcs" and target(ins[compb + 0x1e0][2]) == compb + 0x1e8
             assert {r for r in range(4093) if (r-1) % 65536 < 0xffb} == set(range(1,4092))
 
             # Actual first-channel continuity arm of the sync routine.
             # Do not infer this from an earlier grant or pin voltage.
-            assert ins[0x7f38][1] == "sbis" and operands(ins[0x7f38][2]) == ("0x18", "1")
-            assert ins[0x7f3a][1] == "rjmp" and target(ins[0x7f3a][2]) == 0x7f68
-            assert {p[0] for u in g if u[0] == 0x7f3a for p in g.pred[u]} == {0x7f38}
+            assert ins[sync + 0x3e][1] == "sbis" and operands(ins[sync + 0x3e][2]) == ("0x18", "1")
+            assert ins[sync + 0x40][1] == "rjmp" and target(ins[sync + 0x40][2]) == sync + 0x6e
+            assert {p[0] for u in g if u[0] == sync + 0x40 for p in g.pred[u]} == {sync + 0x3e}
 
             def tags(*values):
                 result = stream["sites"](*values)
-                assert result[0x8d58] == result[0x8c24] == KEYS and 0x8ede not in result
-                assert 0x8e30 not in result and 0x7f3a not in result
-                return result | {0x8d58: FAN, 0x8c24: RETRY, 0x8ede: LOW_MUX,
-                                 0x8e30: RAIL, 0x7f3a: FIRST_LIVE}
+                assert result[compb + 0x10a] == result[compb - 0x2a] == KEYS and compb + 0x290 not in result
+                assert compb + 0x1e2 not in result and sync + 0x40 not in result
+                return result | {compb + 0x10a: FAN, compb - 0x2a: RETRY, compb + 0x290: LOW_MUX,
+                                 compb + 0x1e2: RAIL, sync + 0x40: FIRST_LIVE}
 
             tables = analyze(z, board, g, root, ins, cost, target, report,
                              stream={"sites": tags}, profile=extra)
@@ -198,8 +200,18 @@ def classes(z, tools, observer, q):
         return original(observe, *args)
 
     price = rx_chain.pwm_prices(observer, irq["event_costs"], q["22"], BOARD, irq["target"], {}, [], {})
-    with patch.multiple(adc_phase, prices=visit, **joint_timer.relocated()), \
-            patch.dict(irq["inventory"].__globals__, event_costs=price):
+    exclusion = irq["timer1_exclusion"]
+
+    def inspect(graph, root, ins):
+        result = exclusion(graph, root, ins)
+        if returns is not None:
+            assert result == q["17"]["selfMask"] and len(graph) == q["17"]["states"]
+            assert root[0] == 0x9376 + shift
+            returns(graph, ins, irq, solo_nested_tx.POINTS)
+        return result
+
+    with patch.multiple(adc_phase, prices=visit, **joint_timer.relocated(shift)), \
+            patch.dict(irq["inventory"].__globals__, event_costs=price, timer1_exclusion=inspect):
         irq["inventory"](z, BOARD, constant_pwm=True)
     return extra
 
@@ -288,7 +300,7 @@ def summary(extra):
     # a disarm without a restart suffices. Not an arbitrary old remainder.
     check("no_pulse_plain_short", 188, max(clean[0]), g=early.SHORT)
     check("ADC_sync_no_key_no_comp_idle", 250, max(row(4, KEYS | FAN, 1)), gate=early.IDLE)
-    # A=147 requires the observed empty branch 0x87e0 without a heater
+    # A=147 requires the observed empty branch without a heater
     # compare fault. A=188 requires the no-pulse case described above.
     check("ADC_sync_empty_A", 147, max(row(4, KEYS | FAN, 1)))
     check("ADC_sync_comp_no_pulse_idle", 188, max(row(6, KEYS | FAN, 1)), gate=early.IDLE)

@@ -15,6 +15,7 @@ be supplied separately, exactly as for joint_prefix.check.
 from collections import deque
 from hashlib import file_digest, sha256
 from pathlib import Path
+from typing import NamedTuple
 from unittest.mock import patch
 from zipfile import ZipFile
 import json
@@ -35,8 +36,18 @@ ORIGINAL = [392,393,394,399,401,403,404,409,411,647,648]
 NO_REVOKE = [373,374,375,377,381,383,385,387,389,647,648]
 REFINED = [325,327,330,332,334,336,343,345,346,615,616]
 PRINT = [325,326,327,329,333,335,337,339,341,615,616]
-STOP = {0x2ca50: "Printer::revokeHeaterOutputsLocked(", 0x2c6d0: "ExtrusionOutput::drain("}
-EXTRA = {0x2c67e: "StepExecutor::queuedMotionMoving(", 0x1ba56: "PrintLine::runScanMove("}
+
+
+class Layout(NamedTuple):
+    states: int
+    fault: int
+    drain: int
+    motion: int
+    scan: int
+    snapshot: int
+
+
+ORIGINAL_LAYOUT = Layout(105885, 0x2ca50, 0x2c6d0, 0x2c67e, 0x1ba56, 0x1db7c)
 
 
 def reprice(ins, contexts, cost, snapshot, prices, target):
@@ -104,12 +115,14 @@ def order(edges, blocked):
     return [i for i, flag in enumerate(blocked) if not flag], reverse[::-1]
 
 
-def measure(edges, blocked, charge, active, ins, cost, prices, exact, target, limit):
+def measure(edges, blocked, charge, active, ins, cost, prices, exact, target, limit, layout):
     """Keep the original return relaxation, contexts, in-flight and I delays."""
     from pwm_sample_state import edge_cycles
 
+    stop = {layout.fault: "Printer::revokeHeaterOutputsLocked(", layout.drain: "ExtrusionOutput::drain("}
+    extra = {layout.motion: "StepExecutor::queuedMotionMoving(", layout.scan: "PrintLine::runScanMove("}
     nodes = [(s[0][0], v["calls"].get(s)) for v in active.values() for s in v["graph"]]
-    assert len(nodes) == len(edges) == 105885 and limit == 10
+    assert len(nodes) == len(edges) == layout.states and limit == 10
     opened, masked = order(edges, blocked)
     old, new = [], []
     found = set()
@@ -117,11 +130,11 @@ def measure(edges, blocked, charge, active, ins, cost, prices, exact, target, li
         _, opcode, arg = ins[pc]
         nominal = cost(opcode)
         assert charge[i] == nominal + prices.get(child, 0)
-        if pc in STOP | EXTRA:
-            assert blocked[i] and opcode == "call" and (STOP | EXTRA)[pc] in arg
+        if pc in stop | extra:
+            assert blocked[i] and opcode == "call" and (stop | extra)[pc] in arg
             assert child in prices and child[0] == target(arg)
-            if pc in STOP:
-                assert STOP[pc] in mask_windows.STOP and prices[child] == 1
+            if pc in stop:
+                assert stop[pc] in mask_windows.STOP and prices[child] == 1
             found.add(pc)
         body = exact.get(child, 0)
         alternatives = []
@@ -131,7 +144,7 @@ def measure(edges, blocked, charge, active, ins, cost, prices, exact, target, li
             alternatives.append((j, step + body))
         old.append([(j, charge[i]) for j in edges[i]] or [(None,charge[i])])
         new.append(alternatives or [(None, nominal + body)])
-    assert found == set(STOP) | set(EXTRA)
+    assert found == set(stop) | set(extra)
 
     def evaluate(graph, cuts, expected, starts, required):
         # A forbidden CALL cannot connect a prefix with its continuation.
@@ -171,13 +184,14 @@ def measure(edges, blocked, charge, active, ins, cost, prices, exact, target, li
               "open", [(hex(p),w) for p,w,b,_ in walk if not b],
               "calls", [(hex(p),w) for p,w,_,child in walk if child], flush=True)
 
-    evaluate(old, {}, ORIGINAL, {0x2ca2c}, {0x2ca50,0x2ca54,0x2ca58})
-    evaluate(old, {0x2ca50}, NO_REVOKE, {0x1db20}, {0x1db7c})
-    evaluate(new, STOP, REFINED, {0x2c66c}, {0x2c67e})
-    evaluate(new, STOP | EXTRA, PRINT, {0x1db20}, {0x1db7c})
+    fault, snapshot = layout.fault, layout.snapshot
+    evaluate(old, {}, ORIGINAL, {fault - 36}, {fault, fault + 4, fault + 8})
+    evaluate(old, {fault}, NO_REVOKE, {snapshot - 92}, {snapshot})
+    evaluate(new, stop, REFINED, {layout.motion - 18}, {layout.motion})
+    evaluate(new, stop | extra, PRINT, {snapshot - 92}, {snapshot})
 
 
-def foreground(z, root):
+def foreground(z, root, layout=ORIGINAL_LAYOUT):
     tools = root / "tools"
     path = tools / "task0034"
     sys.path[:0] = [str(path), str(tools/"task0032")]
@@ -185,6 +199,12 @@ def foreground(z, root):
 
     irq, ctx, mask = [runpy.run_path(str(path/name)) for name in
                       ("irq-mask-cfg.py","contextual-stack-diagnostic.py","foreground-irq-masks.py")]
+    priced(z, BOARD, irq, ctx, mask, advance, windows={}, layout=layout)
+
+
+def priced(z, board, irq, ctx, mask, advance, *, windows, layout):
+    """Observe the original foreground analysis in a shared timing pass."""
+    assert board == BOARD
     original = mask_windows.foreground
     reports = []
 
@@ -200,7 +220,7 @@ def foreground(z, root):
                 def check(edges, blocked, charge, n):
                     base = bounds(edges, blocked, charge, n)
                     assert base == ORIGINAL
-                    measure(edges, blocked, charge, active, ins, cost, prices, precise, irq["target"], n)
+                    measure(edges, blocked, charge, active, ins, cost, prices, precise, irq["target"], n, layout)
                     return base
 
                 with patch.dict(cumulative.__globals__, bounds=check):
@@ -209,10 +229,10 @@ def foreground(z, root):
             return result
         return original(ins, labels, contexts, cost, closed, snapshot, collect)
 
-    profiles = {}
     with patch.object(mask_windows, "foreground", observe):
-        timing.price(z, BOARD, irq, ctx, mask, advance, windows=profiles)
-    assert len(reports) == 4 and reports[3] is profiles["short_one"] and reports[3] == ORIGINAL
+        result = timing.price(z, board, irq, ctx, mask, advance, windows=windows)
+    assert len(reports) == 4 and reports[3] is windows["short_one"] and reports[3] == ORIGINAL
+    return result
 
 
 def prefixes():

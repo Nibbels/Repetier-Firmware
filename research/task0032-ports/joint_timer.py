@@ -76,18 +76,20 @@ def conservative(pre, resume, tail, quiet):
              both(quiet[2], [172, 235, 237, 857, 859, 860, 861])))
 
 
-def relocated():
+def relocated(shift=0):
     # The complete graph and both CPSE arms are checked by adc_phase.
     # These are the reviewed addresses from the actual Solo binary.
-    return dict(X44_EXCLUDED=(35282, 35858, 35876, 35888, 35910, 36000, 36082, 36184,
+    sites = dict(X44_EXCLUDED=(35282, 35858, 35876, 35888, 35910, 36000, 36082, 36184,
                               36620, 36632, 36646, 36656, 36670, 36684, 36698, 36708,
                               36728, 36740, 36752, 36764, 36782, 36842, 36848, 37024, 37036),
                 X44_OFF_EDGE=(36134, 36152))
+    return {k: tuple(pc + shift for pc in values) for k, values in sites.items()}
 
 
-def verify(current, harness, archive, digest):
-    for path, sha in ((current, SHA), (harness, replay.INSTRUMENTS)):
-        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip() == sha
+def verify(current, harness, archive, digest, *, sha=SHA, elf=joint_dated.ELF,
+           hex_sha=joint_dated.PINS["build/Repetier.ino.hex"], shift=0, price=timing.price):
+    for path, expected in ((current, sha), (harness, replay.INSTRUMENTS)):
+        assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip() == expected
         assert not subprocess.check_output(["git", "status", "--porcelain", "--",
                                             "tools", "Repetier", "research"], cwd=path)
     with archive.open("rb") as f:
@@ -95,11 +97,11 @@ def verify(current, harness, archive, digest):
     with ZipFile(archive) as z:
         assert len(z.namelist()) == len(set(z.namelist()))
         info = json.loads(z.read("summary.json"))
-        assert info["sha"] == SHA and not info["failures"]
+        assert info["sha"] == sha and not info["failures"]
         assert info["build_profile"] == "standard-recovery"
-        assert hashlib.sha256(z.read(BOARD+"/build/Repetier.ino.elf")).hexdigest() == joint_dated.ELF
-        assert hashlib.sha256(z.read(BOARD+"/build/Repetier.ino.hex")).hexdigest() == joint_dated.PINS["build/Repetier.ino.hex"]
-        assert json.loads(z.read("task0032/irq-cpu.json"))["testedMerge"] == SHA
+        assert hashlib.sha256(z.read(BOARD+"/build/Repetier.ino.elf")).hexdigest() == elf
+        assert hashlib.sha256(z.read(BOARD+"/build/Repetier.ino.hex")).hexdigest() == hex_sha
+        assert json.loads(z.read("task0032/irq-cpu.json"))["testedMerge"] == sha
         cfg = current / "tools/task0034"
         for path in (cfg, current / "tools/task0032", harness / "tools/task0032-point5",
                      harness / "tools/task0032-planner"):
@@ -110,18 +112,18 @@ def verify(current, harness, archive, digest):
             return runpy.run_path(str(cfg / (name + ".py")))
 
         irq = tool("irq-mask-cfg")
-        with patch.multiple(adc_phase, **relocated()):
+        with patch.multiple(adc_phase, **relocated(shift)):
             verify_board(z, harness, irq, tool("contextual-stack-diagnostic"),
-                         tool("foreground-irq-masks"), advance)
+                         tool("foreground-irq-masks"), advance, shift, price)
 
 
-def verify_board(z, harness, irq, ctx, mask, advance):
+def verify_board(z, harness, irq, ctx, mask, advance, shift=0, price=timing.price):
     assert (advance.DIRECTION_DELAY, advance.CHUNK, advance.PRESCALE) == (40, 254, 64)
     assert advance.phase_replay()["earliestFlagAfterCounterReadCycles"] == 129
     windows = {}
-    q, m, response = timing.price(z, BOARD, irq, ctx, mask, advance, windows=windows)
+    q, m, response = price(z, BOARD, irq, ctx, mask, advance, windows=windows)
     assert response == 4225
-    assert q["17"]["pendingAdvanceGate"]["gateEntry"] == "0x955c"
+    assert q["17"]["pendingAdvanceGate"]["gateEntry"] == hex(0x955c + shift)
     bounds = intervals.verify(z, harness / "tools", BOARD, irq, q, m, advance, response,
                               windows, triple=True)
     print("INTERVALS", BOARD, "18..254", bounds[0], "255..max", bounds[1],
