@@ -68,9 +68,9 @@ def conservative(pre, resume, tail, quiet):
     def both(pair, before):
         return upper(pair[0], before), upper(pair[1], [t - before[0] for t in before])
 
-    assert pre == [172, 173, 174, 349, 432, 434] and tail[1:] == (215, 501)
+    assert pre == [172, 173, 174, 349, 432, 434, 436] and tail[1:] == (215, 501)
     print("MEASURED_GATES", pre, resume, quiet, flush=True)
-    return (*both((pre, resume), [172, 347, 430, 432, 434, 436]), tail,
+    return (*both((pre[:6], resume[:6]), [172, 347, 430, 432, 434, 436]), tail,
             (both(quiet[0], [145, 208, 210, 370, 372, 373, 374]),
              both(quiet[1], [172, 235, 237, 397, 399, 400, 401]),
              both(quiet[2], [172, 235, 237, 857, 859, 860, 861])))

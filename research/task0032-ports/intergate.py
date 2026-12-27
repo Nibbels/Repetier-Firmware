@@ -141,7 +141,7 @@ def entry(graph, root, ins, t1, src, rise, direction, *, inactive=None, triple=F
 
         (first,) = openings(root, 0)[1]
         assert first[0] == gate + 4
-        body = [openings(root, k)[0] for k in range(7 if inactive else 6)]
+        body = [openings(root, k)[0] for k in range(7 if inactive or triple else 6)]
         rest = [openings(first, j)[0] for j in range(len(body))]
         # All paths to every later opportunity go through the same first
         # context. Reprice the suffix independently from that gate.
@@ -168,7 +168,7 @@ def entry(graph, root, ins, t1, src, rise, direction, *, inactive=None, triple=F
         return quiet, any_age, correction
     pre, resume = trace(direction)
     if triple:
-        assert pre == [172, 173, 174, 349, 432, 434] and resume[1] == 1
+        assert pre == [172, 173, 174, 349, 432, 434, 436] and resume[1] == 1
     else:
         assert pre == [172, 347, 430, 432, 434, 436] and resume[1] == 175
     return pre, resume

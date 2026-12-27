@@ -186,3 +186,48 @@ Der [Vergleich](joint_match.py) benötigt im ersten Verzeichnis auch die beiden 
 Der [Startprüfer](joint_axes.py) beginnt am Timeout des Mega-Bootloaders. Für X, Y und Z verlangt er die expliziten Löschbefehle vor dem jeweiligen DDR-Schreibzugriff bei `0x35b10 → 0x35b12`, `0x35b14 → 0x35b16` und `0x35b1e → 0x35b28`. Ein früherer TWI-Portzugriff genügt für X nicht. Alle drei Ausgänge sind vor dem ersten internen EEPROM-Zugriff initialisiert. Zwölf veränderte Abläufe werden abgewiesen.
 
 Beim leeren EEPROM erfolgen 331 Programmiervorgänge, beim Neustart mit der vollständigen Bank keiner. Im Paneltest werden die Ausgänge in jedem der 24 Starts erneut geprüft. Dazu gehören die Erzeugung der Ausgangsdaten, 22 Neustartpunkte und eine erneute Bedienung nach Reparatur. Bei allen 19 unvollständigen Bytefolgen bleiben die Ausgänge gesperrt und X44 aus. Die fertige Bestätigung lässt X44 zunächst aus. Erst die vollständig gespeicherte Auto-Einstellung aktiviert diesen Modus. Das Bett bleibt unkonfiguriert. Beide Temperaturziele bleiben null. Der Paneltest fasst COMPB-Arbeit zusammen. Keine Aussage über teilweise programmierte Bytes, Spannungsausfall während der Reparatur oder den angeschlossenen Drucker.
+
+## Zeitgrenzen mit den drei frühen Öffnungen
+
+```sh
+python3 -u "$R/joint_timer.py" "$CURRENT" "$OBS" "$ZIP" "$DIGEST"
+python3 -u "$R/startup_refill.py" "$FW" "$OBS" "$NEW" "$SHA" intervals --single
+```
+
+Der [Zeitprüfer](joint_timer.py) liest die Pfade aus dem vollständigen Standardarchiv. Er prüft die Identität beider älteren Beobachter und erwartet die zusätzlichen Öffnungen und zwei weiteren Takte auf dem E-Wartepfad. Die Kurven werden aus den aktuellen Befehlen gewonnen. Die folgenden Grenzen gelten jeweils unter den [Voraussetzungen der Intervallrechnung](intervals.py), einschließlich beider Randaufrufe und einem festen Extruderintervall I ≥ 18. Sie setzen unter anderem normale Aufrufpfade, korrekt bediente Vorgänger, keine externe Neuaktivierung des E-Dienstes, keine Übernahme eines unpassenden Restintervalls, keine Kalibrierungsänderung und keinen Fehler- oder Abbruchpfad voraus.
+
+| Erlaubte Vorgänge | Überlauf bis Bestätigung, I 18–254 | Ab I 255 |
+|---|---:|---:|
+| Bewegung und klassifizierte Wartepfade | 11.922 | 10.338 |
+| Dazu schneller Wiederholungsversuch bei belegtem E-Platz | 13.739 | 11.405 |
+| Mit Wiederholung an der physischen Z-Grenze | 13.809 | 11.103 |
+| Z-Fall der Referenz #2992 | 14.991 | 13.872 |
+
+Bei laufend wartendem Interrupt niedrigerer Priorität erfordert ein **vollständiger neuer** schneller Wiederholungsversuch mindestens vier eingeschobene Dienste. Ohne COMPB reicht die mögliche Zahl der COMPA-Dienste dafür nicht aus. Angefangene Aufrufe werden separat bepreist. Bei einer Lücke beginnt ein neues Fenster. Die PWM-Grenze bis zur OCR0B-Neuprogrammierung ist in den beiden I-Bereichen 3.817 bzw. 3.543 Takte. Für alle aufgeführten Fälle gelten strikt weniger als 4.032 dafür und weniger als 16.384 bis zur Überlaufbestätigung. Die Mengen und Preise der Z- und E-Rechnungen unterscheiden sich. Für eine gemeinsame Obergrenze ist das jeweilige Maximum zu wählen.
+
+### Empfang mit ADC, Tasten und Z-Korrektur
+
+Der [Prüfer für aufeinanderfolgende Bytes](joint_prefix.py) beginnt am Ende des ersten Bytes ohne älteres ungelesenes Byte. Der früheste nächste Abschluss liegt 640 Takte später. Das Lesen muss strikt vor 1.280 Takten Alter erfolgen. Die Kette endet, wenn die Rückkehr aus dem RX-Dienst garantiert vor dem nächsten möglichen Byteabschluss liegt. Bei Gleichheit wird weitergerechnet.
+
+Für k bereits erfolgte Dienste vor einer Auswahl gelten zwei Möglichkeiten. Ohne Timer1 zählt der kumulierte Vordergrundpreis g(k). Bei einem neuen Timer1 werden j Rückkehrstellen im Vordergrund und die übrigen k−j in Timer1 angesetzt. Über alle j wird das Maximum aus g(j) plus der Zeit vom Timer1-Eintritt bis zu seiner (k−j+1)-ten Auswahl gebildet. Die volle Arbeit der Konkurrenten sowie jeder bisherige RX-Dienst mit 86 Takten werden zusätzlich gerechnet. Bis zum Lesen kommen 33 Takte hinzu. Die obere Schranke des einen Präfixes wird dabei nie von der Schranke eines anderen abgezogen. Eine zweite Auswertung ordnet die Konkurrenten, vier Lesevorgänge und den Timer1-Eintritt explizit an.
+
+- Höchstens ein neuer Timer1 bis zu den benutzten Öffnungen. Er muss den [geprüften aktiven X/E-Pfad oder den inaktiven Pfad](intergate.py) erreichen, mit stepperWait = 0 und ohne Sonder- oder Bremsfall. Der inaktive Pfad schließt die komplette Z-Korrektur ein. Für die sieben Auswahlstellen gelten aktiv 172, 173, 174, 349, 432, 434, 436 Takte und inaktiv bis zu 172, 173, 174, 237, 239, 859, 861.
+- Über die ganze Kette einschließlich übernommener Arbeit höchstens je ein COMPB, Überlauf und COMPA, sonst kein weiterer Konkurrent, auch kein TX. COMPA frühestens nach der ersten RX-Auswahl in den folgenden beiden Fällen.
+- COMPB bis 588 Takte gemäß [adc_phase.keys](adc_phase.py). ADC-Veröffentlichung und Tastenscan, beide Tick-Aktualisierungen zugelassen, keine COMPB-Kompensation, kein Heizrahmen, keine Timer3-Synchronisierung, X24-Anforderung null, Tasten frei und kein vorheriger Tastenzustand oder Jog-Bremsen. Der Timer0-Überlauf kostet höchstens 87 Takte.
+- Heizfreigabe ab dem Ende des CLI, vorher Interrupts aktiviert, gültige Freigabeprüfung ohne Fehler und kein Timer3-Umlauf im Schnappschuss. Der [Maskenpreis](grant_mask.py) von 393 schließt den RJMP ein. Die folgenden sechs POP kosten je zwei Takte.
+- Der zweite Fall verwendet [short_one](mask_windows.py) mit allen dort genannten Ausschlüssen STOP und SHORT über die jeweils vollständig überlappende Transaktion und höchstens einer Synchronisierung je Schnappschuss. Eine angefangene Instruktion wird zusätzlich zugelassen.
+
+| Vordergrund | Obergrenzen der vier Lesungen ab Byte 1 | Letzte Rückkehr | Zulässiger COMPB-Preis |
+|---|---|---:|---:|
+| Heizfreigabe | 1.277, 1.881, 2.394, 2.482 | 2.535 | 590 |
+| short_one | 1.279, 1.881, 2.394, 2.482 | 2.535 | 588 |
+
+Die erste Lesung bindet. **Drei bzw. ein Takt** Abstand zur ersten strikten Grenze sind rechnerische Abstände in diesem Modell. Der nächste höhere COMPB-Preis scheitert an der strikten Ungleichung. Die Zuordnung zum tatsächlichen Bewegungszustand und die Ereigniszahlen bleiben nachzuweisen. Die unbeschränkte Tastenkostenklasse sowie frühes COMPA bestehen diese gemeinsame Abschätzung mit den genannten Preisen nicht.
+
+Bei höchstens sechs zusätzlichen Vordergrundtakten bis zur nächsten tatsächlich zulässigen Auswahl je Rückkehr gilt eine weitere Rechnung. Das Budget für **COMPB plus anfänglichen Vordergrundrest plus etwaigen alten Timer1-Rest** beträgt bei frühem COMPA 548 Takte aktiv und 660 inaktiv, bei spätem COMPA jeweils 975. Ein alter Rest ab der letzten Sperre vor correctionDeadline kostet höchstens 501 Takte. Die engere Grenze von 215 gilt nur bei erledigter Korrektur und nominalem TOP unter 65.280. Der Prüfer testet die Grenze und jeweils einen weiteren Takt. Die älteren Rechnungen unter RX_IDLE und RX_KEYS behalten bewusst die gröberen Vergleichspreise bei. Sie beantworten andere Teilfragen.
+
+### Hinreichende Startbedingungen für die Ereigniszahlen
+
+Für die beiden ADC-Zeilen lässt sich die Annahme der Ereigniszahlen weiter eingrenzen. Beginnt das Fenster im Vordergrund ohne laufenden Interrupt, mit korrekt neu programmiertem PWM-Vergleich und ohne bereits zusammengefallene Ereignisse, darf eine schon sichtbare COMPB-Anforderung maximal 1.560 Takte alt sein und eine Überlaufanforderung maximal 13.848. Bei 4.096 bzw. 16.384 Takten Abstand wird die nächste Anforderung frühestens bei 2.536 sichtbar. Die Rechnung reicht bis zur spätesten vierten Rückkehr bei 2.535.
+
+Für den späten COMPA-Fall muss nach der ersten RX-Auswahl entweder die Kette enden oder die erste Rückkehr bei mindestens 640 Takten liegen. RX lässt keine verschachtelte Ausführung zu. Bei unverändertem I = 36 beträgt der Mindestabstand bis zur zweiten selbsttätigen COMPA-Auswahl 101 + 37 × 64 + 1 = 2.470 Takte. Sie liegt damit frühestens bei 3.110. Das Argument reicht bei I = 28 bis 254 einschließlich des Richtungsabstands, wenn keine Neuaktivierung, kein externer Neustart und kein Rest einer älteren langen Wartezeit hinzukommen. Bis zum ersten möglichen zusätzlichen Ereignis gelten die Preise der begrenzten Kette. Diese endet früher. Wann die Voraussetzungen im Druck wieder vorliegen, folgt daraus nicht.

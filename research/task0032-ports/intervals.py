@@ -376,6 +376,8 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows, *, t
 
     rx_paths, prices, groups, gates, retries = [], {}, [], [], []
 
+    solo = {}
+
     def inspect(graph, root, ins):
         result = src["timer1_exclusion"](graph, root, ins)
         t1 = q["17"]
@@ -400,7 +402,11 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows, *, t
         xef = rx_chain.xef_paths(graph, root, ins, blocked, arm, src, moving["paths"], **landmarks)
         pre, resume = intergate.entry(graph, root, ins, t1, src, **landmarks, triple=triple)
         quiet = intergate.entry(graph, root, ins, t1, src, **landmarks, inactive=(z, board), triple=triple)
-        gates.append((pre, resume, intergate.suffix(z, board, graph, ins, src), quiet))
+        tail = intergate.suffix(z, board, graph, ins, src)
+        if triple:
+            import joint_prefix
+            solo.update(joint_prefix.foreground(ins, src["cost"], src["target"], windows))
+        gates.append((pre, resume, tail, quiet))
         rx_paths.append((curves, expanded, parts, xef))
         for long in (False, True):
             args = fg, pwm, own.__getitem__, write, latency
@@ -429,6 +435,11 @@ def verify(z, tools, board, src, q, foreground, advance, response, windows, *, t
     observed = gates[0]
     if triple:
         from joint_timer import conservative
+        import joint_prefix
+        pre, _, tail, quiet = observed
+        end = joint_prefix.check(solo, windows, groups, own, pre, quiet, tail)
+        _, _, _, _, (_, _, _, _, latency) = retries[0]
+        joint_prefix.arrivals(end, latency, GRID, WRAP, advance)
         observed = conservative(*observed)
     phasebounds.check(board, fg, windows, groups, own, *observed)
     z_retry.check(z, board, timed, *retries[0], prices, triple=triple)
