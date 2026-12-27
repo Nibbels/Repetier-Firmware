@@ -34,7 +34,27 @@ Beim Versatz 282 endet das erste Byte bei 17.280.899. Es nutzt die letzte Öffnu
 
 Das erste Byte wartet **1.339 Takte**. Zur strikten Grenze von 1.280 fehlen 60 Takte für eine rechtzeitige Lesung, zur konkreten Verlustgrenze von 1.304 fehlen 36. Bei Gleichstand verarbeitet dieses Modell das Peripherieereignis zuerst. Der ungünstigste Fall liegt 35 Takte jenseits der Verlustgrenze. Das Ergebnis hängt somit nicht allein von der Gleichstandsregel ab.
 
-Der ursprüngliche Vollpaketprüfer brach bei verschobener Ankunft mit einem nicht modellierten Schreibzugriff des Hauptprogramms auf TIMSK0 ab. Der direkte FIFO-Mitschnitt weist den Verlust bereits **vor** diesem Folgefehler nach. Die Beschränkung für Registerzugriffe und die ursprünglichen Prüfer bleiben erhalten. Aus dem kurzen Mitschnitt folgt keine Aussage über erfolgreiche Wiederholung, veränderte Achsbewegung oder einen Fehler auf realer Hardware.
+### Reaktion auf den Überlauf
+
+**Nachprüfung vom 27.12.2026.** Der ursprüngliche Vollpaketprüfer endet am ersten Schreibzugriff des Hauptprogramms auf TIMSK0. Eine getrennte Prüfung verfolgt alle 36 Verlustfälle auf dem unveränderten #2992 bis zum Rücksprung in `serviceTransportFailure()`. Sie lässt für TIMSK0 nur das gesperrte Schreiben in `ExtrusionOutput::resetClock()` bei `0x1ec6e` zu. Die beiden direkten Nachbarn 282 und 319 lesen alle 22 Bytes und bleiben bis Takt 17.361.098 ohne Transportsperre.
+
+**Die Firmware bricht den Druck ab.** In jedem der 36 Fälle fehlt Byte 2 und damit ein Teil des Befehls. Byte 3 meldet den Überlauf. Bei Eintritt in die Fehlerbehandlung stehen 32 Bewegungen in der Queue. Das Hotend hat einen Sollwert von 200 °C und sein Ausgang ist aktiv. Der Bettausgang ist bereits aus. Der folgende Ablauf ist ein terminaler Transportfehler, kein automatisches Wiederholen des Pakets.
+
+| Ereignis | Größter beobachteter Abstand ab Byteverlust | Bei 16 MHz |
+|---|---:|---:|
+| Transportfehler 3 gespeichert | 70.775 Takte | 4,423 ms |
+| Hotend-Ausgang ausgeschaltet | 71.019 Takte | 4,439 ms |
+| Bettausgang erneut auf Aus gesetzt | 71.131 Takte | 4,446 ms |
+| Bewegungsqueue und Timerrest gelöscht, vor Interruptfreigabe | 71.408 Takte | 4,463 ms |
+| Zurück im Aufrufer, beide Sollwerte null | 72.477 Takte | 4,530 ms |
+
+Alle Maxima liegen bei Versatz 290. Die Zeitmessung beginnt beim Verlust im Empfangsregister, 742 Takte vor dem Lesen des DOR-Status in diesem Fall. Zwischen Verlust und Stopp folgen in jedem der 36 Fälle noch 23 X-Impulse, ein Z-Korrekturschritt und zwei E-Impulse. Die erste X-Flanke liegt bereits vor der DOR-Lesung. Die Y-Achse erhält keinen Impuls. Der nächste Timer1-Aufruf während der Fehlerbehandlung dauert 149 Takte und erzeugt keine Schrittflanke.
+
+Der Abbruch sperrt Bewegung und Extrusion. Er leert die Queue, löscht den aktiven Verweis, bricht den Direktauftrag ab und setzt beide Heizleistungen samt Freigaben auf null. Die Ausgänge für X44 und X45 bleiben bei der Rückkehr aktiv. Von den 425 ausgegebenen E-Schritten entfallen 410 auf den planmäßigen Vorschub und 15 auf Advance. Es steht kein Impuls mehr aus. Die Software verwirft den Vorhalt beim Abbruch, die 15 bereits ausgegebenen Schritte bleiben in der Bilanz.
+
+Der zweite Durchlauf bestätigt für alle 38 Startlagen die Zeitstempel des ersten. Getrennte Gegenproben mit 29 gezielten Änderungen an den abgefragten Zuständen und 13 verfälschten oder unvollständigen Ergebnisreihen wurden sämtlich erkannt.
+
+Die Messung endet bei der Rückkehr. Sie deckt weder die anschließende Bedienung noch einen Neustart ab und liefert keine allgemeine Reaktionsgrenze. Das Abschalten nach einem Verlust erfüllt die Anforderung an eine verlustfreie Übertragung nicht.
 
 ### Warum die erste Rechnung trotzdem 74 Takte Reserve ergab
 
@@ -56,7 +76,11 @@ Der lokale Durchlauf ab Beginn der vorbereiteten Druckfolge erreicht bei allen 6
 
 Alle 61 Varianten bedienen E bei 17.281.888 bis 17.282.033. Nach dem zusätzlichen NOP endet das Lesen des ersten Bytes bei 17.282.067. Statt 1.339 Takten beträgt das höchste Alter **1.167 Takte**, also 113 Takte Abstand zur strikten Grenze. Kein Verlust, keine Wartezeit im Schieberegister, kein Überfahren des neu gesetzten TOP. Damit ist der lokale Effekt unabhängig vom späteren Drahtstart im vollständigen Versuch nachgewiesen. Die 61 Fälle umfassen das ganze Verlustband, alle weiteren Verletzungen der Zwei-Byte-Frist und einen rechtzeitigen Nachbarfall.
 
-Die lokale HEX-Prüfsumme ist `16caa850afba6c17298eb3c77d9856b0dd7f21fce35cc1afecc1aaee5b778723`. Das ist ein Versuch zur Ursachenprüfung. Er wurde weder in das Standardprogramm übernommen noch zur Nutzung am Drucker bereitgestellt. Durch die neue Öffnung kann in jedem normalen Timer1-Aufruf ein weiterer vollständiger Interrupt stattfinden. Für eine Übernahme sind insbesondere die Prüfung der Eintrittsfolge in `irq-mask-cfg.py`, die Gegenproben in `test-timer1-exclusion.py`, die Kosten in `intergate.py` und die Bindungen in `joint-chain-window.py` und `slow-e-overflow.py` neu zu prüfen. Aus den Adressverschiebungen folgt keine Übertragung der bisherigen Zeitnachweise.
+Bei der Wiederholung aller 61 Vergleiche stimmen die Lesezeitpunkte und Impulse mit dem ersten Versuch überein. Der zweite Build mit dem Projektwerkzeug `build_p0_candidate` liefert dasselbe HEX. Die Prüfung des Recovery-Einstiegs bestätigt 256 Füllbytes. Vom Lesen des Zählers bis zum Schreiben des Vergleichswerts gelten Obergrenzen von 230 Takten für Timer3 und 80 für Timer5 bei 1.024 Takten Schutzabstand. In der Timer3-Grenze sind 135 Takte für `leaseLive` berücksichtigt.
+
+Die lokal angepasste Prüfung der Timer1-Eintrittsfolge besteht alle 14 Tests. Auf dem normalen Timer1-Pfad ohne mechanische Sperre und ohne weiteren höher priorisierten Interrupt bleiben es höchstens 392 eigene Takte bis zur ersten E-Auswahl. Dafür muss der E-Vergleich bereits anhängig und freigegeben sein. Die erneute Auswahl nach einem anderen Dienst benötigt ab dem ersten CLI höchstens 11 eigene Takte. Der Timer1-Rahmen belegt einschließlich Rücksprungadresse 103 Bytes. Die bedingte Obergrenze für den eigenen Timer1-Code mit maximal einem gruppierten Schritt steigt von 12.923 auf 12.924 Takte. **Untergeordnete Interrupts sind darin nicht enthalten.**
+
+Die lokale HEX-Prüfsumme ist `16caa850afba6c17298eb3c77d9856b0dd7f21fce35cc1afecc1aaee5b778723`. Das ist ein Versuch zur Ursachenprüfung. Er wurde weder in das Standardprogramm übernommen noch zur Nutzung am Drucker bereitgestellt. Durch die neue Öffnung kann in jedem normalen Timer1-Aufruf ein weiterer vollständiger Interrupt stattfinden. Bei einer Übernahme müssen die lokal geprüften Änderungen an `irq-mask-cfg.py` und `test-timer1-exclusion.py` mitgeführt werden. Die Kosten in `intergate.py` und die Bindungen in `joint-chain-window.py` und `slow-e-overflow.py` sind weiterhin neu zu prüfen. Aus den Adressverschiebungen folgt keine Übertragung der bisherigen Zeitnachweise.
 
 ## Anwendungsstart bis zum ersten Timer3-Überlauf
 
@@ -224,10 +248,10 @@ Advance aktiv, Restzeitfeld null. Bei einem E-Schritt oder zurückgestellter Umk
 ## Stand und Reproduktion
 
 - **H1** bleibt offen. Der lokale Abbau der E-Schuld ist geprüft. Die durchgehende Zeit bis zur Freigabe und die allgemeinen Ankunfts- und Bediengrenzen fehlen.
-- **H2** ist am vorliegenden Programm durch den Paketverlust widerlegt. Erster Folgeschritt ist die gezielte Korrektur mit erneuter Prüfung der unveränderten und der verschobenen Eingänge, des Wiederanlaufs nach DOR und aller konkurrierenden Zeitgrenzen. Der bisherige Prüfer für den vollständigen Drucklauf modelliert den nachfolgenden TIMSK0-Zugriff des Hauptprogramms nicht. Zusätzlich fehlt die durchgehende Folge ab Anwendungsstart mit Referenzfahrt, gültigem Bettprofil und druckender Mesh-Korrektur.
+- **H2** ist am vorliegenden Programm durch den Paketverlust widerlegt. Nötig sind eine gezielte Korrektur und die erneute Prüfung aller konkurrierenden Zeitgrenzen, der ursprünglichen und verschobenen Eingänge sowie der Fehlerreaktion am geänderten Image. Am Original ist der terminale Stopp für das Verlustfenster bis zur Rückkehr geprüft. Ein späterer Neustart ist separat zu prüfen. Zusätzlich fehlt die durchgehende Folge ab Anwendungsstart mit Referenzfahrt, gültigem Bettprofil und druckender Mesh-Korrektur.
 - **H3 und H4** bleiben offen. Nach jeder Firmwareänderung sind die Nachweise erneut an das tatsächlich verknüpfte Image zu binden. Die [bestehenden Abschlusskriterien](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) gelten weiter.
 
-[Prüfer und Reproduktion](https://github.com/Nibbels/Repetier-Firmware/blob/d31cc8810b0afb29a3a9b42ea57ce412f5a548de/research/task0032-ports/README.md#joint-rf2000-solo-clocks) · [Herkunft von #2992](Task0032-98-start.md#reproduzierbare-eingaben) · [Vorheriger Solo-Stand](Task0032-solo.md)
+[Prüfer und Reproduktion](https://github.com/Nibbels/Repetier-Firmware/blob/2408ecbe6b074a68c2ca298e519645047330ef60/research/task0032-ports/README.md#joint-rf2000-solo-clocks) · [Herkunft von #2992](Task0032-98-start.md#reproduzierbare-eingaben) · [Vorheriger Solo-Stand](Task0032-solo.md)
 
 Die Ausgangsfolgen wurden mit aufgezeichneten Befehls-, Interrupt- und Flankendaten nachgerechnet. Der kritische vollständige Ausgangslauf mit q = 14.528 wurde zusätzlich neu ausgeführt. Fenster, Z-Zeit, gemeinsame Rechnung, ADC- und ACK-Auswertung stimmen mit der Nachrechnung überein. Die verschobenen Paketverläufe führen die AVR-Befehle nach dem gemeinsamen Anfang jeweils neu aus.
 
