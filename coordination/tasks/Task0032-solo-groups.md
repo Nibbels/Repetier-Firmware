@@ -1,6 +1,6 @@
 # Task0032/0039 · Schritttakt und Nachschub auf RF2000-X44
 
-**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Für weitere Vergleiche bleibt der einzelne physische Schritt die Referenz. Die vereinfachte XY-Rechnung spart messbar Prozessorzeit. Ein früherer Termin hilft bei langen Geraden, kostet auf kurzen Linien aber Zeit und Laufruhe. Mehrere Schritte im selben Aufruf erhöhen hier die Belastung von Timer1. Drei lokale Versuchsfahrten enden mit einer thermischen Fehlermeldung. Der Druckertest bleibt zurückgestellt.
+**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Bei 98 mm/s Soll erreicht die schnellste lokale Variante im mittleren Abschnitt der 80-mm-Fahrt 73,41 mm/s. Für die Arbeit außerhalb aller Interrupts bleiben dabei 3,37 % der Zeit. Die Referenz erreicht 58,46 mm/s bei 21,47 %. Auf kurzen Linien und bei der Wartezeit des Extruders hat der schnellste Versuch Nachteile. Keine der fünf neuen Varianten besteht die reguläre Timer1-Inventur. Der Druckertest bleibt zurückgestellt.
 
 Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 und #2997 sind identisch. Alle Versuche verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
 
@@ -104,6 +104,31 @@ python3 -B tools/task0039-compare-builds.py "$A" "$AH" "$N" "$NH"
 ```
 
 Die strenge P0-Wiederholung ergibt 48 bestandene Softwareprüfungen und 366 abgewiesene Gegenproben. SHA-256 des neu erzeugten Berichts ist `60c77500ce790da9904a0010de4f6e87a485069b3c41f8df7667b603cb6905f7`. Bis auf den Bezug des Feldes `archiveSha256` auf das fertige statt des vorläufigen ZIPs stimmt er mit dem eingebetteten Bericht überein. Der native Vergleich ergibt `88c9d460a05be938c3539d1f60edfeb2ae5dd896cbb7935e7bd459e65f4280aa`. Alle Abweichungen von 562, 548, 621 und 530 Bytes sind aufgelöst. Die Startberichte stimmen je Board überein. Sechs Gegenproben bestanden. Die längerfristig aufbewahrten Eingaben bleiben #2995 und #1431. Die erneute Prüfung mit den Werkzeugen aus `22defc36` und den [Hashwerten des archivierten Paars](Task0032-m400.md#task0039-und-reproduzierbare-eingaben) besteht ebenfalls. Für diese Wiederholung ist `source_commit=1b16d0320fe91624862b47eaf07987b5c74c0f00`. Die Berichte ergeben `de6a3758197e54d42b0a0f630108ae84e94bfcf614f09521e648c4879cd5dd16` für P0 und `fc8d932b69803e2fcefd2f87167d14bcf59a5aa68a5b14e88079e40e5740033b` für den Vergleich. Die Bestätigung gilt für die geprüften Softwarekriterien. Ein gemeinsamer Nachweis der endgültigen Druckleistung und die Hardwareprüfung stehen aus.
+
+## Übergang bei unterbrochenem Nachschub
+
+Der [Abgleich aller sechs Kontrollfahrten](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_queue_reserve.md) trennt die Zeit bis zur letzten X-Flanke von der Zeit, in der der Planer den Anschluss noch ändern darf. Bei 275 ms Sendepause wird N238 bei drei Plätzen ausgewählt. Bis zur ersten Prüfung braucht der Hauptablauf 20.303 eigene Takte. Beim Ausscheiden von N235 hat er erst 13.873 davon ausgeführt. Die Prüfung trifft nur noch auf die beiden geschützten Einträge. Wenn N238 eingereiht wird, stehen bis zum Ende von N237 noch 55 X-Schritte aus.
+
+Im [Raster von 271 bis 277 ms](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_join_sweep.md) verbinden sich die Bewegungen 38-mal. In 84 Fällen scheitert der Übergang bei der ersten Prüfung und in weiteren 29 bei der zweiten. Die Queue wird in keinem der 151 Versuche bis zur ersten neuen X-Flanke leer. Bei 271,92 / 271,96 / 272,00 ms Pause liegen zwischen den Flanken 7.225 / 49.445 / 7.223 Takte. Die Startzeit allein liefert keine monotone Grenze. Beide Prüfungen bleiben erforderlich.
+
+Bei N238 wirkt die geringe Belegung bereits auf die Geschwindigkeitsvorgabe. Für die vier festen Pausen von 0 / 200 / 275 / 500 ms ist der bisherige Schätzwert mit 5.405 Schritten/s identisch. Dennoch gibt der Planer 6.080 / 5.405 / 2.533 / 3.037 Schritte/s vor. Erst nach der Vorbereitung von N240 wird das laufende Messfenster ausgewertet. Zwei [weitere Regeln für geringe Belegung](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_rate_limit.md) verringern die Zahl zusätzlicher Leerläufe im Hostraster von vier betroffenen Fahrten auf zwei. Auch mit begrenzter Absenkung dauert die ungünstigste Fahrt noch 35,21 % länger. Beide Änderungen scheiden aus.
+
+## Perioden und Zweierschritte
+
+Die [neue Prüfung der konstanten Periode](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_cruise_host.md) spart 56 Timer1-Takte je Schritt auf dem untersuchten Abschnitt. Der [Vergleich von fünf Varianten](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_rate.md) enthält 15 Fahrten über 20 mm, fünf über 80 mm und zehn Druckfolgen mit je 256 G1. Die vier Referenzfolgen stimmen ohne zusätzliche Beobachtungen vollständig mit den bisherigen Spuren überein. Für alle 3.584 Befehle stimmen die nachgerechneten Raten mit den geprüften Bewegungen oder dem gemeinsam genutzten Vorgänger überein.
+
+| 80 mm mit E, mittlere 10.190 Abstände | mm/s | Timer1 über Soll in Takten | Zeit außerhalb aller Interrupts |
+|---|---:|---:|---:|
+| Unverändert | 58,46 | 1.703.582 | 21,47 % |
+| Nur Periodenprüfung | 58,48 | 1.132.942 | 24,56 % |
+| Zusätzlich XY und Advance | 59,74 | 531.732 | 26,46 % |
+| Zusätzlich früherer Termin | 71,84 | 888.790 | 10,79 % |
+| Zwei Schritte, bisheriger Termin, mit allen drei Rechenänderungen | 62,98 | 3.052.382 | 8,07 % |
+| Zwei Schritte, frühere Termine, mit allen drei Rechenänderungen | 73,41 | 1.711.304 | 3,37 % |
+
+Das [zweite Abspielen mit Erfassung des Extruderausgangs](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_rate_debt.md) bestätigt alle zehn neuen kurzen Folgen mit je 896 Nettoschritten und insgesamt 100 erkannten Gegenproben. Bei der schnellsten langen Variante liegen die X-Flanken am Übergang nach 275 ms nur 7.099 Takte auseinander. Innerhalb von N238 wartet ein positiver E-Auftrag dagegen 59.988 Takte. Davon entfallen 56.841 auf die zweite Buchung, 391 auf den Weg bis zum Richtungswechsel und 2.756 auf den Weg von DIR bis STEP. Die Einzelschrittvariante mit früherem Termin erreicht bei dieser Pause maximal 39.384 Takte Wartezeit nach dem ersten Schritt. Gleichzeitig steigt ihre Geschwindigkeitsstreuung gegenüber der Referenz von 16,94 auf 17,48 %.
+
+Drei Bilder werden vom regulären Prüfer an den bisherigen Quelltextbedingungen für die Bremsphase abgewiesen. Bei beiden Paarvarianten bleibt schon die Wiederherstellung des Statusregisters über einen Speicherplatz im Stack ungeklärt. Die beobachteten Pulsfolgen ersetzen diese Nachweise nicht.
 
 ## Folgerung für den Abschluss
 
