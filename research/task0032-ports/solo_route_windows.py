@@ -15,6 +15,19 @@ import solo_route_check
 AGES = dict(mesh=585, delayed=572, level=798, heated=585, blank=369, corrupt=417, stuck=456)
 
 
+def nested_tx(calls, starts, completions):
+    """Count all TX within Timer1. Include equality in the RX test."""
+    nested = 0
+    for start, end in calls[26]:
+        i = bisect_left(starts[17],start)
+        assert i == len(starts[17]) or starts[17][i] >= end
+        if i and calls[17][i-1][1] > start:
+            assert end <= calls[17][i-1][1]
+            assert not any(start <= c <= end for c in completions)
+            nested += 1
+    return len(calls[26]), nested, len(completions)
+
+
 def windows(d):
     mode = d["mode"]
     stats = solo_route_check.check(d)
@@ -49,6 +62,7 @@ def windows(d):
         return times, tuple(sorted(v for a,b,v in labels if a < lo < b))
 
     rows = d["rows"]["25"]
+    tx = nested_tx(calls,starts,[c for c,_,_ in rows])
     kinds = Counter()
     backlog = []
     for i, (complete, select, done) in enumerate(rows):
@@ -71,18 +85,22 @@ def windows(d):
         print("ROUTE_BACKLOG", mode, "bytes", 5, 6, "toSelection", dict(one), dict(two))
     print("ROUTE_RX", mode, "chains", sum(kinds.values()), "start", dict(kinds),
           "maxRead", stats["maxRx"], "releaseProof=False")
-    return mode, kinds
+    return mode, kinds, tx
 
 
 def verify(paths):
     assert len(paths) == len(AGES)
     total = Counter()
-    seen = set()
+    seen = {}
     for path in paths:
-        mode, cuts = windows(json.loads(path.read_bytes()))
-        seen.add(mode)
+        mode, cuts, tx = windows(json.loads(path.read_bytes()))
+        seen[mode] = tx
         total.update(cuts)
-    assert seen == set(AGES)
+    assert seen.keys() == AGES.keys()
+    assert [seen[m][1] for m in AGES] == [30,40,31,58,52,52,30]
+    counts = tuple(map(sum,zip(*seen.values(),strict=True)))
+    assert counts == (3100,293,457)
+    print("ROUTE_TX",counts,"completionsDuringNestedTX",0,"releaseProof=False")
     assert total == {():279, (17,):137, (22,):26, (23,):2, (26,):5, (17,22):4, (17,23):3}
     print("ROUTE_STARTS", sum(total.values()), dict(total), "releaseProof=False")
 

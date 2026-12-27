@@ -24,6 +24,7 @@ PERIOD = 16384
 FULL = (1 << PERIOD)-1
 BASE = (262,90,2470)
 LINKED = (250,84,2531)
+LATCHED = (236,84,2531)
 PASS = "53ab90b9a9eb193e21eae285c950a97c98887eeb301c1ef2fc9a1cc81706c1d2"
 
 
@@ -186,6 +187,114 @@ def guards(rows, boxes, *, first=False):
         print("TX_GUARD",cut,expected,"releaseProof=False",flush=True)
 
 
+def lease_bound(ins, irq):
+    """Prove that a heater-expiry cut and the A pulse cannot coexist.
+
+    Keep the raw path-class walk in solo_pair.linked intact. A cut
+    followed by the skip at 0xd934 would require 1 == 0 in SRAM.
+    Check both the instructions and the flow from ISR entry, treating
+    the two CPSE inputs as unknown except for this local implication.
+    """
+    from pwm_sample_state import edge_cycles, SKIP, operands
+    from rx_chain import ENTRY
+
+    compa = 0x8688 + m.SHIFT
+    cost, target = irq["cost"], irq["target"]
+    assert compa == 0xd8cc
+    m.solo_pair.linked(ins,cost,target,compa,m.OVERFLOW)
+
+    def verify(pc, name, *args):
+        width, op, arg = ins[pc]
+        assert op == name and operands(arg) == args, hex(pc)
+        return pc+width
+
+    pc = compa
+    while pc < 0xd8d4:
+        size, op, arg = ins[pc]
+        assert op in ("push","in")
+        pc += size
+    assert pc == 0xd8d4
+    pc = verify(pc,"eor","r1","r1")
+    while pc < 0xd8fc:
+        size, op, arg = ins[pc]
+        assert op in ("in","push","lds","and","andi") and operands(arg)[0]!="r1"
+        pc += size
+    assert pc == 0xd8fc and pc+ins[pc][0] == 0xd8fe
+    assert verify(0xd8fe,"ldi","r24","0x01") == 0xd900
+    pc = verify(0xd900,"sts","0x0809","r24")
+    while pc < 0xd92c:
+        size, op, arg = ins[pc]
+        assert op in ("sts","lds","cbi")
+        if op == "sts":
+            addr = int(operands(arg)[0],0)
+            assert (addr >= 0x200 or addr == 0x71) and addr != 0x809
+        if op == "lds":
+            assert operands(arg)[0] != "r1"
+        pc += size
+    assert pc == 0xd92c
+    assert verify(pc,"cpse","r18","r1") == 0xd92e
+    assert verify(0xd930,"lds","r18","0x0809") == 0xd934
+    assert verify(0xd934,"cpse","r18","r1") == 0xd936
+    for j in (0xd92e,0xd936):
+        assert ins[j][:2] == (2,"rjmp") and target(ins[j][2]) == 0xd99e
+
+    # Independent longest walk. Enumerate the unfiltered branch first.
+    # Remember a cut only inside this one fully closed interrupt.
+    @cache
+    def path(pc, cut, refine, count=8):
+        width, op, arg = ins[pc]
+        nxt = pc+width
+        if op == "reti":
+            return cost(op)
+        if pc == 0xd8fe:
+            cut = True
+        if cut and refine:
+            assert pc != compa+0x178
+        if op == "rjmp":
+            children = (target(arg),)
+        elif op.startswith("br"):
+            children = (nxt,target(arg))
+            if pc == compa+0x182:
+                count -= 1
+                assert count >= 0
+                children = (children[count>0],)
+        elif op in SKIP:
+            children = (nxt,nxt+ins[nxt][0])
+            if cut and refine and pc==0xd934:
+                children = (nxt,)
+        else:
+            assert op not in ("jmp","ret","call","icall","rcall","ijmp","eijmp","sei")
+            children = (nxt,)
+        return max(edge_cycles(ins,cost,target,(pc,),(v,))+path(v,cut,refine,count)
+                   for v in children)
+
+    assert ENTRY+path(compa,False,False)==LINKED[0]==250
+    assert ENTRY+path(compa,False,True)==LATCHED[0]==236
+    print("TX_LEASE",LINKED[0],LATCHED[0],"releaseProof=False",flush=True)
+
+
+def check_six(rows, by_pc):
+    """First sufficient A bound allowing some B/O phase at each residual PC."""
+    residual = {p:boxes for p,boxes in by_pc.items() if not allowed(boxes,1)}
+    cuts = {0xe7a6:86,0xe7a8:1158,0xec24:86,0xec26:1180,0x2d328:87,0x2d32c:1212}
+    assert residual.keys() == cuts.keys()
+    for p,x in cuts.items():
+        assert not allowed(residual[p],x-1)
+        assert allowed(residual[p],x)
+        for a in (x-1,x):
+            assert dynamic(rows[p],LATCHED,(a,1,1),phase=True)[0] == allowed(residual[p],a)
+    boxes = set().union(*by_pc.values())
+    assert not allowed(boxes,1211)
+    assert allowed(boxes,1212).bit_count() == 7636
+    common = FULL
+    for p,t in rows.items():
+        phases,_ = dynamic(t,LATCHED,(1212,1,1),phase=True)
+        assert phases == allowed(by_pc[p],1212)
+        common &= phases
+    assert common == allowed(boxes,1212)
+    print("TX_SIX",[(hex(p),x) for p,x in cuts.items()],"releaseProof=False",flush=True)
+
+
 def check(g, root, ins, irq, z):
     q = json.loads(z.read("task0032/irq-cpu.json"))["boards"][BOARD]
     gate = irq["pending_advance_gate"](z,BOARD+"/",g,root,ins)
@@ -199,7 +308,7 @@ def check(g, root, ins, irq, z):
     assert latency+37*advance.PRESCALE+1 == 2470 == BASE[2]
     assert (2470-1218,2470-1685) == (1252,785)
     # All A paths, even the longer fault and long-interval arms.
-    m.solo_pair.linked(ins,irq["cost"],irq["target"],0x8688+m.SHIFT,m.OVERFLOW)
+    lease_bound(ins,irq)
     base,_ = solo_returns.resumes(g,ins,irq)
     passed = {p for p,t in base.items() if solo_returns.schedule(t,793,"tx")}
     assert len(base)==4070 and len(passed)==3710
@@ -214,9 +323,10 @@ def check(g, root, ins, irq, z):
     expected_counts = {
         (BASE,True): [70,255,22], (BASE,False): [0,325,22],
         (LINKED,True): [87,239,21], (LINKED,False): [30,296,21],
+        (LATCHED,True): [145,196,6], (LATCHED,False): [88,253,6],
     }
     output = {}
-    for costs in (BASE,LINKED):
+    for costs in (BASE,LINKED,LATCHED):
         for first in (True,False):
             counts, boxes, by_pc = classify(rows,costs,first=first)
             assert counts == expected_counts[costs,first]
@@ -226,6 +336,7 @@ def check(g, root, ins, irq, z):
                 expected = (11452,11452) if first else (7508,9584)
                 for a,count in zip((1218,1685),expected,strict=True):
                     assert allowed(boxes,a).bit_count() == count
+    check_six(rows,output[LATCHED,False])
     return output
 
 

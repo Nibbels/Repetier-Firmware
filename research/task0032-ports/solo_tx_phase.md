@@ -1,6 +1,6 @@
 # Solo #2995 · TX in Timer1 vor dem ersten Byte
 
-Die [bisherige Zeitrechnung](solo_m400_timing.md) ließ für COMPB mit bis zu 793 Takten 360 von 4.070 möglichen Rückkehradressen offen. **13 dieser 360 Adressen scheiden aus. Für weitere 30 genügt die neue Rechnung unabhängig von der Timer0-Phase. Bei 317 bleibt die zeitliche Lage wichtig.** Die folgenden Bedingungen reichen für alle Adressen gemeinsam. Ihre Einhaltung an jeder tatsächlichen Ankunft ist offen.
+Die [bisherige Zeitrechnung](solo_m400_timing.md) ließ für COMPB mit bis zu 793 Takten 360 von 4.070 möglichen Rückkehradressen offen. **13 dieser 360 Adressen scheiden aus. Für weitere 88 genügt die neue Rechnung unabhängig von der Timer0-Phase. Bei 259 bleibt die zeitliche Lage wichtig.** Die folgenden Bedingungen reichen für alle Adressen gemeinsam. Ihre Einhaltung an jeder tatsächlichen Ankunft ist offen.
 
 [solo_tx_phase.py](solo_tx_phase.py) baut auf [solo_m400_timing.py](solo_m400_timing.py) mit denselben Eingaben und aktiven Assertions auf. Die zwei Positionsargumente sind der saubere Firmware-Checkout `1b16d0320fe91624862b47eaf07987b5c74c0f00` und das [vollständige Arduino-Archiv #2995](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52119778279). Der Prüfer bindet die Eingaben, die 3.710 bisher bestandenen Adressen, die Selbstsperre, die Auswahlstellen sowie die RX- und TX-Pfade erneut an den RF2000-X44.
 
@@ -37,13 +37,38 @@ Bei Auswahl von TX darf keine ältere, sichtbare und freigegebene höher prioris
 | Bisherige Preise, ganze Folge | 0 | 325 | 22 |
 | Verzweigungen einzeln geprüft, erste Lesung | 87 | 239 | 21 |
 | Verzweigungen einzeln geprüft, ganze Folge | 30 | 296 | 21 |
+| Zusätzlich Heizfrist im selben A verfolgt, erste Lesung | 145 | 196 | 6 |
+| Zusätzlich Heizfrist im selben A verfolgt, ganze Folge | 88 | 253 | 6 |
 
 Bei einzeln geprüften Verzweigungen gelten die acht [COMPA-Pfadklassen](solo_pair.py) einschließlich des längsten Arms mit 250 Takten sowie alle vier TX-Pfade mit 61 bis 84 Takten. Die früheste zweite A-Auswahl liegt dann bei 61 + 2.470 = 2.531 ab TX-Auswahl, weil A erst nach dem ununterbrochenen TX beginnen kann. Die Rechnung verlangt das Ende der RX-Folge strikt vorher. B, O, RX, das unveränderte autonome A-Intervall und die strikte Lesegrenze von 1.280 bleiben erhalten. Die erste Tabelle benutzt weiterhin die strengere Endgrenze von 2.470 ab TX-Auswahl.
+
+### Warum 236 Takte für A ausreichen
+
+Die längsten beiden rechnerischen A-Pfade verbinden eine abgelaufene Heizfrist mit einem E-Puls. Der verknüpfte Code schließt diese Kombination aus. Der Prüfer verfolgt dazu nur einen einzigen, vollständig gesperrten Aufruf ab `0xd8cc`.
+
+1. Der Eintritt setzt `r1` auf null. Bei Fristablauf laden und speichern `0xd8fe` und `0xd900` eine Eins nach `0x0809` (`heaterLeaseFailed`). Bis zum nächsten Zugriff schreibt kein Befehl eine andere Zahl dorthin.
+2. Ist die Ausgabe bereits gesperrt, springt `0xd92e` nach `0xd99e`. Andernfalls lädt `0xd930` das gesetzte Byte. Weil Eins und Null verschieden sind, überspringt `0xd934` den Sprung bei `0xd936` nicht. Beide Wege führen zum Zurücksetzen ohne Puls.
+3. Der vollständige Wegvergleich liefert zunächst wieder 250 Takte. Erst mit dieser einen Abhängigkeit fällt die Schranke auf 236. Sowohl der Fehlerfall als auch der lange Pulszweig bleiben einzeln berücksichtigt.
+
+Damit bestehen 58 zusätzliche Adressen über alle Phasen. Für 15 der 21 bisher in jeder Phase offenen Adressen genügt nun ein Teil der Phasen. Die übrigen sechs verlangen eine zusätzliche Untergrenze für die erste mögliche A-Auswahl. Die Tabelle nennt je Adresse den kleinsten Abstand ab TX, bei dem die Rechnung für mindestens eine gemeinsame B/O-Phase ausreicht. Der Prüfer kontrolliert jeden Wert und den Takt davor mit beiden Verfahren.
+
+| Rückkehradresse | A frühestens in CPU-Takten |
+|---|---:|
+| `0xe7a6` | 86 |
+| `0xe7a8` | 1.158 |
+| `0xec24` | 86 |
+| `0xec26` | 1.180 |
+| `0x2d328` | 87 |
+| `0x2d32c` | 1.212 |
+
+Ab A frühestens bei 1.212 genügen bei einer A-Dauer von höchstens 236 Takten gemeinsam 7.636 der 16.384 Phasen für die ganze Folge an allen Adressen. Bereits bei 1.211 ist die gemeinsame Menge leer.
 
 Für die ganze Folge und die bisherigen Preise genügt bei A ab Takt 1.218 eine gemeinsame Menge von 7.508 der 16.384 Phasen für alle Rückkehradressen. Bei A ab 1.685 sind es 9.584. Die Mengen geben hinreichende Bedingungen an. Ihre Größe entspricht keiner Wahrscheinlichkeit.
 
 ## Gegenrechnung und Grenzen
 
 Die erste Rechnung führt für jede Menge bereits bedienter Konkurrenten und jede Anzahl gelesener Bytes die möglichen Timerphasen mit. Eine Anforderung darf nur dann vor RX liegen, wenn sie bis zur oberen Zeitschranke der aktuellen Auswahl sichtbar sein kann. Eine mögliche frühere Bedienung wird nicht vorausgesetzt. Die zweite Rechnung ordnet vier RX und drei mögliche Timer0-Dienste auf 210 Arten an. Sie speichert für jede scheiternde Reihenfolge die spätesten noch passenden Freigabezeiten. Beide Rechnungen müssen für jede Adresse und die drei untersuchten A-Grenzen exakt dieselben Phasenmengen liefern. Jede universell bestandene Adresse muss zusätzlich ohne Bindung zwischen B und O bestehen.
+
+Für die Zuordnung einer realen Ankunft braucht der Beobachter die TX-Auswahl innerhalb des noch laufenden Timer1, die unterbrochene Befehlsadresse, den ersten Byteabschluss und die Zeit bis zum nächsten O-Flag. An den sechs Stellen ist zusätzlich der früheste A-Termin nötig. Die letzte A-Auswahl kann ihn nur bei nachgewiesenem vollem Folgeintervall ohne Neuaktivierung begründen. Einzelne Lesezeiten oder die Spitzenauslastung eines Fensters reichen dafür nicht aus.
 
 Wie [bisher](solo_m400_timing.md) gilt nomineller Empfang bei 250.000 Baud ohne älteres Byte, durchgehend wartend bis zur Rückkehr vor dem nächsten möglichen Abschluss. Ab einer Lücke sind die Voraussetzungen neu zu prüfen. Für B gelten weiterhin die Bedingungen an ADC, Heizfreigabe, freie Tasten, X24 und höchstens eine Synchronisierung ohne Wiederholung. Die gemeinsame Zeitbedingung entscheidet keine außerhalb dieser Klassen liegende Ankunft. `releaseProof=False`.
