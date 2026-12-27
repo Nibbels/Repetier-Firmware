@@ -25,7 +25,7 @@ GRID, WRITE_BY, WRAP = 4096, 4032, 16384
 LIMIT = 23
 
 
-def foreground(z, ctx, mask, irq):
+def foreground(z, ctx, mask, irq, *, review=None):
     """Fold in EEPROM stalls and a full extra A selection per arm store."""
     analyze, cumulative = mask["analyze"], mask["cumulative"]
     curves = {}
@@ -38,18 +38,16 @@ def foreground(z, ctx, mask, irq):
 
         def measured(ins, contexts, cost, closed):
             assert len(closed) == 60
-            for bonus in (A, 65536):
-                # The large price is used only for the arm-count bound.
-                # All other prices stay nonnegative, so //65536 rounds up
-                # safely if the unweighted part ever reaches 65536.
+
+            def priced(weights):
                 class Priced(str):
                     pass
 
                 marked = ins.copy()
-                for pc in sites | {ARM}:
+                for pc in sites | weights.keys():
                     width, op, arg = ins[pc]
                     tag = Priced(op)
-                    tag.extra = bonus if pc == ARM else 4
+                    tag.extra = weights.get(pc, 0) + 4 * (pc in sites)
                     marked[pc] = (width, tag, arg)
 
                 def price(op):
@@ -68,7 +66,13 @@ def foreground(z, ctx, mask, irq):
                     bounds[key] = max(path.values())
                 walk = cumulative(marked, contexts, price, bounds, limit=LIMIT)
                 assert walk["states"] == 107545
-                curves[bonus] = walk["maxForegroundClocksByOpenInstructionCount"]
+                return walk["maxForegroundClocksByOpenInstructionCount"]
+
+            # A large additional charge counts visits to the arm store.
+            for bonus in (A, 65536):
+                curves[bonus] = priced({ARM: bonus})
+            if review is not None:
+                review(ins, contexts, priced)
             return cumulative(ins, contexts, cost, closed)
 
         with patch.dict(analyze.__globals__, cumulative=measured):
