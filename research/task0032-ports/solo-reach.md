@@ -38,3 +38,29 @@ Dieser Funktionstest benutzt simulierte Geräte, Tasten, Takte und serielle Erei
 ## Übergabe des letzten E-Schritts
 
 Der [Prüfer für fünf Entleerungswege](solo_handoff.md) stellt die stabile Einzelumkehr im Leerlauf nach. Die bedingte Zeit bis zur tatsächlichen Flanke beginnt am jeweiligen Übergabepfad. Zwischen dem Lesen des Statusregisters und dem Sperren der Interrupts bleibt eine Unterbrechung möglich.
+
+## Frühes COMPA und ein bereits laufender Sendeinterrupt
+
+```bash
+python3 solo_early.py "$CI2994"
+```
+
+[solo_early.py](solo_early.py) erlaubt COMPA bereits vor der ersten RX-Auswahl. Ist beim ersten Byteabschluss ein Sendeinterrupt im Hauptprogramm aktiv, gehen dessen gesamte 90 Takte in die Rechnung ein. Solange RX ununterbrochen wartet, hat es vor jedem neuen Sendeinterrupt Vorrang. Ein im Timer1 begonnener Sendeinterrupt würde einen anderen Restpfad benötigen.
+
+Die Spalten für COMPB sind die größten zulässigen Preise bei höchstens je einem COMPA, COMPB und Überlauf in der ganzen Kette. Die übrigen Annahmen von [joint_prefix.py](joint_prefix.py) bleiben erhalten. Für jeden Preis prüft eine zweite Rechnung die Reihenfolgen mit einem gemeinsamen Timer1-Eintritt. Ein Takt mehr verletzt bereits die erste Lesefrist in der Abschätzung.
+
+| Vordergrund | TX zu Beginn | Überlauf ab Beginn möglich, aktiv / Leerlauf | Überlauf erst nach RX-Auswahl 1, aktiv / Leerlauf |
+|---|---|---:|---:|
+| Bis zu 6 Takte je Öffnung | nein | 542 / 654 | 794 / 794 |
+| Bis zu 6 Takte je Öffnung | ja | 452 / 564 | 704 / 704 |
+| Kurve mit beiden Trennungen | nein | 221 / 333 | 480 / 480 |
+| Kurve mit beiden Trennungen | ja | 131 / 243 | 390 / 390 |
+
+In der ersten Klasse dürfen bis zur ersten zulässigen Auswahl und nach jeder weiteren Rückkehr im Vordergrund höchstens sechs eigene Takte vergehen. Die Kurve der zweiten Klasse enthält den ersten laufenden oder nach TX wiederaufgenommenen Befehl bereits. Bei einer Lücke in der RX-Folge sind alle Eingangsbedingungen neu zu prüfen.
+
+Für TX und höchstens sechs Takte im Vordergrund ergeben sich zwei nützliche Fälle.
+
+- Bei **COMPB bis 435** darf der Überlauf mitkommen. Die erste Lesung liegt im aktiven Fall spätestens bei 1.262, im Leerlauf bei 1.150. Die letzte Rückkehr liegt spätestens bei 2.089. Bei fortlaufendem Raster und korrekt neu programmiertem COMPB genügen dann höchstens 2.006 bzw. 14.294 Takte Alter für eine schon vorliegende COMPB- bzw. Überlaufanforderung.
+- Bei **COMPB bis 588** einschließlich der genannten ADC- und Tastenklasse genügt ein noch ausstehender Überlauf ohne altes Flag, der frühestens bei 1.131 sichtbar wird. Die Rechnung ohne Überlauf erreicht die erste Auswahl spätestens bei 1.130, die Lesung bei 1.163. Danach ist der Überlauf voll enthalten. Die letzte Rückkehr liegt spätestens bei 2.242. Ein anfangs anstehendes COMPB darf höchstens 1.853 Takte alt sein.
+
+Bei I = 36 beträgt der Mindestabstand bis zur zweiten selbsttätigen COMPA-Auswahl 2.470 Takte, selbst wenn die erste sofort erfolgt. Das setzt den vollständigen autonomen Abstand ohne Rest einer früheren langen Wartezeit und ohne erneutes Aktivieren durch einen anderen Pfad voraus. Bis zum ersten weiteren Ereignis gelten die Preise der begrenzten Kette. In beiden Beispielen endet sie vorher. Die Tabelle allein setzt keine Abstände durch. Der Fall 588 mit frühem Überlauf und TX passt nicht in die obere Abschätzung. Das allein zeigt keinen Byteverlust.
