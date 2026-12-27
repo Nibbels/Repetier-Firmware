@@ -25,19 +25,23 @@ def verify(path, expected):
 
 
 def main(checkout, arduino, native):
+    compare(checkout, arduino, native, COMMIT, CI_SHA, NATIVE_SHA, 247952, 556)
+
+
+def compare(checkout, arduino, native, commit, ci_sha, native_sha, flash, changes):
     tool = checkout / "tools/task0039-compare-builds.py"
     verify(tool, TOOL_SHA)
-    verify(arduino, CI_SHA)
-    verify(native, NATIVE_SHA)
+    verify(arduino, ci_sha)
+    verify(native, native_sha)
     module = runpy.run_path(str(tool))
     with ZipFile(arduino) as left, ZipFile(native) as right:
         for archive in (left, right):
             assert len(archive.namelist()) == len(set(archive.namelist()))
         a, b = [json.loads(z.read("summary.json")) for z in (left, right)]
-        assert a["sha"] == b["sha"] == COMMIT
+        assert a["sha"] == b["sha"] == commit
         assert not a["failures"] and not b["failures"]
         x, y = [s["targets"][BOARD] for s in (a, b)]
-        assert x["flash_bytes"] == y["flash_bytes"] == 247952
+        assert x["flash_bytes"] == y["flash_bytes"] == flash
         assert x["global_sram_bytes"] == y["global_sram_bytes"] == 5594
         one = module["board_image"](left, BOARD, x, False)
         two = module["board_image"](right, BOARD, y, True)
@@ -55,10 +59,10 @@ def main(checkout, arduino, native):
         assert not changed - (trampolines | constructors | tables)
         counts = {"trampolines": len(changed & trampolines), "constructors": len(changed & constructors),
                   "tables": len(changed & tables)}
-        assert sum(counts.values()) == result["changedBytes"] == 556
+        assert sum(counts.values()) == result["changedBytes"] == changes
         assert result["allDifferencesResolved"]
-        report = {"scope": BOARD, "commit": COMMIT, "arduinoZip": CI_SHA,
-                  "nativeZip": NATIVE_SHA, "toolSha256": TOOL_SHA, "boardComparison": result,
+        report = {"scope": BOARD, "commit": commit, "arduinoZip": ci_sha,
+                  "nativeZip": native_sha, "toolSha256": TOOL_SHA, "boardComparison": result,
                   "changedBytesByType": counts, "releaseProof": False}
         print(json.dumps(report, indent=2))
 
