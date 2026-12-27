@@ -33,3 +33,47 @@ Die lokale Prüfung vergleicht die aus GitHub bezogenen Quelldateien mit den Blo
 | UDR-Zeiten N169 im selben Format | `b3eefe55029b15348e61a35afa59c7da09ffc80aa7ac76d312f4d1d87e93fb5b` |
 
 Die automatische Belegung verschiebt Timer1 nach `0x9376` und die erste Öffnung nach `0x955c`. Der Prüfer liest die neuen Pfade aus der zu diesem ELF gehörenden Analyse. Die initialisierten SRAM-Daten und die Maschinenbefehle der beiden seriellen Interrupts sind unverändert. Das Programm belegt 247.952 Flash-Bytes und 5.594 Bytes globalen SRAM. Alle 4.404 verglichenen Timer1-Pfadklassen brauchen in der Obergrenze zwei eigene Takte mehr. Die Grenzen der gesperrten Abschnitte ändern sich nicht. Zeiten verschachtelter Interrupts sind in diesen eigenen Kosten nicht enthalten.
+
+## Bewegung und Extruder
+
+Die [Bewegungstests](README.md#solo-advance-and-timer1-timing-on-the-automatic-build) verwenden die automatisch verknüpften Befehle. Die Archive der Referenz dienen dem direkten Vergleich. Die lokalen Aufrufe verwendeten den geprüften Dateibestand des Kandidaten und die Testfunktionen im Skript. Die Git-Prüfung beim Start über die Kommandozeile setzt einen vollständigen Checkout voraus.
+
+| Vergleich | Ergebnis am Kandidaten |
+|---|---|
+| 29 Direktbewegungspfade | 17.414 Timer1-Aufrufe ohne zu kurzen primären Schrittabstand. Minimale High- und Low-Dauer 154 bzw. 993 Takte. |
+| 5 Queue-Profile, 5 Übergänge, 13 SenseOffset-Fälle | Gleiche geprüfte Bewegungs- und Zustandsmerkmale wie #2992. Je zwei Takte mehr eigene Laufzeit in der Obergrenze. |
+| E-Impuls und E-Rest | 40 Zeitfälle und 48 Grenzfälle. High mindestens 31 Takte. Richtungswechsel mit mindestens 2.764 Takten Vorlauf. |
+| E mit seriellem Empfang | 16 reguläre Fälle und 6 mit Vorhalt, 2.200 abgeschlossene Bewegungsabschnitte und 3.409 steigende E-Flanken. Zehn weitere Wartefälle mit je 40 empfangenen Bytes. |
+| Stabile Z-Korrektur mit Advance | 8 Folgen, 4.608 abgeschlossene Abschnitte, 5.840 E-Impulse und 256 Korrekturen. Keine Restschuld. Im zusätzlichen Vergleich von acht Timer0-Phasen maximal 481 Takte Antwortzeit des E-Vergleichs. |
+| Z-Korrektur, Advance und RX zusammen | 6 Folgen, 3.456 Abschnitte, 4.920 E-Impulse, 192 Z-Korrekturen. Alle 576 Bytes gelesen. Höchstes Alter 493 Takte. |
+| 18 kontinuierliche Folgen | 3.192 Abschnitte und 2.225 geprüfte Vergleichsabstände. Mindestens 644 Takte Reserve. Der einzeln zurückgehaltene Rückwärtsschritt bleibt über 97 Beobachtungen erhalten. Die Fortsetzung rückwärts verbraucht ihn, die Vorwärtsbewegung verrechnet ihn. |
+
+Bei fortlaufend fälligem, freigegebenem E-Dienst beträgt die bedingte Grenze von der gehaltenen Vergleichsmarke bis zur neuen Programmierung oder Deaktivierung 4.231 Takte. Mit zusätzlicher Bepreisung der EEPROM-Stellen sind es 4.234 Takte. Bis zur nächsten unveränderten Gleichheit liegen 16.320 Takte. Ein absichtlich noch nicht freigegebener einzelner Rückwärtsschritt fällt nicht unter diese Rechnung. In den acht stabilen Korrekturfolgen lag die tatsächlich beobachtete Schrittfrequenz je nach Folge 5,95 bis 15,63 Prozent unter der vorgegebenen Frequenz. Die Nachschub- und Geschwindigkeitsregeln blieben unverändert.
+
+## Stack, Register und Heizfreigabe
+
+Aus einem neuen Berichtsverzeichnis mit den [oben bezeichneten Eingaben](README.md#solo-advance-and-timer1-timing-on-the-automatic-build) ausführen.
+
+```sh
+python3 "$R/joint_stack.py" "$THREE" "$AUTO" stack.json
+python3 "$R/joint_lease.py" "$THREE" "$AUTO" "$NEW" lease.json
+```
+
+- Der Konstruktorverweis bei `0x5092` führt jetzt über den Sprung bei `0x039e` nach `0x3b2c0`. Der Sprung dauert drei Takte. Die Prüfung umfasst 234 Konstruktorbefehle und fünf Bytes Stack vor dem Hauptprogramm. Der Sprung braucht keine zusätzliche Rücksprungadresse.
+- 2.598 Bytes SRAM nach Abzug der globalen Daten. Vom Hauptprogramm werden im jeweiligen Rechenmodell 1.684 bzw. 1.734 Bytes beansprucht. Für verschachtelte Interrupts kommen 103 und 41 Bytes hinzu. Die rechnerischen Reserven betragen 770 bzw. 720 Bytes.
+- Von 115 direkten Schreibstellen in 21 Funktionen liegen 114 an einer anderen Adresse. Bei Zuordnung über Symbol und Offset stimmen die Befehlsbytes, Zielregister und zugeordneten Ausführungskontexte überein. Das erfasst keine zusätzlichen indirekten Aliase.
+- Vom Vergleichsereignis des Timer3 bis zum Abschalten beider Heizerausgänge ergeben sich unter den Annahmen des P0-Modells höchstens 22.350 Takte, mit dem EEPROM-Zuschlag 22.357 Takte. Diese Grenze gilt für das Auslaufen der Heizfreigabe. Der Eingang eines Hostbefehls hat einen anderen Startpunkt.
+
+**P0 bleibt offen.** Die unveränderte Freigabeprüfung weist die lokale Einzelmessung zurück. Unter anderem fehlen die überprüfte Zuordnung des neuen ELF und der vollständige CI-Datensatz. Weder die vorhandenen Identitäten noch die Prüfschwellen wurden an die Beobachtungen angepasst.
+
+## Quelltests
+
+Die Tests für den seriellen Empfang enthalten 335 Trennstellen beim Zeilennummernumlauf, 328 Fälle für Wiederanlauf und Reihenfolge sowie zehn verworfene Änderungen des Notfallpfads. Die Prüfung des Stopprampenmodells deckt 3.621.890 Vergleiche ab. Die Prüfungen für den Stoppeintritt und das Leeren der Warteschlange enthalten 189 reguläre und 567 terminale Fälle. Für die letzte Prüfung wurde der vollständige Firmware-Verzeichnisbaum gegen Git-Baum `00dc6bea87b92cf9d034ef837d3e076a4a57cc0d` abgeglichen und lokal indexiert. Das Inventar beschränkt sich in diesem Lauf auf die Firmware und den zugehörigen Test. Die weiteren Quellprüfungen für den gemeinsamen Fehlerpfad, acht Mesh-Übergänge sowie LCD und Host-Abbruch bestanden ebenfalls.
+
+```sh
+cd "$THREE"
+for name in task0034-terminal-stop task0034-stop-tail task0032-uart-fifo2 serial-protocol cu062-joint-caller cu062-terminal-owner print-job-stop-timing; do
+    python3 "tests/$name.py"
+done
+python3 tests/cu062-machine-fault.py --board RF2000-X44
+```
