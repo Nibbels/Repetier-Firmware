@@ -17,6 +17,8 @@ from avr_peripherals import NormalTimer, WarmAdc
 INF = 1 << 60
 
 class Trial(s.Serial):
+    adc13 = 977
+
     def __init__(self, boot, bank, phase, sticky):
         super().__init__(boot, bank=bank)
         self.phase, self.sticky = phase, sticky
@@ -226,7 +228,7 @@ class Trial(s.Serial):
                 assert v==0xd7 and t>self.dummy and self.mem[0x7c]==0x45 and self.mem[0x7b]==8
                 self.warm=t
                 self.restarts.append(t)
-                self.adc=WarmAdc((t-self.aden)%128,inputs={13:977,15:977,12:977},start_tie="edge-before-write")
+                self.adc=WarmAdc((t-self.aden)%128,inputs={13:self.adc13,15:977,12:977},start_tie="edge-before-write")
             return
         if 0x78<=a<=0x7c and self.adc:
             if a==0x7a:
@@ -248,7 +250,7 @@ class Trial(s.Serial):
             index=((count-1)//32)%3
             addr=self.adc_names
             assert self.mem[addr["Ready"]+index]==1
-            assert self.get(addr["Values"]+2*index,2)==3908
+            assert self.get(addr["Values"]+2*index,2)==(4*self.adc13 if index==0 else 3908)
             stamp=self.get(addr["PublishedAt"]+4*index,4)
             assert stamp==self.symget("(anonymous namespace)::elapsedMs",4)
             self.published.append((count,t,index,stamp))
@@ -294,6 +296,13 @@ class Trial(s.Serial):
                 self.t1epoch=self.t
                 self.t+=self.get(0x88,2)+1
             self.sticky=False
+        elif self.mem[0x6e]&2 and t>=self.next_a:
+            # Only the extrusion route enables COMPA. Keep it ahead of B.
+            n=21
+            due=self.next_a
+            self.t0.clear(2,t+5-self.zero,"vector")
+            assert self.t0.clears[-1]["firstPending"]+self.zero==due
+            self.next_a=self.zero+self.t0.next_flag(2)
         elif t>=self.b and self.mem[0x6e]&4:
             n=22
             k=len(self.pre)
@@ -429,7 +438,7 @@ def phase_bounds(zero=36236,lease=10330846):
     print("COLD_BAND q",sorted(points),"q with +/-1024",min(band),max(band),
           "q>1792 if delta in [-1313,13230]")
 
-def synthetic(bank, source):
+def synthetic(bank, source, *, with_bed_pid=False):
     import ctypes as c
     import subprocess
     import tempfile
@@ -441,7 +450,8 @@ def synthetic(bank, source):
         lib=Path(work)/"test.so"
         subprocess.run(["g++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
                         "-DNUM_EXTRUDER=1","-I",source/"Repetier",Path(__file__).with_name("joint_bank.cpp"),"-o",lib],check=True)
-        f=c.CDLL(str(lib)).synthetic
+        model=c.CDLL(str(lib))
+        f=model.syntheticPrint if with_bed_pid else model.synthetic
         f.argtypes=[c.POINTER(c.c_uint8)]
         f.restype=None
         f(state)

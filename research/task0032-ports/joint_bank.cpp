@@ -4,27 +4,38 @@
 #include <cassert>
 #include <cstring>
 using namespace EepromZones;
-struct Ram {
+template<uint8_t Zone> struct Ram {
     uint8_t* ee;
     uint8_t read(uint16_t a){assert(Base <= a && a < End);return ee[a];}
     void update(uint16_t a,uint8_t v){
-        assert(blockOf(a)==Hotend0 || blockOf(a)==Admin);
+        assert(blockOf(a)==Zone || blockOf(a)==Admin);
         ee[a]=v;
     }
 };
-extern "C" void synthetic(uint8_t* bank){
-    Ram ram{bank};
-    Storage<Ram> store(ram,0x0e10);
-    assert(store.inspect().eligible(Hotend0));
-    uint8_t data[20];
-    assert(store.readBlock(Hotend0,data,20));
+template<uint8_t Zone, uint8_t Bytes> static void calibrated(uint8_t* bank){
+    Ram<Zone> ram{bank};
+    Storage<Ram<Zone>> store(ram,0x0e10);
+    assert(store.inspect().eligible(Zone));
+    uint8_t data[Bytes];
+    assert(store.readBlock(Zone,data,Bytes));
     assert(data[15]==3 && data[14]==255);
     assert(!data[16] && !data[17] && !data[18]);
     data[16]=0xa9;data[17]=data[15];data[18]=data[14];
     auto provider=[&](uint8_t id,uint8_t* out,uint8_t n){
-        assert(id==Hotend0 && n==sizeof(data));
+        assert(id==Zone && n==sizeof(data));
         memcpy(out,data,n);return true;
     };
-    assert(store.commit(blockBit(Hotend0),provider));
-    assert(store.inspect().eligible(Hotend0));
+    assert(store.commit(blockBit(Zone),provider));
+    assert(store.inspect().eligible(Zone));
+}
+
+extern "C" void synthetic(uint8_t* bank){
+    calibrated<Hotend0,20>(bank);
+}
+
+// Software input only. Never write these bytes to an actual board.
+// No change to BedSafety, no bed target and no bed PWM permission.
+extern "C" void syntheticPrint(uint8_t* bank){
+    synthetic(bank);
+    calibrated<BedPid,19>(bank);
 }

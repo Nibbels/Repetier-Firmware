@@ -31,6 +31,12 @@ def serial(d):
     assert [s for _, s in d["sender"]] == (HOT if hot else BATCHES)
     wire = [[t + i * 640, b] for t, s in d["sender"] for i, b in enumerate(s.encode())]
     assert len(wire) == (sum(map(len, HOT)) if hot else 62) and d["received"] == wire
+    assert d["tx"].count("ok 0\r\n") == (11 if hot else 8)
+    return audit_wire(d, wire)
+
+
+def audit_wire(d, wire):
+    assert d["received"] == wire
     assert len(d["reads"]) == len(d["rows"]["25"]) == len(wire)
     ages = []
     for (end, b), (ready, read, value), (due, service, done) in zip(
@@ -39,7 +45,6 @@ def serial(d):
         assert end <= service and service + 33 == read < done
         assert 33 <= read - end < 1280
         ages.append(read - end)
-    assert d["tx"].count("ok 0\r\n") == (11 if hot else 8)
     return max(ages)
 
 
@@ -62,14 +67,15 @@ def clocks(d):
     return ovf
 
 
-def path(d):
+def path(d, *, print_count=None):
     positions = [[36, 28, 40]]
     times = []
     high = [None] * 3
     switches = []
     closed = [False] * 3
     cmd = d["commands"]
-    assert len(cmd) == (11 if d["mode"] == "heated" else 8) and all(a < b for a, b in zip(cmd, cmd[1:]))
+    expected = print_count if print_count is not None else (11 if d["mode"] == "heated" else 8)
+    assert len(cmd) == expected and all(a < b for a, b in zip(cmd, cmd[1:]))
     for when, axis, positive, rise, _, n in d["pulses"]:
         assert not times or when > times[-1]
         assert n == bisect_right(cmd, when)
@@ -91,6 +97,9 @@ def path(d):
         times.append(when)
     assert high == [None] * 3 and switches == d["switches"]
     ends = [0, 1, 1, 7, 7, 11, 11] if d["mode"] == "heated" else [0, 1, 1, 5, 5, 8, 8]
+    if print_count is not None:
+        assert d["mode"] in ("print", "binary") and print_count in (14, 266)
+        ends = [0, 1, 1, 7, 7, print_count, print_count]
     assert [s["commands"] for s in d["states"]] == ends
     for s in d["states"]:
         assert s["edges"] == bisect_right(times, s["at"])
