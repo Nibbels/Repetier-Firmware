@@ -1,6 +1,6 @@
 # Task0032/0039 · Schritttakt und Nachschub auf RF2000-X44
 
-**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Bei 98 mm/s Soll erreicht der schnellste lokale Einzelschritt 75,22 mm/s im mittleren Abschnitt der 80-mm-Fahrt. Außerhalb aller Interrupts bleiben dabei 14,66 % der Zeit. Die Referenz erreicht 58,46 mm/s bei 21,47 %. Auf der Referenz gibt es bei 275 ms Sendepause zwei [stationäre Übergänge trotz gefüllter Warteschlange](#vorhalt-bei-unterbrochenem-nachschub). Alle sechs neuen Varianten bauen an beiden Stellen den Vorhalt vollständig ab. Der Druckertest bleibt zurückgestellt.
+**Stand 28.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Bei 98 mm/s Soll erreicht der schnellste lokale Einzelschritt 75,22 mm/s im mittleren Abschnitt der 80-mm-Fahrt. Außerhalb aller Interrupts bleiben dabei 14,66 % der Zeit. Die Referenz erreicht 58,46 mm/s bei 21,47 %. Auf der Referenz gibt es bei 275 ms Sendepause zwei [stationäre Übergänge trotz gefüllter Warteschlange](#vorhalt-bei-unterbrochenem-nachschub). Alle sechs neuen Varianten bauen an beiden Stellen den Vorhalt vollständig ab. Der Druckertest bleibt zurückgestellt.
 
 Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 und #2997 sind identisch. Alle Versuche verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
 
@@ -183,6 +183,18 @@ Im [Vergleich an der Sekundengrenze](https://github.com/Nibbels/Repetier-Firmwar
 Bei 497 von 693 Fahrten ohne E bleibt die Referenzschätzung auf den letzten 301 Zeilen bei Belegung 39 unverändert. Sowohl die Begrenzung des Mindestanstiegs auf Raten unter 64 als auch das Abwarten von fünf passenden Messfenstern lösen alle 497 Fälle. Sie erzeugen aber bei acht bzw. sieben Fahrten zusätzliche Leerläufe und Halte. Die erste Variante ändert in vier vollständigen lokalen AVR-Simulationen keinen erfassten Vergleichswert gegenüber dem vorherigen Versuch mit Mindestanstieg.
 
 Das Abwarten besteht zunächst den Vergleich der 176 Zusatzfahrten. Bei 1.452 weiteren Hostfahrten mit Extrusion nehmen in 159 Fällen die E-Rückpulse zu, acht Fahrten dauern länger und zwei haben mehr Leerläufe und Halte. Bei E = X/9 steigen die inneren Halte selbst ohne zweite Sendepause von elf auf 25. Für die nächste Änderung getrennt erfassen, wie lange ein G1 auf einen freien Platz wartet, wie alt das Messfenster ist und wie lange die verbleibende Bewegung noch einen Übergang zulässt. Beide Änderungen bleiben außerhalb der Firmware.
+
+## Warten auf Bewegungsplätze
+
+Der [Hosttest mit der Warteschleife der Firmware](https://github.com/Nibbels/Repetier-Firmware/blob/4c47e3e48d6af6a0863afd084231fb13bf2ecf08/research/task0032-ports/solo_space_host.md) bestätigt 50.500 Aufnahmen in elf Fahrten. Bei 48 Schritten/s und vier X-Schritten je G1 dauern acht angebotene Abstände zusammen 8 ms. Viermal muss der Planer auf einen Platz warten, der zwei Bewegungen enthält. Dadurch kommen 584,59 ms hinzu.
+
+Auf dem [kompilierten RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/blob/df14551822d3e3c4fab4cdea4485c6a131b44b05/research/task0032-ports/solo_wait_admission.md) wartet der Planer in vier vollständigen Fahrten bei 286 von 1.024 G1. Der Abzug der gemessenen Wartezeit würde in 39 von 144 Fenstern die nächste Schätzung erhöhen. Bei N177 ergäbe er 6.903 Schritte/s gegenüber 4.006 auf der Leitung. Vor N238 und N239 wartet die Firmware bei 275 ms Sendepause überhaupt nicht auf einen Platz.
+
+Das [Zählen kurzer Aufnahmeabstände](https://github.com/Nibbels/Repetier-Firmware/blob/2b6645b2aedbd1949f353424cf395a5722b63af0/research/task0032-ports/solo_burst.md) löst die 497 feststehenden Schätzungen im Hostmodell. Bei gleichmäßigem E-Anteil bleiben 1.456 Vergleichsergebnisse unverändert. Von 248 weiteren Fahrten mit vorgegebener E-Schrittzahl pro Zeile verschlechtern sich 30, davon 23 mit mehr E-Rückpulsen. Auch diese Regel bleibt außerhalb der Firmware.
+
+## Geänderte Zwischenziele
+
+Der [Vergleich bei gleicher Endlage](https://github.com/Nibbels/Repetier-Firmware/blob/dd5126b0d5186d5df9bee758e5f24839df8f3bb4/research/task0032-ports/solo_transitions.md) verschiebt die X-Ziele von G1 1200, 1202 und 1204 um je einen Schritt zurück. Statt vier Doppelplätzen werden im Messfenster bis G1 1209 sieben frei. Die Wartezeit lässt das Alter von 593 auf 1.037 ms steigen. Dadurch verfällt die Begrenzung, die Modellzeit für 20.000 X-Schritte sinkt von 375,18 auf 98,03 s. Bei Beginn der Extrusion ab G1 1200 verfällt die Schätzung schon bei G1 1208. Beide Übergänge gehören ab jetzt zum Nachschubvergleich.
 
 ## Folgerung für den Abschluss
 
