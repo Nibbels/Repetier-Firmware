@@ -29,10 +29,11 @@ Diese Maxima sind Beobachtungen für die zwölf vollständigen Eingaben. [Die Sc
 
 ## Wiederholung
 
-Die [Referenzläufe und booking.json](solo_e_levels.md), [XY-Bilder](solo_primary.md#reproduktion), [Advance-Versuche](solo_lead.md#wiederholung) und [Nachschubvarianten](solo_growth.md#wiederholung) vorbereiten. Die Pfade `out` und `g` wie in den jeweiligen Anleitungen setzen. Unter `out/app` liegt die lokale, mit #2995 verglichene Referenz mit `stats.json`. Die vereinfachte XY-Rechnung heißt `plain`.
+Die [Referenzläufe und booking.json](solo_e_levels.md), [XY-Bilder](solo_primary.md#reproduktion), [Advance-Versuche](solo_lead.md#wiederholung) und [Nachschubvarianten](solo_growth.md#wiederholung) vorbereiten. Die Pfade `out` und `g` wie in den jeweiligen Anleitungen setzen. Für den lokalen Prüfaufbau die unveränderte Referenz mit dem [Gruppengenerator](solo_group_build.py) als `1 plain` bauen. Ihre HEX-Datei muss mit #2995 übereinstimmen. Das offizielle Verzeichnis `out/app` bleibt unverändert. Die vereinfachte XY-Rechnung heißt `plain`.
 
 ```sh
 set -eu
+python3 -B "$R/solo_group_build.py" "$CURRENT" "$CLI" "$g/xy/1a" 1 plain
 for mode in 1a plain lead both growth xygrowth
 do
     for ms in 0 275
@@ -41,7 +42,6 @@ do
         ref="$b-$ms/wet.json"
         if test "$mode" = 1a
         then
-            b="$out/app"
             ref="$out/pause-$ms.json"
         fi
         dst="$g/xy/debt-$mode-$ms"
