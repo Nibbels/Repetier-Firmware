@@ -9,6 +9,7 @@ import zipfile
 BOARD='RF2000-X44'
 REF='20daeb0b74b0e431ee7d3003e095a37a9f29a55b68ad650d572967f8d2d4d16d'
 NEW='55ccf1f781bbee12c8e2aadf137c3ab4d0dccfbc3c78dc2baa3c32e8a7d6247b'
+LOW='17f4ce55b23b6bca522cb0b3db57cd10ad76fdde6ba87fab08ae7fb1cc899f19'
 
 
 def verify(root,start,stop,digest):
@@ -58,7 +59,8 @@ def verify(root,start,stop,digest):
 def main(checkout,ref,trial):
     sys.path.insert(0,str(checkout/'tools/avr-motion-diagnostics'))
     a=verify(ref,0x2344a,0x233ae,REF)
-    b=verify(trial,0x23540,0x234a4,NEW)
+    low=sha256((trial/BOARD/'build/Repetier.ino.hex').read_bytes()).hexdigest()==LOW
+    b=verify(trial,0x1065c,0x105c0,LOW) if low else verify(trial,0x23540,0x234a4,NEW)
     costs=Counter()
     for r in (*range(1,129),255,256,1023,1600,5405,8191,16384,31242,31249):
         for delta in sorted({1,2,3,4,5,6,7,8,9,15,16,31250-r}):
@@ -73,10 +75,10 @@ def main(checkout,ref,trial):
                     if q>=32 and n==8:
                         rise=min(rise,max(1,3*r//16))
                     assert before==r+rise
-                    changed=q==39 and delta<8
+                    changed=q==39 and delta<8 and (not low or r<64)
                     assert after==before+changed and after<=s
                     costs[changed,ta,tb]+=1
-    assert sum(costs.values())==29322 and sum(n for (c,a,b),n in costs.items() if c)==2859
+    assert sum(costs.values())==29322 and sum(n for (c,a,b),n in costs.items() if c)==(1323 if low else 2859)
     print('pairs',sum(costs.values()),'changed',sum(n for (c,a,b),n in costs.items() if c),sorted(costs.items()))
 
 

@@ -5,9 +5,7 @@ from itertools import product
 from solo_rise_host import command, sample, solo, RAMPS
 
 
-def main(root,archive):
-    solo.verify(root,archive)
-    sys.path.insert(0,str(root/'research/task0044-lookahead'))
+def schedules():
     cases=[]
     jobs=[]
     for ramp,e in product(RAMPS,(False,True)):
@@ -27,6 +25,13 @@ def main(root,archive):
         words[offset]=str(wait)
         jobs.append(' '.join(words)+'\n')
         cases.append((ramp,e,later,wait))
+    return cases,jobs
+
+
+def main(root,archive):
+    solo.verify(root,archive)
+    sys.path.insert(0,str(root/'research/task0044-lookahead'))
+    cases,jobs=schedules()
     raw,new=[sample(root,jobs,mode) for mode in (False,True)]
     counts=[]
     for k,(_,a),(_,b) in zip(cases,raw,new,strict=True):

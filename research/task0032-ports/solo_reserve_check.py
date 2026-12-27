@@ -13,8 +13,9 @@ from solo_gain_check import PINS
 from solo_feed_debt_check import trace, controls, endpoint
 import solo_rate_check as checks
 
-SITES={'rise':(0x1707a,0x28486),'hold':(0x1707a,0x28464),'half':(0x1707a,0x28484),'flat':(0x1707a,0x28464)}
+SITES={'low':(0x2a302,0x15204),'rise':(0x1707a,0x28486),'hold':(0x1707a,0x28464),'half':(0x1707a,0x28484),'flat':(0x1707a,0x28464)}
 RECORDS={
+    'low':'7058778afa4cb966a5afe654320d3a71c6c0585626764295587ca37894180170',
     'rise':'a6d936b6f8031b2589e56b9745d69ad4e79deb97e4856451ee384d57f039d959',
     'hold':'e49a0ede4443fc4bca44ca39c2c4869075f90bed3f20bc328c3577ab3a8aa1c8',
     'flat':'bdc79a95e1a525dcbfc5bb131366c3b7486c27a776cfe94b332565f802f8388d',
@@ -23,7 +24,7 @@ RECORDS={
 
 
 def ceiling(n,q,rate,count,name):
-    if name=='rise' or q<32 or not count or not rate or n==15:
+    if name in ('low','rise') or q<32 or not count or not rate or n==15:
         return checks_original(n,q,rate,count)
     v=checks_original(n,q,0,0)[0]
     limit=max(rate,(checks.position(n)-checks.position(n-1))*8)
@@ -96,7 +97,7 @@ def inspect(d,ref,ms,linked,guards,name,pc,timing):
         else:
             assert n in s['repeated'] and value==last
         last=value
-    if name in ('half','hold','rise'):
+    if name in ('half','hold','rise','low'):
         with patch.object(checks,'ceiling',lambda *args:ceiling(*args,name)):
             checks.test(d,s)
     window=checks.scan(d)
