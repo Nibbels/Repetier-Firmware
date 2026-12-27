@@ -21,13 +21,17 @@ from joint_terminal import stopped
 from timer3_prefix import CANDIDATE, IMAGES
 
 
+# resetClock, mask store, hotend, bed, discard, stop, return
+SITES = (0x1D380, 0x8A22, 0x8A4E, 0x8A52, 0x2C61E, 0x2CA22, 0x21C4C)
+
+
 def adapt(tools, edit):
     def on_candidate(path, old, new):
         # The linked clock reset moved. Only the exact masked register
         # write at this instruction is admitted on the terminal path.
         if "0x1ec6e" in new:
             assert new.count("0x1ec6e") == 1
-            new = new.replace("0x1ec6e", "0x1d380")
+            new = new.replace("0x1ec6e", hex(SITES[0]))
         else:
             # Keep the ledger identity and physical count. The lead at
             # cancellation is verified independently at the latch.
@@ -45,6 +49,7 @@ def configure(host, begin, mode, done):
     from usart_rx import UsartRx
 
     assert mode in ("control", "dor")
+    _, mask, hot, bed, clear, stop, ret = SITES
     fault = mode == "dor"
     rx = host.rx
     event = UsartRx.event
@@ -110,7 +115,7 @@ def configure(host, begin, mode, done):
 
         def revoke(value, now, pc):
             assert clock.vector is None and not c.flag(7) and per.foreground_active
-            assert pc == 0x8A22 and value == 0 and c.mem[0x71] == (0 if masks else 2)
+            assert pc == mask and value == 0 and c.mem[0x71] == (0 if masks else 2)
             masks.append(now)
             c.mem[0x71] = value
             power.check_live()
@@ -120,10 +125,10 @@ def configure(host, begin, mode, done):
         # Observe discardQueuedMoves stores after the CPU has committed them.
         # The normal observer expects single retirement by Timer1.
         expected = [
-            (0x2C61E, 0x168F, 0),
-            (0x2C626, 0x168D, c.mem[0x168E]),
-            (0x2C62A, 0x168C, 0),
-            (0x2C62E, 0x168B, 0),
+            (clear, 0x168F, 0),
+            (clear + 8, 0x168D, c.mem[0x168E]),
+            (clear + 12, 0x168C, 0),
+            (clear + 16, 0x168B, 0),
         ]
 
         def terminal_store(addr, value):
@@ -140,9 +145,9 @@ def configure(host, begin, mode, done):
 
     # stopForForegroundFault and its caller on the pinned three-opening link.
     path = tuple(
-        0x2CA22 + offset
+        stop + offset
         for offset in (0, 0x26, 0x2A, 0x2E, 0x32, 0x36, 0x3A, 0x3C, 0x40, 0x44, 0x64)
-    ) + (0x21C4C,)
+    ) + (ret,)
 
     def boundary(fg, pc):
         c = fg.c
@@ -166,7 +171,7 @@ def configure(host, begin, mode, done):
             if pc == path[-1]:
                 assert c.flag(7) and len(trace) == len(path)
                 stopped(c)
-                assert [v for v, t in pins] == [0x8A4E, 0x8A52] * 2 and len(masks) == 4
+                assert [v for v, t in pins] == [hot, bed] * 2 and len(masks) == 4
                 for base in (0x2BE, 0x358):
                     assert not c.get(base + 10, 4) and not c.get(base + 18, 4)
                     assert not c.mem[base + 45] and not c.mem[base + 54] & 6
@@ -197,12 +202,12 @@ def configure(host, begin, mode, done):
                 )
         if 2 <= len(trace) <= 7:
             assert not c.flag(7) and fg.clock.vector is None
-        if pc in (0x8A4E, 0x8A52):
+        if pc in (hot, bed):
             assert not c.flag(7) and not c.mem[0x25] & 16 and not c.mem[0x2E] & 4
             assert c.img.code[pc - 2][:3] == (
                 2,
                 "cbi",
-                ("0x05", "4") if pc == 0x8A4E else ("0x0e", "2"),
+                ("0x05", "4") if pc == hot else ("0x0e", "2"),
             )
             pins.append((pc, now))
         return original(fg, pc)
