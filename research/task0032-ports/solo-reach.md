@@ -209,3 +209,47 @@ Für die folgenden aktiven Bewegungen gilt X24 gleich null. Die ADC-Veröffentli
 Beispiel für die erste Zeile mit drei Konkurrenten vor RX. Bei einem, zwei oder drei Diensten vor Timer1 kosten Hauptprogramm und Timer1 zusammen höchstens 12 + 174, 18 + 173 bzw. 24 + 172 Takte. Ohne Timer1 reichen 24. Folglich liegt das erste Lesen spätestens bei 196 + 233 + 724 + 87 + 33 = 1.273. Darf Timer1 zuerst gewinnen, wären allein für Hauptprogramm und Timer1 bis zu 6 + 349 Takte anzusetzen.
 
 Eine zweite Rechnung geht die 210 verschiedenen Reihenfolgen mit vier RX und drei Timer0-Diensten unter den jeweiligen Eintrittsbedingungen durch. Beide Verfahren verwerfen den um einen Takt zu hohen COMPB-Preis an jeder errechneten Grenze. Für `entry` scheitert die Abschätzung auch mit einem bereits verstrichenen Takt weniger. Das zeigt die Grenze dieser Rechnung. Offen sind unter anderem der beliebig frühe Timer1-Vorrang, andere Wiedereinstiege, ein in Timer1 laufender TX sowie der Nachweis, welche Voraussetzungen nach einer Lücke wieder gelten.
+
+## Gemessene Eintrittsbedingungen der sieben Druckläufe
+
+[solo_cuts.py](solo_cuts.py) verwendet dieselben sieben Verzeichnisse wie `joint_reach.py`. Der Name x19 steht wie oben für die Lage des ersten Mesh-Knotens im X44-Lauf. Die zusätzlichen Zeitrechnungen laufen mit `solo_pair.py`.
+
+```bash
+python3 solo_cuts.py "$DIR/x8" "$DIR/x19" "$DIR/x45" "$DIR/x47" "$DIR/zero17" "$DIR/phase29" "$DIR/phase91"
+python3 solo_pair.py "$CHECKOUT" "$OBS" "$CI2994"
+```
+
+39.333 Empfangsfolgen beginnen ohne älteres wartendes Byte. 91 davon reichen bis zum zweiten Byte. Ein am Anfang bereits zurückgekehrter Dienst zählt nicht als laufend. Eine Auswahl genau am Beginn zählt als neu. Bei Timer1 wird die früheste freie oder durch einen eingeschobenen Dienst belegte Öffnung bestimmt. Die Tabelle ordnet den **beobachteten** Beginn zu. Sie bestätigt nicht automatisch alle Pfad- und Zeitannahmen der Rechnungen.
+
+| CPU beim ersten Byteabschluss | Folgen | Größtes Alter des ersten Bytes beim Lesen |
+|---|---:|---:|
+| Hauptprogramm, RX wird zuerst gewählt | 16.940 | 211 |
+| Hauptprogramm, Timer1 wird zuerst gewählt | 16 | 545 |
+| Hauptprogramm, COMPB wird zuerst gewählt | 1 | 370 |
+| Timer0-Dienst im Hauptprogramm | 1.646 | 663 |
+| TX im Hauptprogramm | 5 | 99 |
+| Timer1 vor oder an der ersten Öffnung | 1.819 | 986 |
+| Timer1 nach der ersten Öffnung, gerade ohne eingeschobenen Dienst | 16.989 | 934 |
+| Timer0-Dienst in Timer1 | 1.915 | 746 |
+| TX in Timer1 | 2 | 69 |
+
+Bei x47, Byteindex 1.463 ab null, sind bei Ankunft 73 Takte seit der Timer1-Auswahl verstrichen. Bis zur RX-Auswahl vergehen weitere 243 eigene Timer1-Takte, 80 für den Überlauf, 145 für COMPA und 485 für COMPB. Mit 33 bis zum Lesen ergibt das die beobachteten 986 Takte. In den sieben Abläufen vergingen bei 20.163 Überläufen maximal 944 Takte vom Ereignis zur Bestätigung. Bei 80.664 COMPB-Ereignissen waren es maximal 485 bis zur Bestätigung und 563 bis zur Neuprogrammierung.
+
+### Zwei Timer1-Aufrufe
+
+Zehn erste Bytes erleben das Ende eines Timer1-Aufrufs und den Beginn des nächsten. Bei allen zehn wird COMPB zwischen den beiden Aufrufen ausgewählt, bei drei kommt ein Überlauf im zweiten Timer1 hinzu. Zwei der zehn überlappen mit einem Timer1-Aufruf mit Z-Schritt. Im längsten Fall x19, Index 3.395, entfallen auf den ersten Timer1-Rest 389 Takte, auf COMPB 264, auf den zweiten Timer1 vor RX 166, auf den Überlauf 80 und auf das Hauptprogramm zwei. Das Register wird nach insgesamt 934 Takten gelesen.
+
+Die [zusätzliche Rechnung](solo_admission.py) setzt für den alten Timer1 den vollständig gesperrten Rest ab der letzten Sperre vor `correctionDeadline` mit bis zu 501 Takten an. Es gelten kurze Vordergrundabstände bis sechs Takte, höchstens ein neuer Timer1, kein TX, COMPA erst nach der ersten RX-Auswahl und die früheren Rasterbedingungen. Bei I = 36 kann der zweite autonome COMPA in einer nicht vorher beendeten Folge frühestens bei 3.110 liegen. Ohne Veröffentlichung, Heizrahmenbeginn oder Tastenaktion lässt die geprüfte Gruppe bei beliebiger X24-Anforderung bis zu 461 COMPB-Takte zu. Erste Lesung spätestens bei 1.272, letzte Rückkehr bei 2.105 für den aktiven Pfad bzw. 2.526 im Leerlauf einschließlich Z. Bei 468 ist das COMPB-Budget ausgeschöpft. Die Messung des Restes allein beweist keinen bestimmten Eintritt in die letzte Sperre.
+
+### Laufender TX in Timer1
+
+Die beiden Fälle in x47 beginnen bei Byteindex 40 und 41. Bei Ankunft verbleiben jeweils 34 Takte des TX. Die Rückkehrorte sind `0x31f0e` und `0x31cd8`. Nach zwei bzw. einem Takt Timer1 erfolgt die RX-Auswahl. Einschließlich der 33 Takte bis zum Registerlesen sind das **69 und 68**.
+
+[solo_nested_tx.py](solo_nested_tx.py) verfolgt ab jedem dieser Orte die nächsten sechs erlaubten Auswahlen über alle Verzweigungen im Programm. Nach jeder Rückkehr wird zunächst ein vollständiger Timer1-Befehl ausgeführt. Auch Sprünge und Aufrufe zählen mit ihrem Preis. Die Rechnung verlangt durchgehend wartenden Empfang ohne älteres Byte, einen laufenden TX mit höchstens 90 Takten Rest und höchstens je einen neuen COMPA, COMPB und Überlauf mit 262, 793 bzw. 87 Takten. Die 793 erlauben ADC-Veröffentlichung, beide Tick-Aktualisierungen, Kompensation, Tastenscan bei freien Tasten und eine Synchronisierung ohne Wiederholung bei X24 gleich null. Die vorherigen Raster- und Eigentümerbedingungen bleiben bestehen. Die Rechnung testet zusätzlich alle 210 Dienstreihenfolgen mit festen Befehlspfaden.
+
+| TX-Rückkehrort | Eigene Timer1-Takte bis Auswahl 1–6 | Lesungen spätestens | Letzte Rückkehr | Grenzpreis COMPB |
+|---|---|---|---:|---:|
+| `0x31f0e` | 2, 7, 12, 14, 16, 17 | 1.279, 1.367, 1.454 | 1.507 | 793 |
+| `0x31cd8` | 1, 2, 4, 5, 8, 9 | 1.270, 1.359, 1.446 | 1.499 | 802 |
+
+Der eine Takt in der ersten Zeile ist eine Reserve der Abschätzung. Die sieben Läufe zeigen an diesen Stellen keinen solchen gleichzeitigen Anfall aller Konkurrenten. Der Nachweis erfasst keine anderen TX-Rückkehrorte.

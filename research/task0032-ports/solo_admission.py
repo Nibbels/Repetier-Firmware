@@ -113,3 +113,31 @@ def run(sync, sync_comp, sync_keys, sync_live, no_sync):
         assert check('entry', gate, price, elapsed=elapsed) == price
         rates = dict(A=233, B=price, O=87, R=86)
         assert oracle('entry', gate, rates, 0, elapsed-1) is None
+
+
+def bridge(nonpublishing):
+    """RX arrives inside the final masked T1 suffix priced by intergate.
+
+    At most one new active or idle T1. No TX in progress. No early COMPA.
+    RX1 either drains the chain or the first COMPA can start no earlier
+    than cycle 640. Keep the full I=36 autonomous and grid premises.
+    """
+    import joint_prefix
+
+    assert nonpublishing == 461
+    # Charge the old T1 even before an admission immediately at RETI.
+    g = [501+t for t in FAST]
+    for gate in (ACTIVE, IDLE):
+        for b in (469,468,nonpublishing):
+            rates = dict(A=262,B=b,O=87,R=86)
+            bounds = joint_prefix.envelope(g,gate,rates,late=1)
+            oracle = joint_prefix.independent(g,(gate,),rates,late=1)
+            if b == 469:
+                assert bounds is oracle is None
+                continue
+            assert all(t <= r for t,(r,_) in zip(oracle,bounds,strict=True))
+            assert oracle[0] == bounds[0][0] == 811+b
+            last = bounds[-1][1]
+            assert last < min(4096-1560,16384-13848,640+2470,len(bounds)*640)
+        print("BRIDGE_BOUND", "active" if gate == ACTIVE else "idle",
+              "B", nonpublishing, "cap", 468, bounds, "releaseProof=False")

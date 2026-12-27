@@ -27,6 +27,7 @@ import adc_phase
 import joint_timer
 import rx_chain
 import solo_admission
+import solo_nested_tx
 import solo_early as early
 from solo_compare import BOARD, CI_SHA, COMMIT, TOOL_SHA, verify
 from joint_dated import ELF
@@ -185,6 +186,9 @@ def classes(z, tools, observer, q):
 
             tables = analyze(z, board, g, root, ins, cost, target, report,
                              stream={"sites": tags}, profile=extra)
+            hot = max(t for (m, n), t in extra.items()
+                      if not m & (KEYS | FAN | RETRY | LOW_MUX) and n == 1 and m & 63 == 62)
+            solo_nested_tx.linked(ins, cost, target, hot)
             # Restore every previously merged class for the original
             # assertions, including the low-MUX arm of the abstract graph.
             for (m, n), clocks in extra.items():
@@ -272,7 +276,9 @@ def summary(extra):
 
     # All checks include A+B+O from the first byte. Whenever
     # there is no publication, no TOV3 snapshot restriction is needed.
-    check("nonpub_keys_free_any_X24", 250, max(max(row(m, KEYS)) for m in (0,2,8,10)), tx=90)
+    nonpub = max(max(row(m, KEYS)) for m in (0,2,8,10))
+    check("nonpub_keys_free_any_X24", 250, nonpub, tx=90)
+    solo_admission.bridge(nonpub)
     check("ADC_only_any_X24", 250, max(row(4, 0)))
     check("ADC_plus_key_or_comp_no_ticks", 233, max(clean[6][0], clean[12][0]))
     check("ADC_plus_key_or_comp_scan", 233, max(clean[6][2], clean[12][2]), o=82)
