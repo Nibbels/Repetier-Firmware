@@ -26,6 +26,7 @@ from zipfile import ZipFile
 import adc_phase
 import joint_timer
 import rx_chain
+import solo_admission
 import solo_early as early
 from solo_compare import BOARD, CI_SHA, COMMIT, TOOL_SHA, verify
 from joint_dated import ELF
@@ -290,6 +291,8 @@ def summary(extra):
     assert first == [614,682]
     check("ADC_sync_live_E0_no_pulse", 188, first[0])
     check("ADC_sync_comp_live_E0_idle", 233, first[1], gate=early.IDLE)
+    solo_admission.run(max(row(4, KEYS | FAN, 1)), max(row(6, KEYS | FAN, 1)),
+                       max(row(12, KEYS | FAN, 1)), first[0], max(clean[14]))
     # Confirm the limit: an active pulse, a publication, both ticks and
     # compensation still exceed this bound, even without keys or TX.
     rates = dict(A=233, B=max(clean[6]), O=82, R=86)

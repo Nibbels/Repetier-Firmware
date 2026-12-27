@@ -182,3 +182,30 @@ Je 640 Lagen mit 22 Lesungen ergeben je 640 verschiedene Zeitreihen. Bei beiden 
 - x45 `51b83696adbb836c50ef25b982e56106fc8b8e032c2d5fa09238da4f95b13f95`
 
 Das belegt den Empfang bis zur letzten Registerlesung von N271. Die Weiterverarbeitung des Zusatzpakets und die nächste Bestätigung liegen außerhalb des Versuchs.
+
+## Gleichzeitiger E-Puls und Abgleich der Heizungsuhr
+
+[solo_admission.py](solo_admission.py) läuft innerhalb von `solo_pair.py`. Er trennt vier Eintrittsbedingungen. In allen Fällen wartet RX ab dem ersten Byteabschluss ununterbrochen, ohne älteres Byte. Es gilt dieselbe Pfadauswahl für Timer1 wie in [joint_prefix.py](joint_prefix.py), mit höchstens einem Timer1 im ganzen Fenster, einschließlich eines bereits laufenden. Bis zum Ende der Folge gibt es höchstens je einen COMPA, COMPB und Überlauf einschließlich laufender Dienste sowie keine weiteren Konkurrenten außer dem ausgewiesenen TX-Rest. Wo das Hauptprogramm beteiligt ist, benötigt es bis zur ersten Auswahl und nach jeder Rückkehr höchstens sechs eigene Takte.
+
+- **top** beginnt im Hauptprogramm oder in einem dort gestarteten TX. Timer1 muss bei der ersten Auswahl nach Byteabschluss bzw. TX-Rückkehr tatsächlich ausscheiden. Hinreichend sind ein anfangs freier Timer1 ohne wartende Anforderung und die erste mögliche Timer1-Auswahl erst nach Takt 6 bzw. 96. Dann kommt zuerst ein Timer0-Dienst oder RX an die Reihe. Der spätere Timer1-Eintritt bleibt frei.
+- **serving** beginnt in einem im Hauptprogramm gestarteten Timer0-Dienst. Dessen gesamte Laufzeit geht in die Rechnung ein. Vor diesem Dienst fallen keine zusätzlichen Vordergrundtakte mehr an.
+- **nested** beginnt in einem Timer0-Dienst, den der laufende Timer1 an seiner ersten Öffnung angenommen hat. Wieder zählt der volle Timer0-Preis. Die Restpfade ab diesem eindeutigen Ort hat [intergate.py](intergate.py) getrennt berechnet.
+- **entry** beginnt innerhalb von Timer1 vor dessen erster Öffnung. Es sind seit der Auswahl einschließlich Vektoreintritt bereits mindestens die ausgewiesenen eigenen Takte verstrichen. Es gab noch keinen eingeschobenen Dienst. Die Rechnung zieht nur diese bereits verstrichene Zeit ab.
+
+Für den regulären E-Puls mit I = 36 gelten 233 Takte, für den Überlauf 87. Die früheren Bedingungen für den ungestörten autonomen Abstand, die Heizfreigabe und die ADC-Kanäle gelten weiter. Ein bereits laufender COMPA kann bei vollständigem Abstand frühestens nach weiteren 2.470 − 233 = 2.237 Takten erneut ausgewählt werden. Die späteste Rückkehr der 14 Fälle liegt bei 2.214. Bei korrekt fortgesetztem Raster ohne verlorene Ereignisse und höchstens 1.560 bzw. 2.880 Takten seit dem ersten COMPB- bzw. Überlaufflag entsteht auch dort kein zweiter Dienst. Ein bereits bearbeitetes Flag zählt mit.
+
+Für die folgenden aktiven Bewegungen gilt X24 gleich null. Die ADC-Veröffentlichung synchronisiert die Heizungsuhr beim ersten Test ohne Wiederholung. Die 724 Takte erlauben Kompensation und beide Tick-Aktualisierungen ohne Tastenscan. Die 725 erlauben einen Scan bei freien Tasten ohne Kompensation und die 614 nur den ersten aktiven Heizkanal mit Innenwert 1 bis 4.091 ohne Tasten, Kompensation und Tick-Aktualisierungen. Die Pfadklasse muss für den tatsächlich anfallenden Dienst gelten.
+
+| Eintritt | COMPB | TX | Timer1 schon vergangen | Lesen 1 | Lesen 2 | Lesen 3 | Letzte RX-Rückkehr |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| top | 724 | 0 | – | 1.273 | 1.524 | 1.693 | 1.746 |
+| top | 725 | 0 | – | 1.274 | 1.525 | 1.694 | 1.747 |
+| top | 614 | 90 | – | 1.253 | 1.504 | 1.673 | 1.726 |
+| serving | 724 | 0 | – | 1.267 | 1.518 | 1.687 | 1.740 |
+| nested | 724 | 0 | – | 1.254 | 1.423 | 1.511 | 1.564 |
+| entry | 656 | 0 | 79 | 1.279 | 1.448 | 1.536 | 1.589 |
+| entry | 724 | 0 | 147 | 1.279 | 1.448 | 1.536 | 1.589 |
+
+Beispiel für die erste Zeile mit drei Konkurrenten vor RX. Bei einem, zwei oder drei Diensten vor Timer1 kosten Hauptprogramm und Timer1 zusammen höchstens 12 + 174, 18 + 173 bzw. 24 + 172 Takte. Ohne Timer1 reichen 24. Folglich liegt das erste Lesen spätestens bei 196 + 233 + 724 + 87 + 33 = 1.273. Darf Timer1 zuerst gewinnen, wären allein für Hauptprogramm und Timer1 bis zu 6 + 349 Takte anzusetzen.
+
+Eine zweite Rechnung geht die 210 verschiedenen Reihenfolgen mit vier RX und drei Timer0-Diensten unter den jeweiligen Eintrittsbedingungen durch. Beide Verfahren verwerfen den um einen Takt zu hohen COMPB-Preis an jeder errechneten Grenze. Für `entry` scheitert die Abschätzung auch mit einem bereits verstrichenen Takt weniger. Das zeigt die Grenze dieser Rechnung. Offen sind unter anderem der beliebig frühe Timer1-Vorrang, andere Wiedereinstiege, ein in Timer1 laufender TX sowie der Nachweis, welche Voraussetzungen nach einer Lücke wieder gelten.
