@@ -231,3 +231,29 @@ Bei höchstens sechs zusätzlichen Vordergrundtakten bis zur nächsten tatsächl
 Für die beiden ADC-Zeilen lässt sich die Annahme der Ereigniszahlen weiter eingrenzen. Beginnt das Fenster im Vordergrund ohne laufenden Interrupt, mit korrekt neu programmiertem PWM-Vergleich und ohne bereits zusammengefallene Ereignisse, darf eine schon sichtbare COMPB-Anforderung maximal 1.560 Takte alt sein und eine Überlaufanforderung maximal 13.848. Bei 4.096 bzw. 16.384 Takten Abstand wird die nächste Anforderung frühestens bei 2.536 sichtbar. Die Rechnung reicht bis zur spätesten vierten Rückkehr bei 2.535.
 
 Für den späten COMPA-Fall muss nach der ersten RX-Auswahl entweder die Kette enden oder die erste Rückkehr bei mindestens 640 Takten liegen. RX lässt keine verschachtelte Ausführung zu. Bei unverändertem I = 36 beträgt der Mindestabstand bis zur zweiten selbsttätigen COMPA-Auswahl 101 + 37 × 64 + 1 = 2.470 Takte. Sie liegt damit frühestens bei 3.110. Das Argument reicht bei I = 28 bis 254 einschließlich des Richtungsabstands, wenn keine Neuaktivierung, kein externer Neustart und kein Rest einer älteren langen Wartezeit hinzukommen. Bis zum ersten möglichen zusätzlichen Ereignis gelten die Preise der begrenzten Kette. Diese endet früher. Wann die Voraussetzungen im Druck wieder vorliegen, folgt daraus nicht.
+
+## Nachrechnung auf den beiden vollständigen Archiven
+
+Die folgenden Eingaben verwenden den Standard-Push `92c853c816a87ebafe1fb12def40e025cdf3eb31`. `CURRENT` und `R` bezeichnen die oben definierten Quellverzeichnisse. `ZIP` ist #2994, `NATIVE` ist #1430, `NEW` bleibt #2992. `AVR_BIN` ist das bin-Verzeichnis der festgelegten Arduino-AVR-Werkzeuge mit GCC 7.3.0. Python ab 3.11 mit NetworkX verwenden. Alle Ergebnisdateien in einem neuen Arbeitsverzeichnis außerhalb der Quellbäume erzeugen.
+
+```sh
+set -eu
+DIGEST=3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4
+python3 -I -S "$R/solo_date.py" "$ZIP"
+python3 -B "$R/solo_compare.py" "$CURRENT" "$ZIP" "$NATIVE"
+python3 -B "$R/solo_archive.py" "$CURRENT" "$ZIP" "$DIGEST" "$NEW" p0.json \
+  --tools "$AVR_BIN" --compare-lto --h3 "$OBS/tools/task0032-h3-irq.py"
+python3 -B "$R/solo_resources.py" stack "$CURRENT" "$ZIP" "$NEW" stack.json
+python3 -B "$R/solo_resources.py" lease "$CURRENT" "$ZIP" "$NEW" lease.json
+python3 -B "$R/joint_arithmetic.py" "$CURRENT" "$OBS" "$ZIP" math27.json --sha256 "$DIGEST"
+```
+
+Der [Datumsvergleich](solo_date.py) kann als weiteres Argument das lokale Ergebnis `AUTO` vom 26. Dezember lesen. Die geladene Anwendung umfasst 247.952 Bytes mit SHA-256 `d2f13cd8002fab90eadce3aff6a37ff8461e54abb832ca06076ae7ad81536861`. Der Interpreter füllt seinen restlichen Adressraum bis 262.144 Bytes mit Nullen, wodurch die Prüfsumme seines gesamten Speichers `3896e5ce44b12cecdc7e1ac22b267f2eeeb933acc81129c5a7f4f9281ce337dc` lautet.
+
+Der [Solo-Vergleich](solo_compare.py) benutzt die Originalfunktionen des nativen Prüfers. Von den 556 abweichenden Bytes liegen 424 im Trampolinbereich, eines im Konstruktorverweis und 131 in den Sprungtabellen. Der Prüfer löst die Verweise auf und prüft die Ziele. Das ist keine Aussage über identische Laufzeiten auf dem nativen Link.
+
+Der [Archivvergleich](solo_archive.py) prüft 45 Prüfermodule und 200 Firmwaredateien sowie das Ergebnis der elf unveränderten Solo-Bedingungen. Gegenüber #2992 ist in diesen 200 Quelldateien ausschließlich HAL.cpp geändert. Der zusätzliche LTO-Link reproduziert die Anwendungsbytes. Beim Vergleich relativ zum jeweiligen Symbol entsprechen sich die 1.300 direkten, 4.778 indirekten und 115 separat geprüften System-Schreibstellen. Auch die 124 volatilen Zielausdrücke stimmen relativ überein. Absolute Adressen unterscheiden sich. Der unabhängige IRQ-Test besteht einschließlich zehn Gegenproben.
+
+Die [Ressourcenrechnung](solo_resources.py) bezieht alle Befehle und die regulären Berichtsdaten direkt aus #2994. Gegenkontrollen prüfen unter anderem die sechs geschützten Aufrufstellen, die Belegung vor main und die Zuweisung von Abschaltpfaden. Einschließlich 144 Bytes für verschachtelte Interrupts verbleiben mit der konservativen Hauptprogrammrechnung 720 Bytes SRAM. Die bedingte Grenze ab Timer3-Vergleich beträgt 22.350 Takte, mit EEPROM-Zuschlag 22.357. Die [Quotienten-, Wurzel- und Rampenprüfung](math27.md) besteht auch auf dem vollständigen ZIP.
+
+**Keine Freigabe.** Die unveränderte P0-Prüfung bestätigt auf diesem Link vier von elf Solo-Bedingungen. Die aktuellen Zuordnungen für Quellstand, ELF, Registerzugriffe und Befehlsadressen sind noch nicht als geprüft hinterlegt. Die Einzelrechnungen belegen separate Eigenschaften und lösen keine Eintragung in eine Freigabeliste aus. Die allgemeine Timer1-Laufzeit bleibt trotz geschlossener Teilpfade offen.
