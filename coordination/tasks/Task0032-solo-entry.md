@@ -56,12 +56,45 @@ Für den [Push 92c853c8](https://github.com/Nibbels/Repetier-Firmware/commit/92c
 
 ### Getrennte Nachweise für den Solo-Link
 
-Die folgenden Vorabprüfungen binden das Arduino-Programm vom 27. Dezember über die ELF-Prüfsumme `044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0`. Die Zeitrechnung wurde zunächst am gleich verknüpften lokalen Programm mit M115 vom Vortag ausgeführt.
+Die folgenden Prüfungen binden das Arduino-Programm vom 27. Dezember über die ELF-Prüfsumme `044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0`. Die Zeitrechnung auf dem vollständigen #2994-Archiv bestätigt die Vorabprüfung am gleich verknüpften lokalen Programm mit M115 vom Vortag. Die Quotienten-, Wurzel- und Rampenprüfung wurde auf #2994 vollständig wiederholt.
 
 - [Start und EEPROM](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/three-opening.md#motorfreigaben-und-abgebrochene-speicherung). Im Modell werden X, Y und Z vor dem ersten internen EEPROM-Zugriff mit korrektem Ausgangspegel initialisiert. 331 Schreibvorgänge am leeren Speicher, kein weiterer beim Neustart. Alle 19 unterbrochenen Bytefolgen hielten die Ausgänge gesperrt. X44 Auto war erst nach vollständiger Speicherung aktiv. Die Bedienung nach Reparatur wurde an einem Punkt wiederholt.
 - [C27/C28 und Rampen](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/math27.md). Alle 65.536 Quotientenfälle im AVR-Interpreter, 2.147.483.648 Wurzelfälle in der Hostübersetzung, 3.842 Randwertvergleiche und 8.188 direkte Wurzelproben bestanden. Die sieben Rampenpaare kosten pro Richtung über 8.884 Schritte 572.167 Periodentakte und 1.517.929 Wurzeltakte. Die gemeinsame Spitze der beiden Helfer beträgt 956 Takte aufwärts und 944 abwärts. Zeit für Aufrufer, Timerübergaben und Unterbrechungen ist separat zu berücksichtigen.
 - [Timer0 mit Z-Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/three-opening.md#zeitgrenzen-mit-den-drei-frühen-öffnungen). Die berechnete Grenze vom Überlauf bis zur Bestätigung sinkt bei festem I zwischen 18 und 254 von 14.991 auf 13.809 Takte und ab 255 von 13.872 auf 11.103 Takte. Für die PWM-Neuprogrammierung sind es höchstens 3.817 bzw. 3.543 Takte. Diese Ergebnisse setzen die dort angegebenen Bewegungs- und Wartepfade sowie korrekt bediente Vorgänger voraus.
 - [UART mit ADC und Tastenscan](https://github.com/Nibbels/Repetier-Firmware/blob/57ab9c5fb69ca73763770068c1a5ae91853e9f2d/research/task0032-ports/three-opening.md#empfang-mit-adc-tasten-und-z-korrektur). Bei frischem Timer1 und spätem COMPA gilt für die erste Lesung ab Beginn der beschriebenen Heizfreigabesperre bei Byteabschluss eine Grenze von 1.277 Takten. Im zweiten eingeschränkten Vordergrundfall sind es 1.279. Die Preisgrenze ist damit auf einen Takt genau relevant. Die Auswertung aller erlaubten Reihenfolgen bestätigt beide Grenzen. Sie setzen unter anderem die ausgewiesenen Vorbelastungen und das Ausbleiben weiterer Konkurrenten voraus. Die 247 Takte aus den gezielten Pakettests beschreiben andere Fälle.
+
+## Archivierte Nachweise für #2994 und #1430
+
+[Prüfer und Aufrufe](https://github.com/Nibbels/Repetier-Firmware/blob/c9fa373c93b8106249ceb9f9e6847159841751f1/research/task0032-ports/three-opening.md#nachrechnung-auf-den-beiden-vollständigen-archiven) für den Standardbuild. Die vollständigen Archive werden für die noch ausstehende unabhängige P0-Prüfung und für den exakten Vergleich der beiden Buildwege benötigt. Die folgenden Originaldateien wurden in der Nextcloud unter `Repetier-Firmware-Archive/new-evidence/Task0032/` gesichert. Jeweils stimmen heruntergeladene Datei, veröffentlichte Prüfsumme, Upload und Rücklesung überein.
+
+- `arduino-2994-92c853c8-artifact-17971434259.zip` mit 90.696.556 Bytes. Artefakt `17971434259`, SHA-256 `3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4`. Transferlauf `52101022984`, Auftrag `161101718898`.
+- `native-1430-92c853c8-artifact-17971913918.zip` mit 31.455.100 Bytes. Artefakt `17971913918`, SHA-256 `21964319c51ef9482e7f3f02cbb6d28065b67327661bfd292b7f51f5a7ad7487`. Transferlauf `52101172784`, Auftrag `161102197404`.
+
+Die Prüfsummen beziehen sich auf die Mitglieder unter `RF2000-X44/` einschließlich des originalen Kopfes der Disassemblierung.
+
+| Lauf | Datei | SHA-256 |
+|---|---|---|
+| #2994 | `build/Repetier.ino.elf` | `044c2e375ece1121225419035417cc9b36446039a4d24a0957730eb78afa04e0` |
+| #2994 | `build/Repetier.ino.hex` | `371b1308dbf4d10de69b83b02c73d3fcfcc1a9cc68a41cc1a322e3591d3c12eb` |
+| #2994 | `build/firmware.map` | `cf69a32f0a0d5e3722158668b4fbb935c5e2562899e7e659394d1ac376cb25bc` |
+| #2994 | `disassembly.txt` | `f7ebce99b6df5ff4ef6ab264902241204afb0d31968bdda7d3f6b4cb03703f5c` |
+| #2994 | `symbols.txt` | `625cb26f1df5d1261bc6d16c8b91e22c951230b06c7cbe19c8cd52e761a3af3d` |
+| #1430 | `build/Repetier.ino.elf` | `e806144c52b55fa1214f08762f52b8383c528530f93319912479c453c7e6fea3` |
+| #1430 | `build/Repetier.ino.hex` | `2afd9e3c017b5ee487760ae7df6bc861739fb2856c0268f2f781c79de0135d7d` |
+| #1430 | `build/firmware.map` | `0505443944e1806a452e30501352f8b178d2f980f54427cd349205825cf92a56` |
+| #1430 | `disassembly.txt` | `75577e7e2da5fa2aac1b3d0a93944e2c085bbede03f415bb64d4880fc92ddfe1` |
+| #1430 | `symbols.txt` | `625cb26f1df5d1261bc6d16c8b91e22c951230b06c7cbe19c8cd52e761a3af3d` |
+
+Beide Programme belegen 247.952 Bytes Flash, vier mehr als beim vorherigen Arduino-Solo, und 5.594 Bytes globale Daten. Recovery-Einstieg `0x20000`, letztes Anwendungsbyte `0x3c88f`, 36 Bootfälle je Build. Die 556 abweichenden Bytes zwischen den Buildwegen verteilen sich auf 424 Bytes im Trampolinbereich, ein Byte im Konstruktorverweis und 131 Bytes in den Tabellen. Der Vergleich löst sämtliche Ziele auf. Der separate LTO-Link reproduziert die 247.952 Arduino-Bytes. Bei den 4.778 indirekten Schreibstellen und den 124 volatilen Zielausdrücken ergaben sich relativ zum Funktionsanfang keine Änderungen gegenüber #2992.
+
+### Stand der P0-Prüfung
+
+Die reguläre CI ist grün. Das im Archiv enthaltene Ergebnis der P0-Prüfung lautet **`releaseProof=false`**. Die elf unveränderten Bedingungen wurden für Solo erneut ausgewertet. Das Resultat stimmt mit dem gespeicherten Befund überein.
+
+- Bestätigt sind die abgeschlossenen Einzelrechnungen für Vordergrund- und Interruptsperren, die Erneuerungsgrenze sowie Recovery und Watchdog.
+- Offen bleiben die überprüfte Zuordnung von Quellen, ELF und Registerzugriffen, Start und Sprungziele, Abschaltung im terminalen Pfad, Fortschritt bis zur Freigabe, Ausgangsabschaltung einschließlich gemeinsamer Reaktionszeit, konservativer Speicherbedarf und getrennte Laufzeitbilanz. Die alte Zuordnung passt nach dem erneuten Linken nicht mehr. Keiner dieser Einträge wurde umgebunden.
+
+Die zusätzliche Nachrechnung auf #2994 bestätigt für die beiden Stackmodelle 770 und 720 Bytes freien SRAM. Die separate Überprüfung der Unterbrechungen einschließlich zehn Gegenproben und die Rechnung der maximalen Zeit ab Timer3-Vergleich mit EEPROM-Zuschlag (22.357 Takte) bestehen. Die 115 überprüften direkten Registerzugriffe entsprechen der Referenz, 114 davon sind verlagert. Die bedingte Kostenrechnung für Timer1 und die vollständige Laufzeit aller möglichen Aufrufe bleiben verschiedene Fragen. Das P0-Ergebnis für #2992 gilt ausschließlich für die seinerzeit geprüften Images.
 
 ## Verbleibende Bedingungen
 
