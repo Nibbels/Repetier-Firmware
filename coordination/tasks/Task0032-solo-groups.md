@@ -1,6 +1,6 @@
 # Task0032/0039 · Schritttakt und Nachschub auf RF2000-X44
 
-**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Bei 98 mm/s Soll erreicht die schnellste lokale Variante im mittleren Abschnitt der 80-mm-Fahrt 73,41 mm/s. Für die Arbeit außerhalb aller Interrupts bleiben dabei 3,37 % der Zeit. Die Referenz erreicht 58,46 mm/s bei 21,47 %. Auf kurzen Linien und bei der Wartezeit des Extruders hat der schnellste Versuch Nachteile. Keine der fünf neuen Varianten besteht die reguläre Timer1-Inventur. Der Druckertest bleibt zurückgestellt.
+**Stand 27.12.2026 · Die Entwicklungsfirmware bleibt unverändert.** Bei 98 mm/s Soll erreicht der schnellste lokale Einzelschritt 75,22 mm/s im mittleren Abschnitt der 80-mm-Fahrt. Außerhalb aller Interrupts bleiben dabei 14,66 % der Zeit. Die Referenz erreicht 58,46 mm/s bei 21,47 %. Auf der Referenz gibt es bei 275 ms Sendepause zwei [stationäre Übergänge trotz gefüllter Warteschlange](#vorhalt-bei-unterbrochenem-nachschub). Alle sechs neuen Varianten bauen an beiden Stellen den Vorhalt vollständig ab. Der Druckertest bleibt zurückgestellt.
 
 Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 und #2997 sind identisch. Alle Versuche verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
 
@@ -129,6 +129,32 @@ Die [neue Prüfung der konstanten Periode](https://github.com/Nibbels/Repetier-F
 Das [zweite Abspielen mit Erfassung des Extruderausgangs](https://github.com/Nibbels/Repetier-Firmware/blob/714f2668e4bb1e3a0b214ed68a8b4f9d47003b30/research/task0032-ports/solo_rate_debt.md) bestätigt alle zehn neuen kurzen Folgen mit je 896 Nettoschritten und insgesamt 100 erkannten Gegenproben. Bei der schnellsten langen Variante liegen die X-Flanken am Übergang nach 275 ms nur 7.099 Takte auseinander. Innerhalb von N238 wartet ein positiver E-Auftrag dagegen 59.988 Takte. Davon entfallen 56.841 auf die zweite Buchung, 391 auf den Weg bis zum Richtungswechsel und 2.756 auf den Weg von DIR bis STEP. Die Einzelschrittvariante mit früherem Termin erreicht bei dieser Pause maximal 39.384 Takte Wartezeit nach dem ersten Schritt. Gleichzeitig steigt ihre Geschwindigkeitsstreuung gegenüber der Referenz von 16,94 auf 17,48 %.
 
 Drei Bilder werden vom regulären Prüfer an den bisherigen Quelltextbedingungen für die Bremsphase abgewiesen. Bei beiden Paarvarianten bleibt schon die Wiederherstellung des Statusregisters über einen Speicherplatz im Stack ungeklärt. Die beobachteten Pulsfolgen ersetzen diese Nachweise nicht.
+
+## Einzelschritte mit weniger Rechenaufwand
+
+Die [Taktrechnung für triple](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_steady_cost.md) rekonstruiert alle 10.191 Timer1-Aufrufe im Messfenster. Vom Mehrbedarf von 531.732 Takten entfallen 427.980 auf den Grundpfad, 98.868 auf E und 4.884 auf Z. Die [nächsten sechs Bilder](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_due.md) verwenden eine vorab berechnete E-Phase. Bei unzureichender Kapazität bleiben die Phase und die Bewegung unverändert. Je Bild bestehen 1.920 gezielte Hostfälle, 3.996 abgewiesene Wiederholungen und sechs Gegenproben. Dazu kommen insgesamt 36 abgeschlossene AVR-Fahrten.
+
+| X44 mit E auf 80 mm | mm/s | Eigene Timer1-Takte | Außerhalb aller IRQ | Längste spätere E-Wartezeit mit 275 ms Pause auf kurzen Linien |
+|---|---:|---:|---:|---:|
+| Referenz #2995 | 58,46 | 12.627.262 | 21,47 % | 39.293 |
+| Nur E-Vorprüfung (due) | 59,48 | 12.336.838 | 21,85 % | 39.164 |
+| Zusätzlich XY, Advance und Periode (stack) | 61,16 | 11.164.990 | 26,56 % | 51.552 |
+| Zusätzlich konstanter Vorhalt (steady) | 61,19 | 10.849.100 | 28,34 % | 51.262 |
+| Wie steady mit früherem Termin (sooner) | 74,10 | 11.207.058 | 12,42 % | 51.546 |
+| Wie steady mit abgekürzter Z-Prüfung (level) | 61,23 | 10.361.372 | 31,09 % | 51.722 |
+| Wie level mit früherem Termin (ahead) | 75,22 | 10.717.374 | 14,66 % | 51.597 |
+
+Die [Aufteilung von 24.520 X-Abständen](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_due_cost.md) erklärt den Abstand zwischen Eigenzeit und Fahrzeit. Bei gleichem Timer1-Aufwand wie in level fehlen selbst bei idealer Planung und den angesetzten Timer0-Mindestkosten noch 346.043 Takte. Für Vordergrund und UART ist dabei noch nichts eingeplant. Die isolierte [Einsparung am Vektoreintritt](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_frame.md) von 26 Takten pro Aufruf würde selbst bei vollständiger Übertragbarkeit 81.103 Takte offenlassen. Bei einem zeitgleichen Timer0-Ereignis und Löschen des Flags in ahead führen beide Reihenfolgen nach 24 Takten zum selben Zustand.
+
+Nur due besteht die reguläre lokale Timer1-Inventur. Der Gewinn von 100 Byte Flash geht mit einer längeren lokalen E-Sperre und einer von 16,94 auf 17,19 % erhöhten Geschwindigkeitsstreuung bei 275 ms Pause einher. Der [gespeicherte Vorhalt](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_advance_cache.md) besteht die Vergleichstests. Ab steady wächst die [konservative maximale Sperre](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_due_masks.md) im direkten Rückweg um 33 Takte. Bei beiden Z-Varianten ordnet der bisherige Pfadprüfer zwei Schreiborte statt eines einzigen zu. Keine Ausnahme am regulären Prüfer.
+
+## Vorhalt bei unterbrochenem Nachschub
+
+Der [Abgleich von Rate und Q16-Produkt](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_gain.md) bestätigt 36.703 Vorhaltaufrufe der unveränderten Referenz bei 0, 200, 275 und 500 ms Pause. Mit 275 ms fällt die Belegung bei der Vorbereitung von N238 und von N239 jeweils von drei auf zwei. Die veröffentlichten Profile haben an beiden Übergängen die Rate null. Nach Freigabe von N237 bleiben sechs Einträge, nach N238 zwölf. Die X-Lücken betragen trotzdem jeweils 49.214 Takte. Bei 500 ms wird die Schlange nach N237 tatsächlich leer.
+
+Der [Vergleich von 6.630 Zeilenübergängen](https://github.com/Nibbels/Repetier-Firmware/blob/fca5a4d542f086c97ec761cf1c5b17ef5a491df6/research/task0032-ports/solo_gain_cuts.md) erkennt 21 vollständige Rücknahmen des positiven Vorhalts im laufenden Auftrag. In sechs Fällen war zuvor ein einzelner Gegenschritt offen. Deshalb folgen auf die Rücknahme von zwei Vorhalteschritten drei Rückpulse. Künftige Nachschubvergleiche sollen beide Übergänge, die Vorhaltrücknahme, E-Pulse und Leerläufe getrennt ausweisen.
+
+Bei festgehaltenen Grundbuchungen, Raten und Zeitpunkten darf der Timer0-Dienst innerhalb der bisherigen Annahmen variieren. Die Rechnung bestimmt den Vorhalt für jeden Saldo neu. Zwei Fristrechnungen stimmen an allen betrachteten Grenzen überein. In diesen vier Folgen liegt der offene Saldo bedingt zwischen −2 und +4, im tatsächlich ausgeführten Modell zwischen −2 und +2. Für spätere Forderungen ergeben sich bis zur Flanke oder Rücknahme höchstens 158.403 Takte und 37 X-Flanken. Der erste gehaltene Schritt bleibt gesondert. Rückwirkungen auf Buchungszeiten und Nachschub sind weiter offen.
 
 ## Folgerung für den Abschluss
 
