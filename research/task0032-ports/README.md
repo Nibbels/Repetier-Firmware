@@ -400,7 +400,20 @@ python3 -u joint_z.py "$FW" "$OBS" "$NEW" "$SHA" 19 0 14528 --fault >"$out/old16
 for trial in N106 N169 x8 x19 x19r x45 x47 x47r phase29 phase91 zero17 zero18 zero19 zero20 zero45 zero47; do
     python3 -u joint_three.py "$FW" "$OBS" "$NEW" "$SHA" "$out/three" "$trial" >"$out/$trial.log"
 done
+python3 joint_witness.py N106 "$out/old106.log"
+python3 joint_witness.py N169 "$out/old169.log"
+for trial in N106 N169; do
+    python3 joint_packet_log.py "$trial" "$out/$trial.log"
+done
+python3 joint_ledger.py "$out"
 ```
+
+[joint_witness.py](joint_witness.py) requires exactly the historical losses
+and verifies the last observed byte, status and overrun times. Its success
+only means that the old fault was reproduced. The [new packet check](joint_packet_log.py)
+requires ordered, complete sweeps with strictly positive slack. The
+[ledger](joint_ledger.py) checks for agreement between observations of
+the same full trace before counting it.
 
 [joint_build.py](joint_build.py) selects the RF2000-X44 profile and normal
 automatic linker. The older two-opening comparison uses a temporary copy
