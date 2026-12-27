@@ -6,7 +6,7 @@
 
 **#2994 zurückgestellt.** Nach einer kalten Referenzfahrt und der Fahrt auf X = 35 mm bei Z = 0,20 mm trat M114 mit 249 Z-Motorschritten ein. Der achte Korrekturschritt auf 248 folgte erst 176.910 Takte später. Das nominelle Z blieb bei 256 Schritten. Der periodische Mesh-Abgleich hatte vor dem Ende der Bewegung zuletzt sieben Korrekturschritte veröffentlicht.
 
-M400 wartet nun auf alle Ausgänge, berechnet bei aktiver Kompensation das Ziel für den erreichten Endpunkt und wartet bei ausführbarer Restkorrektur erneut. Die gemeinsame Wartefunktion bleibt unverändert. Der [Regressionstest](../../tests/m400-compensation.py) prüft unter anderem die Wiederholung, Grenzen, Pause und Stopp. Er reproduziert die Abweichung auf #2994 und besteht mit der Änderung. Für den neuen Link sind CI, Fahrten und Zeitnachweise getrennt zu bestätigen. Alle älteren Ergebnisse unten bleiben an ihre jeweiligen Programme gebunden.
+M400 wartet nun auf alle Ausgänge, berechnet bei aktiver Kompensation das Ziel für den erreichten Endpunkt und wartet bei ausführbarer Restkorrektur erneut. Die gemeinsame Wartefunktion bleibt unverändert. Der [Regressionstest](../../tests/m400-compensation.py) prüft unter anderem die Wiederholung, Grenzen, Pause und Stopp. Er reproduziert die Abweichung auf #2994 und besteht mit der Änderung. Der [Nachlauf auf #2995 und #2996](Task0032-m400.md) bestätigt die korrigierte Position, die CI und die P0-Softwareprüfung. Die gemeinsame Zeitrechnung bleibt offen. Alle älteren Ergebnisse unten bleiben an ihre jeweiligen Programme gebunden.
 
 ## Zwei Paketverluste mit Z-Korrekturen
 
