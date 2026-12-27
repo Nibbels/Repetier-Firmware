@@ -130,7 +130,10 @@ def run(knot, prior, q, phase=0, sweep=False, *, local_packet=None):
         def sample(*args,**kwargs):
             epochs.clear()""")
             edit(feed, "patch.object(stream,'trial',sample):", "observe() as epochs, patch.object(stream,'trial',sample):")
-            if sweep in ("local-sweep", "local-whole"):
+            if sweep in ("local-sweep", "local-whole", "local-stop"):
+                if sweep == "local-stop":
+                    import joint_trip
+                    joint_trip.adapt(tools, edit)
                 edit(feed, "            epochs.clear()", """            epochs.clear()
             from joint_extra import replace_inputs
             args = replace_inputs(*args)""")
@@ -158,8 +161,8 @@ def run(knot, prior, q, phase=0, sweep=False, *, local_packet=None):
             packet, poll = (149, 16767616) if phase else (154, 17279857)
             if local_packet is not None:
                 packet = local_packet
-            plain = sweep in ("fault", "terminal", "local-sweep", "local-cut")
-            print("JOINT_SWEEP" if sweep not in ("local-sweep", "local-cut") else "LOCAL_EXPERIMENT",
+            plain = sweep in ("fault", "terminal", "local-sweep", "local-cut", "local-stop")
+            print("JOINT_SWEEP" if sweep not in ("local-sweep", "local-cut", "local-stop") else "LOCAL_EXPERIMENT",
                   knot, origin, phase, packet, None if plain else poll, flush=True)
             sys.argv.extend(["--packet", str(packet)])
             if not plain:

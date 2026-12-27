@@ -77,3 +77,22 @@ for name in task0034-terminal-stop task0034-stop-tail task0032-uart-fifo2 serial
 done
 python3 tests/cu062-machine-fault.py --board RF2000-X44
 ```
+
+## Start, Heizanforderung und Abschaltbefehl
+
+```sh
+python3 "$R/joint_three_start.py" "$FW" "$NEW" "$BOOT" "$OBJDUMP" "$AUTO"
+python3 -u "$R/joint_trip.py" "$FW" "$OBS" "$NEW" "$SHA" "$AUTO"
+```
+
+Der Starttest verwendet das Bootloader-HEX und das AVR-Objdump der [Startprüfung](README.md). Der erste Durchlauf erzeugte Boot- und Bedienzustände neu, die Wiederholung verwendete die nach SHA-256 geprüften Zwischenstände. Der Treiber berechnet sie beim Aufruf neu. Das simulierte Bedienfeld speichert X44 Auto. Beide Starts lesen je 2.845 interne EEPROM-Bytes ohne Schreibzugriff. Timer0 startet bei Takt 36.239. Ohne PID-Kalibrierung läuft Timer3 ab 10.330.907 und der erste PWM-Vergleich liegt bei 10.345.920. Die relative Phase q ist 15.040 statt 15.296. X4 bleibt trotz Anforderung aus.
+
+Mit synthetischen PID-Werten startet Timer3 bei 10.331.585 und q bleibt 14.528. Das Modell beobachtet X4 ab 12.443.259 aktiv. Bei Flag 4.096 plus 128 Takten liegt das erste Byte von `M104 S0` jetzt 34 Takte vor dem PWM-Eintritt. Der Kontrolllauf mit plus 256 Takten liegt elf Takte nach dem Vergleichswert-Update. Beide Läufe schalten X4 wieder ab.
+
+In den 640 Lagen −64 bis +575 wurden alle 5.120 Befehlsbytes gelesen. Das höchste beobachtete RX-Alter beträgt 854 Takte. **Vom Abschluss des Zeilenendes bis X4 aus stieg das beobachtete Maximum gegenüber #2992 von 8.628 auf 12.848 Takte** (539,25 auf 803 µs, +263,75 µs). Dieses Ergebnis gilt für den geprüften Ausschnitt. Weder der Ablauf der Timer3-Freigabe noch ein beliebiger Druckzustand ist damit vermessen.
+
+## Simulierter UART-Statusfehler während der Bewegung
+
+Der zweite Aufruf vergleicht zwei Fortsetzungen desselben Zustands vor N169. Die Daten und alle Sendezeitpunkte stimmen überein. Alle 22 Bytes wurden jeweils vollständig gelesen. Nur im Fehlerzweig trägt das vierte Byte die DOR-Meldung des Modells. Kein Byte ging physisch verloren. Die Kontrolle bleibt bis Takt 17.361.150 im Druck.
+
+Nach dem Lesen der Fehlerstelle bei 17.282.639 folgen noch 23 X-, zwei Z- und zwei E-Schritte. Ab Eintritt in den Stoppfad bis zur beobachteten Rückkehr kommt kein Schritt mehr hinzu. Das Terminalflag steht bei 17.353.097. X4 ist bei 17.353.341 aus, der Bettausgang bei 17.353.453 weiter aus. Die Warteschlange wird bei 17.353.730 verworfen. Die Beobachtung endet bei 17.354.799. Die 70.702 Takte bis X4 aus entsprechen rund 4,42 ms in diesem einzelnen Fall. Eine allgemeine Reaktionsgrenze, Resynchronisation und Wiederanlauf bleiben gesonderte Aufgaben.
