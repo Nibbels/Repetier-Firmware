@@ -120,3 +120,42 @@ Ausgewählte Obergrenzen in CPU-Takten für den frischen Timer1-Pfad mit höchst
 In den letzten vier Zeilen gilt X24 gleich null. Bei Tastenscan sind die Tasten losgelassen, es gibt keine frühere Tastenaktion und kein manuelles Bremsen. Die Synchronisierung darf beim ersten Test stattfinden, ohne Wiederholung. Die kleineren COMPA-Werte setzen insbesondere ausbleibende Heizfehler und den ausgewiesenen Puls- oder Leerlaufzweig voraus. Ein allgemeiner Grenzwert für eine aktive Bewegung mit E-Puls und gleichzeitiger ADC-Veröffentlichung samt Timer3-Synchronisierung fehlt.
 
 Bei PWM-Start 0 trifft die gepaarte ADC-Veröffentlichung keinen Tastenscan. Bei Start 204 trifft sie ihn. Beginnen ADC- und Tick-Zähler bei null und wird in jedem COMPB eine Wandlung gelesen, fällt die erste Kombination aus ADC-Veröffentlichung, Kompensation und Scan-Tick in den Phasen 0, 29 und 91 auf COMPB Nummer 117.312, 57.408 und 96.096. Bis einschließlich Nummer 57.407 genügt im Fall mit PWM-Start 0 ohne Synchronisierung, ohne TX und bei X24 gleich null daher für die gepaarte Veröffentlichung ein COMPB-Preis von 568. Mit einem regulären E-Puls bei I = 36 beträgt die erste Leseschranke 1.276. Die Rechnung setzt die genannten Zählerzustände und das Dienstmuster voraus. Sie ist keine Garantie für beliebige vorangegangene Betriebszeiten.
+
+## Erreichbarkeit langer Empfangslücken
+
+Es gelten die [Eingaben der gemeinsamen Zeitprüfung](three-opening.md). Für die folgenden Befehle bezeichnet `FW` den Quellstand von #2992. `NEW` und `SHA` sind das Archiv dieses Vergleichsstands und seine Prüfsumme. Die Simulation führt den Code aus #2994 aus. `DIR` ist ein neues Arbeitsverzeichnis. Benötigt werden Python mit NumPy und für die Paketreihen ein System mit `fork`. Die sieben Messungen zusammen benötigen rund 1 GiB temporären Speicher.
+
+```bash
+mkdir "$DIR"
+python3 joint_dated.py prepare "$CI2994" 3a01fe8f4560426aa9a56beeff89abdc22825b9eb1973383709078cd1ee131d4 "$DIR/input"
+cases="x8 x19 x45 x47 zero17 phase29 phase91"
+for t in $cases; do
+    python3 -u joint_reach_capture.py "$FW" "$OBS" "$NEW" "$SHA" "$DIR/input" "$t" "$CI2994" "$DIR/$t" > "$DIR/$t.log"
+done
+python3 joint_reach.py "$DIR/x8" "$DIR/x19" "$DIR/x45" "$DIR/x47" "$DIR/zero17" "$DIR/phase29" "$DIR/phase91"
+python3 -u joint_credit138.py "$FW" "$OBS" "$NEW" "$SHA" "$DIR/input" "$CI2994" > "$DIR/N138.log"
+python3 joint_credit138.py "$DIR/N138.log"
+```
+
+Die [Aufzeichnung](joint_reach_capture.py) erfasst alle 124.563.352 Zeitpunkte, an denen RX nach der Auswahl höher priorisierter Interrupts zum Zuge kommen kann. Jede Spur enthält 256 Pakete mit 22 Bytes. Die Namen x8, x19, x45 und x47 bezeichnen die X-Position des ersten Mesh-Knotens in Millimetern. Das Anschlussprofil ist immer RF2000-X44. Alle sieben Aufzeichnungen stimmen in den von [joint_match.py](joint_match.py) verglichenen Merkmalen mit den bisherigen Läufen überein.
+
+Die [Auswertung](joint_reach.py) trennt drei Größen in CPU-Takten.
+
+| Folge | Höchstes beobachtetes Bytealter bei UDR | Mit variabler Paketlage bis zur ersten geänderten Auswahl | Längste Lücke plus 32, ohne Rücksicht auf die Sendefreigabe |
+|---|---:|---:|---:|
+| x8 | 822 | 914 | 1.068 |
+| x19 | 934 | 935 | 1.070 |
+| x45 | 780 | 862 | 1.090 |
+| x47 | 986 | 986 | 1.070 |
+| zero17 | 784 | 1.070 | 1.070 |
+| phase29 | 825 | 1.001 | 1.178 |
+| phase91 | 782 | 885 | 1.258 |
+
+Ein bei leerem Empfangspuffer unmittelbar nach der linken Auswahl fertig gewordenes Byte wartet bis zur rechten Auswahl und 33 weitere Takte bis zum Registerlesen. Das ergibt bei ganzzahligen Zeitpunkten die Differenz plus 32. Für ein bereits älteres wartendes Byte ist eine eigene Rechnung nötig. Von 39.424 beobachteten Bytes sind 91 das zweite einer ohne Unterbrechung wartenden Folge. Für diese zweiten Bytes lag das höchste Alter bei 485 Takten. In 19 Fällen berührten alle drei Timer0-Dienste schon die Wartezeit des ersten Bytes. Sieben Wartezeiten enthielten einen laufenden Sendeinterrupt, davon zwei in Timer1. 21 überschnitten sich mit Timer1-Aufrufen, die auch einen Z-Schritt erzeugten. Diese Gruppen können sich überlappen.
+
+Für variable Paketlagen darf das nächste Paket frühestens nach dem vorherigen Drahtende und der für den 127-Byte-Kredit nötigen vollständigen Bestätigung beginnen. Eine zusätzliche Hostverzögerung wird nicht vorausgesetzt. Das erste Byte ist nach 616 Takten fertig, jedes weitere nach genau 640. Die möglichen Startzeiten bilden bis zur jeweiligen Auswahl ganzzahlige Intervalle. An jeder ungenutzten Gelegenheit fällt der Teil des Intervalls weg, für den das Byte bereits gewählt worden wäre. Eine belegte Gelegenheit bleibt dem früheren Byte vorbehalten. Die Rechnung endet für eine geänderte Auswahl beim Lesen dieses Bytes. Wird eine frühere Auswahl ausgelassen, gilt die spätere Spur ebenfalls nicht mehr. 937 kleine vollständig aufgezählte Beispiele und acht absichtlich veränderte Beobachtungen prüfen die Auswertung.
+
+- **phase91** hat die längste Lücke. Vom frühesten hypothetischen Abschluss bei 16.121.453 bis zur Auswahl bei 16.122.678 entfallen 654 Takte auf zwei Timer1-Anteile, 488 auf COMPB, 80 auf den Überlauf und drei auf das Hauptprogramm. Mindestens einer der Timer1-Aufrufe erzeugt einen Z-Schritt. Für N158 ist das erste Byte erst ab 16.135.848 möglich, also 13.170 Takte nach der Auswahl. Damit sind die 22 Takte rechnerischer Rest hier kein tatsächlich angetroffenes Empfangsfenster.
+- **zero17** erlaubt einen früheren Paketbeginn. [N138](joint_credit138.py) prüft 640 Lagen nach der Bestätigung bei 14.150.848 und einem zusätzlichen Abholen bei 14.154.560. Frühester Testbeginn ist 14.154.727. Die engste Lage ist Nummer 320. Das erste Byte ist bei 14.155.663 fertig und wird bei 14.156.733 gelesen, genau wie vorausberechnet. Das lässt **210 Takte** bis 1.280. Alle 14.080 Lesezeitpunkte bestehen einschließlich der Kontrolle des vorherigen Paketendes. Fünf verfälschte Protokolle werden verworfen. SHA256 der 32-Bit-Zeitpunkte in Little-Endian-Reihenfolge ist `88f6b251e8f06ca6107e9a91b7d505e3e0d2446e2164f08c386f5301b16ad2ee`.
+
+Alle zusätzlichen Paketreihen enden beim letzten UDR-Lesen des jeweils verschobenen oder angehängten Pakets. Über die weitere Bewegung nach dieser Abweichung treffen sie keine Aussage.

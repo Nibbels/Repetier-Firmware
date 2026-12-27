@@ -77,7 +77,10 @@ def align_compensation(tools, edit, phase):
             assert svc['start'] < stamp < svc['end']""")
 
 
-def run(knot, prior, q, phase=0, sweep=False, *, local_packet=None):
+def run(knot, prior, q, phase=0, sweep=False, *, local_packet=None, local_poll=None):
+    if local_poll is not None:
+        assert (sweep, knot, prior, q, phase, local_packet, local_poll) == (
+            "local-sweep", 17, None, None, 0, 123, 14154560)
     if local_packet is not None:
         assert sweep == "local-sweep" and not phase and 5 <= local_packet < 256
     if sweep == "terminal" and (knot, prior, q, phase) != (19, 0, CALIBRATED, 0):
@@ -162,6 +165,9 @@ def run(knot, prior, q, phase=0, sweep=False, *, local_packet=None):
             if local_packet is not None:
                 packet = local_packet
             plain = sweep in ("fault", "terminal", "local-sweep", "local-cut", "local-stop")
+            if local_poll is not None:
+                assert origin == 0
+                poll, plain = local_poll, False
             print("JOINT_SWEEP" if sweep not in ("local-sweep", "local-cut", "local-stop") else "LOCAL_EXPERIMENT",
                   knot, origin, phase, packet, None if plain else poll, flush=True)
             sys.argv.extend(["--packet", str(packet)])
