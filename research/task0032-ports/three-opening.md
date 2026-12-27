@@ -257,3 +257,24 @@ Der [Archivvergleich](solo_archive.py) prüft 45 Prüfermodule und 200 Firmwared
 Die [Ressourcenrechnung](solo_resources.py) bezieht alle Befehle und die regulären Berichtsdaten direkt aus #2994. Gegenkontrollen prüfen unter anderem die sechs geschützten Aufrufstellen, die Belegung vor main und die Zuweisung von Abschaltpfaden. Einschließlich 144 Bytes für verschachtelte Interrupts verbleiben mit der konservativen Hauptprogrammrechnung 720 Bytes SRAM. Die bedingte Grenze ab Timer3-Vergleich beträgt 22.350 Takte, mit EEPROM-Zuschlag 22.357. Die [Quotienten-, Wurzel- und Rampenprüfung](math27.md) besteht auch auf dem vollständigen ZIP.
 
 **Keine Freigabe.** Die unveränderte P0-Prüfung bestätigt auf diesem Link vier von elf Solo-Bedingungen. Die aktuellen Zuordnungen für Quellstand, ELF, Registerzugriffe und Befehlsadressen sind noch nicht als geprüft hinterlegt. Die Einzelrechnungen belegen separate Eigenschaften und lösen keine Eintragung in eine Freigabeliste aus. Die allgemeine Timer1-Laufzeit bleibt trotz geschlossener Teilpfade offen.
+
+### Unabhängige Kontrolle der Start-, Abschalt- und Freigabewege
+
+```sh
+python3 -B "$R/solo_start_stop.py" "$NEW" "$ZIP"
+python3 -B "$R/solo_publication.py" "$CURRENT" "$ZIP" > publication.json
+```
+
+Der [Start- und Abschalttest](solo_start_stop.py) benötigt zusätzlich pyelftools. Der Konstruktor liegt in #2994 hinter dem Sprung bei `0x39e`. Die 704 Konstruktorbytes, die initialisierten Daten und beide verglichenen Abschaltfunktionen sind im alten und neuen Programm gleich. Der Test liest die drei tatsächlichen Aufrufer bei `0x1053e`, `0x1089c` und `0x1e766` aus dem neuen Programm. Er verwirft 17 absichtlich veränderte Eingaben.
+
+Pro Programm ergeben sich aus 256 Werten des Zustandsbytes, zwei Watchdog- und zwei Interruptzuständen sowie vier Registerbelegungen 4.096 Fälle. Die Eingaben umfassen auch undefinierte Zustandswerte. 96 Fälle kehren bei bereits gesetztem Terminalzustand zurück, 2.000 erreichen die Watchdog-Warteschleife und 2.000 die Übergabe an Adresse null bei EIND = 0. Der Prüfer verfolgt alle 27 Schreibzugriffe des Abschaltzweigs. Die vier kontrollierten Gruppen enden nach 23, 55, 68 und 94 eigenen Takten und damit innerhalb der angesetzten 24, 56, 69 und 95. Die Zeiten beginnen erst mit dem Aufruf, ohne konkurrierende Unterbrechungen oder eine Ausführung nach dem Neustart.
+
+Der [Freigabetest](solo_publication.py) kontrolliert alle 131.072 Kombinationen aus Timer5-Restwert und Compare-Flag. Die geprüfte Fortschrittsbedingung gilt exakt von 5 bis 12.500 bei gelöschtem Flag. Dazu kommen 1.200 Kombinationen von Heizanforderung und PWM-Aufruf sowie ein Durchlauf mit beiden Ausgängen HIGH. Beim gesetzten Ablauf-Flag werden beide Ausgänge LOW und der WDI-Pegel bleibt unverändert. Zwei Struktur- und fünf Interpreter-Gegenproben werden abgewiesen.
+
+| Ab Fortschrittsprüfung bis zum jeweiligen Ereignis | Maximale Takte in der Simulation | Berechnete Obergrenze |
+|---|---:|---:|
+| Übernahme der Freigabe | 286 | 719 |
+| WDI-Flanke | 37 | 41 |
+| Letztes HIGH der PWM | 108 | 176 |
+
+Die drei Grenzen gelten unter den Voraussetzungen der gespeicherten Maskenrechnung bei einer Schutzzeit von 1.024 Takten. Die Stichproben im AVR-Interpreter benutzen fest vorgegebene Timerzustände und eine synthetische Messreservierung. Weder der reale Temperaturverlauf noch eine durchgehende Zeitspur vom Einschalten an sind damit verifiziert.
