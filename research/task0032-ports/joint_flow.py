@@ -6,9 +6,47 @@ explicit host interruption admits the stop and early drain at N237.
 from ast import literal_eval
 import json
 from pathlib import Path
+from struct import pack, unpack
 import sys
 
 from joint_ledger import BOARD, SHA, ARCHIVE, REF_ELF, IMAGE
+
+
+def elapsed(name, row, adc, motion):
+    """Two cuts of the same stream. Do not equate command and motion time."""
+    # From the first X rise in N17 through the last in N269.
+    total, armed, extra = adc["motion"]["clocksN17to269"]
+    reference = {
+        "fixed": (25804686, 19649873, 6154813),
+        "batch": (25281088, 19199639, 6081449),
+        "hold": (26235796, 20165936, 6069860),
+        "drain": (27538328, 20478698, 7059630),
+    }
+    assert (total, armed, extra) == reference[name]
+    assert total == armed + extra and armed > extra > 0
+    assert len(row["segments"]) == 256
+    assert sum(s[0] for s in row["segments"][2:-1]) == motion["rises"] == 7710
+    assert motion["over_1ms"] == (4 if name == "drain" else 0)
+    assert abs(motion["extra_pct"] - 100 * extra / total) < 1e-8
+    scale, = unpack("<f", pack("<f", 152.38))
+    distance = (motion["rises"] - 1) / scale
+    assert abs(motion["X_mm_s"] - distance * 16000000 / total) < 1e-8
+
+    # End of command 64 to end of command 192. Charge nested vectors
+    # once. The 'taggedX' set in the underlying report is a different
+    # cut and must never be added to this interval or subtracted from it.
+    w = row["work"]
+    assert w["releaseProof"] is False and w["generationRange"] == [41, 175]
+    assert w["calls"]["25"] == 128 * 22
+    assert sum(w["timer1"].values()) == w["irq"]["17"]
+    assert sum(w["exclusiveG1"].values()) == w["g1"]
+    costs = (w["irq"]["17"], w["g1"], sum(w["irq"].values()) - w["irq"]["17"], w["foregroundOther"])
+    expected = ((5812310, 3864692, 1512741, 1598123) if name == "fixed" else
+                (5784933, 3868267, 1508988, 1597607))
+    assert costs == expected and sum(costs) == w["elapsed"] == w["end"] - w["start"]
+    return dict(motionClocks=[total, armed, extra], distanceMm=distance,
+                rateFromArmedIntervals=distance * 16000000 / armed,
+                commandWindowClocks=w["elapsed"], exclusiveClocks=costs)
 
 
 def read(name, path):
@@ -55,7 +93,7 @@ def read(name, path):
             assert (change["start"], change["before"], change["pause"], change["low"]) == (24096003, 30, 3200000, 4)
         else:
             assert not change["pause"]
-    return dict(name=name, rises=z["rises"], rx=wire["udr"], ovf=wire["ovf"], pwm=wire["pwm"],
+    return dict(name=name, timing=elapsed(name, row, adc, mid), rises=z["rises"], rx=wire["udr"], ovf=wire["ovf"], pwm=wire["pwm"],
                 speed=round(mid["X_mm_s"], 3), variation=round(mid["cv8_pct"], 3),
                 maxGapUs=mid["max_us"], crossing=change["first"]-change["last"],
                 stopped=change["stops" if drain else "stopped"],

@@ -278,3 +278,25 @@ Der [Freigabetest](solo_publication.py) kontrolliert alle 131.072 Kombinationen 
 | Letztes HIGH der PWM | 108 | 176 |
 
 Die drei Grenzen gelten unter den Voraussetzungen der gespeicherten Maskenrechnung bei einer Schutzzeit von 1.024 Takten. Die Stichproben im AVR-Interpreter benutzen fest vorgegebene Timerzustände und eine synthetische Messreservierung. Weder der reale Temperaturverlauf noch eine durchgehende Zeitspur vom Einschalten an sind damit verifiziert.
+
+## Bewegungszeit und CPU-Anteile bei wechselndem Nachschub
+
+Der [Profilvergleich](joint_flow.py) setzt dieselben vier Hostläufe wie oben voraus. Er kontrolliert zwei verschiedene Zeitabschnitte. Der erste umfasst 7.709 Abstände zwischen 7.710 steigenden X-Flanken im Abschnitt N17–269. Bei 152,38 Schritten/mm sind das 50,591 mm. Von der beobachteten Zeit wird die Summe der je Schritt vorgesehenen Mindestintervalle abgezogen. Die Differenz enthält auch zusätzliche Wartezeit und bei leerer Queue den Stillstand. Sie lässt sich keinem einzelnen Dienst zuschreiben.
+
+| Host | Gesamt in ms | Summe der Intervalle in ms | Darüber hinaus in ms | X-Mittel in mm/s | Streuung über acht Linien |
+|---|---:|---:|---:|---:|---:|
+| Feste Abholung | 1.612,793 | 1.228,117 | 384,676 | 31,368 | 9,07 % |
+| Gebündelt | 1.580,068 | 1.199,977 | 380,091 | 32,018 | 7,51 % |
+| Pause 200 ms | 1.639,737 | 1.260,371 | 379,366 | 30,853 | 12,69 % |
+| Pause 275 ms, gestaffelte Fortsetzung | 1.721,146 | 1.279,919 | 441,227 | 29,394 | 16,42 % |
+
+Die Streuung ist der Variationskoeffizient der gleitenden X-Mittel über acht Linien. Die Summe der vorgegebenen Intervalle im gebündelten Versuch entspricht für diese Strecke 42,160 mm/s. Die weiteren 380,091 ms erklären den Unterschied zu den erreichten 32,018 mm/s. Auch die Mindestintervalle selbst enthalten bereits einen erheblichen Abstand zur Anforderung von 98 mm/s. Diese Rechnung hält die beobachtete Folge von Intervallen fest. Änderungen können die Folge verschieben.
+
+Der zweite Abschnitt beginnt am Ende des 64. ausgeführten G1 und endet mit dem 192. G1. Der Prüfer summiert die [exklusiven Zeiten](joint_flow.py) ohne Doppelzählung der in Timer1 ausgeführten Unterbrechungen. Die beiden Sendepausen beginnen erst danach.
+
+| Host | Timer1 | G1-Ausführung | Weitere Interrupts | Übriges Hauptprogramm | Gesamttakte |
+|---|---:|---:|---:|---:|---:|
+| Feste Abholung | 5.812.310 | 3.864.692 | 1.512.741 | 1.598.123 | 12.787.866 |
+| Gebündelt, auch vor beiden Pausen | 5.784.933 | 3.868.267 | 1.508.988 | 1.597.607 | 12.759.795 |
+
+Im gebündelten Abschnitt entfallen damit 45,34 % der Takte auf Timer1 und 30,32 % auf die G1-Ausführung. Diese Anteile beziehen sich auf das beobachtete Zeitfenster. Sie sind weder freie Kapazität noch eine Obergrenze für beliebige Druckpfade.
