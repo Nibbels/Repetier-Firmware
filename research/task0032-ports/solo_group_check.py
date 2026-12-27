@@ -9,7 +9,7 @@ from unittest.mock import patch
 from solo_ramp_check import Clock, printed, packets, solo_first, total
 
 
-def account(d, x, clock):
+def account(d, x, clock, amount=224):
     # Reconstruct a signed target from *pairs* of stores. A change in the lead
     # requires the corresponding signed addition, not a base step. COMPA must
     # settle exactly the pulse visible four clocks before the low-byte store.
@@ -45,8 +45,8 @@ def account(d, x, clock):
             assert value==debt+carry
             carry=0
         else:
-            assert base<224 and value==debt+1
-            j=base*3048//224
+            assert base<amount and value==debt+1
+            j=base*len(x)//amount
             assert j==bisect_right(x,t) and clock.irq(t)==clock.irq(x[j])
             base+=1
         debt=value
@@ -55,8 +55,8 @@ def account(d, x, clock):
     if d['case']=='dry':
         assert not stores and not paid and not d['rows']['21']
     else:
-        assert base==224 and min(leads)==0 and max(leads)==21
-        assert Counter(s for t,s,r,n in edges)=={1:229,-1:5}
+        assert base==amount and min(leads)==0 and max(leads)==21
+        assert Counter(s for t,s,r,n in edges)=={1:amount+5,-1:5}
         assert d['rows']['21'][-1][-1]<d['commands'][10]
         assert all(t[0]-s[0]>=36*64 for s,t in zip(edges,edges[1:]))
     return [min(peak),max(peak),max(leads),base,paid]
