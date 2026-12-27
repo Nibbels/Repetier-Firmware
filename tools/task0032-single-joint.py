@@ -233,6 +233,51 @@ def spaced_envelope(slots, selections, gates):
     raise AssertionError("missing RX selection")
 
 
+def adc_margin(per, end):
+    """Cycles from each high read to the next conversion's completion."""
+    assert end == per['stopCycle']
+    pwm = per['actualPwmServices']
+    adc = per['adc']
+    assert not adc['lostResultsWhileLocked'] and not adc['resultLocked']
+    assert len(adc['resultReads']) == len(pwm) == per['adcSamplesConsumed']
+    n = len(pwm)
+    ready = [a['cycle'] for a in adc['completions']]
+    assert n <= len(ready) <= len(adc['starts']) <= n+1
+    assert ready[-1] <= end
+    if len(ready) == n:
+        event = adc['nextEvent']
+        assert adc['control'] == 0xc7 and event is not None and end < event
+        if len(adc['starts']) == n:
+            # The last write is visible, but even its start edge is outside
+            # this trace. Only a recorded, still pending request qualifies.
+            last = pwm[-1]
+            assert len(last.get('adcControlWrites', ())) == 1
+            write, value = last['adcControlWrites'][0]
+            assert value == 0xd7 and adc['resultReads'][-1]['highCycle'] < write < last['end'] <= end
+            phase = adc['prescalerPhase']
+            assert 0 <= phase < 128 and phase == per['initialState']['adcPrescalerPhase']
+            assert (event+phase) % 128 == 0 and event <= write+128
+            if event == write+128:
+                assert adc['startTieOrder'] == per['initialState']['adcStartTieOrder'] == 'edge-before-write'
+                assert adc['startClockCoincidences'][-1] == dict(writeCycle=write, startCycle=event)
+            # Project only the overwrite boundary, never a new sample.
+            ready.append(event + 13*128)
+        else:
+            assert adc['starts'][-1]['cycle'] <= end and event == adc['starts'][-1]['cycle'] + 13*128
+            ready.append(event)
+    else:
+        assert adc['control'] == 0x97 and adc['nextEvent'] is None
+        assert ready[-1] == adc['starts'][-1]['cycle'] + 13*128
+    margin = end
+    for j, (call, result) in enumerate(zip(pwm,adc['resultReads'])):
+        c = adc['completions'][j]
+        assert c['channel'] == result['channel'] and c['value'] == result['value']
+        assert ready[j] <= result['lowCycle'] < result['highCycle'] < ready[j+1]
+        assert call['start'] <= result['lowCycle'] < result['highCycle'] <= call['end']
+        margin = min(margin,ready[j+1]-result['highCycle'])
+    return margin
+
+
 def analyze(row, slots, *, frame_spacing=False):
     fg, per, rx = (row[k] for k in ('actualForeground','actualPeripherals','actualRx'))
     end = row['elapsedCycles']
@@ -283,20 +328,7 @@ def analyze(row, slots, *, frame_spacing=False):
     b = max(x['rearm']-x['due'] for x in pwm)
     o = max(x['acknowledge']-x['due'] for x in ovf)
     assert b < 4032 and o < 16384
-    adc = per['adc']
-    assert not adc['lostResultsWhileLocked']
-    assert len(adc['resultReads']) == len(pwm) == per['adcSamplesConsumed']
-    assert len(adc['starts']) == len(pwm)+1 and len(adc['completions']) in (len(pwm),len(pwm)+1)
-    ready = [a['cycle'] for a in adc['completions']]
-    if len(ready) == len(pwm):
-        ready.append(adc['nextEvent'])
-    margin = end
-    for j, (call, result) in enumerate(zip(pwm,adc['resultReads'])):
-        c = adc['completions'][j]
-        assert c['channel'] == result['channel'] and c['value'] == result['value']
-        assert ready[j] <= result['lowCycle'] < result['highCycle'] < ready[j+1]
-        assert call['start'] <= result['lowCycle'] < result['highCycle'] <= call['end']
-        margin = min(margin,ready[j+1]-result['highCycle'])
+    margin = adc_margin(per, end)
     lease = per['actualPoweredLease']
     assert lease['minimumObservedLeaseLeftTicks'] > 0
     assert len(lease['grants']) == fg['thermalCompletions'] == len(per['watchdogResetInstructions'])

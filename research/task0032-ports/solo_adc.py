@@ -50,6 +50,44 @@ def controls():
         raise AssertionError("late conversion accepted")
 
 
+def check_tail(p):
+    """Distinguish future start, active conversion and unread completion.
+
+    Advance includes events at the stop clock. Only the n results already
+    consumed by PWM count as samples, regardless of the final restart.
+    """
+    adc, stop = p["adc"], p["stopCycle"]
+    pwm = p["actualPwmServices"]
+    n = len(pwm)
+    assert n == p["adcSamplesConsumed"] == len(adc["resultReads"]) > 0
+    assert not adc["lostResultsWhileLocked"] and not adc["resultLocked"]
+    last = pwm[-1]
+    assert len(last["adcControlWrites"]) == 1
+    write, value = last["adcControlWrites"][0]
+    assert value == 0xD7 and adc["resultReads"][-1]["highCycle"] < write < last["end"] <= stop
+    phase, order = adc["prescalerPhase"], adc["startTieOrder"]
+    assert phase == p["initialState"]["adcPrescalerPhase"] and 0 <= phase < 128
+    assert order == p["initialState"]["adcStartTieOrder"]
+    wait = (-write - phase) % 128
+    if wait == 0:
+        assert order in ("write-before-edge", "edge-before-write")
+        wait = 128 if order == "edge-before-write" else 0
+        assert adc["startClockCoincidences"][-1] == dict(writeCycle=write, startCycle=write+wait)
+    start = write + wait
+    done = start + 13 * 128
+    assert len(adc["starts"]) == n + (start <= stop)
+    assert len(adc["completions"]) == n + (done <= stop)
+    channel = (13, 15, 12)[(n // 32) % 3]
+    if start <= stop:
+        assert adc["starts"][-1] == dict(cycle=start, channel=channel)
+    if done <= stop:
+        assert adc["completions"][-1] == dict(cycle=done, channel=channel, value=512, resultLocked=False)
+        assert adc["control"] == 0x97 and adc["nextEvent"] is None
+    else:
+        assert adc["control"] == 0xC7
+        assert adc["nextEvent"] == (start if stop < start else done)
+
+
 def check(row, policy, *, origin=0):
     controls()
     assert row["board"] == "RF2000-X44" and row["inputFrameSha256"] == WIRE[98]
@@ -59,7 +97,8 @@ def check(row, policy, *, origin=0):
     pwm = p["actualPwmServices"]
     n = len(pwm)
     adc = p["adc"]
-    assert n == p["adcSamplesConsumed"] == len(adc["resultReads"])
+    assert p["stopCycle"] == row["elapsedCycles"]
+    check_tail(p)
     assert n // 32 == p["adcBatchesPublished"]
     # Account for the entire replay, including the idle tail after drain.
     counter, phase = divmod(origin, 256)
@@ -67,7 +106,6 @@ def check(row, policy, *, origin=0):
     assert p["initialState"]["sharedTimerPrescalerPhase"] == phase
     assert p["initialState"]["timer3Counter"] == counter
     assert n == (p["stopCycle"] - 64) // 4096 and n >= 8192
-    assert not adc["lostResultsWhileLocked"] and not adc["resultLocked"]
     samples = []
     for i, b in enumerate(pwm, 1):
         assert b["due"] == i * 4096 + 64
