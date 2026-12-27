@@ -83,3 +83,15 @@ Die Compilerlisten für alle 51 gemeinsamen C++-Übersetzungseinheiten im Solo-S
 - Der erste Abgleich umfasst die Aufrufe und Berichte aller 35 direkten Task0032-Python-Tests unter 253 protokollierten Python-Aufrufen. Der separat archivierte Mesh-Quellstand enthält alle 171 Task0032-Pythondateien durch eine Sammelregel. Daraus allein folgt keine Ausführung.
 
 Für diese Befunde wurde nichts gelöscht oder archiviert. Eine Aufräumentscheidung muss auch indirekte Nutzer und die weiterhin benötigten Gegenproben berücksichtigen.
+
+## Direkter Vergleich mit der Z-Uhr der Firmware
+
+```bash
+python3 solo_z_deadline.py "$CHECKOUT" "$CI2994"
+```
+
+Der [Prüfer](solo_z_deadline.py) verwendet g++ mit C++11 und der Prüfung auf undefiniertes Verhalten. Im regulären Vergleichstest für die Phasenuhr wird der Header aus dem Werkzeugverzeichnis verwendet. Dort fehlt `edgeDeadline()`. Der Testkörper läuft deshalb zusätzlich unverändert mit dem Produktionsheader aus dem zu #2994 gehörenden Quellstand. Beide Läufe melden auf 3,2 Millionen Operationen dieselben Summen, darunter 76.836 zugelassene und 991.480 verschobene Flanken.
+
+Die [gesonderte Rechenprüfung](solo_z_deadline.cpp) erfasst jeden ganzzahligen Alterswert von −65.535 bis 16.777.215 für vier Mindestabstände je Wert und prüft weitere Fälle für Sättigung und ausstehende Vergleiche. Alle 67.502.076 Vergleiche mit der vorzeichenbehafteten Differenz, der Freigabe und dem nächsten Versuch bestehen. TOP null dient nur dem Durchlaufen der ganzzahligen Werte.
+
+Im AVR-Modell des verknüpften Programms folgen 5.918 direkte Aufrufe von `prepareGuardedEdge` und `guardedRise` als Paare. Die erste Routine braucht je 41 Takte. Bei 970 stabilen Freigaben liegt die Z-Flanke neun Takte nach Ende des Befehls zum Lesen des unteren Zählerbytes. Die Uhr speichert den Zeitpunkt einen Takt später. Bei 1.322 vorgegebenen Übertritten an der Flanke liest das Programm den Zähler erneut und markiert den nächsten Vergleich zum Überspringen. 2.256 bereits anstehende Vergleiche, 908 zu frühe Phasen und 462 Werte über 65.535 lösen keinen Schritt aus. Die Auswahl der Eingabewerte prüft Grenzfälle der beiden Routinen, einschließlich künstlicher Registerzustände. Eine gemessene reale Z-Bewegung folgt daraus nicht.
