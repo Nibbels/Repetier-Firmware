@@ -508,16 +508,16 @@ def review_prepared_queue_source(root):
         # Short unsplit intervals now reserve 32 more clocks after the
         # 128-clock guard. Keep the independent <128 compare-tail proof
         # and the original continuation calculation.
-        # Normal Timer1 offers one vector after the temporary TOP.
+        # Timer1 admits up to three vectors after the temporary TOP.
         # A visible enabled E still outranks lower vectors at this point.
         # E may now become pending inside a lower vector admitted here.
-        # The immediate second opening is E-exclusive. Include the
+        # The separate recheck is E-exclusive. Include the
         # first CLI and the recheck path for a visible pending E.
         # Bind both idle windows bracketing the completed Z transaction.
         # Neither changes a queue selection, correction or compare owner.
         # Costs are recomputed from each linked image.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("e819511cb5472acce1a9e1c73b3cad15ef4f0b29584ff85c75143e8d94e55495")),
+         "\n// Heater and secondary fan PWM",("d7a2d339632f9675a25096df11b3c95b5981192c0204f870d7ca40ee7574208c")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",

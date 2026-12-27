@@ -72,15 +72,14 @@ PINS = {
     # PR 283 keeps Timer0 initialization, both vectors, OCR0B ownership
     # and PWM phase intact. The diagnostic age check moves past the
     # foreground reservation lock. Remeasure masks and response on the ELF.
-    # Timer1 rechecks E after one shared IRQ opportunity. OCR0B
+    # Timer1 rechecks E after three shared IRQ opportunities. OCR0B
     # owner, phase, increment and overflow code are unchanged. Recompute
     # IRQ work, masks and nested return bounds on this exact image.
     # Both windows around idle correction require !hasActiveQueuedMove().
     # A settled, active pure-E plateau excludes this branch. Segment
     # handoff and idle corrections stay outside this induction. Account
     # for the new linked paths in the whole-vector analysis.
-    # Only the trailing X19 connector diagnostic changed. Timer code is identical.
-    "HAL.cpp": "58716431533db41329676a9efc81d31303833abd",
+    "HAL.cpp": "55cff944a5a2a35e0d8a7d99d4351c28d41079e2",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
