@@ -49,7 +49,7 @@ def timer(g, start, ins, irq):
     return old, offsets, zero, skip
 
 
-def qualify(model, waiting, rows, prices, lower, curves, possible, tables, pending):
+def qualify(model, waiting, rows, prices, lower, curves, possible, tables, pending, heating):
     (sites, prefixes, ends), offsets, zero, skip = model
     assert len(sites) == 527 and len(prefixes) == 7 and sites <= rows.keys()
     assert pending == retire.PENDING and prices == (739, 850, 808, 808)
@@ -124,6 +124,40 @@ def qualify(model, waiting, rows, prices, lower, curves, possible, tables, pendi
     assert no_sync == {(0x2ca4e, 0xf08c), (0x2ca4e, 0x2b4f8)}
     assert subset-no_sync == {(0x28454, 0xe436), (0x28454, 0xe438), (0x2ca4e, 0xe438)}
     assert not other(0, 74, 1486, 0)
+
+    # The other foreground entries cannot arm E within seven openings.
+    # Allow a Timer3 sync. For just the two heater addresses apply the
+    # ADC publication proof, keeping the possibly empty queue everywhere.
+    heated = steady[1] | {p: heating[2][p] for p in (0xe436, 0xe438)}
+    for u in (0xe436, 0xe438):
+        assert all(x <= y for x, y in zip(heated[u], steady[1][u], strict=True))
+
+    def histories(p, u):
+        j = len(prefixes[p])
+        for (marked, wait), old in ends.items():
+            fresh = (skip if marked else pending) if wait else zero
+            # One possible new Timer1. Even the shortest first interval
+            # is allowed by the "pending" arm of walks, at every index.
+            for seq in chain.maximal(chain.walks(heated[u], fresh, {}, fresh, 13)):
+                yield prefixes[p]+tuple(old[p][j]+x for x in seq[:7-j])
+
+    def residual(first, tx, earliest):
+        failed = {}
+        for pair in wide:
+            bad = 0
+            for seq in histories(*pair):
+                assert len(seq) == 7
+                good = inside.cover(seq, 0, prices, tx=tx, earliest=earliest)
+                bad |= chain.region(first) & ~good
+            if bad:
+                failed[pair] = bad.bit_count()
+        return failed
+
+    for first, tx, earliest, control in ((1486, 84, 1125, 80), (1486, 74, 1115, 40),
+                                         (1532, 84, 1084, 10196), (1532, 74, 1074, 10196)):
+        assert not residual(first, tx, earliest)
+        assert residual(first, tx, earliest-1) == {(0x28454, 0xe438): control}
+        print("TX_DRAIN_DELAY", first, tx, earliest, control, "releaseProof=False", flush=True)
     return offsets
 
 
@@ -147,7 +181,7 @@ def run(root, observer, archive, *, follow=None):
                 lower, curves, possible, active, returns, endings, gap, pending):
         model, = models
         waiting, = waits
-        offsets = qualify(model, waiting, rows, prices, lower, curves, possible, tables, pending)
+        offsets = qualify(model, waiting, rows, prices, lower, curves, possible, tables, pending, heating)
         if follow is not None:
             follow(offsets, result, residual, null, heating, results, times, tables, rows, prices,
                    lower, curves, possible, active, returns, endings, gap, pending)

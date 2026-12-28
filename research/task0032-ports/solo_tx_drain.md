@@ -36,7 +36,7 @@ Die längste Auswahlzeit bleibt kleiner als 1.486. Damit kann weder B noch der �
 
 ## Andere Vordergrundstellen
 
-Außerhalb der elf Stellen kann im regulären Betrieb innerhalb der ersten fünf Öffnungen keine E-Neufreigabe erfolgen. Die gemeinsame Rechnung darf insbesondere die Abkürzung für eine belegte Queue nicht benutzen. Von den übrigen 84.504 Vordergrundstellen mit je sieben frühen Sendestellen bleiben in der warmen Rechnung folgende Fälle übrig.
+Von 48 möglichen Vorgängern der [sechs Freigabeaufrufe](solo_adc_rearm.md#wer-tatsächlich-freigeben-kann) bleiben im regulären Betrieb elf übrig. Das setzt voraus, dass Kalibrierungswechsel, Pause, Druckstopp und Abschlussrückzug ausgeschlossen sind. Zusätzlich gelten die [Fehler- und Stoppausschlüsse für den Vordergrund](solo_adc_queue.md), insbesondere bei 0xdc16. Außerhalb dieser elf Stellen entfällt damit eine E-Neufreigabe für die ersten sieben Öffnungen. Die gemeinsame Rechnung darf insbesondere die Abkürzung für eine belegte Queue nicht benutzen. Von den übrigen 84.504 Vordergrundstellen mit je sieben frühen Sendestellen bleiben in der warmen Rechnung folgende Fälle übrig.
 
 | Zulässige Synchronisierungen je Momentaufnahme | TX höchstens | B und Überlauf frühestens | Offene Paare |
 |---:|---:|---:|---:|
@@ -46,3 +46,18 @@ Außerhalb der elf Stellen kann im regulären Betrieb innerhalb der ersten fünf
 | 0 | 74 | 1.486 | 0 |
 
 Die beiden Paare ohne Synchronisierung betreffen 0x2ca4e mit 0xf08c oder 0x2b4f8. Für 74 Takte muss der [Marker](solo_tx_marker.md) frei sein. Die Zusatzannahmen dieser Tabelle betreffen nur die übrigen Adressen. Die elf Stellen der M400-Freigabe benötigen keine solche Verschärfung. `releaseProof=False`.
+
+## Alle Vordergrundadressen bei späterem Extruderdienst
+
+**Auch mit einer möglichen Synchronisierung reicht es für alle 84.515 Vordergrundstellen, wenn bei den noch offenen Paaren der erste Extruderdienst spät genug beginnen kann.** Die elf möglichen Freigabestellen behalten die obige direkte Rechnung, ohne eine spätere Auswahl zu fordern.
+
+Für die übrigen Paare setzt der Prüfer bei 0xe436 und 0xe438 den [regulären Vorlauf der Heizfreigabe](solo_tx_heater.md) voraus. Dazu gehören die letzten 64 abgeschlossenen warmen COMPB-Dienste und bei positiver Leistung des ersten Heizkanals dessen gültiger Vergleich. Eine belegte Queue wird weiterhin nicht unterstellt. Für die offenen Paare verfolgt der Prüfer bis zu sieben Auswahlen, einschließlich der Rückkehr aus dem alten Timer1 und eines möglichen neuen Timer1 mit leerer Queue. Er wertet die zulässigen Dienstfolgen mit den vier COMPB-Zeiten getrennt aus.
+
+| B und Überlauf frühestens | Gemeinsame Phasen | TX höchstens | Früheste zugelassene COMPA-Auswahl | Offene Phasen einen Takt früher |
+|---:|---:|---:|---:|---:|
+| 1.486 | 10.380 | 84 | 1.125 | 80 |
+| 1.486 | 10.380 | 74 | 1.115 | 40 |
+| 1.532 | 10.196 | 84 | 1.084 | 10.196 |
+| 1.532 | 10.196 | 74 | 1.074 | 10.196 |
+
+Die Zeiten zählen ab TX-Auswahl. In jeder Gegenprobe bleibt genau das Paar 0x28454 mit 0xe438 offen. Zu prüfen bleibt jeweils, ob die reale erste COMPA-Auswahl die verwendete Untergrenze einhält. Die Gegenprobe beschreibt die Grenze der Abschätzung. Sie weist keinen Überlauf nach.
