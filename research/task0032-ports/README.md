@@ -2,6 +2,27 @@
 
 This directory contains finite simulator diagnostics for Task0032. The historical workflow in this branch targets an earlier pair of programs. These diagnostics exercise one shared production program twice, with the EEPROM choice X19 On or X44 Auto. They are separate from CI qualification and cannot authorize a hardware run.
 
+## Mixed motion and joint timing on Arduino #2995
+
+The following checks use the [1b16d032 source, observer and archive](solo_m400_timing.md). Use Python 3.11 with assertions, NumPy and NetworkX 3.4.2. The startup cases also require GNU C++. These are separate from the historical replay inputs below. Run the linked timing prerequisites named in each study first.
+
+- Compare the [startup-rate conflict](solo_start_conflict.md) and [two-window counterexamples](solo_start_windows.md). Both checks run on temporary copies. The candidate is rejected.
+- Follow the [N176 pairs through M400](solo_block_finish.md) and compare [all 44 event sequences](solo_block_stop_intervals.md). Those pages identify the optional trace inputs for the next group.
+- Compute the [signed balance](solo_block_service.md), [maximum distance to a positive E pulse](solo_block_positive.md) and [final three-step bound](solo_block_terminal.md). The last gap needs its own nested service bound. The calculations do not use the observed arrival times.
+- Check [ADC alignment](solo_adc_grid.md), [return sites](solo_adc_queue.md) and [Timer3 wrap](solo_adc_wrap.md) in order. The ADC claim has its own phase and operating conditions. It does not qualify every RX arrival.
+
+```sh
+set -eu
+for study in solo_start_conflict solo_start_windows solo_block_service solo_block_positive solo_block_terminal
+do
+    python3 -B "$R/$study.py" "$CURRENT" "$ARDUINO"
+done
+python3 -B "$R/solo_adc_grid.py" "$CURRENT" "$OBS" "$ARDUINO"
+python3 -B "$R/solo_adc_foreground.py" "$CURRENT" "$ARDUINO"
+python3 -B "$R/solo_adc_queue.py" "$CURRENT" "$ARDUINO"
+python3 -B "$R/solo_adc_wrap.py" "$CURRENT" "$OBS" "$ARDUINO"
+```
+
 ## Inputs
 
 Use Python 3.11 or 3.12 with assertions, NetworkX 3.4.2 and pyelftools. The entry point is [replay.py](replay.py). Its five positional arguments in order are the clean firmware checkout, the clean observation-tool checkout, the trusted canonical Arduino evidence ZIP, its complete SHA-256 and one case from the table. Use a separate process per case with no previously loaded observer modules.

@@ -40,7 +40,7 @@ Die größte Gruppe ohne Halt erlaubt ohne Beschleunigungsgrenze −11 bis +14 b
 
 ## Wiederholung
 
-Die [28 früheren Fahrten](solo_block_intervals.md#wiederholung) und [16 vollständigen Fahrten an den acht Wechseln](solo_block_finish.md#wiederholung) vorbereiten. Die Prüfung umfasst 313.592 Ereignisse, darunter je Fahrt 734 Grundbuchungen. Sie vergleicht alle Einzelfolgen mit der Rechnung bei festen Zeiten, überprüft die beobachteten Zustände vor jeder Buchung sowie beim Entleeren und gleicht sie mit den jeweiligen gemeinsamen Grenzen ab.
+Die [28 früheren Fahrten](solo_block_intervals.md#gegenproben-und-wiederholung) und [16 vollständigen Fahrten an den acht Wechseln](solo_block_finish.md#wiederholung) vorbereiten. Die Prüfung umfasst 313.592 Ereignisse, darunter je Fahrt 734 Grundbuchungen. Sie vergleicht alle Einzelfolgen mit der Rechnung bei festen Zeiten, überprüft die beobachteten Zustände vor jeder Buchung sowie beim Entleeren und gleicht sie mit den jeweiligen gemeinsamen Grenzen ab.
 
 ```sh
 python3 -B "$R/solo_block_stop_intervals.py" "$OBJDUMP" "$g/reference" "$g/half" "$BLOCK_ROOT" "$GAP_ROOT" "$SUPPLY_ROOT" "$out/booking.json" "$p"
