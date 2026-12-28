@@ -146,7 +146,7 @@ def run(root, observer, archive, *, inspect=None):
             assert all(x <= y for x, y in zip(times, rows[p], strict=True))
         rows.update(refined)
         if inspect is not None:
-            inspect(g, start, ins, irq, rows, offsets)
+            inspect(g, start, ins, irq, rows, offsets, prior, gate)
     phase.run(root, archive, follow=check)
     extra = grid.profile(root, observer, archive)
     exclude = grid.pair.KEYS | grid.pair.FAN | grid.pair.LOW_MUX

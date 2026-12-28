@@ -144,7 +144,7 @@ def delta(r):
     return tuple(accumulate((max(0, x-y) for x, y in zip(fresh(r), fresh(FAST), strict=True)), max))
 
 
-def combine(rows, prices, lower, fg_rows, possible):
+def combine(rows, prices, lower, fg_rows, possible, *, expected=(2598, 824, 844, 3784, 2837)):
     phase, grid = axes.phase, axes.grid
     assert tuple(map(len, possible)) == (48, 11)
     assert len(rows) == 2661 and len(lower) == 56
@@ -183,20 +183,25 @@ def combine(rows, prices, lower, fg_rows, possible):
     def needs_arm(arms):
         return {(pc, p) for pc, d in lower.items() for p, n in arms.items() if d+n <= 7}
     missing = {(pc, p) for pc, group in remaining.items() for p in group}
-    assert len(remaining) == 16 and len(missing) == sum(uncovered.values()) == 2598
-    assert sum(empty.values()) == 824 and len({p for pc, p in missing}) == 844
+    assert len(remaining) == 16 and len(missing) == sum(uncovered.values()) == expected[0]
+    assert sum(empty.values()) == expected[1] and len({p for pc, p in missing}) == expected[2]
+    allowed.cache_clear()
     print("TX_FG_TIME", len(rows)*len(fg_rows), len(missing), sum(empty.values()), flush=True)
-    for arms in possible:
+    for arms, target in zip(possible, expected[3:], strict=True):
         uncertain = needs_arm(arms)
         total = missing | uncertain
+        assert len(total) == target
         print("TX_FG_JOINT", len(uncertain), len(missing & uncertain), len(total),
               len({p for pc, p in total}), len({pc for pc, p in total}), "releaseProof=False", flush=True)
 
 
-def run(root, observer, archive):
+def run(root, observer, archive, *, refine=None):
     lower = {}
+    alternatives = []
     def inspect(*args):
-        lower.update(distance(*args))
+        lower.update(distance(*args[:6]))
+        if refine is not None:
+            alternatives.extend(refine(*args))
     rows, offsets, prices = axes.run(root, observer, archive, inspect=inspect)
     assert not lower.keys() & offsets.keys()
     samples = []
@@ -208,6 +213,11 @@ def run(root, observer, archive):
         solo_adc_queue.run(root, archive)
     sample, = samples
     combine(rows, prices, lower, *sample)
+    for name, changes, expected in alternatives:
+        assert all(all(x <= y for x, y in zip(times, rows[pc], strict=True))
+                   for pc, times in changes.items())
+        print("TX_FG_REFINE", name, flush=True)
+        combine(rows | changes, prices, lower, *sample, expected=expected)
 
 
 if __name__ == "__main__":

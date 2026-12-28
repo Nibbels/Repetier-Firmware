@@ -113,7 +113,7 @@ def implications(g, ins, irq, reverse):
     return active, forced
 
 
-def prefixes(g, ins, irq, base, gate, *, refine=None):
+def prefixes(g, ins, irq, base, gate, *, refine=None, origins=None):
     """Bound each possible TX return across every compatible call context."""
     from pwm_sample_state import edge_cycles
 
@@ -128,6 +128,9 @@ def prefixes(g, ins, irq, base, gate, *, refine=None):
     sites = [u for u in g if u[-1] and u[0] != exclusive
              and any(ins[v[0]][1] != "sei" for v in g.pred[u])]
     assert len(sites) == 21312
+    if origins is not None:
+        assert refine is not None and origins and origins <= set(sites)
+        sites = origins
     costs = {u: [(v, edge_cycles(ins,irq["cost"],irq["target"],u,v))
                  for v in g[u] if choices.get(u[0], v[0]) == v[0]] for u in g}
     assert {ins[u[0]][1] for u in g if not costs[u]} == {"reti"}
@@ -154,7 +157,8 @@ def prefixes(g, ins, irq, base, gate, *, refine=None):
             r.append(0)
         for u in sites:
             rows[u[0]][k] = max(rows[u[0]][k], last[u])
-    assert len(rows) == 4038
+    if origins is None:
+        assert len(rows) == 4038
     for p,r in rows.items():
         assert r == sorted(r) and all(t <= b for t,b in zip(r,base[p],strict=True))
     if refine is None:

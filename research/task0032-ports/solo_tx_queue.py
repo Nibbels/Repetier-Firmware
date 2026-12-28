@@ -21,7 +21,7 @@ READY = {**PRINT, 0x310c4:0x310c8}
 PRIMARY = {**PRINT, 0x2d354:0x2d356, 0x2d59c:0x2d5a0, 0x2d5b8:0x2d5bc}
 
 
-def extend(choices, g, ins, irq, reverse, entries, forced):
+def extend(choices, g, ins, irq, reverse, entries, forced, *, retire=False):
     from pwm_sample_state import operands
 
     def op(pc, name, *args):
@@ -29,16 +29,20 @@ def extend(choices, g, ins, irq, reverse, entries, forced):
         if args:
             assert operands(ins[pc][2])==args,hex(pc)
 
-    # In each of these three paths the full delay reaches the already
+    # In each of these paths the full delay reaches the already
     # verified comparison at e8f4 unchanged. Track only a complete,
     # non-interruptible fall-through from the FIRST LDI of the sequence.
     tail = [0xe8d0,*range(0xe8e4,0xe8f6,2)]
     op(0xe8d0,'rjmp')
     assert irq['target'](ins[0xe8d0][2])==0xe8e4
-    for start,delay,epilogue,registers in (
+    paths = (
             (0x313e6,1000,0x313ee,(29,28)),
             (0x3142e,2000,0x313ee,(29,28)),
-            (0x2dcd4,512,0x2d28e,(29,28,*range(17,7,-1)))):
+            (0x2dcd4,512,0x2d28e,(29,28,*range(17,7,-1))))
+    if retire:
+        paths += ((0x2d108,1000,0x2d04e,(29,28,*range(17,10,-1))),
+                  (0x2d23a,1000,0x2d28e,(29,28,*range(17,7,-1))))
+    for start,delay,epilogue,registers in paths:
         seq=list(range(start,start+8,2))
         for i,byte in enumerate(delay.to_bytes(4,'little')):
             op(seq[i],'ldi',f'r{22+i}',f'0x{byte:02x}')
