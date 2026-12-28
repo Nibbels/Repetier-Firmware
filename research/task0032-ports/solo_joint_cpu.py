@@ -89,11 +89,11 @@ def witness(rows,t,width,free):
                 inside=totals[17]-actual[17])
 
 
-def scan(d):
+def scan(d,*,expected_bytes=5734):
     assert not d['adcLost'] and d['adc13']==107
     ovf=clocks(d)
     rows=d['rows']
-    assert len(d['commands'])==266 and len(d['reads'])==5734
+    assert len(d['commands'])==266 and len(d['reads'])==expected_bytes
     for key,calls in rows.items():
         assert all(a[-1]<=b[1] for a,b in zip(calls,calls[1:]))
     for (due,s,e),(done,read,value),wire in zip(rows['25'],d['reads'],d['received'],strict=True):
