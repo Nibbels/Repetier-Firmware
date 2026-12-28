@@ -16,6 +16,7 @@ import solo_auto_writes as writes
 import solo_auto_thermal as thermal
 import solo_auto_motion as motion
 import solo_auto_rest as rest
+import solo_auto_cooldown as cooldown
 
 irq,st = mem.irq,mem.st
 DURABLE = ('c439f282cf8f7e8fe5c877e8691affd7e42268896bce2f65d9e1f152efee4b61',
@@ -92,7 +93,7 @@ def inspect(job):
     stats = [(mem.counts(code,g),n) for g,n in groups]
     assert sum(a for (a,b),n in stats)+result[0]==193
     assert sum(b for (a,b),n in stats)+result[1]==1448
-    return groups,remaining,stats,result
+    return groups,remaining,stats,result,cooldown.verify(code,graph,interrupts)
 
 
 def run(paths,jobs=4):
@@ -113,8 +114,10 @@ def run(paths,jobs=4):
     with ProcessPoolExecutor(max_workers=min(jobs,len(batch))) as pool:
         results = list(pool.map(inspect,batch))
     assert all(r==results[0] for r in results)
-    for (p,rev,pins),(_,left,stats,remaining) in zip(batch,results,strict=True):
+    for (p,rev,pins),(_,left,stats,remaining,wait) in zip(batch,results,strict=True):
         print('X44_XZ',p.name,rev,pins,stats,remaining,flush=True)
+    assert wait==(((0,36,40),2470),11)
+    print('X44_E_WAIT',len(results),wait,'releaseProof=False')
     print('X44_XZ_MATCH',len(results),'controlsPerImage',sum(n for _,n in stats),
           'remaining',remaining,'releaseProof=False')
     return remaining

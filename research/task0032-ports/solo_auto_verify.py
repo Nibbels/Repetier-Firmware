@@ -124,7 +124,8 @@ def main():
         print('RX_VERIFIED',digest(rx),flush=True)
         batch = reference if historical else (*reference,a,n)
         out = execute(HERE/'solo_auto_inventory.py',*batch)
-        line = out.decode().splitlines()[-1]
+        wait,line = out.decode().splitlines()[-2:]
+        assert wait==f'X44_E_WAIT {len(batch)} (((0, 36, 40), 2470), 11) releaseProof=False'
         assert line.startswith(f'X44_XZ_MATCH {len(batch)} ') and line.endswith('releaseProof=False')
         print(line,flush=True)
         canonical,comparison = p0.result(),native.result()
@@ -133,7 +134,7 @@ def main():
         assert pair==(digest(a),digest(n)) and checkout()==head
         assert tuple(map(digest,reference))==inventory.DURABLE
         result.update(integration=head,revision=revision,archives=pair,images=images,
-                      xz=line,p0=check,native=target,p0Sha256=sha256(canonical).hexdigest(),
+                      xz=line,cooldown=wait,p0=check,native=target,p0Sha256=sha256(canonical).hexdigest(),
                       nativeSha256=sha256(comparison).hexdigest(),rxSha256=digest(rx),
                       verifier=digest(Path(__file__)),inventory=digest(Path(inventory.__file__)))
         cache.atomic(args.report.resolve(),cache.encode(result)+b'\n')
