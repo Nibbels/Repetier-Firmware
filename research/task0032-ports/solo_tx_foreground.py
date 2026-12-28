@@ -195,7 +195,7 @@ def combine(rows, prices, lower, fg_rows, possible, *, expected=(2598, 824, 844,
               len({p for pc, p in total}), len({pc for pc, p in total}), "releaseProof=False", flush=True)
 
 
-def run(root, observer, archive, *, refine=None):
+def run(root, observer, archive, *, refine=None, follow=None):
     lower = {}
     alternatives = []
     def inspect(*args):
@@ -218,6 +218,8 @@ def run(root, observer, archive, *, refine=None):
                    for pc, times in changes.items())
         print("TX_FG_REFINE", name, flush=True)
         combine(rows | changes, prices, lower, *sample, expected=expected)
+    if follow is not None:
+        follow(rows, prices, lower, *sample)
 
 
 if __name__ == "__main__":
