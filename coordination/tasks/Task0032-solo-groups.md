@@ -4,6 +4,8 @@
 
 Referenz ist [Arduino #2995 mit der M400-Korrektur](Task0032-m400.md). Die verglichenen Builddateien von #2996 und #2997 sind identisch. Die vollständigen Solo-Fahrten verwenden den simulierten RF2000-X44 mit einem Hotend, Vulcano, X44 Auto, gültigem BedMesh und synthetischer Temperatur. Die Geschwindigkeiten beziehen sich auf X. F5880 ist der angeforderte Vergleichswert von 98 mm/s. Die Ergebnisse sind keine Freigabe einer Geschwindigkeit oder eines Geräts.
 
+Der [aktuelle Prüfstand von RX, Speicher und beiden Bauwegen](Task0032-auto.md) fasst die späteren Nachprüfungen zusammen. Die folgenden Einzelversuche behalten die jeweils genannten Programmstände.
+
 ## Schritte je Timer1-Aufruf
 
 Die [erste Serie](https://github.com/Nibbels/Repetier-Firmware/blob/20727cf4b9a82e39e15421bb66db8a1886d252d6/research/task0032-ports/solo_group_run.md) verwendet für jede Variante drei 20-mm-Fahrten, ohne E, mit E und auf zwei G1 verteilt mit E. Die Ziffer bezeichnet die Obergrenze der physischen Schritte je Aufruf. Jeder Schritt behält die eigene Profil- und E-Rechnung. 1a entspricht dem unveränderten Programm. Die [zweite Serie](https://github.com/Nibbels/Repetier-Firmware/blob/2de140f3c6c6b3f8e9394490bc769db03badc250/research/task0032-ports/solo_group_stop.md) zieht den nächsten Vergleich auf geeigneten X-Abschnitten um 320 Takte vor. Die inneren Vergleiche der Gruppen beginnen ebenfalls früher.
