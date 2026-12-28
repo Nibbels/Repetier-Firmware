@@ -61,3 +61,24 @@ Für die übrigen Paare setzt der Prüfer bei 0xe436 und 0xe438 den [regulären 
 | 1.532 | 10.196 | 74 | 1.074 | 10.196 |
 
 Die Zeiten zählen ab TX-Auswahl. In jeder Gegenprobe bleibt genau das Paar 0x28454 mit 0xe438 offen. Zu prüfen bleibt jeweils, ob die reale erste COMPA-Auswahl die verwendete Untergrenze einhält. Die Gegenprobe beschreibt die Grenze der Abschätzung. Sie weist keinen Überlauf nach.
+
+## Welche Timerstände genügen
+
+**Von den 14 Paaren brauchen unter den genannten warmen Bedingungen noch fünf eine Zusatzbedingung.** Bei freiem TX-Marker sind es drei. Die [Aufteilung nach der ersten Extruderauswahl](solo_tx_drain_phase.py) führt für jedes Paar alle erlaubten Fortsetzungen bis zu sieben Öffnungen getrennt weiter. In den neun übrigen Fällen darf COMPA schon bei der ersten Öffnung beginnen.
+
+| Rückkehr aus TX | Rückkehr ins Hauptprogramm | COMPA frühestens bei TX bis 84 | Mit freiem Marker und TX bis 74 | Ausreichender Abstand des Timervergleichs in Zählschritten |
+|---|---|---:|---:|---:|
+| 0x2ca4e | 0xf08c oder 0x2b4f8 | 90 | frei | 2 bei TX bis 84 |
+| 0x2ca4e | 0xe438 | 90 | 80 | 2 |
+| 0x28454 | 0xe436 | 363 | 353 | 6 |
+| 0x28454 | 0xe438 | 1.084, in 80 Phasen 1.125 | 1.074, in 40 Phasen 1.115 | 17, in den Sonderfällen 18 |
+
+Die COMPA-Grenzen zählen CPU-Takte seit TX-Auswahl. Die letzte Spalte verwendet Timer0 mit Vorteiler 64. Die Sonderfälle liegen außerhalb der gemeinsam betrachteten 10.196 Phasen, aber innerhalb der 10.380. Jede einzelne Grenze hat eine Gegenprobe einen Takt früher.
+
+**Für die fünf Paare kann der Zustand bei TX-Auswahl die Zeitbedingung auf drei Arten belegen.**
+
+- Ist OCIE0A aus, bleibt der Dienst in dieser ersten Folge gesperrt. Weder der alte Rest des stationären Abschlusses noch der leere Folgeaufruf oder die fünf hier betrachteten Rückkehrpaare können ihn innerhalb der sieben Öffnungen freigeben. Die elf Warteadressen mit möglichem Neustart sind gesondert geprüft.
+- Ist OCIE0A an, muss bei TX-Auswahl das höher priorisierte Vergleichsflag frei sein. Bei unverändertem Vergleich ohne zurückbehaltene alte Gleichheit sei d die vorzeichenlose 8-Bit-Differenz OCR0A minus TCNT0 **zum selben Zeitpunkt**. Das nächste Flag folgt nach 64 × d plus den 1 bis 64 Takten bis zur nächsten Timerflanke. Der Prüfer gleicht die Formel für alle 4.194.304 Zustände mit dem Timer des Beobachters ab. Bei 0x28454 mit 0xe438 und TX bis 84 reichen in 815 Phasen bereits 16 Zählschritte, in 9.485 Phasen 17 und in 80 Phasen 18.
+- Ist seit der letzten COMPA-Auswahl keine Neufreigabe erfolgt und gilt der volle [autonome Abstand](solo_tx_rearm.md) von 2.470 Takten, darf die letzte Auswahl höchstens 2.470 minus der jeweiligen Grenze zurückliegen. Im engsten Fall sind das 1.345 Takte. Nach einer Neufreigabe entfällt diese Begründung.
+
+Die Schranken beschreiben hinreichende Eintrittszustände. Sie belegen weder ein generelles Zeitlimit für den Extruder noch, dass jedes Druckprofil genau diese Zustände erreicht. Die Registerwerte werden im Modell geprüft. Die Firmware enthält keine zusätzliche Abfrage.

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import networkx as nx
 
+import solo_tx_drain_phase as timing
 import solo_tx_inside as inside
 import solo_tx_last as last
 import solo_tx_prefix as pref
@@ -141,6 +142,7 @@ def qualify(model, waiting, rows, prices, lower, curves, possible, tables, pendi
             for seq in chain.maximal(chain.walks(heated[u], fresh, {}, fresh, 13)):
                 yield prefixes[p]+tuple(old[p][j]+x for x in seq[:7-j])
 
+    @cache
     def residual(first, tx, earliest):
         failed = {}
         for pair in wide:
@@ -150,18 +152,21 @@ def qualify(model, waiting, rows, prices, lower, curves, possible, tables, pendi
                 good = inside.cover(seq, 0, prices, tx=tx, earliest=earliest)
                 bad |= chain.region(first) & ~good
             if bad:
-                failed[pair] = bad.bit_count()
+                failed[pair] = bad
         return failed
 
     for first, tx, earliest, control in ((1486, 84, 1125, 80), (1486, 74, 1115, 40),
                                          (1532, 84, 1084, 10196), (1532, 74, 1074, 10196)):
         assert not residual(first, tx, earliest)
-        assert residual(first, tx, earliest-1) == {(0x28454, 0xe438): control}
+        previous = residual(first, tx, earliest-1)
+        assert {k: v.bit_count() for k, v in previous.items()} == {(0x28454, 0xe438): control}
+        timing.qualify(chain.region(first), tx, lambda n: residual(first, tx, n))
         print("TX_DRAIN_DELAY", first, tx, earliest, control, "releaseProof=False", flush=True)
     return offsets
 
 
 def run(root, observer, archive, *, follow=None):
+    timing.clock(observer)
     moving = pref.capacity.handoff.moving
     old_timer = moving.timer
     old_foreground = moving.foreground
