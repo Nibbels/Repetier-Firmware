@@ -132,7 +132,7 @@ def verify(rows, offsets, prices):
     assert cover(0x2d328, 189) and not cover(0x2d328, 190)
 
 
-def run(root, observer, archive):
+def run(root, observer, archive, *, inspect=None):
     rows = {}
     offsets = {}
     def check(g, start, ins, irq, gate, prior, passed):
@@ -145,6 +145,8 @@ def run(root, observer, archive):
         for p, times in refined.items():
             assert all(x <= y for x, y in zip(times, rows[p], strict=True))
         rows.update(refined)
+        if inspect is not None:
+            inspect(g, start, ins, irq, rows, offsets)
     phase.run(root, archive, follow=check)
     extra = grid.profile(root, observer, archive)
     exclude = grid.pair.KEYS | grid.pair.FAN | grid.pair.LOW_MUX
@@ -154,6 +156,7 @@ def run(root, observer, archive):
     assert warm == (739, 850, 808, 808)
     verify(rows, offsets, grid.prices(extra))
     verify(rows, offsets, warm)
+    return rows, offsets, warm
 
 
 if __name__ == "__main__":
