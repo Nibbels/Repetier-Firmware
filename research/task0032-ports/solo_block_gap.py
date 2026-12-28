@@ -11,18 +11,24 @@ class Through(Exception):
     pass
 
 
-def sample(src,ms):
+def resume(src,delay):
     q=snapshot(src)
     q.test=True
     assert len(q.host)==110 and not q.fifo
     assert len(q.sent)==166 and len(q.acked)==161 and len(q.reads)==71+161*22
-    start=q.sent[160][1]+40000+16000*ms
+    start=q.sent[160][1]+40000+delay
     assert q.cy<start and q.acked[-1][-1]+640<=start
     delta=q.sent[161][1]-start
     assert delta>0 and q.sent[161][0]==176
     q.host=[(when-delta,b) for when,b in q.host]
     q.sent[161:]=[(n,a-delta,b-delta) for n,a,b in q.sent[161:]]
     q.ready_next-=delta
+    return q
+
+
+def sample(src,ms,*,shift=0,detail=None):
+    q=resume(src,16000*ms+shift)
+    start=q.sent[161][1]
     try:
         q.run(q.pc,15000000)
     except Through:
@@ -37,12 +43,15 @@ def sample(src,ms):
     assert len(bases)>=567 and x[4897]<bases[563]<x[4898]
     cut=next(i for i,row in enumerate(q.rates) if row[0]>x[4898])
     print('GAP',ms,start,q.rates[cut],q.locked[cut],x[-1]-x[-2],flush=True)
-    return dict(ms=ms,start=start,split=src.cy,prefix=q.sent[160:166],depths=q.depths[-100:],
+    record=dict(ms=ms,start=start,split=src.cy,prefix=q.sent[160:166],depths=q.depths[-100:],
         x=x[4875:],bases=bases[560:],writes=[row for row in q.observed if row[0]>=first],
         rates=q.rates[cut-23:],locked=q.locked[cut-23:],entries=[row for row in q.visits if row[0]>=first],
         edges=[row for row in q.e_edges if row[0]>=first],reads=q.reads[71+161*22:71+166*22],
         timer=[row for row in q.rows[17] if row[-1]>=first],comp=[row for row in q.rows[21] if row[-1]>=first],
         pre=q.offered[159:163],commands=q.commands[166:170])
+    if detail is not None:
+        detail(q,record)
+    return record
 
 
 class Gap(Blocks):
