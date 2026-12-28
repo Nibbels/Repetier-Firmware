@@ -9,6 +9,7 @@ import solo_auto_build as builds
 import solo_auto_cache as cache
 import solo_auto_cost as cost
 import solo_auto_frontier as frontier
+import solo_auto_dominance as dominance
 import solo_auto_heat as heat
 import solo_auto_uart as uart
 import solo_auto_uart_pause as pause
@@ -73,6 +74,7 @@ def process(args):
         masks,report = frontier.summarize(case,split,verify=verify,evaluate=heat.rectangles)
         assert all(bits and not bits & ~case[3][k] for k,bits in masks.items())
         return audit.replace(case,masks),dict(open=uart.counts(masks),timerBounds=report,
+                    timingGroups=dominance.summarize(report,case[2]),
                     foregroundSites=len({p for pc,p in masks}),
                     timerSites=len({pc for pc,p in masks}))
     regular,normal = analyze(regular)
@@ -112,7 +114,7 @@ def fingerprints():
     return {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
                for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
                          date_transfer.stamp.__file__,zlimit.__file__,pause.__file__,wait.__file__,
-                         sample.__file__,sample.thermal.__file__,drain.__file__,reset.__file__,joint.__file__)}
+                         sample.__file__,sample.thermal.__file__,drain.__file__,reset.__file__,joint.__file__,dominance.__file__)}
 
 
 def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,candidate=None,m205=None):
@@ -161,7 +163,7 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     if candidate is not None:
         assert builds.inspect(candidate).info==transfer['candidate']
     assert scripts==fingerprints()
-    return dict(schema=2,base=binding,linked=audit.key(binding),scripts=scripts,
+    return dict(schema=3,base=binding,linked=audit.key(binding),scripts=scripts,
                 transfer=transfer,calibration=calibration,models=rows,independentChecks=verify,
                 runHistory=False,releaseProof=False)
 
