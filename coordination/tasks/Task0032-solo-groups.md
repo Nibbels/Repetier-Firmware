@@ -364,6 +364,14 @@ Der [erste Extruderdienst nach TX](https://github.com/Nibbels/Repetier-Firmware/
 
 Die beiden längeren Intervalle bei 0xe802 lassen vom alten Timer1-Ende bis zum nächsten Vergleich 2.953 und 1.842 Takte. Beide überschreiten die geforderten 521. An keiner der beiden Stellen konnte unter diesen Bedingungen ein G1-Byte während TX enden. Alle acht Timer3-Synchronisierungen je Fahrt lagen im COMPB-Dienst. Ein veränderter früherer Empfang kann den späteren Verlauf ändern.
 
+### Welche der offenen Adressen die CPU erreicht
+
+Der [Abgleich der Timerstände](https://github.com/Nibbels/Repetier-Firmware/blob/a29a2b78120f3ce0bea7716ecbc40236887f9010/research/task0032-ports/solo_pair_audit_timers.md) verwendet die ursprünglichen Mengen mit 511 und 460 Paaren. In den vier Fahrten von #2997 und #1433 gibt es bei 1.128 verschiedenen verschachtelten TX-Eintritten 127 Treffer an den zwölf Timer1-Stellen, aber kein vollständiges Paar. Von 33 schnellen E-Neufreigaben bei anfangs inaktivem Vergleich gehören 32 noch zum selben Timer1. Die Grenze von fünf ausstehenden Paketen sperrt den nächsten Sendestart in 32 Fällen, einmal ist das Senden beendet. Der Vergleichswert allein genügt nicht. Das Flag kann vor der Freigabe gesetzt sein und die Auswahl des Interrupts später folgen.
+
+Der [Vordergrundvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/4329b06a15cb5298f89467cf784f6f77981bc43d/research/task0032-ports/solo_pair_audit_foreground.md) trennt die Ausführung eines Befehls von der Möglichkeit, an dieser Stelle einen Sendeinterrupt in Timer1 zu verschachteln. 55 der 133 Vordergrundadressen kommen tatsächlich vor, davon 32 zwischen N15 und M114. An allen 72.984 untersuchten offenen Punkten dieses Druckfensters je Bild ist UDRIE0 bereits vor der Interruptauswahl gelöscht. Der gemeinsame Vorlauf zählt in jeder Fahrt mit. Vier der ursprünglich 14 Sonderstellen werden in der Heizungs- und Temperaturprüfung mit belegter Queue erreicht.
+
+Unter den geprüften Speicherbedingungen gilt auch unabhängig von diesen Fahrten, dass kein Interrupt UDRIE0 im laufenden Timer1 setzen kann. Beginnt Timer1 mit ausgeschaltetem Sendeinterrupt, entfällt daher der gesamte Fall eines verschachtelten TX bis zu seiner Rückkehr. Bei anderen Hostzeitpunkten muss der Zustand beim Eintritt erneut bestimmt werden.
+
 ## Letzter G1 und M400
 
 **In allen vier Fahrten kamen nach dem Leeren der Queue noch zwei rückwärts gerichtete E-Pulse.** Je nach Pause wurden 910, 910, 936 und 926 physische Pulse gezählt, netto jeweils 896 Schritte vorwärts. Zwischen letzter E-Fallflanke und Ausführung von M114 lagen mindestens 17.913 Takte. Die Bestätigung von M400 auf der Leitung lag schon vor dem letzten X-Schritt. Für den Abschluss zählt deshalb die Ausführung des Folgebefehls.
