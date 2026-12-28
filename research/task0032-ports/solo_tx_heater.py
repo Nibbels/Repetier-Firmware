@@ -56,7 +56,7 @@ def publication(g, root, ins, target, q):
     return 0xe0c8
 
 
-def rows(ins, contexts, closed, sites, cost, target, cumulative, *, warm=None):
+def rows(ins, contexts, closed, sites, cost, target, cumulative, *, warm=None, split=False):
     from pwm_sample_state import edge_cycles
 
     def op(pc):
@@ -177,6 +177,7 @@ def rows(ins, contexts, closed, sites, cost, target, cumulative, *, warm=None):
         assert profile[0x9fe0] == (19, 21, 23, 24, 26, 31, 33)
     print("TX_HEATER", plain[0xe438], wrapped[0xe438], "releaseProof=False", flush=True)
     if warm is None:
+        assert not split
         return plain, wrapped
     assert warm == 0xe0c8
     # Only the later foreground synchronization sees the reset state.
@@ -187,4 +188,7 @@ def rows(ins, contexts, closed, sites, cost, target, cumulative, *, warm=None):
     assert recent[0xe438] == tuple(range(520, 533, 2))
     assert recent[0xe436] == (1,) + tuple(range(521, 532, 2))
     print("TX_HEATER_RECENT", recent[0xe438], "releaseProof=False", flush=True)
+    if split:
+        from solo_tx_grants import evaluate
+        return plain, wrapped, recent, evaluate(ins, sites, cost, target, solve, snapshots, duties)
     return plain, wrapped, recent
