@@ -443,6 +443,23 @@ Nach zwei Timer3-Synchronisierungen sind weder Messwert noch Reservierung gülti
 
 Für die fortgesetzte Fahrt genügen bis zur [ersten COMPA-Auswahl](https://github.com/Nibbels/Repetier-Firmware/blob/6aaca0d205ee717f37cf521f85b5e2d8658f1128/research/task0032-ports/solo_tx_timer_window.md) 1.403 Takte, bei freiem Marker 1.393. Bei 26 Paaren sind dafür zusätzliche Timer1-Abstände nötig. Der längste liegt bei 1.403 bzw. 1.393 Takten nach TX. Der [Vergleich der Restzeiten](https://github.com/Nibbels/Repetier-Firmware/blob/d5c3aa74d79395d3dbb59c93e4416ca44df44d05/research/task0032-ports/solo_tx_timer_compare.md) trennt die Wege. Bei positiver Restzeit bleiben alle 26 zu prüfen, bei Restzeit null zwölf. Auf den langen Wegen ohne zusätzliche Korrekturfrist bleiben nur die Paare von 0xec26 mit 0xe436 und 0xe438. Der kurze Queue-Zweig mit Sollwert 2.000 ist abgedeckt. Bei 1.000 bleiben sechs Paare, bei zwei freien Flagtests zwei. Der Sollwert 3.000 allein garantiert bei möglicher Korrektur keinen hinreichenden Abstand. Die erreichbaren Zählerstände und Fristen bleiben offen.
 
+### Abstand vor dem zweiten Byte
+
+Die 548 offenen Paare verteilen sich auf 14 Timer1-Adressen und 127 Vordergrundadressen. Allein 0xec26 und 0xec24 betreffen 119 und 65 Paare. Bei fortgesetzter Fahrt sind es insgesamt 12 und 111 Adressen. Hier lohnt die getrennte Prüfung der Queue-Übernahme und der Korrekturfrist beider Rückkehrwege.
+
+Die [Rechnung mit zwei autonomen COMPA-Diensten](https://github.com/Nibbels/Repetier-Firmware/blob/a825a41d8887f8ccf128e16b851eb5f6780b9fda/research/task0032-ports/solo_tx_second_byte.md) verfolgt die erste Empfangsfolge bis spätestens vor Takt 4.096. Sie setzt I = 36 mit vollständigen autonomen Abständen, keine erneute Freigabe und keinen verkürzten alten Rest voraus. Ein achter benötigter Auswahlpunkt bleibt offen. Der [gemeinsame Test mit dem Fehlerübergang](https://github.com/Nibbels/Repetier-Firmware/blob/da51802e147db0b61fd16f673b6c89fbee951ff3/research/task0032-ports/solo_tx_joint_gap.md) reduziert den hinreichenden Zusatzabstand im breiten Fall von 2.777 auf 2.372 Takte.
+
+| Zusätzliche Takte vor Byte zwei | Breit | Fortgesetzte Fahrt |
+|---:|---:|---:|
+| 0 | 548 | 423 |
+| 320 | 161 | 97 |
+| 640 | 97 | 44 |
+| 1.280 | 36 | 16 |
+| 1.920 | 3 | 0 |
+| Kleinste vollständig bestandene Zusatzzeit im Prüfer | 2.372 | 1.841 |
+
+Zeit null ist die Auswahl von TX. Das erste Byte endet während dieses Dienstes, das zweite frühestens bei 640 plus der jeweiligen Zusatzzeit. Für weitere Byteenden gelten wieder mindestens 640 Takte Abstand. 2.372 und 1.841 Takte entsprechen 148,25 und 115,0625 µs zusätzlich. Bei freiem Marker genügen jeweils zehn Takte weniger. Die Tabelle gilt bis zur ersten Empfangslücke unter den genannten Bedingungen. Solche Pausen sind innerhalb eines Pakets nicht garantiert. Die [Bestätigung vor N238](#eine-bestätigung-vor-n238) betrifft den Paketanfang.
+
 ### Weitere Teilfälle
 
 Für die folgenden Teilfälle gelten jeweils zusätzliche Voraussetzungen. Die Fallzahlen überschneiden sich.
