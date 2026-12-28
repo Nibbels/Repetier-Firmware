@@ -348,6 +348,8 @@ Bei den [fünf erlaubten offenen Paketen](https://github.com/Nibbels/Repetier-Fi
 | Frühe Timer0-Flags außerhalb der bisherigen 10.196 Phasen | Alle fünf betreffenden Starts bestehen für jede der 16.384 Phasen |
 | Tatsächliche Überschneidungen | Ein Byte des ASCII-Vorlaufs in jeder Fahrt, bei 275 ms außerdem zwei Bytes von N240 |
 
+Der [erste Extruderdienst nach TX](https://github.com/Nibbels/Repetier-Firmware/blob/c4c95e008d8abd90b99f37e347ace1de5985eb33/research/task0032-ports/solo_tx_matched.md#erste-extruderauswahl-nach-tx) begann bei zwei der 14 möglichen G1-Fenster nach 75 und 2.109 Takten. Bei den übrigen zwölf kam bis einschließlich Takt 2.530 keiner zum Zuge. Über alle 1.128 Starts trat in 33 Fällen vor Takt 1.125 ein Extruderdienst auf, obwohl er bei TX-Auswahl ausgeschaltet war. Während der Fahrt muss eine mögliche Neufreigabe deshalb berücksichtigt werden. Sechs Gegenproben mit einzeln veränderten Zeitpunkten wurden abgewiesen.
+
 Die beiden längeren Intervalle bei 0xe802 lassen vom alten Timer1-Ende bis zum nächsten Vergleich 2.953 und 1.842 Takte. Beide überschreiten die geforderten 521. An keiner der beiden Stellen konnte unter diesen Bedingungen ein G1-Byte während TX enden. Alle acht Timer3-Synchronisierungen je Fahrt lagen im COMPB-Dienst. Ein veränderter früherer Empfang kann den späteren Verlauf ändern.
 
 ## Letzter G1 und M400
@@ -358,6 +360,8 @@ In keiner der vier Fahrten fiel ein verschachtelter TX in den Timer1 mit der let
 
 - An den [elf Stellen mit möglicher erneuter E-Freigabe](https://github.com/Nibbels/Repetier-Firmware/blob/020caf4e373e0752506adaf5bf14b8cf59291777/research/task0032-ports/solo_tx_wait.md) sind alle 77 Kombinationen für 10.380 Phasen abgedeckt. COMPB und Überlauf werden dabei frühestens 1.486 Takte nach TX fällig. Mit zwei Extruderdiensten liegt die erste Lesung spätestens bei 1.278 gegenüber der strikten Grenze 1.280. Die zwei Takte Abstand gelten nur für diese Lesung.
 - An den übrigen 84.504 Vordergrundstellen bleiben mit einer möglichen Timer3-Synchronisierung zunächst 14 Paare übrig. Für diese reicht die erste COMPA-Auswahl frühestens bei 1.125 Takten unter den angegebenen warmen Bedingungen. Im engeren Bereich der 10.196 Phasen genügen 1.084 Takte. Ohne Synchronisierung und mit freiem TX-Marker entfällt diese Zusatzforderung.
+
+Mit den [einzelnen Timerständen](https://github.com/Nibbels/Repetier-Firmware/blob/47cba8616b1b1a26c51df0e9bf39340fd8e87de3/research/task0032-ports/solo_tx_drain.md#welche-timerstände-genügen) und regulärem ADC-Vorlauf entfallen die Wartebedingungen für neun der 14 Paare. Bei den fünf übrigen genügen je nach Paar 90, 363 oder 1.084 Takte, bei 0x28454 mit 0xe438 in 80 der 10.380 Phasen 1.125. Bei unverändertem Vergleich ohne altes Flag genügen dafür im engsten Fall mindestens 18 Zählschritte bis zum Vergleichswert. Alternativ darf der letzte autonome Dienst im engsten Fall höchstens 1.345 Takte zurückliegen, solange die Freigabe durchgehend erhalten bleibt und der volle autonome Abstand gilt. Bei freiem TX-Marker bleiben drei Paare mit einer Zeitbedingung. Die tatsächliche Erreichbarkeit aller Eintrittszustände ist offen.
 
 ## Zeitgrenzen im laufenden Druck
 
