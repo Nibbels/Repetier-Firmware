@@ -8,14 +8,14 @@ import solo_auto_verify as v
 class Checks(TestCase):
     def setUp(self):
         self.pair = ('a','b')
-        gate = dict(sharedChecks={k:True for k in range(4)},
-                    boardChecks={b:{k:True for k in range(11)} for b in v.BOARDS},
+        gate = dict(sharedChecks={k:True for k in v.SHARED},
+                    boardChecks={b:{k:True for k in v.BOARD_CHECKS} for b in v.BOARDS},
                     releaseProof=True,physicalAcceptance=False,negativeMutationCases=417)
         self.p0 = dict(merge='test',archiveSha256='a',releaseProof=True,
                        archiveFailures=[],p0SoftwareGate=gate)
         self.native = dict(testedMerge='test',arduinoSha256='a',nativeSha256='b',
                            boards={b:dict(allDifferencesResolved=True,changedBytes=5) for b in v.BOARDS},
-                           negativeChecks=list(range(6)))
+                           negativeChecks=sorted(v.COMPARISON))
 
     def test_p0(self):
         self.assertEqual(v.check_p0(self.p0,'test','a')['passed'],48)
@@ -28,7 +28,12 @@ class Checks(TestCase):
             updated['p0SoftwareGate'][key]=bad
             with self.assertRaises(AssertionError):
                 v.check_p0(updated,'test','a')
-        self.p0['p0SoftwareGate']['boardChecks']['RF2000-X44'][0]=False
+        board = self.p0['p0SoftwareGate']['boardChecks']['RF2000-X44']
+        key = next(iter(board))
+        board['substituted']=board.pop(key)
+        with self.assertRaises(AssertionError):
+            v.check_p0(self.p0,'test','a')
+        board[key]=not board.pop('substituted')
         with self.assertRaises(AssertionError):
             v.check_p0(self.p0,'test','a')
 
@@ -50,6 +55,8 @@ class Checks(TestCase):
         self.assertEqual(v.check_native(self.native,'test',self.pair)['negative'],6)
         with self.assertRaises(AssertionError):
             v.check_native(self.native,'test',self.pair[::-1])
+        with self.assertRaises(AssertionError):
+            v.check_native(self.native|{'negativeChecks':6*['substituted']},'test',self.pair)
         self.native['boards']['RF2000-X44']['allDifferencesResolved']=False
         with self.assertRaises(AssertionError):
             v.check_native(self.native,'test',self.pair)

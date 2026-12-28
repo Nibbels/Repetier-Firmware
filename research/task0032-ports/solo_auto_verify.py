@@ -17,6 +17,33 @@ import solo_auto_cache as cache
 import solo_auto_inventory as inventory
 
 BOARDS = {'RF1000','RF2000','RF2000v2','RF2000-X44'}
+SHARED = {
+    'canonicalAllHostAndAvr',
+    'reviewedHostInventory',
+    'noAdditionalLifetimeExclusions',
+    'completeBoardSet',
+}
+BOARD_CHECKS = {
+    'exactReviewedSourceElfMmio',
+    'crtAndSwitchTargets',
+    'allForegroundAdmissionComponentsClosed',
+    'terminalOffDominance',
+    'allIrqAdmissionComponentsClosed',
+    'renewalGuard',
+    'progressCheckToPublication',
+    'physicalGpioCutAndComposedResponse',
+    'conservativeStackAndSram',
+    'recoveryAndWatchdog',
+    'separateThroughputEvidence',
+}
+COMPARISON = {
+    'core archive member even with recomputed map digest',
+    'native Arduino header dependency',
+    'native object hash mismatch',
+    'unexpected executable byte',
+    'changed far-jump destination multiset',
+    'changed constructor destination',
+}
 HERE = Path(__file__).resolve().parent
 
 
@@ -52,8 +79,10 @@ def check_p0(result,revision,zip_hash):
     gate = result['p0SoftwareGate']
     assert gate['releaseProof'] and not gate['physicalAcceptance']
     assert gate['boardChecks'].keys()==BOARDS
+    assert gate['sharedChecks'].keys()==SHARED
     tests = [*gate['sharedChecks'].values()]
     for row in gate['boardChecks'].values():
+        assert row.keys()==BOARD_CHECKS
         tests.extend(row.values())
     assert len(tests)==48 and all(x is True for x in tests)
     # The archived pre-scan application has the earlier 260-log manifest.
@@ -66,7 +95,8 @@ def check_native(result,revision,pair):
     assert result['testedMerge']==revision
     assert (result['arduinoSha256'],result['nativeSha256'])==pair
     assert result['boards'].keys()==BOARDS and len(result['negativeChecks'])>=6
-    assert all(row['allDifferencesResolved'] for row in result['boards'].values())
+    assert COMPARISON<=set(result['negativeChecks'])
+    assert all(row['allDifferencesResolved'] is True for row in result['boards'].values())
     return dict(changedBytes={k:v['changedBytes'] for k,v in result['boards'].items()},
                 negative=len(result['negativeChecks']))
 
@@ -89,6 +119,10 @@ def main():
     reference = (args.inputs/'2995.zip',args.inputs/'1431.zip')
     if tuple(map(digest,reference))!=inventory.DURABLE:
         raise ValueError('unreviewed reference pair')
+    def dependencies():
+        return {p.name:digest(p) for p in HERE.glob('solo_auto_*.py')
+                if not p.name.endswith('_test.py')}
+    scripts = dependencies()
     def checkout():
         def git(*cmd):
             return subprocess.check_output(['git',*cmd],cwd=args.integration,text=True).strip()
@@ -133,7 +167,8 @@ def main():
         target = check_native(json.loads(comparison),revision,pair)
         assert pair==(digest(a),digest(n)) and checkout()==head
         assert tuple(map(digest,reference))==inventory.DURABLE
-        result.update(integration=head,revision=revision,archives=pair,images=images,
+        assert scripts==dependencies()
+        result.update(verifierScripts=scripts,integration=head,revision=revision,archives=pair,images=images,
                       xz=line,cooldown=wait,p0=check,native=target,p0Sha256=sha256(canonical).hexdigest(),
                       nativeSha256=sha256(comparison).hexdigest(),rxSha256=digest(rx),
                       verifier=digest(Path(__file__)),inventory=digest(Path(inventory.__file__)))
