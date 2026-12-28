@@ -3,7 +3,7 @@ Same pending-byte, priority, mask, object and timer assumptions as solo_guard.
 """
 from collections import defaultdict
 from functools import cache
-from itertools import combinations
+from itertools import combinations, zip_longest
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -216,10 +216,10 @@ def verify(g,entry,ins,irq,mask,bypass,busy):
     assert orders == 4178
     results = [bound(*arg) for arg in unique]
     assert all(results)
-    peaks = tuple(max(values) for values in zip(*(r for r,t in results)))
+    peaks = tuple(max(values) for values in zip_longest(*(r for r,t in results),fillvalue=0))
     end = max(t for r,t in results)
     print('SPLIT_QUEUE',len(starts),2653,len(unique),orders,peaks,end,'releaseProof=False',flush=True)
-    assert peaks == (1235,1328,1411,0) and end == 1460
+    assert peaks == (1235,1328,1411,0,0,0) and end == 1460
     # Without the induction on Z, or without the minimum selection index
     # of the second A, the respective coarse bounds must still fail.
     cases = {u for u in starts if u[0] in (0xda94,0xdeea,0xdeec)}
