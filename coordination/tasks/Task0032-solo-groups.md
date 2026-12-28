@@ -645,6 +645,19 @@ Für #2997 und #1433 erreicht der [Start ab STK500v2](https://github.com/Nibbels
 
 In [sechs Simulationen mit frühem Empfang](https://github.com/Nibbels/Repetier-Firmware/blob/29ef960de556563edf165f381d7cacaba9e6546f/research/task0032-ports/solo_pair_audit_watchdog.md) erreicht die Firmware den thermischen Stopp vor der ersten Entnahme aus dem Empfangsring. Bei Eintritt in die Befehlsschleife warten je nach Sendebeginn 127, 8 oder 0 Bytes. Beide Bilder bestätigen alle 21 Zeilen der 127-Byte-Folge. Keine Zeile gelangt in die Ausführung. Alle beobachteten Heiz- und STEP-Ausgänge bleiben aus. Die längste gemessene Zeit vom Byteende zur UDR-Lesung beträgt 356 Takte. Das Modell setzt den Resetgrund und prüft die Reaktion bis in die Diagnose. Die Auslösung am Drucker und spätere Hostreaktionen bleiben offen.
 
+### Indirekte Zugriffe über X und Z
+
+Auf Arduino #2997 und Native #1433 sind für die X44-Anwendung je 1.823 der 3.897 indirekten Befehlsadressen im Vordergrund zugeordnet. Gezählt wird der Befehl einmal, auch wenn er je nach Aufrufer oder Schleifendurchlauf auf verschiedene Bytes zugreift. Die Folgen für den maximalen Stackbedarf sind durch die bisherige Rechnung mit 720 Bytes Reserve bedingt abgedeckt. Die Zuordnung prüft die Adressen und setzt weiterhin intakte Register, gesicherte Zeiger und die jeweils genannten Indexgrenzen voraus.
+
+| Geprüfter Bereich | Neue Schreibstellen | Neue Lesestellen | Schreiben offen | Lesen offen |
+|---|---:|---:|---:|---:|
+| Ausgang nach der Y-Prüfung | 0 | 0 | 1.220 | 2.677 |
+| [Lokale Bytes aktiver Aufrufe](https://github.com/Nibbels/Repetier-Firmware/blob/f207d7c239a623aa441eb62d1581c5776e4dbe1b/research/task0032-ports/solo_qual_xzframe.md) | 307 | 279 | 913 | 2.398 |
+| [Globale Objekte und Druckpuffer](https://github.com/Nibbels/Repetier-Firmware/blob/0de9ff9fd7868c9cd405958a997b04d9b823e2f9/research/task0032-ports/solo_qual_xzstatic.md) | 379 | 617 | 534 | 1.781 |
+| [Gesicherte Zeiger und begrenzte Schleifen](https://github.com/Nibbels/Repetier-Firmware/blob/23c0fd858e40c373509c55166066f51fc351edd8/research/task0032-ports/solo_qual_xzspill.md) | 144 | 97 | 390 | 1.684 |
+
+Die erste Stufe verfolgt an Aufrufer übergebene oder von ihnen geerbte Adressen bis zum lokalen Rahmen. Die zweite bezieht die Objektgrößen der jeweiligen ELF-Datei ein. Bei 75 Stellen des Drucksensors muss sowohl der globale als auch der lokale Puffer passen. Die dritte berücksichtigt zusätzlich die Ablage von Zeigern im lokalen Speicher. Alle drei Läufe prüfen auf Doppelzählung und bestehen je Programm sieben, acht und elf Gegenproben. Die Grenzen einzelner lokaler C++-Unterobjekte und die Initialisierung aller Lesewerte sind damit noch offen.
+
 ### Druckmessung beim Speichern des Offsets
 
 **Der X44 veröffentlicht in 16 zusätzlichen Simulationen jeweils einmal den korrekten Wert −1.234.** Der [Vergleich mit dem Programm aus #2997](https://github.com/Nibbels/Repetier-Firmware/blob/63332a89772031ab733c17bddbb7764196ba4756/research/task0032-ports/solo_mesh_publish.md) ergänzt die [übernommenen Hosttests](Task0032-stack-resume.md#übernommene-regressionen). Er prüft die vier archivierten Eingaben mit 63 Byte Sendekredit. Für die erste oder zweite Statusabfrage endet die modellierte Wandlung jeweils 146 CPU-Takte nach Beginn des Statusbytes. Die Firmware sieht entweder „beschäftigt“ oder „bereit“. Die beiden alten Datenbytes der Statusabfrage gelangen nie in die Historie. Der frische Ergebnisrahmen folgt bei „beschäftigt“ eine Abfrage später. Die Veröffentlichung verzögert sich dann um 103.212 bis 115.224 Takte.
