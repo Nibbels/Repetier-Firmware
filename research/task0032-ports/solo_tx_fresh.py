@@ -18,7 +18,7 @@ fg, axes = retire.foreground, retire.axes
 grid, phase = axes.grid, axes.phase
 
 
-def envelope(g, start, ins, irq, *, zero_wait=False):
+def envelope(g, start, ins, irq, *, zero_wait=False, slot=False):
     """Admitted fresh queue paths until a selection or an early RETI."""
     from pwm_sample_state import edge_cycles
     masked = irq["admission_blocked_states"](g, ins)
@@ -27,6 +27,11 @@ def envelope(g, start, ins, irq, *, zero_wait=False):
         # Use after solo_tx_spacing.pending_entry has verified the two
         # r12..15 comparisons and preservation through the first gate.
         gates.update({0xe716: 0xe780, 0xe7c4: 0xe7c6})
+    if slot:
+        # Only with the repeated pointer test verified by solo_tx_slots.
+        # The null branch cannot reach the second test in this prefix.
+        assert zero_wait
+        gates[0x313d8] = 0x313da
     view = nx.subgraph_view(g, filter_edge=lambda u, v: gates.get(u[0], v[0]) == v[0])
     h = nx.DiGraph(view.subgraph(nx.descendants(view, start) | {start}))
     assert {ins[u[0]][1] for u in h if not h[u]} == {"reti"}
@@ -89,7 +94,8 @@ def envelope(g, start, ins, irq, *, zero_wait=False):
                     returns[i-left] = max(returns.get(i-left, 0), ticks)
     if zero_wait:
         assert active == (172, 173, 174, 375, 1188, 1199, 1201)
-        assert returns == {3: 615, 4: 742, 5: 744}
+        expected = {4: 742, 5: 744}
+        assert returns == (expected if slot else {3: 615} | expected)
         print("TX_ZERO_WAIT", active, returns, flush=True)
         return active, returns
     assert active == (204, 205, 206, 407, 1220, 1231, 1233)

@@ -29,6 +29,7 @@ def check(h, mask, ins, irq):
 
     # Reaching the repeat test via the null edge consumes seven admissions.
     later = node(0x313d8)
+    assert not nx.has_path(nx.restricted_view(h, [a], []), entry, later)
     for pc in (0xebe0, 0xebe4, 0xebe8, 0xebea, 0xebec, 0xebf0, 0x313ce, 0x313d2, 0x313d6):
         assert not nx.has_path(nx.restricted_view(h, [node(pc)], []), a, later)
     assert {v[0] for v in h[node(0xebea)]} == {0xebec, 0xec0e}

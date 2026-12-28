@@ -28,7 +28,7 @@ def witness(g, root, ins, target, q):
     assert not visited
 
 
-def foreground(ins, labels, contexts, closed, sites, cost, target, cumulative):
+def foreground(ins, labels, contexts, closed, sites, cost, target, cumulative, *, extended=False):
     from pwm_sample_state import edge_cycles
 
     def op(pc):
@@ -55,7 +55,8 @@ def foreground(ins, labels, contexts, closed, sites, cost, target, cumulative):
             if child == SNAP} == {0xe478,0x1f46a}
 
     nodes = [(u[0][0],c['calls'].get(u),u[1]) for c in contexts.values() for u in c['graph']]
-    result = []
+    result, curves = [], {}
+    length = 7 if extended else 2
     def observe(edges, blocked, charges, limit):
         opened, masked = order(edges,blocked)
         assert len(edges) == len(nodes) == 107545
@@ -93,7 +94,8 @@ def foreground(ins, labels, contexts, closed, sites, cost, target, cumulative):
                                  for j in edges[i]),default=cost(ins[pc][1]))
 
             previous = [0]*len(edges)
-            for k in range(3):
+            rows = {}
+            for k in range(1+length if cap < 2 else 3):
                 now = [0]*len(edges)
                 if k:
                     for i in opened:
@@ -101,13 +103,24 @@ def foreground(ins, labels, contexts, closed, sites, cost, target, cumulative):
                 for i in masked:
                     now[i] = step(i,now)
                 previous = now
-            result.append(max(v for v,(_,_,flag) in zip(now,nodes,strict=True) if flag))
+                if k == 2:
+                    result.append(max(v for v,(_,_,flag) in zip(now,nodes,strict=True) if flag))
+                if extended and cap < 2 and k:
+                    for (pc,_,flag),v in zip(nodes,now,strict=True):
+                        if flag:
+                            row = rows.setdefault(pc,[0]*length)
+                            row[k-1] = max(v,row[k-1])
+            if rows:
+                curves[cap] = {p:tuple(row) for p,row in rows.items()}
         return []
 
     with patch.dict(cumulative.__globals__,bounds=observe):
-        cumulative(ins,contexts,cost,closed,limit=2)
+        cumulative(ins,contexts,cost,closed,limit=length)
     assert result == [456,557,697]
     print('ADC_WRAP_FG',result,flush=True)
+    if extended:
+        assert len(curves[0]) == len(curves[1]) == 84515
+        return curves
     return result
 
 
