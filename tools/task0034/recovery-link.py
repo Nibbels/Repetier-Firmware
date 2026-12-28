@@ -315,7 +315,7 @@ def proven_parser_tables(instructions):
         # the second word of a four-byte pseudo-instruction at table end.
         # Recognize the observed GCC7 scan switch boundary explicitly:
         # the final table word looks like LDS, STS, JMP or CALL. Reconstruct
-        # only the reviewed following STS r1 or LDS r24 instruction from
+        # only the reviewed STS r1, LDS r24 or scan argument LDI from
         # the existing contiguous bytes, never a whitelisted code address.
         crossing=[x for x in instructions if x[0]<end<x[0]+len(x[1])]
         if crossing:
@@ -337,7 +337,27 @@ def proven_parser_tables(instructions):
             assert by_addr.get(end+4) and by_addr[end+4][4]==ins[4]
             address=int.from_bytes(operand[1],"little")
             data=(end-2,tail[1][:2],".word","",ins[4])
-            if tail[2]=="call" or (tail[2]=="jmp" and tail[1][2:]==bytes.fromhex("8091")):
+            short_scan = tail[2]=="sts" and tail[1][2:]==bytes.fromhex("61e0")
+            if short_scan:
+                # The last ZOffsetScan pointer can decode as STS and consume
+                # LDI r22,1 at the first case. Check both argument pairs, the
+                # actual CALL destination and the boolean test. The next word
+                # is a separate instruction and must remain in the audit.
+                assert count==10 and words[0]==end
+                for delta,encoded in ((2,0xe070),(4,0xe081),(6,0xe090),(12,0x2388)):
+                    x=by_addr.get(end+delta)
+                    assert x and x[4]==ins[4] and len(x[1])==2 and word(x)==encoded
+                call=by_addr.get(end+8)
+                assert call and call[4]==ins[4] and call[2]=="call" and len(call[1])==4
+                first=int.from_bytes(call[1][:2],"little")
+                assert first&0xfe0e==0x940e
+                resolved=2*(((first&0x01f0)<<13)|((first&1)<<16)|int.from_bytes(call[1][2:],"little"))
+                assert target(call)==resolved
+                callee=by_addr.get(resolved)
+                assert callee and callee[4]=="Commands::waitForMotion(Commands::MotionWait, Commands::PauseWait)"
+                assert not any(x[4]==callee[4] and x[0]<resolved for x in instructions)
+                real=(end,tail[1][2:],"ldi","r22, 0x01",ins[4])
+            elif tail[2]=="call" or (tail[2]=="jmp" and tail[1][2:]==bytes.fromhex("8091")):
                 # RF1000 #2106, RF2000v2 #2200 (Mesh) and #887 (Q18): the
                 # last word may decode as CALL (0x94bf) or JMP (0x940c/0x945d),
                 # consuming the first word of the real LDS r24. The status path
@@ -364,12 +384,16 @@ def proven_parser_tables(instructions):
             else:
                 assert end in words and tail[1][2:]==bytes.fromhex("1092"),tail
                 real=(end,tail[1][2:]+operand[1],"sts",f"0x{address:04x}, r1",ins[4])
-            assert data[1]+real[1]==tail[1]+operand[1]
             pos=instructions.index(tail)
             assert instructions[pos+1]==operand
-            instructions[pos:pos+2]=[data,real]
-            del by_addr[end+2]
-            repaired_operands.add(end+2)
+            if short_scan:
+                assert data[1]+real[1]==tail[1]
+                instructions[pos:pos+1]=[data,real]
+            else:
+                assert data[1]+real[1]==tail[1]+operand[1]
+                instructions[pos:pos+2]=[data,real]
+                del by_addr[end+2]
+                repaired_operands.add(end+2)
             by_addr[end-2]=data
             by_addr[end]=real
         assert all(not seq[0][0]<=a<end for a in words),words
