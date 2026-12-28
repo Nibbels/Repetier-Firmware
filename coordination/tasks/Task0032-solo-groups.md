@@ -388,6 +388,23 @@ Für die folgenden Teilfälle gelten jeweils zusätzliche Voraussetzungen. Die F
 
 Für H2 bleiben vor allem die tatsächlichen COMPA-Zeitpunkte bei erneuter Freigabe, abweichende Heiz- und Bewegungszustände, neue Empfangsfolgen nach einer Lücke sowie Fehlerübergänge zu prüfen. Die Fahrten belegen keine allgemeine Zeitgarantie.
 
+## E-Dienst bei fortgesetzter Fahrt
+
+Für die [beiden vollständigen Vorwärtsprofile](https://github.com/Nibbels/Repetier-Firmware/blob/cc74bb4009d1114e5ea5e99eda6a30f5e3eb9efe/research/task0032-ports/solo_e_stream.md) gilt auch bei beliebig vielen Wiederholungen in wechselnder Reihenfolge eine feste Obergrenze des E-Saldos. Maßgeblich sind die tatsächlich ausgeführten X- und E-Schrittzahlen. Das erneute Senden derselben absoluten Koordinaten würde andere Bewegungen erzeugen.
+
+Die [Rechnung mit Richtungswechseln](https://github.com/Nibbels/Repetier-Firmware/blob/411a4375be94b5b19f8e51564a9da9666682fb2b/research/task0032-ports/solo_e_density.md) löst die Bindung an die Reihenfolge. Auf jeder aktiven Linie müssen mindestens sieben X-Schritte auf eine E-Grundbuchung kommen. Vorausgesetzt sind unter anderem die geprüften Anweisungswege, ununterbrochener Besitz, Advance mit I = 36, der reguläre IRQ-Dienst und ECMP bis 419.431 in Einheiten von 2⁻²³ mit fortlaufendem Rest. Bei Vorhalt bis 34 bleiben höchstens 39 E-Schritte offen. Nach Eintritt in drain ohne neue Aufträge reichen dann 271.838 CPU-Takte bis zum letzten Puls. Ein einzelner gehaltener Gegenschritt ohne weitere Anforderung oder Entleerung hat weiterhin keine allgemeine Frist.
+
+Die [Prüfung der Eingangsgrößen](https://github.com/Nibbels/Repetier-Firmware/blob/2a3c5ea6d0581c462955b3533ea05b83e28d8de9/research/task0032-ports/solo_e_inputs.md) verbindet diese Rechnung mit F5880, 476 M220-Werten, 268 M221-Werten und 6.816 DigitFlow-Einstellungen. Die Tabelle gibt die jeweils geprüfte M221-Obergrenze ab 33 % bei regulärer ECMP an. Es handelt sich um Grenzen des Nachweises für diese drei Geometrien. Die Firmware erzwingt sie nicht.
+
+| M220 | Grundlage | Kurze Linien | Gemischte Blöcke | 80 mm |
+|---|---|---:|---:|---:|
+| 25–500 % | Mindestarbeit pro X-Schritt | 114 % | 114 % | 197 % |
+| 25–100 % | Zeitanker und Energie | 171 % | 114 % | 300 % |
+| 25–50 % | Zeitanker und Energie | 285 % | 228 % | 300 % |
+| 25 % | Zeitanker und Energie | 300 % | 300 % | 300 % |
+
+Mit Zeitanker und Energiegrenze sowie M220 und M221 bis jeweils 100 % liegen die drei Obergrenzen für den offenen Auftrag bei 39, 39 und 25 Schritten. Auf 80 mm mit M221 bis 300 % steigt die letzte Grenze auf 71. Für die erreichte Geschwindigkeit, das tatsächliche Flankenraster und die Druckqualität gelten gesonderte Anforderungen.
+
 ## Beide Bauwege im Druck
 
 Die [Simulation vom Bootloader bis M114](https://github.com/Nibbels/Repetier-Firmware/blob/2062ce10cab549733bf462650a75ac4d5f85651c/research/task0032-ports/solo_build_print.md) läuft auf den eigenständigen Programmen #2997 und #1433 von `22defc36`. Die neun Dateien mit Ereignissen und Zeitpunkten stimmen paarweise bytegenau überein. Das gilt auch gegenüber Arduino #2995. Gemessen wurde bei 98 mm/s Soll mit Binary V2 und höchstens fünf offenen Paketen.
