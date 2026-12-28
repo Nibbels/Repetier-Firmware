@@ -86,7 +86,7 @@ class Audit:
                 # first flag are included. A clear second test also
                 # excludes the earlier flag under the sticky premise.
                 assert price(gates | {0xe862:0xe866}) <= limit-5
-                assert price(gates | {0x31090:-1}) <= limit-3
+                assert price(gates | {0x31090:-1}) <= limit-7
             # Above limit-3, 31090 returns the first TCNT1 + 1 in
             # 32 bits. WAIT requests 3000. At TCNT1 >= 2999 the lower
             # bound after min() is 3000. Otherwise no unsigned wrap

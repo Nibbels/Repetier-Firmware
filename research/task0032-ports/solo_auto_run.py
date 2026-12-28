@@ -11,6 +11,8 @@ import solo_auto_cost as cost
 import solo_auto_frontier as frontier
 import solo_auto_heat as heat
 import solo_auto_uart as uart
+import solo_auto_uart_pause as pause
+import solo_auto_wait as wait
 import solo_auto_transfer as date_transfer
 import solo_auto_zlimit as zlimit
 
@@ -25,9 +27,23 @@ def z_clocks(case):
     return (*case[:10],model,*case[11:])
 
 
+def next_cases(record,published,bound,verify):
+    def refine(case,z15):
+        resumed = pause.refine(published,case)
+        after = bound.refine(audit.replace(case,resumed),z15=z15)
+        assert all(bits and not bits & ~resumed[k] for k,bits in after.items())
+        if verify:
+            other = bound.refine(case,z15=z15)
+            assert after==pause.refine(published,audit.replace(case,other))
+        return audit.replace(case,after),[uart.counts(case[3]),uart.counts(resumed),uart.counts(after)]
+    normal,s1 = refine(record[0],False)
+    special,s2 = refine(record[1],True)
+    return (normal,special,record[2],dict(regular=s1,conditionalZ15=s2))
+
+
 def process(args):
     record,split,verify = args
-    regular,conditional,stage = record
+    regular,conditional,stage,counts = record
     z15 = z_clocks(conditional)
     def analyze(case):
         masks,report = frontier.summarize(case,split,verify=verify,evaluate=heat.rectangles)
@@ -38,7 +54,7 @@ def process(args):
     regular,normal = analyze(regular)
     z15,special = analyze(z15)
     assert all(not bits & ~regular[3][k] for k,bits in z15[3].items())
-    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,
+    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,afterReentryPauseWait=counts,
                   regular=normal,conditionalZ15=special)
     if regular[2]==1:
         # Keep the original conditional exit model as the sensitivity
@@ -51,8 +67,8 @@ def process(args):
 
 def check(rows):
     assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
-    expected = {('broad',84):(374,368), ('broad',74):(346,340),
-                ('recent',84):(288,282), ('recent',74):(267,259)}
+    expected = {('broad',84):(362,356), ('broad',74):(338,338),
+                ('recent',84):(276,270), ('recent',74):(259,257)}
     for row in rows:
         mode,tx,first = row['model']
         normal = row['regular']
@@ -68,11 +84,18 @@ def check(rows):
             assert len(bounds['byPair'])==group['open'][0]
 
 
+def fingerprints():
+    return {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
+               for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
+                         date_transfer.stamp.__file__,zlimit.__file__,pause.__file__,wait.__file__)}
+
+
 def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,candidate=None,m205=None):
     if not __debug__:
         raise RuntimeError('enabled assertions required')
     if not 1<=jobs<=12:
         raise ValueError('jobs must be in [1,12]')
+    scripts = fingerprints()
     transfer = None
     if candidate is not None:
         transfer = builds.compare(archive,candidate)
@@ -92,6 +115,9 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     assert seen == (set() if hit else {(tag,*k) for tag in heat.PROOF for k in cache.CASES})
     records,hit2 = audit.prepare(cases,binding,root,archive,directory,refresh=refresh)
     print('RX_CACHE', 'base',hit, 'linked',hit2,flush=True)
+    published = pause.prepare(archive)
+    bound = wait.prepare(root,archive)
+    records = {k:next_cases(v,published,bound,verify) for k,v in records.items()}
     # Dispatch heavy (first=1) models before the small comparative runs.
     tasks = [(records[k],split,verify) for k in sorted(records,key=lambda k:(k[2],k))]
     if jobs==1:
@@ -104,9 +130,7 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     assert cache.inputs(root,observer,archive)==binding
     if candidate is not None:
         assert builds.inspect(candidate).info==transfer['candidate']
-    scripts = {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
-               for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
-                         date_transfer.stamp.__file__,zlimit.__file__)}
+    assert scripts==fingerprints()
     return dict(schema=1,base=binding,linked=audit.key(binding),scripts=scripts,
                 transfer=transfer,calibration=calibration,models=rows,independentChecks=verify,
                 runHistory=False,releaseProof=False)
