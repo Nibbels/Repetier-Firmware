@@ -8,6 +8,7 @@ import sys
 import networkx as nx
 
 import solo_tx_slots as slots
+from solo_tx_spacing import pending_entry
 
 spacing, axes = slots.spacing, slots.axes
 PENDING = (204, 205, 206, 224, 225, 226, 227)
@@ -114,7 +115,7 @@ def fresh(h, start, ins, irq, mask, cost, *, skip):
 def bounds(g, start, ins, irq, *, monotone=False):
     """Return fresh zero-wait row and old RETI ticks (clear, pending)."""
     from pwm_sample_state import edge_cycles
-    assert spacing.pending_entry(g, start, ins, irq) == PENDING
+    assert pending_entry(g, start, ins, irq) == PENDING
     gates = axes.adc.MOVING | {0x31456: 0x31458, 0x2ca28: 0x2ca2a}
     view = nx.subgraph_view(g, filter_edge=lambda u, v: gates.get(u[0], v[0]) == v[0])
     h = nx.DiGraph(view.subgraph(nx.descendants(view, start) | {start}))

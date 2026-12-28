@@ -22,7 +22,7 @@ def region(k):
 COMMON, QUIET = region(1532), region(2531)
 
 
-def walks(row, active, returns, pending, gap):
+def walks(row, active, returns, pending, gap, *, first_zero_gap=None):
     """Bound each possible prefix with a single foreground/T1 event order."""
     def follow(index, ticks, events, foreground_selection):
         left = 7-len(events)
@@ -36,11 +36,16 @@ def walks(row, active, returns, pending, gap):
         yield from follow(index+1, ticks, events+(base,), True)
         # With positive remaining wait the new T1 cannot retire before
         # the seventh opening. Admit this path even without a minimum gap.
-        yield events + tuple(base+x for x in pending[:left])
+        # A zero remainder may be established just for the first new
+        # invocation. Each later invocation keeps the general alternatives.
+        known_zero = first_zero_gap is not None and not ticks
+        if not known_zero:
+            yield events + tuple(base+x for x in pending[:left])
         # Without an intervening foreground selection, at least 'gap'
         # clocks must have elapsed in the foreground since the last RETI.
         # The cumulative bound includes even earlier foreground work.
-        if foreground_selection or row[index] >= gap:
+        minimum = first_zero_gap if known_zero else gap
+        if foreground_selection or row[index] >= minimum:
             yield events + tuple(base+x for x in active[:left])
             for j, t in returns.items():
                 if j < left:
@@ -62,7 +67,7 @@ def maximal(profiles):
 
 
 def check(pairs, rows, prices, curves, active, returns, endings, gap, pending,
-          *, allowed=grid.allowed):
+          *, allowed=grid.allowed, first_zero_gap=None):
     """Only paths through old RETI can change the previous positive result."""
     parts = grid.geometry()
 
@@ -73,7 +78,7 @@ def check(pairs, rows, prices, curves, active, returns, endings, gap, pending,
 
     @cache
     def suffix(row):
-        return maximal(walks(row, active, returns, pending, gap))
+        return maximal(walks(row, active, returns, pending, gap, first_zero_gap=first_zero_gap))
 
     missing = {}
     for pc, p in sorted(pairs):

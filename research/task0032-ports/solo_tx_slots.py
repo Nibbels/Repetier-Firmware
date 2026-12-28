@@ -260,6 +260,41 @@ def bounds(g, start, ins, irq, *, unrestricted=False):
     narrow = {0xe802: absent, 0xe8f4: ((2, 0, 0, 0, 0, 0, 0), {1: 109}), 0xe8f6: absent}
     assert short == settled | narrow and both == no_wait | narrow
 
+    # On a settled long-tail commit, no split above 0xfeff and both
+    # compare tests clear, the returned TOP covers the full request.
+    def branch(pc, op, dest):
+        assert ins[pc][1] == op and irq["target"](ins[pc][2]) == dest
+
+    def sequence(pc, ops):
+        for name, args in ops:
+            assert axes.op(ins, pc) == (name, args)
+            pc += 2
+        return pc
+
+    branch(0xe804, "call", 0x30f4e)
+    assert sequence(0x30f90, [("ldi", "r22, 0x00"), ("ldi", "r23, 0x00"),
+                              ("movw", "r24, r22")] +
+                    [("pop", f"r{i}") for i in range(15, 3, -1)] + [("ret", "")]) == 0x30fb0
+    assert sequence(0xe808, [("movw", "r8, r12"), ("movw", "r10, r14"),
+                             ("cp", "r12, r1"), ("ldi", "r17, 0xff"), ("cpc", "r13, r17"),
+                             ("cpc", "r14, r1"), ("cpc", "r15, r1")]) == 0xe816
+    branch(0xe816, "brcs", 0xe822)
+    assert sequence(0xe822, [("movw", "r18, r8")] +
+                    [("cpc" if i else "cp", f"r{22+i}, r1") for i in range(4)]) == 0xe82c
+    branch(0xe82c, "breq", 0xe83a)
+    assert axes.op(ins, 0xe858) == axes.op(ins, 0xe862) == ("sbis", "0x16, 1")
+    branch(0xe85a, "rjmp", 0xe862)
+    branch(0xe864, "rjmp", 0xed10)
+    assert sequence(0xed10, [("ldi", "r27, 0x00"), ("ldi", "r26, 0x00")] +
+                    [("cpc" if i else "cp", f"r{24+i}, r{12+i}") for i in range(4)]) == 0xed1c
+    branch(0xed1c, "brcc", 0xed28)
+    assert sequence(0xed28, [("mov", "r12, r1"), ("mov", "r13, r1"),
+                             ("movw", "r14, r12")]) == 0xed2e
+    branch(0xed2e, "rjmp", 0xe92e)
+    clear = timing({0xe816: 0xe822, 0xe82c: 0xe83a, 0xe858: 0xe85a, 0xe862: 0xe864, 0xed1c: 0xed28})
+    assert [ends for active, ends in clear.values()] == [
+        {1: 220}, {0: 219}, {0: 213}, {1: 109, 2: 216}, {1: 215}, {0: 107}]
+
     return {
         "base": with_nops(all_moves | {SECOND: join(wait, command)}),
         "dispatch": with_nops(all_moves | {SECOND: command}),
@@ -272,6 +307,7 @@ def bounds(g, start, ins, irq, *, unrestricted=False):
         "joined": successor,
         "enabled": enabled,
         "settled": settled,
+        "clear": clear,
         "short": short,
         "no_wait": no_wait,
         "short_no_wait": both,
