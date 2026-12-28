@@ -1,0 +1,103 @@
+"""One independent X/Z pass per linked image, all mutation controls retained.
+
+Provide #2997 #1433, optionally followed by a reviewed new pair. Both new
+images must differ from their own references only at the M115 day digit.
+"""
+from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+import sys
+from unittest.mock import patch
+from zipfile import ZipFile
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import solo_auto_memory as mem
+import solo_auto_writes as writes
+import solo_auto_thermal as thermal
+
+irq,st = mem.irq,mem.st
+ARCHIVES = {
+    ('89a9f33fd0f6ddb6fd2af646b6d9e241b2c0cdb64abf734c56a715b786f4c53c',
+     'fb67070bf5470024e1b296220677f1f10f22a5baa4600b0bc959ea19644fda1d'):
+        '0cc14d0c98ac39f9cb485eed60b928e80371f322',
+}
+IMAGES = (
+    ('1a8fe4e72721cbf3cc5e54ac4f015d4e6c3c36e6ca6a27d0244fae9ab7183d09',
+     '3de4a0f144044c5385150710b21f6a1a7e65c8d986fa68a847a01de28314a89c'),
+    ('ab0c8b875f973f58bbffd356c7d37c1c7d4387ad4ccd1222fb4dbe8ca1c56ae6',
+     '4805741a9bc46c7045b69656be4b73e8dc7c3e08040b3f5061acf5d00893fc5e'),
+)
+
+
+def compare(old,new):
+    with ZipFile(old) as a, ZipFile(new) as b:
+        elf = irq.BOARD+'/build/Repetier.ino.elf'
+        symbols = irq.BOARD+'/symbols.txt'
+        assert a.read(symbols)==b.read(symbols)
+        first,last = a.read(elf),b.read(elf)
+        i = 148+0x1191
+        assert first[i-5:i+6]==b'Dec 27 2026'
+        assert first[:i]+b'8'+first[i+1:]==last
+
+
+def inspect(job):
+    path,revision,pins = job
+    # The existing decoder reads its revision from a module global.
+    # Limit that binding to this one decoder in this worker. Each archive
+    # has its own exact ZIP, ELF and HEX identities and actual source SHA.
+    with patch.object(irq,'REV',revision):
+        code = irq.image(path,pins)
+    st.prior.objects(path)
+    objects = mem.axis.allocation(path)
+    data = thermal.initial(path)
+    graph,_ = st.local.check(code)
+    remaining = mem.previous(code,graph,objects)
+    groups = []
+    def add(rows,controls,expected):
+        assert rows.keys()<=remaining
+        remaining.difference_update(rows)
+        assert mem.counts(code,remaining)==expected
+        groups.append((rows,controls))
+
+    commands,seed,interrupts = mem.verify(code,graph,objects,remaining)
+    n = mem.controls(code,graph,objects,remaining,commands,seed,interrupts)
+    assert n==12
+    add(commands,n,(189,975))
+    args = code,graph,objects,remaining
+    n = writes.controls(*args)
+    assert n==14
+    add(writes.verify(*args),n,(151,975))
+    args = code,graph,objects,data,interrupts,remaining
+    n = thermal.controls(*args)
+    assert n==20
+    add(thermal.verify(*args),n,(106,857))
+    result = mem.counts(code,remaining)
+    stats = [(mem.counts(code,g),n) for g,n in groups]
+    assert sum(a for (a,b),n in stats)+result[0]==193
+    assert sum(b for (a,b),n in stats)+result[1]==1448
+    return groups,remaining,stats,result
+
+
+def run(paths,jobs=4):
+    if not __debug__ or len(paths) not in (2,4):
+        raise SystemExit(__doc__)
+    batch = [(p,irq.REV,pins) for p,pins in zip(paths[:2],irq.PINS,strict=True)]
+    if len(paths)==4:
+        pair = tuple(sha256(p.read_bytes()).hexdigest() for p in paths[2:])
+        if pair not in ARCHIVES:
+            raise ValueError('unreviewed or swapped archive pair')
+        for index,(old,new) in enumerate(zip(paths[:2],paths[2:],strict=True)):
+            compare(old,new)
+            batch.append((new,ARCHIVES[pair],(pair[index],*IMAGES[index])))
+    with ProcessPoolExecutor(max_workers=min(jobs,len(batch))) as pool:
+        results = list(pool.map(inspect,batch))
+    assert all(r==results[0] for r in results)
+    for (p,rev,pins),(_,left,stats,remaining) in zip(batch,results,strict=True):
+        print('X44_XZ',p.name,rev,pins,stats,remaining,flush=True)
+    print('X44_XZ_MATCH',len(results),'controlsPerImage',sum(n for _,n in stats),
+          'remaining',remaining,'releaseProof=False')
+    return remaining
+
+
+if __name__=='__main__':
+    run([Path(x).resolve() for x in sys.argv[1:]])
