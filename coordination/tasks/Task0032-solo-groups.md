@@ -401,6 +401,16 @@ Für die [gesamte erste Empfangsfolge nach dem Aufwärmen](https://github.com/Ni
 
 Treffen offene Z-Korrektur und eine mögliche Synchronisierung zusammen, bleiben selbst bei erster COMPA-Auswahl ab Takt 2.531 Lücken. Mit QueueTask null bleiben 0xe7f6 und 0xe802 jeweils mit 0xe438 offen. Ohne diese Einschränkung kommt 0xec26 mit 0xe438 hinzu.
 
+### Gemeinsames Zeitfenster vor dem nächsten Timer1
+
+Auch bei möglicher Heizsynchronisierung und Warten auf die Z-Korrektur lassen sich [alle 511 Paare der fortgesetzten Fahrt](https://github.com/Nibbels/Repetier-Firmware/blob/340b164e36ee22f7b7ee5267b90de09dab6b529b/research/task0032-ports/solo_tx_return_window.md) unter gemeinsamen Zeitbedingungen bis zur ersten Empfangslücke abdecken. Ab Auswahl des verschachtelten TX muss die erste Timer0-COMPA-Auswahl mindestens 1.408 Takte entfernt sein. Bei I = 36 genügt dafür zum Beispiel ein regulärer E-Puls mit RETI höchstens 913 Takte vor TX bei erhaltenem Ziel. Die übrigen Bedingungen einschließlich des warmen ADC und des bei TX-RETI schon sichtbaren ersten Bytes gelten weiter.
+
+481 Paare brauchen dann keine weitere Einschränkung von Timer1. Für 30 Paare muss der neue Timer1 nach früher Rückkehr des alten bis zur letzten benötigten RX-Auswahl warten. Ab TX genügen 1.196 Takte bei 0xe7f6, 1.190 bei 0xe802, 1.408 bei 0xec26 und 1.325 bei 0x28454. Die erste Lesung kostet in diesen 30 Fällen höchstens 1.272 von strikt weniger als 1.280 Takten. Mit freiem TX-Marker reichen für 430 der 460 Paare 1.398 Takte bis COMPA. Für die übrigen 30 sinken die vier Timer1-Abstände um je zehn Takte.
+
+Die Prüfung kontrolliert neun Aufrufkontexte und beide endgültigen Timer-Schreibstellen. Die Timerbedingungen sind hinreichend. Ihre Gültigkeit in jeder erreichbaren Betriebsphase ist noch offen. Das gilt insbesondere für kurze tatsächliche Perioden, alte Vergleiche und einen nachträglich wieder freigegebenen E-Dienst.
+
+### Weitere Teilfälle
+
 Für die folgenden Teilfälle gelten jeweils zusätzliche Voraussetzungen. Die Fallzahlen überschneiden sich.
 
 - An [2.605 Stellen ohne frühe Rückkehr](https://github.com/Nibbels/Repetier-Firmware/blob/e1d46b058238011db4cd68e263ff71ad97ee5c8f/research/task0032-ports/solo_tx_inside.md) genügen gemeinsam 11.008 Phasen. An 2.533 davon sind alle 16.384 Phasen abgedeckt.
