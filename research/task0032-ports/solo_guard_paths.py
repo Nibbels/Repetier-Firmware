@@ -173,9 +173,8 @@ def audit(g,entry,ins,irq,name,price,*,queue=False):
     return residue,paths,bound
 
 
-def run(root,folder,*,follow=None):
+def linked(root,folder,states):
     tools=root/'tools'
-    price=verify(root,folder)
     # Bind the annotated inventory input to the actual verified ELF.
     import os
     objdump=Path(os.environ['OBJDUMP']).resolve()
@@ -186,8 +185,6 @@ def run(root,folder,*,follow=None):
     raw=check_output([objdump,'-d','-C','-z',folder/BOARD/'build/Repetier.ino.elf'])
     assert machine.findall(raw)==machine.findall(listing.read_bytes()) and machine.findall(raw)
     z=Local(folder)
-    digest=sha256(z.read(BOARD+'/build/Repetier.ino.hex')).hexdigest()
-    name,=(k for k,v in IMAGES.items() if v[0]==digest)
     sys.path[:0]=[str(tools/n) for n in ('task0034','task0032')]
     irq=runpy.run_path(str(tools/'task0034/irq-mask-cfg.py'))
     original=irq['timer1_exclusion']
@@ -198,10 +195,19 @@ def run(root,folder,*,follow=None):
     with patch.dict(irq['inventory'].__globals__,timer1_exclusion=capture):
         result=irq['inventory'](z,BOARD,constant_pwm=True,timer1_budget=True)
     t=result[17]
-    assert t['states']=={'first':38309,'four':38327}[name]
+    assert t['states']==states
     assert t['conditionalOwnCpuBudget']['closedConditionalGraph']
     assert t['conditionalOwnCpuBudget']['pathBudget']['closedConditionalPaths']
     graph,=graphs
+    return graph,irq
+
+
+def run(root,folder,*,follow=None):
+    price=verify(root,folder)
+    z=Local(folder)
+    digest=sha256(z.read(BOARD+'/build/Repetier.ino.hex')).hexdigest()
+    name,=(k for k,v in IMAGES.items() if v[0]==digest)
+    graph,irq=linked(root,folder,{'first':38309,'four':38327}[name])
     audit(*graph,irq,name,price)
     if follow is not None:
         follow(*graph,irq,name,price)
