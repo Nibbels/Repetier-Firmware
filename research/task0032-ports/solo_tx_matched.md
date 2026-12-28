@@ -19,3 +19,25 @@ Mit aktiven Assertions und denselben fünf Eingaben wie beim [Abgleich der Druck
 ```sh
 python3 -B "$R/solo_tx_matched.py" "$CURRENT" "$OBSERVER" "$ZIP" "$BIN" "$DIR"
 ```
+
+## Sofortige Hostantwort und Abschlussbefehle
+
+**Mit fünf ausstehenden Paketen bleibt es auch bei sofortiger Reaktion auf die letzte vollständige Bestätigung bei genau denselben 14 Fenstern.** Die 1.008 Zeitpunkte sind alternative Endzeiten des jeweils nächsten Bytes. Bei durchgehend 84 statt der beobachteten 61 oder 74 Takten für TX wären es 1.174 Zeitpunkte an denselben Stellen. Alle 14 Rechnungen oben enthalten bereits die 84 Takte.
+
+Der [zusätzliche Prüfer](solo_tx_sender.py) rekonstruiert aus den Schreibzugriffen und der Leitungszeit das Ende jeder der 259 Bestätigungen je Lauf. Er prüft für jeden TX die abgeschlossene vorherige RX-Routine. Der ASCII-Vorlauf und der Beginn von N15 bleiben fest. Vom Beginn der V2-Übertragung an darf der Host seine freiwillige Verzögerung bis zum jeweils nächsten Byte ändern. Bis zur betrachteten TX-Auswahl bleiben der bisherige Empfang und die bisher gesendeten Bestätigungen erhalten. Ein Byte braucht 640 Takte. Der Prüfer zählt die gemeinsamen Anfänge der vier Fahrten jeweils einmal.
+
+| Lage bei TX-Auswahl | Starts |
+|---|---:|
+| Fester ASCII-Vorlauf, darunter ein tatsächlicher Treffer bei Byte 56 | 16 |
+| Nach dem Vorlauf, vor der Freigabe von N15 | 21 |
+| Voriges Byte noch zu nah | 9 |
+| Fünf offene Pakete vor dem nächsten G1 | 975 |
+| Bestätigung bereits da, nächstes G1-Byte noch zu früh | 1 |
+| Mögliche G1-Fenster | 14 |
+| Fünf offene Pakete vor M400, M114 oder M104 S0 | 29 |
+| Alle 5.734 Bytes bereits empfangen | 63 |
+| Insgesamt | 1.128 |
+
+Bei Takt 147.034.281 war die Bestätigung von N240 erst neun Takte alt. Auch bei sofortigem Start konnte das erste Byte von N245 erst 631 Takte nach der TX-Auswahl eintreffen. Über alle ausgeschlossenen V2-Fälle vor dem letzten Byte beträgt der kleinste Abstand zwischen dem Ende eines auf 84 Takte erweiterten TX und dem frühesten möglichen Byteende 199 Takte. Im Timer1 mit der letzten Queue-Rückgabe gab es in keiner der vier Fahrten einen verschachtelten TX. Der gesonderte Nachweis für M400 behandelt daher einen zusätzlichen möglichen Verlauf.
+
+Als Gegenprobe lässt der Prüfer bei unveränderter Vorgeschichte einen sechsten Platz und wieder 640 Takte Reaktionszeit zu. Dann werden 1.019 statt 14 Starts möglich, mit insgesamt 73.467 Zeitpunkten bei den beobachteten TX-Längen. Ein sechster Platz ist durch die Rechnung mit fünf Plätzen nicht abgedeckt.

@@ -10,6 +10,7 @@ import sys
 
 import solo_tx_arrivals_check as observed
 import solo_tx_drain as drain
+import solo_tx_sender as sender
 
 inside = drain.inside
 spacing = drain.chain.spacing
@@ -17,6 +18,7 @@ spacing = drain.chain.spacing
 
 def qualify(binary, folder, offsets, *args):
     credits = observed.check(binary, folder, *args)
+    sender.check(folder, credits)
     rows, prices, lower, curves, possible, active, returns, endings, gap, pending = args[7:]
     assert offsets.keys().isdisjoint(lower) and gap == 13
     families = Counter()
