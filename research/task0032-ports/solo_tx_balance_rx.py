@@ -16,7 +16,7 @@ chain,dms = prior.chain,prior.dms
 
 
 def qualify(proof,name,tx,first,pairs,table,adjusted,short,fresh,rows,prices,
-            costs,inside,gap,pending):
+            costs,inside,gap,pending,*,observe=None):
     if first!=1:
         return
     safe,(charges,limits) = proof
@@ -52,11 +52,13 @@ def qualify(proof,name,tx,first,pairs,table,adjusted,short,fresh,rows,prices,
         counts.append((full,strain))
         print('E_AT_TX',name,tx,price,len(kept),full,strain,
               sum(b.bit_count() for b in residual.values()),'releaseProof=False',flush=True)
+        if observe:
+            observe(name,tx,price,residual)
         last = residual
     return tuple(counts)
 
 
-def run(root,observer,archive):
+def run(root,observer,archive,*,observe=None,follow=None):
     old = dms.moving.timer
     timers,results = [],{}
     def capture(*args):
@@ -65,9 +67,11 @@ def run(root,observer,archive):
     def check(safe,*args):
         prices, = timers
         assert len(safe)==104 and len(fg.START)==112
-        if answer:=qualify((safe,prices),*args):
+        if answer:=qualify((safe,prices),*args,observe=observe):
             assert args[:2] not in results
             results[args[:2]]=answer
+        if follow:
+            follow(*args)
     with patch.object(dms.moving,'timer',capture):
         fg.run(root,observer,archive,follow=check)
     assert results=={
