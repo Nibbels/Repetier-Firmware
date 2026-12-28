@@ -10,7 +10,7 @@ Der [Hostvergleich](solo_stamp_host.py) prüft 52.000 Aufnahmen in elf Fahrten e
 
 ## Vollständige AVR-Fahrten
 
-Je Zelle steht zuerst die unveränderte Referenz #2995, dann das lokale Bild. Die Kennzahlen gelten für das [gleiche Messfenster](solo_deep_supply.md#gleicher-auftrag-in-der-avr-simulation) mit 7.709 X-Abständen. Die E-Spalte zählt ab der jeweiligen späteren Forderung bis zur Flanke oder Rücknahme in CPU-Takten.
+Je Zelle steht zuerst die unveränderte Referenz #2995, dann das lokale Bild. Die Kennzahlen gelten für das [gleiche Messfenster](solo_deep_supply.md#gleicher-auftrag-in-der-avr-simulation) mit 7.709 X-Abständen. Die E-Spalte zählt ab der jeweiligen Forderung bis zur ausgeführten E-Flanke in CPU-Takten. Die erste Forderung und zurückgenommene Forderungen sind ausgenommen. Die längste Zeit bis zur Rücknahme beträgt in allen vier Fahrten 25.260 Takte in der Referenz und 24.527 im Versuch.
 
 | Pause | X in mm/s | Streuung in % | E-Rückpulse | Längste spätere E-Wartezeit |
 |---|---:|---:|---:|---:|

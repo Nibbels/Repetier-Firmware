@@ -12,7 +12,7 @@ Bei einer aktiven Schätzung und mindestens 32 von 40 belegten Plätzen erlaubt 
 
 ## Gleicher Auftrag in der AVR-Simulation
 
-Jedes Bild durchläuft nach demselben Kaltstart mit X44 Auto, Vulcano, synthetischer Temperatur und gültigem Mesh vier Verläufe. Der V2-Sender darf fünf Pakete offen halten und pausiert vor N238. F5880 ist der angeforderte Vorschub. Das X-Tempo bezieht sich auf 7.709 Abstände zwischen den X-Flanken von N17 bis N269. Die Streuung ist der Variationskoeffizient des Tempos über je acht Zeilen. E rückwärts zählt die gesamte Folge. Die letzte Spalte bezieht sich ebenfalls auf die Pause von 275 ms. Die E-Wartezeit zählt ab einer späteren Forderung bis zur Flanke oder Rücknahme. Die gesonderte erste Forderung bleibt aus dieser Spalte ausgeschlossen.
+Jedes Bild durchläuft nach demselben Kaltstart mit X44 Auto, Vulcano, synthetischer Temperatur und gültigem Mesh vier Verläufe. Der V2-Sender darf fünf Pakete offen halten und pausiert vor N238. F5880 ist der angeforderte Vorschub. Das X-Tempo bezieht sich auf 7.709 Abstände zwischen den X-Flanken von N17 bis N269. Die Streuung ist der Variationskoeffizient des Tempos über je acht Zeilen. E rückwärts zählt die gesamte Folge. Die letzte Spalte bezieht sich ebenfalls auf die Pause von 275 ms. Die E-Wartezeit zählt ab der Forderung bis zur ausgeführten E-Flanke. Die erste Forderung und zurückgenommene Forderungen sind ausgenommen. Bei 275 ms vergehen bis zur Rücknahme höchstens 25.260 Takte in der Referenz, 24.406 bei half, 44.332 bei flat und 24.482 bei hold.
 
 | Bild | X ohne Pause in mm/s | X bei 275 ms in mm/s | Streuung bei 275 ms | E rückwärts bei 275 ms | Längste spätere E-Wartezeit in Takten |
 |---|---:|---:|---:|---:|---:|
