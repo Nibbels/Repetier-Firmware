@@ -232,6 +232,12 @@ In den [32 vollständigen AVR-Fahrten](https://github.com/Nibbels/Repetier-Firmw
 
 Die AVR-Fahrten enthalten unter diesen Buchungen keine mit Vorhalt zehn und Faktor 152. Für G1 160 und 161 den Blockverlauf auf dem verknüpften Programm prüfen. Dazu die E-Flanke zwischen Grundbuchung und geschütztem Vorhaltzugriff mitführen. Aus dem Hostvergleich folgt keine neue Geschwindigkeitsgrenze.
 
+## Vorhalt an der Rundungsgrenze
+
+Die [unabhängige Geometrieprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/d5296751fb692f56e68c2710ec0dca75d38bca3c/research/task0032-ports/solo_block_geometry.md) bestätigt für acht Vorschübe dieselben 256 absoluten Ziele, 734 E-Grundbuchungen und die Faktoren aller Zeilen. G1 160 entspricht im V2-Strom N174. Der vierte Grundschritt dieser Zeile ist die 564. Buchung des Auftrags. Sie liegt unmittelbar vor X-Schritt 4.899.
+
+Bei der [isolierten Ausführung des verknüpften X44-Programms #2995](https://github.com/Nibbels/Repetier-Firmware/blob/b8f0d9d07df7ebb47ead12128095ac937bf67420/research/task0032-ports/solo_block_linked.md) startet der Versuch mit positivem Saldo eins, Vorhalt zehn und Faktor 152. Bei 4.311 Schritten/s entsteht ein Puls, wenn der E-Dienst vor dem Sperren läuft. Läuft er erst nach der Freigabe, sinkt der Vorhalt auf neun und der Puls entfällt. Bei 4.312 Schritten/s entsteht der Puls in beiden Reihenfolgen. 972 Platzierungen des E-Dienstes und 3.224 weitere Aufrufe prüfen die lokale Wirkung. Die Häufigkeit und der tatsächliche Zustand auf der vollständigen Fahrt hängen von den Paketzeiten und den übrigen Diensten ab.
+
 ## Folgerung für den Abschluss
 
 Der bisherige einzelne Schritt bleibt die Referenz. Die kürzere Rechnung reicht für das untersuchte 98-mm/s-Profil nicht aus. Vor der Übernahme einer geänderten Taktung muss der Vergleich auch die unterbrochene Folge, die E-Wartezeit und den verbleibenden Anteil des Hauptprogramms einschließen. [H1 bis H4](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) bleiben offen. Es fehlen eine tragfähige Ausführungs- und Nachschubregel, der allgemeine gemeinsame Zeitnachweis, die unabhängige Prüfung des endgültigen Builds und der kombinierte Abschluss mit [Task0039](Task0039.md).
