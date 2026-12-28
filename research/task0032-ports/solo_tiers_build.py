@@ -10,7 +10,7 @@ original=base.generate
 
 
 def generate(src,tree,group,policy):
-    assert group==1 and policy in ('tiers','stable')
+    assert group==1 and policy in ('tiers','stable','cadence')
     original(src,tree,group,'plain')
     path=tree/'Repetier/MotionPlanner.cpp'
     text=path.read_text()
@@ -19,6 +19,6 @@ def generate(src,tree,group,policy):
 
 if __name__=='__main__':
     if not __debug__ or len(sys.argv)!=5:
-        raise SystemExit('Supply clean-source-at-1b16d032 arduino-cli new-dir tiers|stable')
+        raise SystemExit('Supply clean-source-at-1b16d032 arduino-cli new-dir tiers|stable|cadence')
     with patch.object(base,'generate',generate):
         base.build(*(Path(x).resolve() for x in sys.argv[1:4]),1,sys.argv[4])
