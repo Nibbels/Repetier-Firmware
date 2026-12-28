@@ -13,7 +13,7 @@ END = 4096
 SECOND_A = 61 + 2470
 
 
-def orders(times, b, tx, delay):
+def orders(times, b, tx, delay, *, tail=0):
     """Independently enumerate allowed event prefixes with flag intervals."""
     hidden = 0
 
@@ -28,7 +28,7 @@ def orders(times, b, tx, delay):
             return
         if tick + 82 >= (reads+1)*640 + delay:
             walk(k+1,paid+82,reads+1,available_a,limit_b,limit_o)
-        if available_a == 2 or (available_a == 1 and tick >= SECOND_A):
+        if available_a == 2 or (available_a == 1 and tick >= SECOND_A+tail):
             walk(k+1,paid+233,reads,available_a-1,limit_b,limit_o)
         if limit_b == phase.PERIOD and tick >= 1532:
             walk(k+1,paid+b,reads,available_a,tick,limit_o)
@@ -39,7 +39,12 @@ def orders(times, b, tx, delay):
 
 
 @cache
-def allowed(times, b, *, tx, delay):
+def allowed(times, b, *, tx, delay, tail=0):
+    # A nonzero tail is ONLY valid for profiles with no admissible A
+    # in the charged prefix and this same cost in every time slot.
+    # In that case bound elapsed time from its end by subtracting the
+    # common prefix, irrespective of how much of it was actually used.
+    assert 0 <= tail <= min(times)
     assert tx in (74,84) and delay >= 0 and len(times) == 7
     assert SECOND_A == 2531 and END < min(SECOND_A + 2470, 1532 + 4096)
     # While an RX is waiting, allow one B, one overflow, and either A.
@@ -59,7 +64,7 @@ def allowed(times, b, *, tx, delay):
                 continue
             if t+82 >= (n+1)*640 + delay:
                 add((na,used,n+1),bits)
-            if na < 2 and (na == 0 or t >= SECOND_A):
+            if na < 2 and (na == 0 or t >= SECOND_A+tail):
                 add((na+1,used,n),bits)
             for event in (2,4):
                 if not used & event:
@@ -67,7 +72,7 @@ def allowed(times, b, *, tx, delay):
         active = out
     for bits in active.values():
         bad |= bits
-    assert bad == orders(times,b,tx,delay)
+    assert bad == orders(times,b,tx,delay,tail=tail)
     return chain.COMMON ^ bad
 
 
