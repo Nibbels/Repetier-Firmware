@@ -102,7 +102,7 @@ def reserve(d,caps,slots):
     return exits,stops
 
 
-def construct(d,flatten=True):
+def squared(d,flatten=True):
     x,empty,caps,slots=base.layout(d)
     exits,stops=reserve(d,caps,slots)
     assert empty<=stops
@@ -119,11 +119,20 @@ def construct(d,flatten=True):
         # The exit reservation is an upper bound. Only the attained energy
         # crosses the next compatible junction, including repetitions.
         for k in range(n+int(end in stops)):
-            v=isqrt(min(ceiling,energy+k*G,goal+(n-k)*G))
+            value=min(ceiling,energy+k*G,goal+(n-k)*G)
             pos=end-n+k
-            assert (v==0)==(not pos or pos in stops)
-            rows.append((pos,slots[i],gain,v,v,v))
+            assert (value==0)==(not pos or pos in stops)
+            rows.append((pos,slots[i],gain,value))
         energy=min(energy+span,goal)
+    return x,rows
+
+
+def construct(d,flatten=True):
+    x,grid=squared(d,flatten)
+    rows=[]
+    for pos,slot,gain,value in grid:
+        v=isqrt(value)
+        rows.append((pos,slot,gain,v,v,v))
     return x,rows
 
 

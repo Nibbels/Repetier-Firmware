@@ -21,12 +21,13 @@ def squared(caps,stops):
     return result
 
 
-def build(d,timing):
+def build(d,timing,grid=None):
     log,events,x=replay_owner(d,d['eLog'],timing,path=raster,amount=734,segments=256)
     updates,drain=inputs(d)
-    _,stops,caps,_=layout(d)
-    grid=squared(caps,stops)
-    assert [model.isqrt(a) for a,g in grid]==exact(d)
+    if grid is None:
+        _,stops,caps,_=layout(d)
+        grid=squared(caps,stops)
+        assert [model.isqrt(a) for a,g in grid]==exact(d)
     profile=iter(grid)
     samples=[]
     witnesses=[]
