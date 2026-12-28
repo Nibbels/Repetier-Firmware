@@ -104,15 +104,21 @@ def frame_store(x, registers, calls):
 
 
 
-def audit(code, vector):
+def audit(code, vector, *, edges=None):
     root = direct(code, 4*vector)
     assert root == VECTORS[vector]
     states, todo, sites, exits = {}, [], set(), set()
     peak = 0
     indirect = set()
 
+    current = None
+
     def add(pc, calls, state):
         key = pc, calls
+        if edges is not None:
+            edges.setdefault(key, set())
+            if current is not None:
+                edges[current].add(key)
         prior = states.get(key)
         if prior is not None:
             if prior == state:
@@ -128,7 +134,8 @@ def audit(code, vector):
     # return address. RCALL .+0 reserves three ordinary scratch bytes.
     add(root, (), ORIGINAL)
     while todo:
-        pc, calls = todo.pop()
+        current = todo.pop()
+        pc, calls = current
         state = bytearray(states[pc, calls])
         depth = 3*(1+len(calls))+len(state)-34
         peak = max(peak, depth)
