@@ -56,6 +56,13 @@ von 1.280. Das schließt eine allgemeine Phasenaussage mit dieser Rechnung
 aus. Die gleichzeitige Erreichbarkeit aller Einzelmaxima und ein
 tatsächlicher Byteverlust sind damit nicht belegt.
 
+Die [Prüfung des aktiven Auftrags](solo_split_slot.md) schließt inzwischen
+genau diese Folge an 0xdeea und die entsprechende Folge an 0xdeec aus.
+Mit einer ungesperrten Bewegung ohne Z-Warten und COMPB bis 604 Takte
+bestehen beide Stellen in allen 16.384 Phasen. Für die laufende
+Direktfahrt an 0xda94 bleibt in dieser Rechnung eine getrennte
+Gegenprobe mit 1.301 Takten.
+
 ## Wann der autonome COMPA-Abstand genügt
 
 Bis zur letzten benötigten Auswahl vergehen nach einem früheren COMPA-RETI
