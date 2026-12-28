@@ -71,8 +71,10 @@ def corridor(g, start, ins, irq):
 
 
 @cache
-def allowed(times, price, gap):
+def allowed(times, price, gap, *, first=A):
     """RX can be next at every opening. Refuse an eighth selection."""
+    # Only the two-A branch can use a smaller first service.
+    assert 0 < first <= A
     baseline = grid.allowed(times, price)
     if not gap:
         return baseline
@@ -83,7 +85,7 @@ def allowed(times, price, gap):
     for i, own in enumerate(times, 1):
         after = defaultdict(int)
         for (a, b, o, r), bits in states.items():
-            t = TX + own + a*A + b*price + o*87 + r*86
+            t = TX + own + (0, first, first+A)[a] + b*price + o*87 + r*86
             if t+33 >= (r+2)*640 or t+86 >= END:
                 bad |= bits
                 continue
@@ -108,7 +110,7 @@ def allowed(times, price, gap):
             continue
         paid, reads = TX, 0
         limits = dict(B=phase.PERIOD, O=phase.PERIOD)
-        for event, slot in zip(order, times):
+        for i, (event, slot) in enumerate(zip(order, times), 1):
             t = paid+slot
             if event == "R":
                 reads += 1
@@ -119,7 +121,7 @@ def allowed(times, price, gap):
                     break
             elif event != "A":
                 limits[event] = t
-            paid += cost[event]
+            paid += first if event == "A" and i <= gap else cost[event]
         else:
             check |= phase.mask(limits["B"], limits["O"])
     assert check == (bad | (FULL ^ baseline))
