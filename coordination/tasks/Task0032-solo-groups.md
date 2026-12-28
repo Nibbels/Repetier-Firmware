@@ -431,7 +431,7 @@ Die Prüfung kontrolliert neun Aufrufkontexte und beide endgültigen Timer-Schre
 
 ### Gemeinsame Zustände vor und nach der Rückkehr
 
-**Für den regulären neuen Timer1 bleiben 418 Paare offen, davon 55 bei der Kraftmessung.** Das sind Adresskombinationen aus Timer1 und unterbrochenem Vordergrund, für die die Zeitabschätzung in mindestens einer der 10.196 Phasen nicht reicht. Die folgenden Stufen verwenden dieselben Bilder und setzen die Rechnung für den ersten Empfangsabschnitt fort.
+**Für den regulären neuen Timer1 bleiben 384 Paare offen, davon 54 bei der Kraftmessung.** Das sind Adresskombinationen aus Timer1 und unterbrochenem Vordergrund, für die die Zeitabschätzung in mindestens einer der 10.196 Phasen nicht reicht. Die folgenden Stufen verwenden dieselben Bilder und setzen die Rechnung für den ersten Empfangsabschnitt fort.
 
 | Prüfung | Breites Modell | Mit freiem TX-Marker | Fortgesetzte Fahrt | Fahrt mit freiem Marker |
 |---|---:|---:|---:|---:|
@@ -455,14 +455,17 @@ Die Prüfung kontrolliert neun Aufrufkontexte und beide endgültigen Timer-Schre
 | [COMPB nach beiden Heizwiderrufen](https://github.com/Nibbels/Repetier-Firmware/blob/d58934d01d9c09aa0553b894268a3439189744a3/research/task0032-ports/solo_tx_heat_off.md) | 438 | 399 | 330 | 298 |
 | [Watchdog und Heizleistung](https://github.com/Nibbels/Repetier-Firmware/blob/05ef638325a7d0adabd7aacfea389d2f2e308ba6/research/task0032-ports/solo_tx_watchdog.md) | 434 | 395 | 329 | 298 |
 | [Zulassung der Z-Direktfahrt](https://github.com/Nibbels/Repetier-Firmware/blob/e606a5c4e9b4a1e108c6d621e4f2fd567e72258b/research/task0032-ports/solo_tx_scan_arm.md) | 418 | 379 | 313 | 282 |
+| [Abgeschalteter Extrudervergleich beim Kraftstopp](https://github.com/Nibbels/Repetier-Firmware/blob/60a5b5adb31e912c1244ada24b908f864970c7d9/research/task0032-ports/solo_tx_fg_inhibit.md) | 400 | 361 | 313 | 282 |
+| [Z-Alter und Vergleichswert über die Rückkehr hinweg](https://github.com/Nibbels/Repetier-Firmware/blob/75e21b7c62f6d375b019ce23bf72df3e37e23903/research/task0032-ports/solo_tx_reentry_clock.md) | 393 | 360 | 308 | 281 |
+| [Terminalwert und zwei Direktfahrten](https://github.com/Nibbels/Repetier-Firmware/blob/e4ad0313c1e7251b2acafc624e0510d319574461/research/task0032-ports/solo_tx_fg_transport.md) | 384 | 351 | 299 | 272 |
 
-Die [gemeinsame Wiederholung aller Stufen](https://github.com/Nibbels/Repetier-Firmware/blob/b729341ab1d9703a7ee058b1fbd253cf89222686/research/task0032-ports/solo_tx_combined.md) beginnt mit derselben Phasenmenge je Paar. Manche Einzelprüfungen beginnen direkt bei der Stoppprüfung. Die Tabelle zeigt, welche Paare nach Anwendung aller bis zur jeweiligen Zeile genannten Prüfungen noch offen sind.
+Die [gemeinsame Wiederholung bis zur Z-Direktfahrt](https://github.com/Nibbels/Repetier-Firmware/blob/b729341ab1d9703a7ee058b1fbd253cf89222686/research/task0032-ports/solo_tx_combined.md) beginnt mit derselben Phasenmenge je Paar. Manche Einzelprüfungen beginnen direkt bei der Stoppprüfung. Die Tabelle zeigt, welche Paare nach Anwendung aller bis zur jeweiligen Zeile genannten Prüfungen noch offen sind.
 
 Im breiten Modell entfallen zunächst 17 miteinander unvereinbare Kombinationen. Bei 42 weiteren genügt die kürzere Rückkehr über einen schon geprüften Zustand. Beim doppelten Heizwiderruf kann der lange Fehlerzweig nur einmal anfallen. Die Timer3-Prüfung lässt ein altes und ein neues Überlaufflag zu. Nach der Veröffentlichung eines Terminalwerts kann der nächste Timer1 die beiden regulären Eintrittstests nicht mehr bestehen. Der Zeitbedarf eines abweichenden Fehlereintritts bleibt offen. Alle Zahlen der letzten Zeile gelten innerhalb der bisherigen Eintrittsklasse.
 
 Nach zwei Timer3-Synchronisierungen sind weder Messwert noch Reservierung gültig. Der Prüfer bestätigt alle 3.072 Kombinationen aus Platz, Ausgangsbyte und Übergängen. Bei der Heizfreigabe sinkt die Obergrenze von 691 auf 549 Takte. Im alten Timer1 kann ein gesetztes Vergleichsflag zwischen den beiden Prüfungen nicht verschwinden. Der Aufweckzustand von Z bleibt während der gesperrten Abfragen gleich. Für die Klasse ohne erneute E-Freigabe entfällt außerdem das Schreiben des Freigabebits im Vordergrund. Für den letzten G1 mit möglichem E-Neustart gelten eigene Grenzen.
 
-Beim Warten auf die Z-Korrektur sieht der zweite Test denselben Korrekturversuch. Ohne ausgeführten Schritt bleibt die Softwaregrenze unverändert. Bei einem ausgeführten Schritt ist die Zeitbasis neu gesetzt. Die Kombination mit einem gesättigten Alter entfällt in diesem Fall. Ab 0xec26 sinkt die Obergrenze von 630 auf 625 Takte, ab 0xec24 von 631 auf 626. Die beiden Stellen betreffen zusammen noch 149 der 418 Paare.
+Beim Warten auf die Z-Korrektur sieht der zweite Test denselben Korrekturversuch. Ohne ausgeführten Schritt bleibt die Softwaregrenze unverändert. Bei einem ausgeführten Schritt ist die Zeitbasis neu gesetzt. Die Kombination mit einem gesättigten Alter entfällt in diesem Fall. Ab 0xec26 sinkt die Obergrenze von 630 auf 625 Takte, ab 0xec24 von 631 auf 626. Die beiden Stellen betreffen zusammen noch 135 der 384 Paare.
 
 Bei der geschützten Einzelfahrt schließt die erste Zulassung eine bereits belegte Queue aus. Für die spätere Zulassungsprüfung entfallen alle 25 bisherigen Paare. Die Pausenphase bleibt auf zwei weiteren Fortsetzungen ungleich null. Beim Abschalten des Extruders liegen vor einer erneuten Freigabe durch den regulären Timer1 mindestens 34 Auswahlen. Die Fälle mit anderem Timer1-Eintritt oder einer Freigabe durch den Vordergrund bleiben gesondert zu prüfen.
 
@@ -470,25 +473,27 @@ Beim Abbau des E-Rests hängen beide Startversuche von derselben Restmenge ab. F
 
 Nach einem Widerruf beider Heizfreigaben entfallen im nächsten COMPB die Vergleiche für aktive Heizkanäle. Der Watchdog kann die längste Fristprüfung und den langen Diagnoseweg nicht gemeinsam durchlaufen. Bei der Z-Kalibrierung bleibt nach einer Freigabe der Direktzustand bis zur siebten Auswahl ungleich null. Ein neuer regulärer Timer1 benötigt dagegen null. Das gilt auch für Aufrufe, die bei der letzten betrachteten Auswahl erst teilweise ausgeführt sind. Eine tatsächlich begonnene Direktfahrt bleibt gesondert offen.
 
-Die breite Rechnung umfasst nun 14 Timer1-Stellen und 112 Vordergrundadressen, die fortgesetzte Fahrt 12 und 96. Breit bleiben 3.176.099 Kombinationen aus Paar und Phase offen, bei fortgesetzter Fahrt 2.486.086. Die verbleibenden Paare sind offene Zeitabschätzungen. Aus ihrer Anzahl ergibt sich keine Fehlerhäufigkeit.
+Beim Kraftstopp bleibt Bit 3 der E-Sperre gesetzt. In 18 Fällen kann der Extrudervergleich deshalb schon vor dem alten Timer1 nicht mehr aktiv sein. Die gemeinsame Rechnung des Z-Alters und des nächsten Vergleichs schließt sieben weitere Paare. Nach einem Terminalwert kann der Sendeinterrupt den alten Timer1 gar nicht unterbrechen. Bei der Übernahme einer Direktfahrt ändert sich die Klasse des nächsten Timer1. Diese letzten beiden Prüfungen klären zusammen neun zusätzliche Paare.
+
+Im breiten Modell bleiben 14 Timer1-Stellen und 103 Vordergrundadressen, bei fortgesetzter Fahrt 12 und 89. Die übrigen 384 bzw. 299 Paare betreffen 2.944.114 bzw. 2.363.580 Kombinationen aus Paar und Phase. Aus ihrer Anzahl ergibt sich keine Fehlerhäufigkeit. Die Rechnung umfasst reguläre Timer1-Eintritte bis zur ersten Empfangslücke.
 
 ### Extruderzustand bei der TX-Auswahl
 
-Der [Abgleich des E-Zustands](https://github.com/Nibbels/Repetier-Firmware/blob/d9b912318444db3e8ff8ea9009795e0186bd5eab/research/task0032-ports/solo_tx_balance_rx.md) ordnet 407 der 418 Paare und bei fortgesetzter Fahrt 308 der 313 Paare dem Zustand bei der Auswahl des Sendeinterrupts zu. Bis zum ersten COMPA bleiben für diese Rechnung E-Saldo, Restwartezeit und Richtung erhalten, sofern der Dienst überhaupt noch ausgewählt wird. Acht der 112 Vordergrundstellen können vorher den Vorhalt abbauen. Die Tabelle behält dort jeweils alle bisher offenen Phasen bei.
+Die [Prüfung des ersten E-Dienstes](https://github.com/Nibbels/Repetier-Firmware/blob/3fe083bd0231def8ac5843cdc62c2669adc1b421/research/task0032-ports/solo_tx_balance_transport.md) verbindet den [bisherigen Abgleich](https://github.com/Nibbels/Repetier-Firmware/blob/d9b912318444db3e8ff8ea9009795e0186bd5eab/research/task0032-ports/solo_tx_balance_rx.md) mit den drei letzten Schritten der Tabelle. Für 374 der 384 Paare und bei fortgesetzter Fahrt 295 der 299 Paare lassen sich E-Saldo, Restwartezeit und Richtung bei TX für den ersten COMPA verwenden. Wo ein früherer Abbau des Vorhalts möglich ist, bleiben die offenen Phasen erhalten.
 
 | Annahme für den ersten COMPA | Takte bis einschließlich RETI | Breit offen | Bei Fahrt offen |
 |---|---:|---:|---:|
-| Puls möglich | 233 | 418 | 313 |
-| Ohne Puls, Richtungswahl möglich | 188 | 321 | 222 |
-| Saldo null oder positive Restwartezeit | 164 | 276 | 172 |
-| Regulär, Restwartezeit 1 bis 254 | 158 | 262 | 162 |
-| Regulär, Restwartezeit und Saldo null | 147 | 250 | 150 |
+| Puls möglich | 233 | 384 | 299 |
+| Ohne Puls, Richtungswahl möglich | 188 | 295 | 213 |
+| Saldo null oder positive Restwartezeit | 164 | 257 | 171 |
+| Regulär, Restwartezeit 1 bis 254 | 158 | 243 | 161 |
+| Regulär, Restwartezeit und Saldo null | 147 | 229 | 149 |
 
 Jede Zeile verwendet TX bis 84 Takte und dieselben 10.196 Phasen. Die letzten beiden Fälle setzen beim ersten COMPA I = 36, keine Sperre, keinen Maschinenfehler und keine abgelaufene Heizfreigabe voraus. Für die [Abschaltung nach Ablauf der Heizfreigabe](https://github.com/Nibbels/Repetier-Firmware/blob/d9b912318444db3e8ff8ea9009795e0186bd5eab/research/task0032-ports/solo_tx_balance.md) bleiben höchstens 164 Takte. Für einen autonomen Folgedienst gelten weiterhin mindestens 2.470 Takte Abstand. Bei unveränderter Programmierung reicht eine Restwartezeit ab 36 dafür aus. Bei 1 bis 35 genügt die Laufzeit des Einzeldienstes allein nicht. Die tatsächliche Verteilung der Zustände bleibt offen.
 
 ### Frühester Extruderdienst und nächster Timer1
 
-Die [aktuelle Fristrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/b729341ab1d9703a7ee058b1fbd253cf89222686/research/task0032-ports/solo_tx_combined.md) deckt bei sofort möglichem COMPA 258 der 313 Paare bei fortgesetzter Fahrt ab, wenn der nächste Timer1 die jeweilige Frist einhält. Die längste liegt bei 1.532 Takten. Ab 1.398 Takten bis zum ersten COMPA genügen bei 291 Paaren die bisherigen Timer1-Bedingungen. Bei den übrigen 22 reichen die einzeln ausgegebenen Fristen bis 1.398. Mit freiem TX-Marker reichen entsprechend 1.388 Takte.
+Die [Fristrechnung vor der Eingrenzung auf 384 Paare](https://github.com/Nibbels/Repetier-Firmware/blob/b729341ab1d9703a7ee058b1fbd253cf89222686/research/task0032-ports/solo_tx_combined.md) deckt bei sofort möglichem COMPA 258 der 313 Paare bei fortgesetzter Fahrt ab, wenn der nächste Timer1 die jeweilige Frist einhält. Die längste liegt bei 1.532 Takten. Ab 1.398 Takten bis zum ersten COMPA genügen bei 291 Paaren die bisherigen Timer1-Bedingungen. Bei den übrigen 22 reichen die einzeln ausgegebenen Fristen bis 1.398. Mit freiem TX-Marker reichen entsprechend 1.388 Takte.
 
 Die [Alternative mit früherem COMPA](https://github.com/Nibbels/Repetier-Firmware/blob/7d01116bc01172aeaedf640f0ce05971ecac720b/research/task0032-ports/solo_tx_shared_limit.md) lässt die erste Auswahl ab Takt 1.314 zu. Dann müssen 36 Paare die zusätzlichen Timer1-Fristen einhalten. Bei sechs davon liegt die Frist nach Takt 1.314, spätestens bei 2.414. Sie betreffen die Heizprobe und die beiden Heizwiderrufe. Bei freiem TX-Marker reichen entsprechend 1.304 und 2.404 Takte. Für diese Kombinationen ist keine Pause vor dem zweiten Byte vorausgesetzt. Bei einem Takt unter der kürzesten geprüften COMPA-Grenze bleibt 0xec26 mit 0xe438 offen.
 
