@@ -52,7 +52,7 @@ def allowed(times, b, *, rx=82, a=233, tx=84, end=2560, earliest=1):
     can win before that selection. A subsequent flag cannot interrupt RX.
     """
     assert end in (2531, 2560) and rx in (82, 86) and end-1-rx < 2531
-    assert 0 < earliest <= 2531 and a in (161, 188, 202, 233, 236) and tx in (74, 84)
+    assert 0 < earliest <= 2531 and a in (147, 158, 161, 164, 188, 202, 233, 236) and tx in (74, 84)
     waiting = [FULL] + [0]*7
     bad = 0
     for n in range(4):
