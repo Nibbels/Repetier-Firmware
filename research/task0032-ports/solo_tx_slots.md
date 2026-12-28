@@ -30,12 +30,30 @@ An den beiden vorangestellten NOP verschieben sich j und die Taktzahl um jeweils
 
 ## Rückgabe des vorderen Eintrags
 
-Die beiden folgenden Fälle gelten unabhängig von den fünf Stellen oben. `after_warmup` schließt den Aufwärmzweig von `0x31456` nach `0x3145a` aus. Damit entfällt der Aufruf bei `0x31464` vollständig. `joined` setzt für diese Rückgabe zusätzlich den vorbereiteten Nachfolger über `finishMove` bei `0x2d190` voraus. Der Prüfer trennt die [Aufrufkontexte](solo_tx_retire.md) anhand des Stapels.
+Die folgenden Fälle gelten unabhängig von den fünf Stellen oben. `after_warmup` schließt den Aufwärmzweig von `0x31456` nach `0x3145a` aus. Damit entfällt der Aufruf bei `0x31464` vollständig. `populated` fordert zusätzlich eine belegte Queue **nach** der Rückgabe bei `0x2ca28`. Damit entfällt die Leerlaufplanung. `joined` setzt nach der Aufwärmphase den vorbereiteten Nachfolger über `finishMove` bei `0x2d190` voraus. Der Prüfer trennt die [Aufrufkontexte](solo_tx_retire.md) anhand des Stapels.
 
-| TX-Stelle | j | Bisher | Ohne Aufwärmzweig | Mit vorbereitetem Nachfolger |
-|---|---:|---:|---:|---:|
-| 0x31464 | 1 | 567 | Stelle entfällt | Stelle entfällt |
-| 0x28454 | 0 | 562 | 281 | – |
-| 0x2ca4e | 1 | 286 | 286 | – |
+| TX-Stelle | j | Bisher | Ohne Aufwärmzweig | Dazu weiter belegt | Mit vorbereitetem Nachfolger |
+|---|---:|---:|---:|---:|---:|
+| 0x31464 | 1 | 567 | Stelle entfällt | Stelle entfällt | Stelle entfällt |
+| 0x28454 | 0 | 562 | 281 | 203 | – |
+| 0x2ca4e | 1 | 286 | 286 | 208 | – |
 
-Mit aktiven Assertions und den beiden Eingaben von [solo_tx_phase.py](solo_tx_phase.md) ausführen. Die Nullreihe bei `0x31464` markiert eine unerreichbare Stelle. Fremde Dienste, Vordergrund und weitere Timer1 kommen gesondert hinzu. Die Rechnung belegt keine tatsächliche Häufigkeit der Fälle und keine allgemeine RX-Garantie. `releaseProof=False`.
+Bei erfolgreichem `enableSteppers` entfällt bei `0x31478` der Rückweg mit 143 Takten nach einer Auswahl. Die Stelle `0x3147c` mit bisher 141 Takten ohne Auswahl ist in diesem Fall `enabled` unerreichbar.
+
+## Z-Korrektur und Restzeit
+
+Für `settled` stimmen die beiden 32-Bit-Werte für Ziel und ausgeführte Z-Korrektur beim Vergleich ab `0x30f86` überein. Damit entfällt der längere Weg zur nächsten Korrektur.
+
+| TX-Stelle | j | Bisher | Z ausgeglichen |
+|---|---:|---:|---:|
+| 0xe7f4 | 1 | 508 | 231 |
+| 0xe7f6 | 0 | 507 | 230 |
+| 0xe802 | 0 | 501 | 224 |
+| 0xe8f4 | 1 | 109 | 109 |
+| 0xe8f4 | 2 | 504 | 227 |
+| 0xe8f6 | 1 | 503 | 226 |
+| 0xe8f8 | 0 | 107 | 107 |
+
+Die beiden folgenden Bedingungen gelten zusätzlich und jeweils beim tatsächlich erreichten Test im alten Timer1, auch vor TX. Bei `short` liegt die Anforderung bei `0xe8f4` unter 3.000 Takten. Damit entfallen die TX-Stellen `0xe802`, `0xe8f6` und der zweite Rückweg bei `0xe8f4`. Bei `no_wait` ist die Restzeit bei `0xe7c4` null. Damit entfallen die TX-Stellen `0xe7f4` und `0xe7f6`. Für `short_no_wait` bleiben in dieser Tabelle nur die beiden unveränderten Zeilen.
+
+Mit aktiven Assertions und den beiden Eingaben von [solo_tx_phase.py](solo_tx_phase.md) ausführen. Eine Nullreihe zusammen mit einem leeren RETI-Ergebnis markiert eine unerreichbare Stelle. Fremde Dienste, Vordergrund und weitere Timer1 kommen gesondert hinzu. Die Rechnung belegt keine tatsächliche Häufigkeit der Fälle und keine allgemeine RX-Garantie. `releaseProof=False`.

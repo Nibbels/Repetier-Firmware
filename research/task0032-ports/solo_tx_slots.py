@@ -208,6 +208,57 @@ def bounds(g, start, ins, irq, *, unrestricted=False):
     assert retire[0x28454] == ((142, 147, 149, 151, 153, 155, 157), {0: 281})
     assert successor == {p: (active, {}) for p, (active, _) in retire.items()}
 
+    # A nonempty queue after retiring skips idle scheduling. This also
+    # covers a stationary boundary with a successor waiting in the queue.
+    assert axes.op(ins, 0x2ca24) == ("lds", "r24, 0x168f")
+    assert axes.op(ins, 0x2ca28) == ("cpse", "r24, r1")
+    assert ins[0x2ca2a][1] == "rjmp" and irq["target"](ins[0x2ca2a][2]) == 0x2c990
+    populated = {p: price(h, p, {0x2ca28: 0x2ca2a}, after) for p in pcs}
+    assert populated[0x28454] == ((64, 69, 71, 73, 75, 77, 79), {0: 203})
+    assert populated[0x2ca4e] == ((5, 69, 74, 76, 78, 80, 82), {1: 208})
+
+    # Successful enableSteppers cannot enter the CLI/release pair.
+    assert ins[0x31474][1] == "call" and irq["target"](ins[0x31474][2]) == 0x31354
+    assert axes.op(ins, 0x31478) == ("cpse", "r24, r1")
+    assert ins[0x3147a][1] == "rjmp" and irq["target"](ins[0x3147a][2]) == 0x31480
+    assert {v[0] for u in sites if u[0] == 0x3147c for v in h.pred[u]} == {0x31478}
+    awake = nx.subgraph_view(h, filter_edge=lambda u, v: (u[0], v[0]) != (0x31478, 0x3147c))
+    awake_sites = sites & nx.descendants(awake, start)
+    enabled = {p: price(h, p, {0x31478: 0x3147a}, awake_sites) for p in (0x31478, 0x3147c)}
+    assert enabled == {0x31478: ((1, 3, 4, 9, 11, 13, 15), {}), 0x3147c: ((0,)*7, {})}
+
+    # Equal signed 32-bit correction target and applied correction.
+    for i in range(4):
+        assert axes.op(ins, 0x30f66+4*i) == ("lds", f"r{20+i}, 0x{0x46e+i:04x}")
+        assert axes.op(ins, 0x30f76+4*i) == ("lds", f"r{24+i}, 0x{0x46a+i:04x}")
+        assert axes.op(ins, 0x30f86+2*i) == ("cpc" if i else "cp", f"r{20+i}, r{24+i}")
+    settled = {p: price(h, p, {0x30f8e: 0x30f90})
+               for p in (0xe7f4, 0xe7f6, 0xe802, 0xe8f4, 0xe8f6, 0xe8f8)}
+    assert [ends for active, ends in settled.values()] == [
+        {1: 231}, {0: 230}, {0: 224}, {1: 109, 2: 227}, {1: 226}, {0: 107}]
+    # Current remaining time and requested TOP are tested independently.
+    # Apply each restriction both before and after the nested TX.
+    assert [axes.op(ins, 0xe7bc+2*i) for i in range(4)] == [
+        ("cpc" if i else "cp", f"r{12+i}, r1") for i in range(4)]
+    assert ins[0xe7c4][1] == "brne" and irq["target"](ins[0xe7c4][2]) == 0xe7c8
+    assert [axes.op(ins, p) for p in range(0xe8e8, 0xe8f4, 2)] == [
+        ("ldi", "r20, 0xb8"), ("cp", "r12, r20"), ("ldi", "r20, 0x0b"),
+        ("cpc", "r13, r20"), ("cpc", "r14, r1"), ("cpc", "r15, r1")]
+    assert ins[0xe8f4][1] == "brcs" and irq["target"](ins[0xe8f4][2]) == 0xe8f8
+
+    def timing(choices):
+        limited = nx.subgraph_view(h, filter_edge=lambda u, v: choices.get(u[0], v[0]) == v[0])
+        origins = sites & nx.descendants(limited, start)
+        return {p: price(h, p, choices | {0x30f8e: 0x30f90}, origins) for p in settled}
+
+    short = timing({0xe8f4: 0xe8f8})
+    no_wait = timing({0xe7c4: 0xe7c6})
+    both = timing({0xe7c4: 0xe7c6, 0xe8f4: 0xe8f8})
+    absent = ((0,)*7, {})
+    assert no_wait == settled | {0xe7f4: absent, 0xe7f6: absent}
+    narrow = {0xe802: absent, 0xe8f4: ((2, 0, 0, 0, 0, 0, 0), {1: 109}), 0xe8f6: absent}
+    assert short == settled | narrow and both == no_wait | narrow
+
     return {
         "base": with_nops(all_moves | {SECOND: join(wait, command)}),
         "dispatch": with_nops(all_moves | {SECOND: command}),
@@ -216,7 +267,13 @@ def bounds(g, start, ins, irq, *, unrestricted=False):
         "no_z_retry": with_nops(no_z_retry | {SECOND: ready}),
         "no_retry": with_nops(no_retry | {SECOND: ready}),
         "after_warmup": retire,
+        "populated": populated,
         "joined": successor,
+        "enabled": enabled,
+        "settled": settled,
+        "short": short,
+        "no_wait": no_wait,
+        "short_no_wait": both,
     }
 
 
@@ -224,7 +281,10 @@ def run(root, archive):
     def inspect(g, start, ins, irq, *args):
         old = {FIRST: {0: 441, 1: 568, 2: 570}, FIRST-2: {1: 442, 2: 569, 3: 571},
                SECOND: {0: 649}, SECOND-2: {1: 650}, STEP: {0: 393},
-               0x31464: {1: 567}, 0x2ca4e: {1: 286}, 0x28454: {0: 562}}
+               0x31464: {1: 567}, 0x2ca4e: {1: 286}, 0x28454: {0: 562},
+               0x31478: {1: 143}, 0x3147c: {0: 141}, 0xe7f4: {1: 508},
+               0xe7f6: {0: 507}, 0xe802: {0: 501}, 0xe8f4: {1: 109, 2: 504},
+               0xe8f6: {1: 503}, 0xe8f8: {0: 107}}
         assert spacing.endings(g, start, ins, irq, {p: min(v) for p, v in old.items()}) == (old, 13)
         print("TX_SLOTS previous", {hex(p): d for p, d in old.items()}, flush=True)
         cases = bounds(g, start, ins, irq)
