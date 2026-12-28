@@ -101,7 +101,8 @@ def excess(row, active, returns):
     return tuple(accumulate((max(0, x-y) for x, y in zip(values, fg.fresh(fg.FAST), strict=True)), max))
 
 
-def combine(rows, prices, lower, curves, possible, active, returns):
+def tally(prices, lower, possible, charges, extend):
+    """Count once per address pair, including intersections with E restarts."""
     parts = grid.geometry()
     @cache
     def allowed(t):
@@ -109,30 +110,43 @@ def combine(rows, prices, lower, curves, possible, active, returns):
 
     limits = (1532, 1600, 1720, 1800, 1900, 2200, 2531)
     guards = {k: phase.FULL ^ (phase.visible(2, k-1) | phase.visible(4, k-1)) for k in limits}
-    all_ex = {p: excess(row, active, returns) for p, row in curves.items()}
-    counts = Counter(all_ex.values())
+    counts = Counter(charges.values())
     high = tuple(map(max, zip(*counts, strict=True)))
-    assert len(counts) == 431 and high == (888, 888, 888, 1156, 1644, 1644, 1644)
+    sites = Counter()
     total = Counter()
     residual = [Counter() for _ in possible]
     for pc, d in sorted(lower.items()):
-        def extra(ex):
-            return tuple(x + (ex[i-d] if i >= d else 0) for i, x in enumerate(rows[pc]))
+        def extra(profile):
+            return extend(pc, d, profile)
         # Reserve even a possible restart by the folded foreground call.
-        arms = [Counter(all_ex[p] for p, n in by_pc.items() if d+n <= 7) for by_pc in possible]
+        arms = [Counter(charges[p] for p, n in by_pc.items() if d+n <= 7) for by_pc in possible]
         same = allowed(extra(high)) & guards[1532] == guards[1532]
         for ex, count in counts.items():
             value = phase.FULL if same else allowed(extra(ex))
             for k, guard in guards.items():
                 if value & guard != guard:
                     total[k] += count
+                    if k == limits[0]:
+                        sites[pc] += count
                 else:
                     for rem, arm in zip(residual, arms, strict=True):
                         rem[k] += arm[ex]
-    assert [total[k] for k in limits] == [255052, 170863, 85746, 1359, 1012, 1002, 911]
-    for k in limits:
-        print("TX_FRESH_JOINT", k, guards[k].bit_count(), total[k],
-              *(total[k]+rem[k] for rem in residual), "releaseProof=False", flush=True)
+    assert sum(sites.values()) == total[limits[0]]
+    return sites, [(k, guards[k].bit_count(), total[k], *(total[k]+rem[k] for rem in residual))
+                   for k in limits]
+
+
+def combine(rows, prices, lower, curves, possible, active, returns):
+    all_ex = {p: excess(row, active, returns) for p, row in curves.items()}
+    counts = Counter(all_ex.values())
+    high = tuple(map(max, zip(*counts, strict=True)))
+    assert len(counts) == 431 and high == (888, 888, 888, 1156, 1644, 1644, 1644)
+    def extend(pc, d, ex):
+        return tuple(x + (ex[i-d] if i >= d else 0) for i, x in enumerate(rows[pc]))
+    _, results = tally(prices, lower, possible, all_ex, extend)
+    assert [r[2] for r in results] == [255052, 170863, 85746, 1359, 1012, 1002, 911]
+    for row in results:
+        print("TX_FRESH_JOINT", *row, "releaseProof=False", flush=True)
 
 
 def run(root, observer, archive):
