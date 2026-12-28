@@ -74,6 +74,7 @@ def limits():
     for job, rows, expected in profiles():
         slots = count = 0
         assert len(rows) == 256 and max(g for n,d,g in rows) == 152
+        assert sum(d > 0 for n, d, g in rows) == {"mixed": 240, "short": 256}[job]
         for n,d,g in rows:
             assert 0 <= d <= n and 0 <= g <= 152
             # Even at maximum uint16 speed. Rounding up requires a
@@ -93,6 +94,70 @@ def limits():
         assert (slots,count) == expected and 2*count <= 16382
         print("E_RESERVE",job,slots,count,"signedQ",(-CAP-2*count,2*count),
               "forwardQ",(-151,2*count),"forwardP",(-151,151+2*count))
+
+
+def planar_tx(g, h, start, ins, irq, reject):
+    """Advance active. The current G1 takes the E path, even on a slot
+    without an E carry. Use the warm PWM and I=36 prices of solo_tx_inside.
+    """
+    from functools import cache
+    from pwm_sample_state import edge_cycles
+    import solo_tx_inside as inside
+    import solo_tx_null as retire
+
+    mask = irq["admission_blocked_states"](g, ins)
+    tx.check(h, mask, ins, irq)
+    retire.repeated(h, start, ins, irq)
+
+    def node(pc):
+        return retire.node(h, pc)
+
+    step, first = node(0x2d216), node(0xe7a8)
+    head = (nx.descendants(h, first) & nx.ancestors(h, step)) | {first, step}
+    # For the three earlier PCs the active pointer must already be set.
+    # Require continuation to STEP (same invocation). Neither this
+    # condition nor the non-null test is needed when starting at STEP.
+    assert nx.is_directed_acyclic_graph(h.subgraph(head))
+    for p in (0xe7a4, 0xe7a6):
+        assert ins[p][1] == "nop" and list(h[node(p)]) == [node(p+2)]
+        assert node(p+2) not in mask
+    assert {u[0] for u in h[node(0x2dc8e)]} == {0x2dc90, 0x2dc92}
+    cuts = reject | {(0xebea, 0xec0e), (0x313d8, 0x313dc),
+                     (0x2d248, 0x2d24c), (0x2dc8e, 0x2dc90)}
+
+    @cache
+    def ticks(u, left):
+        if not left:
+            return 0
+        # The old Timer1 cannot retire or start E in this prefix.
+        assert h[u] and u[0] != 0x2ee72
+        after = []
+        for v in h[u]:
+            if (u[0], v[0]) in cuts or v[0] == 0x2d230:
+                continue
+            if u in head and u != step and v not in head:
+                continue
+            after.append(edge_cycles(ins, irq["cost"], irq["target"], u, v)
+                         + ticks(v, left-int(v not in mask)))
+        return max(after)
+
+    for p, expected, total, first_a, prior in (
+            (0x2d216, (59, 61, 63, 65, 67, 69, 71), 16384, 1, None),
+            (0xe7a8, (175, 234, 236, 238, 240, 242, 244), 14116, 1169, 16125),
+            (0xe7a6, (1, 176, 235, 237, 239, 241, 243), 14348, 1146, 16299),
+            (0xe7a4, (1, 2, 177, 236, 238, 240, 242), 15108, 1088, 16299)):
+        seq = tuple(ticks(node(p), n) for n in range(1, 8))
+        assert seq == expected
+
+        def phases(earliest):
+            return inside.cover(seq, 0, (739, 850, 808, 808), earliest=earliest)
+
+        bits = phases(1)
+        assert bits.bit_count() == total and not inside.region(1532, 1532) & ~bits
+        assert phases(first_a) == inside.FULL
+        if prior is not None:
+            assert phases(first_a-1).bit_count() == prior
+        print("E_PLANAR_TX", hex(p), total, first_a, "releaseProof=False", flush=True)
 
 
 def linked(g, start, ins, irq, *_):
@@ -223,6 +288,7 @@ def linked(g, start, ins, irq, *_):
     sequence(0x2d246, "ldd r18, y+3|sbrs r18, 6|rjmp 0x2dc8e")
     planar = reached(reject | {(0x2d248,0x2d24c)})
     assert not planar & (z|blocked) and {0x2d450,0x2d4f0,0x2d94a,0x2dbfe} <= planar
+    planar_tx(g, h, start, ins, irq, reject)
     print("E_RESERVE_GRAPH",len(h),len(active),"E_reject=False planar_Z_retry=False releaseProof=False")
 
 

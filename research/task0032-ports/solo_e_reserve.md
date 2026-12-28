@@ -30,3 +30,20 @@ Damit entfällt für diese Bewegungen die Zusatzforderung von 1.145 Takten bis z
 ```sh
 python3 -B "$R/solo_e_reserve.py" "$CURRENT" "$ZIP"
 ```
+
+## Empfang während eines ebenen G1 mit E-Anteil
+
+**Bei der TX-Rückkehr an 0x2d216 reichen für diese Schritte alle 16.384 Timer0-Phasen, selbst mit sofort möglichem Extruderdienst.** Der [Prüfer](solo_e_reserve.py) benutzt zusätzlich die [warmen Betriebsbedingungen und Zeiten](solo_tx_inside.md) mit 84 Takten für TX und einem Intervall von 36 für E. Das erste Byte endet während TX bei leerem Empfang vor TX, der Abstand zum Folgebyte beträgt mindestens 640 Takte. Betrachtet wird die erste Folge bis zur Empfangslücke.
+
+Die Aussage verlangt einen aktiven bewegten Eintrag mit gesetztem E-Bit, gelöschtem Z-Bit und ausreichender E-Kapazität. Die [wiederholte Bewegungsprüfung](solo_tx_null.md) sieht dieselben Werte. Bei 0x2d248 geht es über 0x2d24a nach 0x2dc8e und von dort über 0x2dc92 in die E-Prüfung. Das gilt auch beim einzelnen Primärschritt ohne E-Übertrag. Alle 256 kurzen Linien und 240 der 256 gemischten Linien enthalten E-Buchungen. Die übrigen 16 Linien sind von diesem Zusatz ausgenommen.
+
+Für die drei früheren Adressen setzt die Rechnung zusätzlich voraus, dass der aktive Zeiger bereits beim ersten Test gesetzt ist und derselbe Timer1 die Schrittprüfung bei 0x2d216 erreicht. Eine Übernahme eines neuen Eintrags nach leerem Zeiger ist damit ausgeschlossen. Der Prüfer zählt die Öffnungen ab der jeweiligen Adresse, einschließlich des möglichen Zwischenhalts bei 0xe7ba. Bis zur siebten Öffnung gibt es weder eine Rückkehr noch eine E-Neufreigabe durch den unterbrochenen Timer1.
+
+| TX-Rückkehr | Eigene Takte bis zu den sieben Öffnungen | Phasen bei sofort möglichem COMPA | Erste COMPA-Auswahl für alle Phasen frühestens | Offene Phasen einen Takt früher |
+|---|---|---:|---:|---:|
+| 0x2d216 | 59, 61, 63, 65, 67, 69, 71 | 16.384 | Keine Zusatzforderung | – |
+| 0xe7a8 | 175, 234, 236, 238, 240, 242, 244 | 14.116 | 1.169 | 259 |
+| 0xe7a6 | 1, 176, 235, 237, 239, 241, 243 | 14.348 | 1.146 | 85 |
+| 0xe7a4 | 1, 2, 177, 236, 238, 240, 242 | 15.108 | 1.088 | 85 |
+
+Die beiden rechten Spalten zählen ab TX-Auswahl. Die bisher gemeinsam geprüften 10.196 Phasen sind in jeder Zeile bereits mit sofort möglichem COMPA abgedeckt. Daraus folgt keine Aussage über den tatsächlich nächsten COMPA an einer anderen Stelle, über neue Empfangsfolgen oder über den Druck mit beliebiger Geometrie.
