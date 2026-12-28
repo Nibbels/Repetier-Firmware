@@ -376,6 +376,23 @@ Für die folgenden Teilfälle gelten jeweils zusätzliche Voraussetzungen. Die F
 
 Für H2 bleiben vor allem die tatsächlichen COMPA-Zeitpunkte bei erneuter Freigabe, abweichende Heiz- und Bewegungszustände, neue Empfangsfolgen nach einer Lücke sowie Fehlerübergänge zu prüfen. Die Fahrten belegen keine allgemeine Zeitgarantie.
 
+## Beide Bauwege im Druck
+
+Die [Simulation vom Bootloader bis M114](https://github.com/Nibbels/Repetier-Firmware/blob/2062ce10cab549733bf462650a75ac4d5f85651c/research/task0032-ports/solo_build_print.md) läuft auf den eigenständigen Programmen #2997 und #1433 von `22defc36`. Die neun Dateien mit Ereignissen und Zeitpunkten stimmen paarweise bytegenau überein. Das gilt auch gegenüber Arduino #2995. Gemessen wurde bei 98 mm/s Soll mit Binary V2 und höchstens fünf offenen Paketen.
+
+| Pause vor N238 | Timer1 ohne verschachtelte Dienste | Außerhalb aller Interrupts | Erste Lesung nach RX-Lücke bis | Folgebyte bis |
+|---:|---:|---:|---:|---:|
+| 0 ms | 14.001.279 | 13.984.653 | 948 | 391 |
+| 200 ms | 14.009.263 | 14.676.265 | 948 | 391 |
+| 275 ms | 14.107.874 | 15.276.366 | 948 | 391 |
+| 500 ms | 14.780.410 | 17.595.894 | 948 | 391 |
+
+Alle Angaben in CPU-Takten. Die ersten beiden Spalten mit Messwerten reichen vom Beginn von N15 bis zum Beginn von M114. Die Empfangsmessung umfasst jeweils 5.734 Bytes einschließlich Einrichtung. Die längste zusammenhängende RX-Folge hat zwei Bytes. Die vier Eingaben decken keine beliebigen Verschiebungen des Nachschubs ab.
+
+Bei 275 ms liegen vor N238 und vor N239 jeweils 49.214 Takte zwischen den X-Flanken. Die Queue bleibt gefüllt. Für die erste Prüfung des Vorgängers fehlen dem Hauptprogramm [6.430 und 6.489 eigene Takte](https://github.com/Nibbels/Repetier-Firmware/blob/2062ce10cab549733bf462650a75ac4d5f85651c/research/task0032-ports/solo_dual_cost.md). Vor N239 beansprucht die regelmäßige Wartung einschließlich Temperaturdienst 23.302 Takte. Beide Schutzprüfungen bleiben erhalten.
+
+Die [unabhängige IRQ-Auswertung](https://github.com/Nibbels/Repetier-Firmware/blob/a15927d66f52cc8659210cc5f97390dcd9d2d928/research/task0032-ports/solo_irq_preserve.md) prüft den Registererhalt in beiden HEX-Dateien. Alle 8.670 erreichten IRQ-Befehle sind bytegleich. Timer1 mit dem größten zusätzlichen Dienst benötigt höchstens 103 + 41 = 144 Stackbytes bei wirksamer Selbstsperre. Acht indirekte Schreibstellen betreffen lokale Stackbytes. Für [alle weiteren 56 Stellen](https://github.com/Nibbels/Repetier-Firmware/blob/6eeb796112269af0802384ab10437cd9a58f5f3c/research/task0032-ports/solo_irq_objects.md) sind die Zielbereiche bei gültigem Queue- und ADC-Index, Zeigern und den angegebenen Besitzbedingungen nachgewiesen. Neun Register- und vier Objektkontrollen verwerfen die veränderten Fälle.
+
 ## Feste Gruppen und PWM
 
 Für die [80-mm-Gerade mit E und unveränderten Teilen des Schrittpfads](https://github.com/Nibbels/Repetier-Firmware/blob/ae3a2fa59e48ba2fdb31d0703d4fd3de9f109959/research/task0032-ports/solo_cadence_joint.md) erfordern zwei X-Flanken über eine Aufrufgrenze hinweg mindestens 464 + 407 Takte. Schon der günstigste dazwischen nötige COMPB bringt die Summe auf 1.103. Das PWM-Raster erzwingt solche Überschneidungen bei jeder festen Gruppenbreite von eins bis 15. Damit scheidet ein durchgehend exakter Abstand von 1.072 Takten bei dieser Aufteilung aus, selbst bei kostenloser Profilrechnung. Bei variabler Breite bis vier müssten mindestens 3.332 der 10.190 Abstände mit weniger Profilaufwand auskommen. Bei voller Rechnung spätestens alle zwei X wären mindestens 664 vollständige Vierergruppen nötig. Daraus folgt keine Empfehlung für eine Vierergruppe oder eine feste Geschwindigkeitsgrenze.
