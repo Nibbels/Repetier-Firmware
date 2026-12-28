@@ -18,22 +18,27 @@ fg, axes = retire.foreground, retire.axes
 grid, phase = axes.grid, axes.phase
 
 
-def envelope(g, start, ins, irq):
+def envelope(g, start, ins, irq, *, zero_wait=False):
     """Admitted fresh queue paths until a selection or an early RETI."""
     from pwm_sample_state import edge_cycles
     masked = irq["admission_blocked_states"](g, ins)
     gates = {**solo_adc_idle.FRESH, 0xe610: 0xe61e, **axes.adc.MOVING}
+    if zero_wait:
+        # Use after solo_tx_spacing.pending_entry has verified the two
+        # r12..15 comparisons and preservation through the first gate.
+        gates.update({0xe716: 0xe780, 0xe7c4: 0xe7c6})
     view = nx.subgraph_view(g, filter_edge=lambda u, v: gates.get(u[0], v[0]) == v[0])
     h = nx.DiGraph(view.subgraph(nx.descendants(view, start) | {start}))
     assert {ins[u[0]][1] for u in h if not h[u]} == {"reti"}
     assert ins[0xe610][1] == "brcc" and irq["target"](ins[0xe610][2]) == 0xe61e
-    assert {v[0] for u in h if u[0] == 0xe716 for v in h[u]} == {0xe718, 0xe780}
+    assert {v[0] for u in h if u[0] == 0xe716 for v in h[u]} == ({0xe780} if zero_wait else {0xe718, 0xe780})
     assert [axes.op(ins, 0xe6fe + 4*i) for i in range(4)] == [
         ("lds", f"r{12+i}, 0x{0x4ff+i:04x}") for i in range(4)]
     entry, = (u for u in h if u[0] == 0xe7a0)
     assert not any(ins[u[0]][1] == "reti" for u in
                    nx.descendants(nx.restricted_view(h, [entry], []), start))
-    assert len(nx.descendants(h, entry)) == 30283
+    if not zero_wait:
+        assert len(nx.descendants(h, entry)) == 30283
     reverse = list(reversed(list(nx.topological_sort(g.subgraph(masked)))))
     entries, forced = axes.queue.edges.implications(g, ins, irq, reverse)
     axes.queue.extend(axes.adc.MOVING, g, ins, irq, reverse, entries, forced, retire=True)
@@ -82,6 +87,11 @@ def envelope(g, start, ins, irq):
             for left, ticks in row.items():
                 if left:
                     returns[i-left] = max(returns.get(i-left, 0), ticks)
+    if zero_wait:
+        assert active == (172, 173, 174, 375, 1188, 1199, 1201)
+        assert returns == {3: 615, 4: 742, 5: 744}
+        print("TX_ZERO_WAIT", active, returns, flush=True)
+        return active, returns
     assert active == (204, 205, 206, 407, 1220, 1231, 1233)
     assert returns == {3: 647, 4: 774, 5: 776}
     print("TX_FRESH", active, returns, flush=True)

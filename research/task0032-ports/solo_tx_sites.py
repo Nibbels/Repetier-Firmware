@@ -33,12 +33,14 @@ def project(archive, rows, prices, lower, curves, possible, active, returns, end
         return sum(region & grid.allowed(t, b) for region, b in zip(parts, prices, strict=True))
 
     by_pc, residual = Counter(), Counter()
+    missing = set()
     for pc in lower:
         for p, row in selected.items():
             seq = tuple(max([x] + [ticks + row[i-j] for j, ticks in endings[pc].items() if j <= i])
                         for i, x in enumerate(rows[pc]))
             bits = allowed(seq)
             if bits & common != common:
+                missing.add((pc, p))
                 by_pc[p] += 1
                 residual[p] += int(bits & quiet != quiet)
     assert set(by_pc) == selected.keys()
@@ -52,13 +54,16 @@ def project(archive, rows, prices, lower, curves, possible, active, returns, end
     for p in dms:
         print("TX_STRAIN", hex(p), by_pc[p], residual[p], *curves[p][:4])
     print("TX_SITE_TOTAL", len(by_pc), len(dms), 197, 98, "releaseProof=False", flush=True)
+    return missing
 
 
-def run(root, observer, archive):
+def run(root, observer, archive, *, follow=None):
     original = spacing.combine
     def collect(*args):
         original(*args)
-        project(archive, *args)
+        missing = project(archive, *args)
+        if follow is not None:
+            follow(missing, *args)
     with patch.object(spacing, "combine", collect):
         spacing.run(root, observer, archive)
 
