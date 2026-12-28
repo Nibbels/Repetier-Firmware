@@ -61,10 +61,13 @@ def low_write(x, r):
             or x & 0xfe08 == 0xf800 or x & 0xf800 == 0xb000)
 
 
-def restore(code, graph, roots):
-    # Carry only original r10:r11 on the stack. The frame pass verifies
+def restore(code, graph, roots, registers=(10, 11)):
+    # Carry two original low registers on the stack. The frame pass verifies
     # the protected SP writes, zero register and saved-byte separation.
     _, edges, rev, calls = graph
+    a, b = registers
+    assert a != b and min(a, b) >= 2 and max(a, b) <= 15
+    masks = {a:1, b:2}
     done = set()
     while roots:
         root = roots.pop()
@@ -92,9 +95,9 @@ def restore(code, graph, roots):
             elif x == 0xd000:
                 stack += bytes(3)
             elif x & 0xfe0f == 0x920f:
-                stack += bytes([live & {0x92af:1, 0x92bf:2}.get(x, 0)])
+                stack += bytes([live & masks.get((x >> 4) & 31, 0)])
             elif x & 0xfe0f == 0x900f:
-                mask = {0x90af:1, 0x90bf:2}.get(x, 0)
+                mask = masks.get((x >> 4) & 31, 0)
                 live = (live & ~mask) | (stack[-1] & mask)
                 stack = stack[:-1]
                 if frame.written(x) & 6:
@@ -103,7 +106,7 @@ def restore(code, graph, roots):
                 assert y is not None and 0 <= y <= 2048
                 stack = stack[:y].ljust(y, b'\0')
             else:
-                live &= ~(int(low_write(x, 10)) + 2*low_write(x, 11))
+                live &= ~(int(low_write(x, a)) + 2*low_write(x, b))
                 if x == 0xb7de and word(code, p-2) == 0xb7cd and rev[p] == {p-2}:
                     y = len(stack)
                 elif y is not None and frame.written(x) & 6:
