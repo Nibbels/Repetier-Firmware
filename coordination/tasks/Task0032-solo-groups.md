@@ -597,7 +597,23 @@ Der [Nachweis für Y und r1](https://github.com/Nibbels/Repetier-Firmware/blob/7
 
 Bei konstantem Abstand zu Y liegen 3.211 Schreibstellen und 3.548 Lesestellen innerhalb des eigenen Rahmens. Weitere 14 Lesestellen greifen auf Argumente des Aufrufers zu. Für [zusätzliche 140 Schreibstellen und 79 Lesestellen](https://github.com/Nibbels/Repetier-Firmware/blob/88dd56011570b4c56f21f13a1a64dccfd9bb21bc/research/task0032-ports/solo_qual_pointer.md) sind auch die Zielmengen beider Bilder abgeglichen. Sie betreffen unter anderem die beiden Kommandoplätze, BedMesh und die Messwerte des Druckverlaufs. Die beiden Prüfer weisen alle elf und sieben Negativkontrollen zurück.
 
-Die [Prüfung der Aufruferrahmen und weiterer Objekte](https://github.com/Nibbels/Repetier-Firmware/blob/e5e11dd7a72271ce1963dcb21ada1750ef77b96d/research/task0032-ports/solo_qual_offset.md) ordnet weitere 61 Schreibstellen und 123 Lesestellen zu. Sie verfolgt unter anderem 29 Aufrufstellen, alle 40 Positionen der Bewegungsqueue, die Direktfahrt, den Ereignisspeicher und die Temperaturziele. Beide Programme stimmen überein. Alle zehn Gegenproben werden abgewiesen. Nach Initialisierung des Extruderzeigers bleiben 52 Schreibstellen und 79 Lesestellen mit konstantem Abstand zu Y offen. Vor der Zuweisung bei 0x35e8a kommen 17 Lesestellen hinzu. Zeigerfortschaltung sowie indirekte X- und Z-Zugriffe bleiben gesondert zu prüfen.
+Die [Prüfung der Aufruferrahmen und weiterer Objekte](https://github.com/Nibbels/Repetier-Firmware/blob/e5e11dd7a72271ce1963dcb21ada1750ef77b96d/research/task0032-ports/solo_qual_offset.md) ordnet weitere 61 Schreibstellen und 123 Lesestellen zu. Sie verfolgt unter anderem 29 Aufrufstellen, alle 40 Positionen der Bewegungsqueue, die Direktfahrt, den Ereignisspeicher und die Temperaturziele. Beide Programme stimmen überein. Alle zehn Gegenproben werden abgewiesen. Im Anschluss waren noch 52 Schreibstellen und 79 Lesestellen zuzuordnen. Für 17 bereits zugeordnete Lesestellen war zusätzlich die Startreihenfolge zu klären.
+
+**Der [Gesamtabgleich beider Programme](https://github.com/Nibbels/Repetier-Firmware/blob/74c3db89f79101fc73555a5cfc7771f1d60ea2f3/research/task0032-ports/solo_qual_y.md) erfasst pro Bild alle 3.464 Schreibstellen und 3.843 Lesestellen im Vordergrund mit konstantem Abstand zu Y.** Jede Befehlsadresse wird genau einmal gezählt. Der Prüfer berechnet die Ausgangsmenge aus den Befehlswörtern und wiederholt die Teilprüfungen einschließlich ihrer Gegenproben auf beiden Archiven.
+
+| Zusätzlicher Bereich | Schreiben | Lesen |
+|---|---:|---:|
+| [Druckabschluss, Menü und Druckmessung](https://github.com/Nibbels/Repetier-Firmware/blob/9495fc3f1b64549356c8af4c770a1af8518b00cf/research/task0032-ports/solo_qual_ui.md) | 9 | 21 |
+| [Temperaturregler](https://github.com/Nibbels/Repetier-Firmware/blob/65466d97369e58889e152125f4ecb3552e6f8146/research/task0032-ports/solo_qual_temperature.md) | 23 | 14 |
+| [Bewegung und aktiver Eintrag](https://github.com/Nibbels/Repetier-Firmware/blob/91a38b7d383a1dcdc4aa4f9aeb09d646649fd781/research/task0032-ports/solo_qual_motion.md) | 8 | 14 |
+| [Diagnose und Heizanforderung](https://github.com/Nibbels/Repetier-Firmware/blob/6e3272a8993e6fb648d59342bc4e8a60a070af5e/research/task0032-ports/solo_qual_report.md) | 8 | 11 |
+| [EEPROM-Puffer](https://github.com/Nibbels/Repetier-Firmware/blob/f9d5a4c977dceb29591f6a8e5d72983b36df7733/research/task0032-ports/solo_qual_storage.md) | 2 | 11 |
+| [Letzte Kraftmessung und Startreihenfolge](https://github.com/Nibbels/Repetier-Firmware/blob/b466e12e7581380b8a96f5a2db77838f24d78b01/research/task0032-ports/solo_qual_startup.md) | 0 | 4 |
+| [Bettkorrektur](https://github.com/Nibbels/Repetier-Firmware/blob/60b72aa37d06bc7ff6eacf736182f9dbe8831ac9/research/task0032-ports/solo_qual_bed.md) | 0 | 4 |
+| [Koordinaten im Bettscan](https://github.com/Nibbels/Repetier-Firmware/blob/74c3db89f79101fc73555a5cfc7771f1d60ea2f3/research/task0032-ports/solo_qual_raster.md) | 2 | 0 |
+| Summe | 52 | 79 |
+
+Das Bereitschaftsbyte bleibt bis zur Zuweisung des Extruderzeigers bei 0x35e8a null. Dadurch sind die 17 früher offenen Zugriffe beim Start ausgeschlossen. Die letzten beiden Schreibstellen bei 0x1bc14 und 0x1bc16 betreffen die Y-Koordinate im Arbeitsraster. Die zugehörigen 24 Bytes liegen bei 0x0aa3 bis 0x0aba. Es gelten die verlinkten Objekt- und Registerbedingungen. Zugriffe mit Zeigerfortschaltung sowie indirekte X- und Z-Zugriffe bleiben gesondert zu prüfen.
 
 In beiden Programmen verbleiben unter den dokumentierten Voraussetzungen **8.192 − 5.594 − 1.734 − 144 = 720 Byte SRAM**. Die fünf Byte beim Konstruktor vor main fallen getrennt an. Sieben Gegenproben zum Hauptprogramm und fünf zur Selbstsperre wurden abgewiesen. Die statische Rechnung setzt gültige Objekte, Zeiger, Indizes, Register und die geprüften Vektoren voraus. Bei einem neuen Bild ist der Nachweis zu wiederholen.
 
