@@ -10,6 +10,8 @@ from unittest.mock import patch
 from solo_cruise_inventory import Local,BOARD
 from solo_dispatch_run import IMAGES,ORIGIN,group
 import solo_due_check as prior
+from solo_due_inventory import timer0
+from solo_due_floor import retained_cost
 from solo_due_check import trace,controls,endpoint,checks
 
 SITES={
@@ -46,6 +48,13 @@ def inventory(checkout,folder,name):
         assert t['conditionalOwnCpuBudget']['closedConditionalGraph']
         assert t['conditionalOwnCpuBudget']['pathBudget']['closedConditionalPaths']
         print(name,'regular conditional inventory passed',t['states'],flush=True)
+
+    step,scan=(0xcd30,0xd436) if name=='directcheck' else (0x24e2c,0x25532)
+    asm=(folder/BOARD/'disassembly.txt').read_text()
+    for pc,ins in [(step,r'14 9a\s+sbi\s+0x02, 4'),(scan-4,r'82 ff\s+sbrs\s+r24, 2'),
+                   (scan,r'df b6\s+in\s+r13, 0x3f')]:
+        assert re.search(rf'^\s*{pc:x}:\s+{ins}\b',asm,re.M)
+    timer0(irq,z,name,step,scan)
 
 
 def baseline(objdump,name,folder,records,candidate):
@@ -102,6 +111,7 @@ def check(objdump,folder,name,records,booking,base_folder,base_records):
     assert report['ledger']==[-2,2,21,896,906]
     report['outsidePercent']=round(100*core['free']/core['time'],3)
     print('LONG',json.dumps(report),flush=True)
+    print('FLOOR',json.dumps(retained_cost(d,report)),flush=True)
     prior_core=old['core']
     assert old['ledger']==report['ledger']
     delta={k:core[k]-prior_core[k] for k in ('own','free','time','speed')}

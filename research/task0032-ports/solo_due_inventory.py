@@ -35,6 +35,10 @@ def check(checkout,folder):
         assert t['conditionalOwnCpuBudget']['pathBudget']['closedConditionalPaths']
         print(name,'regular conditional inventory passed',t['states'],flush=True)
 
+    timer0(irq,z,name,0xda44,0xe14a)
+
+
+def timer0(irq,z,name,step,scan):
     # Separately observe the Timer0 graphs. Never use this for acceptance.
     states={21:224,22:17013,23:45}
     minima={}
@@ -52,10 +56,10 @@ def check(checkout,folder):
             def through(pc):
                 return 8+shortest(start[0],pc)+shortest(pc)
             if v==21:
-                assert ins[0xda44][1]=='sbi'
-                minima[v]=through(0xda44)
+                assert ins[step][1]=='sbi'
+                minima[v]=through(step)
             elif v==22:
-                minima[v]=(8+shortest(start[0]),through(0xe14a))
+                minima[v]=(8+shortest(start[0]),through(scan))
             else:
                 minima[v]=8+shortest(start[0])
         return irq['admission_blocked_states'](g,ins)
@@ -64,8 +68,8 @@ def check(checkout,folder):
         timers=irq['inventory'](z,BOARD,constant_pwm=True)
     assert all(timers[v]['states']==size for v,size in states.items())
     pwm=timers[22]['eventCostDiagnostic']
-    assert pwm['eventSites']['keyScan']=='0xe14a'
-    assert pwm['phaseAndRearmDiagnostic']['counterKeyTest']=='0xe146'
+    assert pwm['eventSites']['keyScan']==hex(scan)
+    assert pwm['phaseAndRearmDiagnostic']['counterKeyTest']==hex(scan-4)
     assert minima=={21:195,22:(232,301),23:80},minima
     print(name,'Timer0 minima only',minima,'releaseProof=False')
 

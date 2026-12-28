@@ -28,6 +28,18 @@ Bei `directcheck` entfallen vom Rückgang um 550.948 Timer1-Takte gegenüber `ah
 
 Bei der langen Fahrt mit `branch` fallen in Takt 122.947.761 der Timer0-Vergleich und das Löschen des zugehörigen Flags zusammen. Die [getrennte Rechnung beider Reihenfolgen](solo_dispatch_tie.py) prüft die gesperrte Übernahme bis zum zweiten Löschen. Beide Zustände stimmen nach 24 Takten überein. Das nächste Ereignis ist für Takt 122.947.953 vorgesehen.
 
+## Mindestbedarf bei 98 mm/s
+
+Die [separate Auswertung der drei Timer0-Graphen](solo_due_inventory.py) ergibt auch an den verlagerten Einsprungstellen dieselben kürzesten Wege. Die [bedingte Rechnung](solo_due_floor.py) übernimmt die [Annahmen des früheren Vergleichs](solo_due.md#was-selbst-bei-idealer-planung-fehlt). Bei 10.190 Abständen zu 1.072 Takten kosten die periodischen Dienste und mindestens 745 Motorpulse zusammen mindestens 908.351 Takte. Für Timer1 bleiben höchstens 10.015.329 Takte. UART und Hauptschleife kosten in dieser Rechnung null.
+
+| Programm | Tatsächliche Timer0-Arbeit | Fehlende Takte bei gleicher Timer1-Arbeit | Mindestdauer in Takten |
+|---|---:|---:|---:|
+| branchdue | 1.697.487 | 2.056.569 | 13.134.959 |
+| branch | 1.395.073 | 436.315 | 11.392.928 |
+| directcheck | 1.394.206 | 151.097 | 11.086.237 |
+
+Die Mindestdauer berücksichtigt die zusätzlichen periodischen Aufrufe, die bei einer Verlängerung des Zeitfensters hinzukommen. Selbst beim günstigsten der drei Programme fehlen im Mittel 14,83 Takte je X-Abstand. Die 26 eingesparten Takte aus der geänderten Auswahl sind bereits in der Messung enthalten. Dieser Vergleich ist an die vorliegende Timer1-Arbeit, das Raster, den unveränderten Vorhalt und die Begrenzung des Saldozuwachses auf vier Schritte gebunden. Die Ablehnung der beiden Programme in der regulären Inventur bleibt bestehen.
+
 ## Nachschub auf 256 kurzen Zeilen
 
 Je Zelle steht links der durchgängige Nachschub und rechts die Sendepause von 275 ms vor N238. Das X-Tempo gilt für 7.709 Abstände. Die Streuung ist der Variationskoeffizient über Fenster von acht Zeilen. Die längste spätere Wartezeit umfasst die erfüllten E-Anforderungen nach dem ersten Schritt einschließlich einer gegebenenfalls nötigen zweiten Anforderung vor einem Richtungswechsel.

@@ -14,7 +14,7 @@ def required(span):
     return (b-keys)*232 + keys*301 + o*80 + (749-4)*195
 
 
-def cost(d,long):
+def retained_cost(d,long):
     # Run after signed-store, pulse and IRQ-ownership reconciliation.
     x=[t for t,a,s,r,p,n in d['pulses'] if t>d['commands'][7] and a==0 and r][1000:-1000]
     assert len(x)==COUNT+1
@@ -37,7 +37,7 @@ def cost(d,long):
     assert required(TARGET)==908351
     ceiling=TARGET-required(TARGET)
     excess=core['own']-ceiling
-    assert excess>26*COUNT
+    assert excess>0
     floor=TARGET
     while True:
         t=core['own']+required(floor)
@@ -50,3 +50,9 @@ def cost(d,long):
                 timer1Ceiling=ceiling,deficit=excess,perSlot=ceil(excess/COUNT),
                 after26=excess-26*COUNT,floor=floor,
                 upperSpeed=round(COUNT*16e6/152.38/floor,3))
+
+
+def cost(d,long):
+    result=retained_cost(d,long)
+    assert result['after26']>0
+    return result
