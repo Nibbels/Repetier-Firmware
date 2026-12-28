@@ -68,6 +68,11 @@ der Interrupts bleiben gesondert zu prüfen. Bei geänderten Eingaben
 gibt der Vergleich keine Zeitnachweise frei. Auch eine reine Änderung
 des sichtbaren Datums führt zu einem neuen Schlüssel.
 
+Der [gesonderte Programmvergleich](solo_auto_transfer.md) behandelt die
+identifizierten M115-Datumswechsel zu #2999 und #3000 einzeln.
+Er kann unter den dokumentierten Voraussetzungen die statische
+RX-Rechnung bestätigen. Der allgemeine Schlüssel bleibt verschieden.
+
 ## Wiederholung
 
 [Die Gegenproben](solo_auto_build_test.py) erwarten Python ab 3.11 mit

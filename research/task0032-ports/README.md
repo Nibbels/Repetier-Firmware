@@ -2,6 +2,13 @@
 
 This directory contains finite simulator diagnostics for Task0032. The historical workflow in this branch targets an earlier pair of programs. These diagnostics exercise one shared production program twice, with the EEPROM choice X19 On or X44 Auto. They are separate from CI qualification and cannot authorize a hardware run.
 
+## Offline verification on RF2000-X44
+
+[Run the joint checks](solo_auto.md) on the archived pair or the reviewed
+date builds. This covers the conditional first RX gap, E cooldown, X/Z
+inventory, strict software P0 and native comparison. For a common timing
+bound, start with the limiting curves and the separate unresolved pairs.
+
 ## Mixed motion and joint timing on Arduino #2995
 
 The following checks use the [1b16d032 source, observer and archive](solo_m400_timing.md). Use Python 3.11 with assertions, NumPy and NetworkX 3.4.2. The startup cases also require GNU C++. These are separate from the historical replay inputs below. Run the linked timing prerequisites named in each study first.
