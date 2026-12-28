@@ -1,6 +1,6 @@
 """One independent X/Z pass per linked image, all mutation controls retained.
 
-Provide #2997 #1433, optionally followed by a reviewed new pair. Both new
+Use #2995 #1431 or #2997 #1433, optionally followed by a reviewed new pair. Both new
 images must differ from their own references only at the M115 day digit.
 """
 from concurrent.futures import ProcessPoolExecutor
@@ -15,8 +15,13 @@ import solo_auto_memory as mem
 import solo_auto_writes as writes
 import solo_auto_thermal as thermal
 import solo_auto_motion as motion
+import solo_auto_rest as rest
 
 irq,st = mem.irq,mem.st
+DURABLE = ('c439f282cf8f7e8fe5c877e8691affd7e42268896bce2f65d9e1f152efee4b61',
+           '811db3bf902b9e6ddee4b51e8bfe77f30b800e5fb6398bee209967a8ed2effde')
+BASES = {DURABLE:'1b16d0320fe91624862b47eaf07987b5c74c0f00',
+         tuple(p[0] for p in irq.PINS):irq.REV}
 ARCHIVES = {
     ('a8c159c328c84489b84590159efcedd30d77278b408c08a12cb7cafd3b853f6a',
      '3cdde602ca19e80e4f0a0ffdcacb7f1bbff32007813cf000102b2a58f042adbc'):
@@ -80,6 +85,9 @@ def inspect(job):
     n = motion.controls(*args)
     assert n==22
     add(motion.verify(*args),n,(88,599))
+    n = rest.controls(*args)
+    assert n==23
+    add(rest.verify(*args),n,(63,330))
     result = mem.counts(code,remaining)
     stats = [(mem.counts(code,g),n) for g,n in groups]
     assert sum(a for (a,b),n in stats)+result[0]==193
@@ -90,7 +98,11 @@ def inspect(job):
 def run(paths,jobs=4):
     if not __debug__ or len(paths) not in (2,4):
         raise SystemExit(__doc__)
-    batch = [(p,irq.REV,pins) for p,pins in zip(paths[:2],irq.PINS,strict=True)]
+    base = tuple(sha256(p.read_bytes()).hexdigest() for p in paths[:2])
+    if base not in BASES:
+        raise ValueError('unreviewed or swapped reference pair')
+    batch = [(p,BASES[base],(h,*pins[1:]))
+             for p,h,pins in zip(paths[:2],base,irq.PINS,strict=True)]
     if len(paths)==4:
         pair = tuple(sha256(p.read_bytes()).hexdigest() for p in paths[2:])
         if pair not in ARCHIVES:

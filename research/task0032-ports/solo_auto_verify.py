@@ -56,7 +56,9 @@ def check_p0(result,revision,zip_hash):
     for row in gate['boardChecks'].values():
         tests.extend(row.values())
     assert len(tests)==48 and all(x is True for x in tests)
-    assert gate['negativeMutationCases']>=417
+    # The archived pre-scan application has the earlier 260-log manifest.
+    historical = (revision,zip_hash)==(cache.SOURCE,inventory.DURABLE[0])
+    assert gate['negativeMutationCases']>=(414 if historical else 417)
     return dict(passed=len(tests),negative=gate['negativeMutationCases'],physicalAcceptance=False)
 
 
@@ -80,9 +82,13 @@ def main():
         parser.error('use enabled assertions and a .json output file')
     a,n = args.arduino,args.native
     pair = digest(a),digest(n)
-    if pair not in inventory.ARCHIVES:
+    historical = pair==inventory.DURABLE
+    if not historical and pair not in inventory.ARCHIVES:
         raise ValueError('unreviewed or swapped archive pair')
-    revision = inventory.ARCHIVES[pair]
+    revision = inventory.BASES[pair] if historical else inventory.ARCHIVES[pair]
+    reference = (args.inputs/'2995.zip',args.inputs/'1431.zip')
+    if tuple(map(digest,reference))!=inventory.DURABLE:
+        raise ValueError('unreviewed reference pair')
     def checkout():
         def git(*cmd):
             return subprocess.check_output(['git',*cmd],cwd=args.integration,text=True).strip()
@@ -104,24 +110,28 @@ def main():
         native = pool.submit(execute,'tools/task0039-compare-builds.py',a,pair[0],n,pair[1])
         images = [members(p,revision,i) for i,p in enumerate((a,n))]
         print('PAIR_MEMBERS',*[len(x) for x in images],flush=True)
-        args_rx = ['--verify','--candidate',a,'--report',rx]
+        args_rx = ['--verify','--report',rx]
+        if not historical:
+            args_rx.extend(['--candidate',a])
         if args.refresh:
             args_rx.append('--refresh')
-        log = execute(HERE/'solo_auto_run.py',args.source,args.observer,args.inputs/'2995.zip',
+        log = execute(HERE/'solo_auto_run.py',args.source,args.observer,reference[0],
                       args.cache,*args_rx)
         assert log.splitlines()[-1].split()==[b'RX_REPORT',digest(rx).encode(),b'releaseProof=False']
         result = json.loads(rx.read_bytes())
         assert len(result['models'])==12 and result['independentChecks']
         assert not result['runHistory'] and not result['releaseProof']
         print('RX_VERIFIED',digest(rx),flush=True)
-        out = execute(HERE/'solo_auto_inventory.py',args.inputs/'2997.zip',args.inputs/'1433.zip',a,n)
+        batch = reference if historical else (*reference,a,n)
+        out = execute(HERE/'solo_auto_inventory.py',*batch)
         line = out.decode().splitlines()[-1]
-        assert line.startswith('X44_XZ_MATCH 4 ') and line.endswith('releaseProof=False')
+        assert line.startswith(f'X44_XZ_MATCH {len(batch)} ') and line.endswith('releaseProof=False')
         print(line,flush=True)
         canonical,comparison = p0.result(),native.result()
         check = check_p0(json.loads(canonical),revision,pair[0])
         target = check_native(json.loads(comparison),revision,pair)
         assert pair==(digest(a),digest(n)) and checkout()==head
+        assert tuple(map(digest,reference))==inventory.DURABLE
         result.update(integration=head,revision=revision,archives=pair,images=images,
                       xz=line,p0=check,native=target,p0Sha256=sha256(canonical).hexdigest(),
                       nativeSha256=sha256(comparison).hexdigest(),rxSha256=digest(rx),

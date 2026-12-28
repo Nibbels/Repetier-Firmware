@@ -32,6 +32,20 @@ class Checks(TestCase):
         with self.assertRaises(AssertionError):
             v.check_p0(self.p0,'test','a')
 
+    def test_archived_reference(self):
+        old = deepcopy(self.p0)
+        old.update(merge=v.cache.SOURCE,archiveSha256=v.inventory.DURABLE[0])
+        old['p0SoftwareGate']['negativeMutationCases']=414
+        def check(data):
+            return v.check_p0(data,data['merge'],data['archiveSha256'])
+        self.assertEqual(check(old)['negative'],414)
+        for key in ('merge','archiveSha256'):
+            with self.assertRaises(AssertionError):
+                check(old|{key:'unreviewed'})
+        old['p0SoftwareGate']['negativeMutationCases']=413
+        with self.assertRaises(AssertionError):
+            check(old)
+
     def test_native(self):
         self.assertEqual(v.check_native(self.native,'test',self.pair)['negative'],6)
         with self.assertRaises(AssertionError):
