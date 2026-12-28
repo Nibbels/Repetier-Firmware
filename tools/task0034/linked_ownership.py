@@ -24,6 +24,14 @@ REVIEW = {
     'RF2000v2': 'c31e02c7d7f81b9ca08c67a6600f1b003f814bc631970f64e9770bca0fda4a77',
     'RF2000-X44': '67a756e4f9ca5ef0ad53da0a692691d0a72b17e872efb11ecc6e8afd02bdcfe1',
 }
+# The second fingerprints include the new ELF and objdump hashes.
+# All original ownership, GPIO and timing walks run on the actual inputs.
+REVIEW_DEC28 = {
+    'RF1000': '0e08257be14a7dfb769a011233cde497db46e776e584eab9b21baf8b3d69f6d4',
+    'RF2000': '4c101dded073b15d063445b85864f34c52aa6ecc8cc33f3693efae344a10894e',
+    'RF2000v2': 'ab810e7309a275b41e0de4f53bc39300fae8d541a951f4fa0a18e74871587d74',
+    'RF2000-X44': '361881b5f9389636b81380c182ea9a8f4e56dae3042447efe2f8c6877f3707b5',
+}
 LIB = {'.do_clear_bss_loop': 1, '__do_copy_data': 1, 'strtod': 8, 'memcpy': 1, 'memcpy_P': 1}
 
 
@@ -201,7 +209,7 @@ def verify(z, board, row, code, symbols, ins, labels, entries):
 def accepted(board, row, irq):
     review = row['reviewedImageOwnership']
     fg = row['foreground']
-    return (digest(review) == REVIEW[board] and review['board'] == board
+    return (digest(review) in (REVIEW[board], REVIEW_DEC28[board]) and review['board'] == board
             and review['sourceFingerprint'] == row['sourceOwnershipFingerprint']
             and review['elf'] == row['hashes']['build/Repetier.ino.elf']
             and review['inputDigest'] == linked_structure.listing_digest(board, row)

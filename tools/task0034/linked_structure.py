@@ -11,22 +11,31 @@ import re
 
 # RF2000 single shares one program for X19 On and X44 Auto. Pin each
 # complete ELF and the SHA-256 of symbols + NUL + objdump body.
+# Second set: only the Com::tFirmware date changed, 27 to 28 Dec 2026.
 IMAGES = {
     "RF1000": {
         "1f517337bd29e84bdcb9ce4a3c8cfa9cccc9356d6814f09d59e8edd7931705cd":
             "4c61132f63b4f48a7505a64104c6828e662bf51b610278d6956bb0bd4cab1d2b",
+        "5808a750f995dca0929bcd65f9dd2a5610ae2ad1622feac2e5f3e936ae6b5b4c":
+            "cf84697c7e223c73e78734759b3418c62d3511ad5a6f2d696499887f560a7cb1",
     },
     "RF2000": {
         "3123ecf806cdbf5c6763fd22625ab93a62a57daa22872d2d9856668b93420fd9":
             "6d3f8d1b88670b03196a83e0184e190cb41b3b82d77ced5fb1d46f29bf2120ab",
+        "62a40948119f4f569beda8e64088ddf0b51c7de20d689fa2317c5a9ea8edc8ca":
+            "8c07ba225871eddca77acde4b5ba81115f6b6b091ca2eeaf13c022e2d0a320ac",
     },
     "RF2000v2": {
         "40d5ee6571ec628191226c01d5c2cfdbf49b941397369a07943a5da8e3309f83":
             "21a96ba034da0646ac2a9ca9fada0ffa2fb2780852278f4af7887483619a3191",
+        "626b71d0a00823f4cf0013386b5278252abb73074ac79275cd3fdf680b837ac5":
+            "20403ed62d869376057b302df9d737f8d10882c1a93270bb2771172c4d7e6dda",
     },
     "RF2000-X44": {
         "f23bc4cd807bdd71ec176ef26a41aae71dc4a449c4dba89d358bc26c28a57f7b":
             "ca5b75c4c5d1d3c5268acb5456c5d6f7aa7d851207855542c38bca8d9b03be44",
+        "1a8fe4e72721cbf3cc5e54ac4f015d4e6c3c36e6ca6a27d0244fae9ab7183d09":
+            "15c92142357ec01df2229b1f2e3fe744f41993c4bced97773d4e621bbb906b74",
     },
 }
 SOURCE = "49d77b757a168e9b7322620cbace6a3dfa73d3a021ff4231a0c810f28648bb99"
