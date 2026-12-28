@@ -41,3 +41,16 @@ Der [zusätzliche Prüfer](solo_tx_sender.py) rekonstruiert aus den Schreibzugri
 Bei Takt 147.034.281 war die Bestätigung von N240 erst neun Takte alt. Auch bei sofortigem Start konnte das erste Byte von N245 erst 631 Takte nach der TX-Auswahl eintreffen. Über alle ausgeschlossenen V2-Fälle vor dem letzten Byte beträgt der kleinste Abstand zwischen dem Ende eines auf 84 Takte erweiterten TX und dem frühesten möglichen Byteende 199 Takte. Im Timer1 mit der letzten Queue-Rückgabe gab es in keiner der vier Fahrten einen verschachtelten TX. Der gesonderte Nachweis für M400 behandelt daher einen zusätzlichen möglichen Verlauf.
 
 Als Gegenprobe lässt der Prüfer bei unveränderter Vorgeschichte einen sechsten Platz und wieder 640 Takte Reaktionszeit zu. Dann werden 1.019 statt 14 Starts möglich, mit insgesamt 73.467 Zeitpunkten bei den beobachteten TX-Längen. Ein sechster Platz ist durch die Rechnung mit fünf Plätzen nicht abgedeckt.
+
+## Erste Extruderauswahl nach TX
+
+Der [Prüfer](solo_tx_sender.py) verfolgt zusätzlich das erste COMPA nach jedem der 1.128 Starts. Bei gesetztem OCIE0A muss der im TX-Eintritt erfasste Vergleichszeitpunkt mit dem nächsten tatsächlich bedienten Flag übereinstimmen und im Timer0-Raster liegen. Der Zeitpunkt der Interruptauswahl darf später liegen. Beim Vergleich gemeinsamer Vorgeschichten endet das Beobachtungsfenster vor Takt 2.531. Spätere Abläufe können durch die Sendepause voneinander abweichen.
+
+| OCIE0A bei TX-Auswahl | Starts | COMPA vor 1.125 | COMPA von 1.125 bis 2.530 | Kein COMPA vor 2.531 |
+|---|---:|---:|---:|---:|
+| An | 83 | 27 | 55 | 1 |
+| Aus | 1.045 | 33 | 13 | 999 |
+
+Die erste Auswahl lag bei aktiviertem Dienst frühestens nach 62 Takten, bei anfangs ausgeschaltetem nach 337. Die 33 frühen Auswahlen trotz abgeschaltetem Dienst zeigen die Bedeutung einer späteren Freigabe. Die [Ableitung aus dem Timerstand am letzten G1](solo_tx_drain.md#welche-timerstände-genügen) setzt dafür den gesonderten Ausschluss eines Neustarts voraus. Bei 55 der 83 aktiven Starts lag der letzte COMPA höchstens 1.345 Takte zurück. In allen 55 Fällen begann der nächste Dienst frühestens bei 1.125. Das ist eine Kontrolle an diesen Ankünften. Der autonome Mindestabstand setzt weiterhin ausbleibende Neufreigaben voraus.
+
+Unter den 14 G1-Fenstern war der Extruderdienst zweimal aktiv. Bei TX-Auswahl in Takt 143.820.661 kam das Vergleichsflag nach 75 Takten und COMPA begann sofort. Bei Takt 143.821.188 kam das Flag nach 2.108 und der Dienst begann nach 2.109 Takten. An den zwölf übrigen Stellen blieb die Auswahl im Beobachtungsfenster aus. Die Rechnung für die G1-Fenster lässt vorsorglich weiterhin einen sofortigen Extruderdienst zu.

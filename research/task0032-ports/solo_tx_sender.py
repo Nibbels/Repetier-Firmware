@@ -75,12 +75,55 @@ def windows(d):
         yield t, (i, pc, kind, (instant, extra))
 
 
+def services(d):
+    """Observe only a finite lookahead. Histories that agree now can
+    diverge later, in particular across the voluntary transmission pause.
+    """
+    a = d["rows"]["21"]
+    choices = [s for _, s, _ in a]
+    assert choices == sorted(choices)
+    for t, pc, o, b, due in d["nested"]:
+        j = bisect_left(choices, t)
+        age = t-choices[j-1] if j else None
+        delay = choices[j]-t if j < len(a) else None
+        if due is not None:
+            # At TX there is no older waiting A. An already enabled
+            # target eventually wins without a change of this due time.
+            assert j and j < len(a) and t < due == a[j][0] <= choices[j]
+            assert 0 < due-t <= 16384 and (o-due) % 64 == 0
+            assert age+delay >= 2470
+            if age <= 1345:
+                assert delay >= 1125
+        observed = delay if delay is not None and delay < 2531 else None
+        yield t, (age, None if due is None else due-t, observed)
+
+
+def compare(seen, credits):
+    # The sample includes restarts. An initially clear enable bit
+    # cannot prove a late first A in arbitrary moving code.
+    groups = Counter((due is not None, delay is not None,
+                      delay is not None and delay < 1125) for age, due, delay in seen.values())
+    assert groups == {(False, False, False): 999, (False, True, False): 13, (False, True, True): 33,
+                      (True, False, False): 1, (True, True, False): 55, (True, True, True): 27}
+    enabled = [(age, due, delay) for age, due, delay in seen.values() if due is not None]
+    assert len(enabled) == 83 and sum(age <= 1345 for age, _, _ in enabled) == 55
+    assert min(delay for _, _, delay in enabled if delay is not None) == 62
+    assert min(delay for _, due, delay in seen.values() if due is None and delay is not None) == 337
+    assert all(seen[t][1] == row[4] for t, row in credits.items())
+    actual = {t: seen[t][1:] for t in credits if seen[t][2] is not None}
+    assert actual == {143820661: (75, 75), 143821188: (2108, 2109)}
+    assert all(seen[t][1] is None for t in credits if t not in actual)
+    print("TX_SENDER_A", len(seen), len(enabled), actual, "releaseProof=False", flush=True)
+
+
 def check(folder, credits):
-    seen = {}
+    seen, timing = {}, {}
     for ms in (0, 200, 275, 500):
         d = json.loads((folder/f"stop{ms}.json").read_bytes())
         for t, row in windows(d):
             assert seen.setdefault(t, row) == row
+        for t, row in services(d):
+            assert timing.setdefault(t, row) == row
         # The final retirement and M400 restart proof is a separate
         # hypothetical overlap. No trace has a TX inside this last T1.
         retire = d["depths"][-1][0]
@@ -88,6 +131,8 @@ def check(folder, credits):
         assert retire-begin == 1201 and d["rows"]["25"][-1][-1] < begin
         assert all(t < begin or t >= end for t, *_ in d["nested"])
 
+    assert timing.keys() == seen.keys()
+    compare(timing, credits)
     counts = Counter(k for i, pc, k, row in seen.values())
     assert len(seen) == 1128 and counts == {
         "ascii": 16, "before": 21, "spacing": 9, "full": 975, "recent": 1, "end": 29,
