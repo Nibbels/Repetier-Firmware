@@ -552,6 +552,34 @@ Die [gemeinsame Prüfung beider E-Dienste](https://github.com/Nibbels/Repetier-F
 
 Zwei lokale AVR-Ausführungen ab der Kapazitätsprüfung kommen auf 1.314 und 1.285 Takte. Beide überschreiten die Grenze 1.280. Die [Simulation ab Bootloader](https://github.com/Nibbels/Repetier-Firmware/blob/80b185e77a47cf89da17478e7114ff09cd19b8e0/research/task0032-ports/solo_guard_plan.md) zeigt, dass der reguläre G1-Planer die dafür verwendete Geometrie mit X = 1, Y = 1, Z = 0 und E = 3 und die Zusatzbuchung im ersten Slot zulässt. Ziel und Ist der Z-Korrektur sind in dieser Simulation beide −5. Die Gleichzeitigkeit mit Z-Impuls und kritischer Interruptfolge ist damit weiter offen. Ein realer Byteverlust ist daraus nicht ableitbar.
 
+### Zweite Empfangsprüfung vor der E-Buchung
+
+Im [Vergleich von split und double](https://github.com/Nibbels/Repetier-Firmware/blob/fe445b53ea241ec6505d0ad75f561d7aaafa859a/research/task0032-ports/solo_split.md) erhält ein bereits wartendes Byte vor der E-Buchung eine bzw. zwei zusätzliche Gelegenheiten. Beide Varianten haben bei 275 ms Sendepause nur einen der beiden bisherigen Zwischenhalte. Bei 500 ms läuft die Warteschlange weiterhin leer. Ohne Pause sinkt die mittlere X-Geschwindigkeit bei double um 0,61 %. Die Befehlsadressen und Zeitgrenzen dieses Versuchs gelten nur für das lokal erzeugte Programm.
+
+Für double reicht die zweite Prüfung unter den [Bedingungen der regulären Fahrt](https://github.com/Nibbels/Repetier-Firmware/blob/2243e77c7f0ba68553b2f9513d436dacc9a07209/research/task0032-ports/solo_split_paths.md) an allen 2.653 Startstellen. Das erste Byte muss während TX fertig und RXC0 bei dessen Rückkehr sichtbar sein. Weitere Byteenden folgen im Abstand von mindestens 640 Takten. Die [Rechnung mit Direktfahrt, Stoppen, Pause und leerem Auftrag](https://github.com/Nibbels/Repetier-Firmware/blob/2a0dd967294789e57d00f01ecc3b1c92c48061e5/research/task0032-ports/solo_split_direct.md) umfasst 21.296 Kontexte an 4.030 möglichen Startstellen. Sie prüft auch den Besitz der Richtungssteuerung und die gemeinsame Maske der Direktfahrt. Eine zusätzliche COMPA nach erneuter Aktivierung durch Timer1 bleibt möglich.
+
+| Maximale COMPA-Dauer | COMPB und Überlauf frühestens ab | Ausreichende Phasen von 16.384 | UDR0 spätestens | Letzte RX-Rückkehr |
+|---:|---:|---:|---:|---:|
+| 248 | 1.379 | 10.808 | 1.244 / 1.328 / 1.411 | 1.460 |
+| 234 | 1.365 | 10.864 | 1.230 / 1.314 / 1.397 | 1.446 |
+
+Die [Phasenrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/6c5d7d317f2d32e6f982a27ff9dc2b6ef06cc2af/research/task0032-ports/solo_split_phase.md) zählt ab TX-Auswahl bis zur ersten Empfangslücke. Die zweite Zeile berücksichtigt, dass der Heizungsfehler in einem gesperrten Aufruf gesetzt bleibt. Ohne erneute Aktivierung muss COMPA nach einer Rückkehr mindestens 1.046 Takte Abstand halten. Das folgt unter den geprüften E-Bedingungen, kurze letzte Warteabschnitte sind gesondert zu betrachten.
+
+Bei 0xdeea und 0xdeec ist [der aktive Auftrag leer](https://github.com/Nibbels/Repetier-Firmware/blob/6c5d7d317f2d32e6f982a27ff9dc2b6ef06cc2af/research/task0032-ports/solo_split_slot.md). Wartet eine ungesperrte Bewegung ohne Bremsstopp, Pause oder Z-Verzögerung, bestehen beide Stellen in allen 16.384 Phasen. Dann darf COMPB schon bei Takt 1 anfordern. Die [Grenze von 604 Takten für COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/bd0fc35693f8c3fc68689872805eedad5523ac61/research/task0032-ports/solo_split_pwm.md) erfordert beim ersten Heiztest keine erkannte Fristüberschreitung und keinen ADC-Blockabschluss. Bis zur ersten Lesung bleiben dann mindestens fünf bzw. vier Takte. Für die laufende Direktfahrt an 0xda94 mit frühem COMPB ist eine gesonderte Prüfung der gleichzeitig erreichbaren Zustände nötig.
+
+### Sendesperre innerhalb des Schrittdienstes
+
+Der [Vergleich von 16 Fahrten ab Bootloader](https://github.com/Nibbels/Repetier-Firmware/blob/32952da76b95181e92ae57989e92d2f30ed489ba/research/task0032-ports/solo_defer.md) erfasst bei 0, 200, 275 und 500 ms Sendepause je 5.734 Empfangsbytes und 2.413 Ausgaben. Die TX-Wartezeit zählt ab freigegebener Ausgabe und leerem Datenregister bis zum Schreiben von UDR0, auch während einer vorübergehenden Sperre. Die Lücke auf der Leitung beginnt erst nach Ende des laufenden Zeichens.
+
+| X44-Bild | Verschachtelte TX je Fahrt | Längste TX-Wartezeit | Größte Lücke auf der Leitung | Späteste erste RX-Lesung |
+|---|---:|---:|---:|---:|
+| Referenz | 807–859 | 766 | 126 | 948 |
+| double | 794–841 | 825 | 185 | 856 |
+| defer | 0 | 4.056 | 3.416 | 910 |
+| front | 191–221 | 4.315 | 3.675 | 1.243 |
+
+Die [Prüfung der Registerwiederherstellung](https://github.com/Nibbels/Repetier-Firmware/blob/32952da76b95181e92ae57989e92d2f30ed489ba/research/task0032-ports/solo_defer.md) erfasst alle Rückwege bei defer und front. Defer sperrt nur den Sender vor der ersten Öffnung bis zum Timer1-Ende. Front lässt die drei frühen TX-Möglichkeiten stehen und prüft nach der Sperre zweimal auf wartende Empfangsbytes. Die längste gemessene Wartezeit steigt bei beiden Varianten deutlich. Front hat im ungünstigsten gemessenen Empfangsfall nur 37 Takte Reserve. Die Zahlen begrenzen weder die gesamte Arbeit im Vordergrund noch alle anderen Sendefolgen. Die Referenz bleibt unverändert.
+
 ## E-Dienst bei fortgesetzter Fahrt
 
 Für die [beiden vollständigen Vorwärtsprofile](https://github.com/Nibbels/Repetier-Firmware/blob/cc74bb4009d1114e5ea5e99eda6a30f5e3eb9efe/research/task0032-ports/solo_e_stream.md) gilt auch bei beliebig vielen Wiederholungen in wechselnder Reihenfolge eine feste Obergrenze des E-Saldos. Maßgeblich sind die tatsächlich ausgeführten X- und E-Schrittzahlen. Das erneute Senden derselben absoluten Koordinaten würde andere Bewegungen erzeugen.
