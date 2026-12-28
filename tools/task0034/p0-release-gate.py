@@ -32,7 +32,15 @@ HISTORICAL_MERGES = (
     "ad56ada4251411d0af5eeadd418c93470cf05605",  # #1327
 )
 HISTORICAL_LOGS = "ab511fb5f19496b76e9063164e6fd3935364c00eaf1c68ba86985de9085ac917"
-HOST_LOG_INVENTORY = "519c22f5a4361aa7b5cc1e73040f71ee3797ecef62ee9cff459df0a2c483eb99"
+# Reproduce the exact previous gates without allowing a newer candidate
+# to drop the recovery scan regression or its invocation.
+PRE_SCAN_MERGES = (
+    "1b16d0320fe91624862b47eaf07987b5c74c0f00",  # #2995
+    "7af9fd81da621cba46dacd7ffc976d1c8c4eca83",  # #2996
+    "22defc3618ba3445c4eafe324529fe8e9aa73f17",  # #2997
+)
+PRE_SCAN_LOGS = "519c22f5a4361aa7b5cc1e73040f71ee3797ecef62ee9cff459df0a2c483eb99"
+HOST_LOG_INVENTORY = "d35ef6bfe997d00c218f37fb3ed5deb3f1ef60cd26276d58b31912904f1796c4"
 BOOTLOADER_HEX = "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b"
 VECTORS = {17, 21, 22, 23, 25, 26, 32}
 
@@ -166,10 +174,11 @@ def reviewed_host_inventory(sha, merge, names, commands):
     digest = hashlib.sha256("\n".join(names).encode()).hexdigest()
     if merge in HISTORICAL_MERGES:
         return len(names) == 87 and digest == HISTORICAL_LOGS
-    if len(names) != 260 or digest != HOST_LOG_INVENTORY:
+    expected_logs = (260, PRE_SCAN_LOGS) if merge in PRE_SCAN_MERGES else (261, HOST_LOG_INVENTORY)
+    if (len(names), digest) != expected_logs:
         return False
 
-    # 254 Python drivers, two C++ compile/run pairs, compiler and command
+    # 255 Python drivers (254 before #2998), two C++ compile/run pairs, compiler and command
     # logs. Match the canonical recipes independently of worker order.
     try:
         actual = [shlex.split(line) for line in commands.decode().splitlines()]
@@ -254,6 +263,15 @@ def self_test(z, report):
         for token in (b"/usr/bin/python3", b"-Werror", b"/tests/bed-mesh.py",
                       b"/tests/m400-compensation.py", b"/host/z-offset.exe"):
             controls.append((merge, merge, names, commands.replace(token, b"changed", 1)))
+        if merge not in PRE_SCAN_MERGES:
+            token = b"/tests/recovery-scan-boundary.py"
+            old_names = [n for n in names if n != "host/recovery-scan-boundary.txt"]
+            old_commands = b"".join(line for line in commands.splitlines(True) if token not in line)
+            controls.extend([
+                (merge, merge, old_names, old_commands),
+                (merge, merge, names, old_commands),
+                (merge, merge, names, commands.replace(token, b"changed", 1)),
+            ])
     for case in controls:
         assert not reviewed_host_inventory(*case), "unreviewed host inventory accepted"
     # Exercise the three structural checks even when the independent
