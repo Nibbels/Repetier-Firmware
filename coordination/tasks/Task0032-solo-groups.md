@@ -176,6 +176,12 @@ Der [neue Langtest](https://github.com/Nibbels/Repetier-Firmware/blob/0ad833a097
 
 Entscheidend ist der zweite Einbruch. Bei 50 ms vor Zeile 4.000 bleiben in der Referenz 18 Einträge, im Versuch nur einer. Die nächsten fünf Belegungen sind 1, 2, 2, 3 und 4. Es entstehen drei zusätzliche Halte ohne zusätzlichen Leerlauf. Bei 150 ms vor Zeile 3.200 kommt ein Leerlauf hinzu. In 21 von 176 Zusatzfahrten steigt die Zahl der Leerläufe. Diese beiden Fälle mit 73,0 und 73,3 ms Vorlauf bleiben neben dem 256-Zeilen-Strom Teil des Nachschubvergleichs. Die langen Folgen sind Hosttests. Die AVR-Versuche prüfen den Filterzweig isoliert sowie vier vollständige kürzere Fahrten pro Bild. Die Firmware bleibt auf #2995.
 
+## Zuschlag nach Segmentlänge
+
+Die [drei zusätzlichen Grenzen](https://github.com/Nibbels/Repetier-Firmware/blob/d041c50cc76dc91d0c65c886170634dcd0351172/research/task0032-ports/solo_margin.md) von 8, 12 und 16 Befehlen pro Sekunde für den Zuschlag bei tiefer Queue sind verworfen. Die kleinste Grenze lässt bei 275 ms vor N238 an beiden Übergängen drei Einträge stehen. Damit sinken die X-Abstände von jeweils 49.214 auf 6.207 und 7.267 Takte. Beide Schutzprüfungen bleiben wirksam. Die 20 E-Rückwärtsimpulse werden zu acht. Das X-Tempo im Abschnitt sinkt dabei von 28,811 auf 28,195 mm/s, die längste spätere E-Wartezeit steigt von 39.293 auf 51.697 Takte. Die beiden anderen Grenzen lassen die zwei Halte bestehen.
+
+Alle zwölf AVR-Fahrten erreichen nach M400 die geforderten Endwerte. Der Hostvergleich mit 2.596 Eingaben je Fassung zeigt den Nachteil im Blockwechsel. Bei F5880 erzeugen alle drei Varianten einen zusätzlichen E-Rückwärtsimpuls und zwei auch einen weiteren Halt. Über die 52 Vorschübe dieses Profils kommen in 4, 5 und 20 Fällen innere Halte hinzu. Beibehalten werden die Referenz und die Vergleiche der Einzelübergänge.
+
 ## Altersgrenze der Nachschubschätzung
 
 Im [Vergleich an der Sekundengrenze](https://github.com/Nibbels/Repetier-Firmware/blob/6119db59c7ee20855dcb613467eedf20e9e716f1/research/task0032-ports/solo_low.md) unterscheiden sich zwei Hostfahrten der unveränderten Referenz nur um eine Mikrosekunde vor G1 953. Bei 39 belegten Plätzen und gleicher Vorgeschichte steigt das gemessene Alter von 1.000 auf 1.001 ms. Die geplante Obergrenze steigt von 36 auf 14.939 Schritte/s, weil die Schätzung verfällt. Die spätere Ankunft verkürzt die Modellzeit um 1,741 s. Daraus folgt kein unmittelbarer Sprung der Motordrehzahl.
@@ -407,6 +413,12 @@ Die [Prüfung der Eingangsgrößen](https://github.com/Nibbels/Repetier-Firmware
 Die [unabhängige Gegenrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/7012dd0ac38ba0d0b0641f7ddd8a814a7459433b/research/task0032-ports/solo_e_crosscheck.md) bestätigt zunächst alle 24 bisherigen Tabelleneinträge. Sie prüft 9.761.364 Mengenkombinationen mit jeweils sechs Restwerten und 10,8 Millionen ECMP-Fenster. Der vollständige Weg durch den X-Schritt benötigt mindestens 986 bzw. 1.040 eigene Takte. Damit steigt die Grenze für 80 mm ohne Zeitanker von 197 auf 200 %. Bei 201 % reicht diese Rechnung nicht mehr.
 
 Mit Zeitanker und Energiegrenze sowie M220 und M221 bis jeweils 100 % liegen die drei Obergrenzen für den offenen Auftrag bei 39, 39 und 25 Schritten. Auf 80 mm mit M221 bis 300 % steigt die letzte Grenze auf 71. Für die erreichte Geschwindigkeit, das tatsächliche Flankenraster und die Druckqualität gelten gesonderte Anforderungen.
+
+### Nachführung der gebuchten Grundmenge
+
+Unter den [Buchungsbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/523b7bd0ab86f6be5d4e7c0597645b575363eafe/research/task0032-ports/solo_e_age.md) liegt die ausgeführte Vorwärtsmenge spätestens 26.251 Takte nach Buchung höchstens einen Schritt hinter der damals gebuchten Grundmenge einschließlich ECMP. Vorhalt darf sie schon überschritten haben. Die Rechnung setzt unter anderem I = 36, höchstens 40 Ticks Restwartezeit, fortgesetzte Vorwärtsanforderung sowie mindestens sieben X-Schritte je Grundbuchung bei ECMP bis 762.600 in Einheiten von 2⁻²³ voraus. Bei voller ECMP genügen mindestens 13 X-Schritte je Grundbuchung.
+
+Fehlen bei der Buchung mindestens zwei Schritte oder passt DIR, ist die [volle Grundmenge](https://github.com/Nibbels/Repetier-Firmware/blob/88ed4644fd3c7f9892d8f2bbb92600fa3ee00f5e/research/task0032-ports/solo_e_age_pulse.md) nach spätestens 32.917 Takten erreicht, also 2,058 ms bei 16 MHz. Ein einzelner Gegenschritt darf bis zum nächsten Bedarf oder zur Entleerung gehalten werden. 6.206 COMPA-Aufrufe je Bild bestätigen die Übergänge einschließlich Rücknahmen vor und nach dem Schreiben von DIR. Die [unabhängige native Zeitrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/7d62449081ca99d9ea865cc41ad71a5a2db10208/research/task0032-ports/solo_e_age_native.md) reproduziert alle sieben IRQ-Berichte, 107.545 Vordergrundzustände sowie die Buchungs- und Dienstzeiten für #1433. Die Fristen gelten auf beiden Bildern ab Buchung im Schrittdienst. Sie beschreiben E-Flanken, keine mechanische Förderverzögerung.
 
 ## Beide Bauwege im Druck
 
