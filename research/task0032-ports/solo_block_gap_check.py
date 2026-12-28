@@ -10,9 +10,9 @@ from solo_block_gap import GAPS
 PIN='c61da86293bac18e6f5148dc08cb6d26c3f4752f872fd137476a595394ffb9d3'
 
 
-def window(d):
+def window(d,*,shift=None):
     ms=d['ms']
-    assert d['split']<d['start']==d['prefix'][0][1]+40000+16000*ms
+    assert d['split']<d['start']==d['prefix'][0][1]+40000+16000*ms+(shift or 0)
     assert [r[0] for r in d['prefix']]==list(range(175,181))
     packets=serial.commands(5880)[0]
     wire=[]
@@ -35,8 +35,14 @@ def window(d):
         assert observed[3:5]==[4,0]
         warm=[(a,b) for t,a,b,_ in d['depths'] if t>observed[0]][:4]
         assert warm==[(0,1),(1,2),(2,3),(3,4)]
-    else:
+    elif shift is None:
         assert observed[3]==observed[4]
+    else:
+        # A slot can retire between the queuedEntries snapshot and the
+        # call. Require a matching retirement within the current command.
+        chosen,at_call=observed[3:5]
+        pending=[(a,b) for t,a,b,_ in d['depths'] if d['commands'][2]<t<observed[0]]
+        assert chosen==at_call or (chosen==at_call+1 and (chosen,at_call) in pending)
     # The attached records begin just after X 4876. Both images start
     # this part with the same signed balance, base count and lead.
     payments={t+4:s for t,s,high,_ in d['edges'] if high}
