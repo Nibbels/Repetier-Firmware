@@ -11,6 +11,7 @@ from operator import or_
 import solo_auto_cost as cost
 import solo_auto_paths as paths
 import solo_auto_reentry as reentry
+import solo_tx_fg_terminal as terminal
 
 chain, clock, dms = cost.chain, cost.clock, cost.dms
 # Successful RX choices must precede 2560 - 82. In [1,2531], the top
@@ -44,9 +45,9 @@ def covered(bad,a,t):
 
 
 @cache
-def profiles(row, active, returns, pending, gap, kind):
+def profiles(row, active, returns, pending, gap, kind, limit=None):
     """Preserve the first Timer1 entry index. Earlier profiles can matter."""
-    walk = chain.walks
+    walk = chain.walks if limit is None else partial(terminal.limited,limit=limit)
     if kind == 'wait':
         walk = partial(reentry.profiles, walk)
     elif kind:
@@ -59,7 +60,7 @@ def profiles(row, active, returns, pending, gap, kind):
     return tuple(sorted(for_sort))
 
 
-def timelines(case, key, split):
+def timelines(case, key, split, limit=None):
     _,tx,first,pairs,table,adjusted,short,fresh,rows,prices,costs,inside,gap,pending = case
     pc,p = key
     empty = pc in dms.NULL
@@ -67,7 +68,7 @@ def timelines(case, key, split):
     active, returns = (short,{}) if empty else fresh
     kind = cost.transition(pc,p)
     for row in paths.profiles_for(split,p,cap):
-        histories = profiles(row,tuple(active),tuple(returns.items()),tuple(pending),gap,kind)
+        histories = profiles(row,tuple(active),tuple(returns.items()),tuple(pending),gap,kind,limit)
         for j,t in costs[pc].items():
             prefix = tuple(min(x,y,t-5) for x,y in
                            zip(rows[pc][:j],inside.get(pc,rows[pc])[:j],strict=True))
@@ -151,14 +152,14 @@ def dominates(left,right):
                for (a,t),bits in right.items())
 
 
-def rectangles(case,key,split,*,verify=False):
+def rectangles(case,key,split,*,verify=False,limit=None):
     name,tx,first,pairs = case[:4]
     result = {}
     for region,b in zip(cost.geometry(),case[9],strict=True):
         mask = region & pairs[key]
         if not mask:
             continue
-        for times,when in timelines(case,key,split):
+        for times,when in timelines(case,key,split,limit):
             data = failures(times,when,b,tx,first,mask)
             if verify:
                 brute = independent(times,when,b,tx,first,mask)
@@ -168,12 +169,12 @@ def rectangles(case,key,split,*,verify=False):
     return result
 
 
-def summarize(case, split, *, verify=False):
+def summarize(case, split, *, verify=False, evaluate=rectangles):
     pairs = case[3]
     bound = {}
     masks = {}
     for key in sorted(pairs):
-        data = rectangles(case,key,split,verify=verify)
+        data = evaluate(case,key,split,verify=verify)
         bits = reduce(or_,data.values(),0)
         assert not bits & ~pairs[key]
         if bits:
@@ -181,7 +182,7 @@ def summarize(case, split, *, verify=False):
             bound[key] = corners(data)
     aggregate = corners(z for curve in bound.values() for z in curve)
     summary = []
-    for a in (1,900,1200,1314,1339,1387,1388,1397,1398,1450,2531):
+    for a in (1,900,1200,1297,1304,1307,1313,1314,1339,1380,1381,1387,1388,1390,1391,1397,1398,1450,2531):
         if a<case[2]:
             continue
         need = [max((t+1 for x,t in bad if x>=a),default=1) for bad in bound.values()]

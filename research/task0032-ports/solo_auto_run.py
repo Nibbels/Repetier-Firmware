@@ -9,6 +9,7 @@ import solo_auto_build as builds
 import solo_auto_cache as cache
 import solo_auto_cost as cost
 import solo_auto_frontier as frontier
+import solo_auto_heat as heat
 import solo_auto_uart as uart
 import solo_auto_transfer as date_transfer
 import solo_auto_zlimit as zlimit
@@ -29,13 +30,16 @@ def process(args):
     regular,conditional,stage = record
     z15 = z_clocks(conditional)
     def analyze(case):
-        masks,report = frontier.summarize(case,split,verify=verify)
-        assert masks==case[3]
-        return dict(open=uart.counts(masks),timerBounds=report,
+        masks,report = frontier.summarize(case,split,verify=verify,evaluate=heat.rectangles)
+        assert all(bits and not bits & ~case[3][k] for k,bits in masks.items())
+        return audit.replace(case,masks),dict(open=uart.counts(masks),timerBounds=report,
                     foregroundSites=len({p for pc,p in masks}),
                     timerSites=len({pc for pc,p in masks}))
-    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,regular=analyze(regular),
-                  conditionalZ15=analyze(z15))
+    regular,normal = analyze(regular)
+    z15,special = analyze(z15)
+    assert all(not bits & ~regular[3][k] for k,bits in z15[3].items())
+    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,
+                  regular=normal,conditionalZ15=special)
     if regular[2]==1:
         # Keep the original conditional exit model as the sensitivity
         # reference. The stronger WAIT coupling is for the verified cap.
@@ -48,7 +52,7 @@ def process(args):
 def check(rows):
     assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
     expected = {('broad',84):(374,368), ('broad',74):(346,340),
-                ('recent',84):(289,283), ('recent',74):(267,261)}
+                ('recent',84):(288,282), ('recent',74):(267,259)}
     for row in rows:
         mode,tx,first = row['model']
         normal = row['regular']
@@ -56,7 +60,8 @@ def check(rows):
             assert (normal['open'][0],row['conditionalZ15']['open'][0])==expected[mode,tx]
             if mode=='recent':
                 bound = 1314+tx
-                assert normal['timerBounds']['allSufficient']==((bound,bound),)
+                assert (bound,bound) in normal['timerBounds']['allSufficient']
+                assert (1230+tx,2330+tx) in normal['timerBounds']['allSufficient']
         for group in (normal,row['conditionalZ15']):
             bounds = group['timerBounds']
             assert all(x+y+z==group['open'][0] for a,x,y,z,t in bounds['rows'])
@@ -81,7 +86,10 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
         elif not transfer['reusable']:
             raise ValueError('cannot reuse RX input: '+transfer['classification'])
     calibration = zlimit.run(archive,m205) if verify or m205 else None
-    cases,split,binding,hit = cache.prepare(root,observer,archive,directory,refresh=refresh)
+    assert builds.fingerprint(heat.PROOF)=='c0141993982d3a55f268e7da47bf4fd89f23c329e9ae2d07645eaf37e177ff6e'
+    with heat.observe() as seen:
+        cases,split,binding,hit = cache.prepare(root,observer,archive,directory,refresh=refresh)
+    assert seen == (set() if hit else {(tag,*k) for tag in heat.PROOF for k in cache.CASES})
     records,hit2 = audit.prepare(cases,binding,root,archive,directory,refresh=refresh)
     print('RX_CACHE', 'base',hit, 'linked',hit2,flush=True)
     # Dispatch heavy (first=1) models before the small comparative runs.
@@ -97,7 +105,7 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     if candidate is not None:
         assert builds.inspect(candidate).info==transfer['candidate']
     scripts = {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
-               for p in (__file__,frontier.__file__,audit.__file__,date_transfer.__file__,
+               for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
                          date_transfer.stamp.__file__,zlimit.__file__)}
     return dict(schema=1,base=binding,linked=audit.key(binding),scripts=scripts,
                 transfer=transfer,calibration=calibration,models=rows,independentChecks=verify,
