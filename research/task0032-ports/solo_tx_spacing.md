@@ -74,3 +74,18 @@ Für die 10.196 Phasen ab 1.532 Takten genügt bei belegter Queue und unter den 
 Für die letzten drei Werte genügen bereits die globalen Maxima. Der Prüfer testet die gesamte obere Reihe gegen alle 56 TX-Stellen mit möglicher Rückkehr. Kleinere Vordergrundkosten können nur weniger Eintritte zulassen oder deren Gesamtkosten senken. Für die anderen 2.605 Stellen ist die Rückkehr im Fenster ausgeschlossen.
 
 **84.196 von 84.515 Vordergrundadressen** halten die Reihe ein. Für alle übrigen 319 ist bei 0xec26 tatsächlich mindestens eine der 10.196 Phasen in der Einzelrechnung offen. Somit betreffen die 1.626 offenen Paare genau diese 319 Vordergrundadressen und 16 TX-Stellen. Die vier Gegenproben betreffen die gemeinsame Schranke, nicht zwingend einzelne physisch ausführbare Wege. Mögliche E-Neufreigaben im Vordergrund bleiben separat zu zählen.
+
+## Vordergrund bei der Kraftmessung
+
+[solo_tx_sites.py](solo_tx_sites.py) ordnet die 1.626 und 830 Paare nach der Rückkehradresse im Hauptprogramm. Die Argumente entsprechen dem obigen Prüfer. Die Auswertung berechnet die Zeit für jede der übrigen 319 Adressen getrennt an allen 56 TX-Stellen neu. Sie verwendet den Bereich von `Commands::serviceStrainGauge()` aus der Symboltabelle des verknüpften X44 und verwirft keine Adresse aufgrund eines Funktionsnamens.
+
+31 dieser Adressen liegen in der Kraftmessung. Auf sie entfallen 197 offene Paare für die 10.196 Phasen, davon 98 auch für die 6.200 Phasen ohne B und Überlauf im Fenster. Die Ausgabe nennt je Adresse beide Anzahlen und die ersten vier Vordergrundzeiten. Für die vier größten Posten ergibt sich folgende Zuordnung.
+
+| Vordergrund | Paare bei 10.196 Phasen | Davon auch bei 6.200 | F(1) höchstens |
+|---|---:|---:|---:|
+| 0x93aa | 14 | 12 | 453 |
+| 0x9d1e | 13 | 10 | 244 |
+| 0x91e0 | 12 | 11 | 341 |
+| 0x92aa | 12 | 11 | 352 |
+
+Alle vier Adressen stehen vor der Ausführung eines CLI. Hier ist als Nächstes zu prüfen, welche Zweige der SenseOffset-Verarbeitung bei gleichzeitiger Queue-Fahrt überhaupt zusammen erreichbar sind. Der Name der umgebenden Funktion allein belegt weder einen langen tatsächlichen Ausführungspfad noch ein Problem des Sensors.
