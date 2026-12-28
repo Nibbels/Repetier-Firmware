@@ -1,0 +1,45 @@
+"""Refuse incomplete gate output, swapped archives and unconstrained pair results."""
+from copy import deepcopy
+from unittest import TestCase, main
+
+import solo_auto_verify as v
+
+
+class Checks(TestCase):
+    def setUp(self):
+        self.pair = ('a','b')
+        gate = dict(sharedChecks={k:True for k in range(4)},
+                    boardChecks={b:{k:True for k in range(11)} for b in v.BOARDS},
+                    releaseProof=True,physicalAcceptance=False,negativeMutationCases=417)
+        self.p0 = dict(merge='test',archiveSha256='a',releaseProof=True,
+                       archiveFailures=[],p0SoftwareGate=gate)
+        self.native = dict(testedMerge='test',arduinoSha256='a',nativeSha256='b',
+                           boards={b:dict(allDifferencesResolved=True,changedBytes=5) for b in v.BOARDS},
+                           negativeChecks=list(range(6)))
+
+    def test_p0(self):
+        self.assertEqual(v.check_p0(self.p0,'test','a')['passed'],48)
+        for key,bad in (('archiveFailures',['bad']),('releaseProof',False),('merge','old')):
+            with self.assertRaises(AssertionError):
+                v.check_p0(self.p0|{key:bad},'test','a')
+        for key,bad in (('physicalAcceptance',True),('negativeMutationCases',416),
+                        ('boardChecks',{}),('sharedChecks',{k:True for k in range(3)})):
+            updated = deepcopy(self.p0)
+            updated['p0SoftwareGate'][key]=bad
+            with self.assertRaises(AssertionError):
+                v.check_p0(updated,'test','a')
+        self.p0['p0SoftwareGate']['boardChecks']['RF2000-X44'][0]=False
+        with self.assertRaises(AssertionError):
+            v.check_p0(self.p0,'test','a')
+
+    def test_native(self):
+        self.assertEqual(v.check_native(self.native,'test',self.pair)['negative'],6)
+        with self.assertRaises(AssertionError):
+            v.check_native(self.native,'test',self.pair[::-1])
+        self.native['boards']['RF2000-X44']['allDifferencesResolved']=False
+        with self.assertRaises(AssertionError):
+            v.check_native(self.native,'test',self.pair)
+
+
+if __name__=='__main__':
+    main()

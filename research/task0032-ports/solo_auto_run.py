@@ -15,6 +15,7 @@ import solo_auto_uart_pause as pause
 import solo_auto_wait as wait
 import solo_auto_sample as sample
 import solo_auto_uart_drain as drain
+import solo_auto_uart_clock as reset
 import solo_auto_transfer as date_transfer
 import solo_auto_zlimit as zlimit
 
@@ -29,7 +30,7 @@ def z_clocks(case):
     return (*case[:10],model,*case[11:])
 
 
-def next_cases(record,published,bound,proof,verify):
+def next_cases(record,published,bound,proof,clock,verify):
     def refine(case,z15):
         resumed = pause.refine(published,case)
         after = bound.refine(audit.replace(case,resumed),z15=z15)
@@ -42,8 +43,16 @@ def next_cases(record,published,bound,proof,verify):
             other = drain.refine(proof,case)
             again = pause.refine(published,audit.replace(case,other))
             assert settled==bound.refine(audit.replace(case,again),z15=z15)
-        steps = [uart.counts(x) for x in (case[3],resumed,after,settled)]
-        return sample.restrict(audit.replace(case,settled)),steps
+        final = reset.refine(clock,audit.replace(case,settled))
+        assert all(bits and not bits & ~case[3][k] for k,bits in final.items())
+        if verify:
+            other = reset.refine(clock,case)
+            again = drain.refine(proof,audit.replace(case,other))
+            resumed_last = pause.refine(published,audit.replace(case,again))
+            assert final==bound.refine(audit.replace(case,resumed_last),z15=z15)
+        steps = {k:uart.counts(x) for k,x in (
+            ('reentry',case[3]),('pause',resumed),('wait',after),('drain',settled),('resetClock',final))}
+        return sample.restrict(audit.replace(case,final)),steps
     normal,s1 = refine(record[0],False)
     special,s2 = refine(record[1],True)
     return (normal,special,record[2],dict(regular=s1,conditionalZ15=s2))
@@ -62,7 +71,7 @@ def process(args):
     regular,normal = analyze(regular)
     z15,special = analyze(z15)
     assert all(not bits & ~regular[3][k] for k,bits in z15[3].items())
-    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,afterReentryPauseWaitDrain=counts,
+    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,intermediate=counts,
                   regular=normal,conditionalZ15=special)
     if regular[2]==1:
         # Keep the original conditional exit model as the sensitivity
@@ -75,8 +84,8 @@ def process(args):
 
 def check(rows):
     assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
-    expected = {('broad',84):(358,352), ('broad',74):(334,334),
-                ('recent',84):(272,266), ('recent',74):(255,253)}
+    expected = {('broad',84):(357,351), ('broad',74):(333,333),
+                ('recent',84):(271,265), ('recent',74):(254,252)}
     for row in rows:
         mode,tx,first = row['model']
         normal = row['regular']
@@ -96,7 +105,7 @@ def fingerprints():
     return {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
                for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
                          date_transfer.stamp.__file__,zlimit.__file__,pause.__file__,wait.__file__,
-                         sample.__file__,sample.thermal.__file__,drain.__file__)}
+                         sample.__file__,sample.thermal.__file__,drain.__file__,reset.__file__)}
 
 
 def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,candidate=None,m205=None):
@@ -129,7 +138,8 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     published = pause.prepare(archive)
     bound = wait.prepare(root,archive)
     proof = drain.prepare(archive,root)
-    records = {k:next_cases(v,published,bound,proof,verify) for k,v in records.items()}
+    clock = reset.prepare(archive)
+    records = {k:next_cases(v,published,bound,proof,clock,verify) for k,v in records.items()}
     # Dispatch heavy (first=1) models before the small comparative runs.
     tasks = [(records[k],split,verify) for k in sorted(records,key=lambda k:(k[2],k))]
     if jobs==1:
@@ -143,7 +153,7 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     if candidate is not None:
         assert builds.inspect(candidate).info==transfer['candidate']
     assert scripts==fingerprints()
-    return dict(schema=1,base=binding,linked=audit.key(binding),scripts=scripts,
+    return dict(schema=2,base=binding,linked=audit.key(binding),scripts=scripts,
                 transfer=transfer,calibration=calibration,models=rows,independentChecks=verify,
                 runHistory=False,releaseProof=False)
 
