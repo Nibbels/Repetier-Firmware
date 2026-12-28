@@ -2,6 +2,7 @@
 from collections import defaultdict
 from pathlib import Path
 import sys
+from typing import NamedTuple
 import networkx as nx
 import solo_guard_axes as axes
 
@@ -26,10 +27,27 @@ def predecessors(ins,irq):
     return pred
 
 
-def initial(folder):
+class WakeLayout(NamedTuple):
+    """Linked group starts. Check every internal offset and branch on the supplied image."""
+    data: int
+    reset: int
+    mask_e: int
+    publish: int
+    check_stop: int
+    check_run: int
+    wake: int
+    ready: int
+    irq_count: int
+
+
+FOUR = WakeLayout(0x3c65e, 0x6786, 0xce42, 0x131cc, 0x394f0, 0x1a9f4, 0x36836, 0x36c44, 8710)
+
+
+def initial(folder, layout=FOUR):
     # The homed byte is in .data. Bind it to the verified flash image,
     # including the data load address in the linked startup sequence.
-    address=0x3c65e+HOME-0x200
+    assert 0<=layout.data<0x40000
+    address=layout.data+HOME-0x200
     base=0
     values=[]
     for line in (folder/'RF2000-X44/build/Repetier.ino.hex').read_text().splitlines():
@@ -46,9 +64,10 @@ def initial(folder):
     assert values==[0]
 
 
-def owners(h,ins,irq):
+def owners(h,ins,irq,layout=FOUR):
     """Induction on direct stores. H => R => W, for the Z bit only."""
     pred=predecessors(ins,irq)
+    pub,wake,ready=layout.publish,layout.wake,layout.ready
     def op(p):
         return axes.operation(ins,p)
     def target(p):
@@ -62,33 +81,33 @@ def owners(h,ins,irq):
     for p in ins:
         if ins[p][1]=='sts':
             writes[int(op(p)[1].split(',')[0],0)].add(p)
-    assert writes[HOME]=={0x1324c,0x200fc}
-    assert writes[READY]=={0x678a,0xce42,0x22720,0x227ee,0x22906,0x368ee}
-    assert writes[AWAKE]=={0x6786,0xce4c,0x2272a,0x227f8,0x22910,0x368a6}
+    assert writes[HOME]=={pub+0x80,0x200fc}
+    assert writes[READY]=={layout.reset+0x4,layout.mask_e,0x22720,0x227ee,0x22906,wake+0xb8}
+    assert writes[AWAKE]=={layout.reset,layout.mask_e+0xa,0x2272a,0x227f8,0x22910,wake+0x70}
 
     # Boot with unreferenced Z. The only foreground publication of H
     # requires R=1 and runs under CLI. The alternative skips the store.
     assert op(0x5094)==('eor','r1, r1') and target(0)==0x5094
     for p,r,value in ((0x50be,18,0x17),(0x50c0,26,0xa8),(0x50c2,27,4),
                       (0x50ce,17,4),(0x50d0,26,0),(0x50d2,27,2),
-                      (0x50d4,30,0x5e),(0x50d6,31,0xc6),(0x50d8,16,3)):
+                      (0x50d4,30,layout.data&255),(0x50d6,31,layout.data>>8&255),(0x50d8,16,layout.data>>16)):
         assert op(p)==('ldi',f'r{r}, 0x{value:02x}')
     assert 0x4a8<=AWAKE<READY<0x17d5 and 0x200<=HOME<0x4a8
     assert [op(p)for p in (0x50c6,0x50c8,0x50ca,0x50da,0x50de,0x50e0,0x50e2,0x50e4)]==[
         ('st','x+, r1'),('cpi','r26, 0xd5'),('cpc','r27, r18'),('out','0x3b, r16'),
         ('elpm','r0, z+'),('st','x+, r0'),('cpi','r26, 0xa8'),('cpc','r27, r17')]
     assert target(0x50cc)==0x50c6 and target(0x50e6)==0x50de
-    assert op(0x6786)==('sts','0x0672, r1') and op(0x678a)==('sts','0x0673, r1')
-    assert op(0x131cc)==('cli','') and op(0x131de)==('lds','r24, 0x0673')
-    assert op(0x131e2)==('sbrs','r24, 2') and target(0x131e4)==0x13284
-    assert op(0x1324a)==('ldi','r25, 0x01') and op(0x1324c)==('sts','0x0487, r25')
-    chain(0x131cc,0x131ce,0x131d2,0x131d6,0x131da,0x131de,0x131e2,0x131e6,
-          *interval(0x131ea,0x1324c))
-    assert {ins[p][1] for p in interval(0x131ea,0x1324c)}<={'cli','sts','in','ldd','ldi'}
-    assert ins[0x131d6][1]=='call' and target(0x131d6)==0x394f0
+    assert op(layout.reset)==('sts','0x0672, r1') and op(layout.reset+0x4)==('sts','0x0673, r1')
+    assert op(pub)==('cli','') and op(pub+0x12)==('lds','r24, 0x0673')
+    assert op(pub+0x16)==('sbrs','r24, 2') and target(pub+0x18)==pub+0xb8
+    assert op(pub+0x7e)==('ldi','r25, 0x01') and op(pub+0x80)==('sts','0x0487, r25')
+    chain(pub,pub+0x2,pub+0x6,pub+0xa,pub+0xe,pub+0x12,pub+0x16,pub+0x1a,
+          *interval(pub+0x1e,pub+0x80))
+    assert {ins[p][1] for p in interval(pub+0x1e,pub+0x80)}<={'cli','sts','in','ldd','ldi'}
+    assert ins[pub+0xa][1]=='call' and target(pub+0xa)==layout.check_stop
 
     # Masked writes for E, X and Y preserve bits 2 of both bytes.
-    for p,mask in ((0xce42,0xe7),(0x22720,0xfe),(0x227ee,0xfd),(0x22906,0xfb)):
+    for p,mask in ((layout.mask_e,0xe7),(0x22720,0xfe),(0x227ee,0xfd),(0x22906,0xfb)):
         for pc,addr in ((p,READY),(p+10,AWAKE)):
             chain(pc-6,pc-2,pc)
             assert op(pc-6)==('lds',f'r24, 0x{addr:04x}')
@@ -106,10 +125,10 @@ def owners(h,ins,irq):
     for p,register,dst in ((0x200b8,24,0x200d4),(0x200d4,28,0x200f0),(0x200f0,17,0x20112)):
         assert op(p)==('cpi',f'r{register}, 0xff')
         assert ins[p+2][1]=='breq' and target(p+2)==dst
-    assert op(0x200f4)==('call','0x394f0')
+    assert op(0x200f4)==('call',hex(layout.check_stop))
     assert op(0x200fa)==('cli','') and op(0x200fc)==('sts','0x0487, r1')
-    assert [op(p) for p in (0x228f4,0x228f6)]==[('cli',''),('call','0x1a9f4')]
-    for a,b in ((0x394f0,0x3950a),(0x1a9f4,0x1aa06)):
+    assert [op(p) for p in (0x228f4,0x228f6)]==[('cli',''),('call',hex(layout.check_run))]
+    for a,b in ((layout.check_stop,layout.check_stop+0x1a),(layout.check_run,layout.check_run+0x12)):
         for pc in interval(a,b):
             assert ins[pc][1] in 'lds ldi and subi cpi brcs brcc breq ret'.split()
             if ins[pc][1].startswith('br'):
@@ -119,29 +138,29 @@ def owners(h,ins,irq):
     # No intervening writes to r18 between the load and its use.
     # Both wake transactions start under CLI. millis saves and restores
     # SREG and cannot introduce a nested update.
-    assert op(0x36836)==('cli','') and op(0x23682)==('in','r18, 0x3f')
+    assert op(wake)==('cli','') and op(0x23682)==('in','r18, 0x3f')
     assert op(0x23684)==('cli','') and op(0x23696)==('out','0x3f, r18')
     assert all(op(pc)[0]=='lds' and not op(pc)[1].startswith('r18,')
                for pc in interval(0x23686,0x23692))
-    todo=[0x368a6,0x368ee]
+    todo=[wake+0x70,wake+0xb8]
     covered=set()
     while todo:
         pc=todo.pop()
-        if pc in covered or pc==0x36836:
+        if pc in covered or pc==wake:
             continue
         covered.add(pc)
         code,arg=op(pc)
-        assert pred[pc] and 0x36836<pc<=0x368ee
+        assert pred[pc] and wake<pc<=wake+0xb8
         assert code not in ('sei','out','st','std','icall','eicall','rcall')
         if code=='call':
             assert target(pc)==0x23682
         todo.extend(pred[pc])
-    chain(*interval(0x36898,0x368a6))
-    assert op(0x36898)==('lds','r18, 0x0672') and op(0x368a4)==('or','r18, r28')
-    assert op(0x368a6)==('sts','0x0672, r18')
-    chain(*interval(0x368c0,0x368ee))
-    assert op(0x368c0)==('lds','r18, 0x0672') and op(0x368ee)==('sts','0x0673, r18')
-    for start,stop in ((0x3689c,0x368a2),(0x368c4,0x368ec)):
+    chain(*interval(wake+0x62,wake+0x70))
+    assert op(wake+0x62)==('lds','r18, 0x0672') and op(wake+0x6e)==('or','r18, r28')
+    assert op(wake+0x70)==('sts','0x0672, r18')
+    chain(*interval(wake+0x8a,wake+0xb8))
+    assert op(wake+0x8a)==('lds','r18, 0x0672') and op(wake+0xb8)==('sts','0x0673, r18')
+    for start,stop in ((wake+0x66,wake+0x6c),(wake+0x8e,wake+0xb6)):
         for pc in interval(start,stop):
             code,arg=op(pc)
             assert code in 'mov com and breq lds cp sub sbc cpi cpc brcs'.split()
@@ -170,15 +189,15 @@ def owners(h,ins,irq):
         if code in SKIP:
             todo.append(p+w+ins[p+w][0])
         todo.append(p+w)
-    assert len(seen)==8710 and seen&(writes[HOME]|writes[AWAKE]|writes[READY])=={0x368ee,0x368a6}
+    assert len(seen)==layout.irq_count and seen&(writes[HOME]|writes[AWAKE]|writes[READY])=={wake+0xb8,wake+0x70}
     print('WAKE',len(seen),'H => R => W')
 
     # R=0 forces H=0. All contexts leading to this test are closed.
-    chain(0x36c44,0x36c48,0x36c4a,0x36c7e,0x36c82,0x36c84)
-    assert [op(p)for p in (0x36c44,0x36c48,0x36c7e,0x36c82)]==[
+    chain(ready,ready+0x4,ready+0x6,ready+0x3a,ready+0x3e,ready+0x40)
+    assert [op(p)for p in (ready,ready+0x4,ready+0x3a,ready+0x3e)]==[
         ('lds','r24, 0x0673'),('sbrs','r24, 2'),('lds','r24, 0x0487'),('and','r24, r24')]
-    assert ins[0x36c84][1]=='breq' and target(0x36c84)==0x36c98
-    assert not any(u[-1] for u in h if u[0] in (0x36c44,0x36c48,0x36c4a,0x36c7e,0x36c82,0x36c84))
+    assert ins[ready+0x40][1]=='breq' and target(ready+0x40)==ready+0x54
+    assert not any(u[-1] for u in h if u[0] in (ready,ready+0x4,ready+0x6,ready+0x3a,ready+0x3e,ready+0x40))
 
 
 def cooldown(h,mask,ins,irq):
