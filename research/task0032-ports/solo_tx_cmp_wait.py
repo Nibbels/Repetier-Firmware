@@ -46,7 +46,7 @@ def nested(ins,irq,archive):
     return seen,max(charges.values())
 
 
-def bounds(g,start,ins,irq,slots,archive):
+def bounds(g,start,ins,irq,slots,archive,*,observe=None):
     from pwm_sample_state import edge_cycles
     op = partial(dms.axes.op,ins)
     cycles = partial(edge_cycles,ins,irq['cost'],irq['target'])
@@ -165,9 +165,11 @@ def bounds(g,start,ins,irq,slots,archive):
     pos = hot | {0xeca2:0xeca4,0xecce:0xecd2,0x1fdfe:0x1fe00,0x30ffc:0x31000,0x28432:0x28436}
     neg = hot | {0xeca2:0xeca6,0xecce:0xecd0,0x1fdfe:0x1fe02,0x30ffc:0x30ffe,0x28432:0x28434}
     assert price(hot) == 630 and slots['dispatch'][0xec26][1] == {0:522}
-    cases = (price({0x30fc4:0x30fc6}),price(pos),price(neg | {0x1fe08:0x1fe48}),
-             price(neg | {0x1fe08:0x1fe0a,0x31052:0x3105c,0x28410:0x28412}))
+    homed = neg | {0x1fe08:0x1fe0a,0x31052:0x3105c,0x28410:0x28412}
+    cases = (price({0x30fc4:0x30fc6}),price(pos),price(neg | {0x1fe08:0x1fe48}),price(homed))
     assert cases == (409,624,592,625)
+    if observe is not None:
+        observe(ins,irq,price,pos,homed)
     bound = max(522,*cases)
     print('CMP_WAIT_CLOCKS',elapsed,cases,bound,flush=True)
     return {0xec24:{1:bound+1},0xec26:{0:bound}}
