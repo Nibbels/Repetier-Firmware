@@ -472,6 +472,20 @@ Nach einem Widerruf beider Heizfreigaben entfallen im nächsten COMPB die Vergle
 
 Die breite Rechnung umfasst nun 14 Timer1-Stellen und 112 Vordergrundadressen, die fortgesetzte Fahrt 12 und 96. Breit bleiben 3.176.099 Kombinationen aus Paar und Phase offen, bei fortgesetzter Fahrt 2.486.086. Die verbleibenden Paare sind offene Zeitabschätzungen. Aus ihrer Anzahl ergibt sich keine Fehlerhäufigkeit.
 
+### Extruderzustand bei der TX-Auswahl
+
+Der [Abgleich des E-Zustands](https://github.com/Nibbels/Repetier-Firmware/blob/d9b912318444db3e8ff8ea9009795e0186bd5eab/research/task0032-ports/solo_tx_balance_rx.md) ordnet 407 der 418 Paare und bei fortgesetzter Fahrt 308 der 313 Paare dem Zustand bei der Auswahl des Sendeinterrupts zu. Bis zum ersten COMPA bleiben für diese Rechnung E-Saldo, Restwartezeit und Richtung erhalten, sofern der Dienst überhaupt noch ausgewählt wird. Acht der 112 Vordergrundstellen können vorher den Vorhalt abbauen. Die Tabelle behält dort jeweils alle bisher offenen Phasen bei.
+
+| Annahme für den ersten COMPA | Takte bis einschließlich RETI | Breit offen | Bei Fahrt offen |
+|---|---:|---:|---:|
+| Puls möglich | 233 | 418 | 313 |
+| Ohne Puls, Richtungswahl möglich | 188 | 321 | 222 |
+| Saldo null oder positive Restwartezeit | 164 | 276 | 172 |
+| Regulär, Restwartezeit 1 bis 254 | 158 | 262 | 162 |
+| Regulär, Restwartezeit und Saldo null | 147 | 250 | 150 |
+
+Jede Zeile verwendet TX bis 84 Takte und dieselben 10.196 Phasen. Die letzten beiden Fälle setzen beim ersten COMPA I = 36, keine Sperre, keinen Maschinenfehler und keine abgelaufene Heizfreigabe voraus. Für die [Abschaltung nach Ablauf der Heizfreigabe](https://github.com/Nibbels/Repetier-Firmware/blob/d9b912318444db3e8ff8ea9009795e0186bd5eab/research/task0032-ports/solo_tx_balance.md) bleiben höchstens 164 Takte. Für einen autonomen Folgedienst gelten weiterhin mindestens 2.470 Takte Abstand. Bei unveränderter Programmierung reicht eine Restwartezeit ab 36 dafür aus. Bei 1 bis 35 genügt die Laufzeit des Einzeldienstes allein nicht. Die tatsächliche Verteilung der Zustände bleibt offen.
+
 ### Frühester Extruderdienst und nächster Timer1
 
 Die [aktuelle Fristrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/b729341ab1d9703a7ee058b1fbd253cf89222686/research/task0032-ports/solo_tx_combined.md) deckt bei sofort möglichem COMPA 258 der 313 Paare bei fortgesetzter Fahrt ab, wenn der nächste Timer1 die jeweilige Frist einhält. Die längste liegt bei 1.532 Takten. Ab 1.398 Takten bis zum ersten COMPA genügen bei 291 Paaren die bisherigen Timer1-Bedingungen. Bei den übrigen 22 reichen die einzeln ausgegebenen Fristen bis 1.398. Mit freiem TX-Marker reichen entsprechend 1.388 Takte.
