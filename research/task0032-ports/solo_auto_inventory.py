@@ -14,6 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import solo_auto_memory as mem
 import solo_auto_writes as writes
 import solo_auto_thermal as thermal
+import solo_auto_motion as motion
 
 irq,st = mem.irq,mem.st
 ARCHIVES = {
@@ -71,6 +72,11 @@ def inspect(job):
     n = thermal.controls(*args)
     assert n==20
     add(thermal.verify(*args),n,(106,857))
+    uses,_ = st.collect(code,graph)
+    args = code,graph,objects,interrupts,remaining,uses
+    n = motion.controls(*args)
+    assert n==22
+    add(motion.verify(*args),n,(88,599))
     result = mem.counts(code,remaining)
     stats = [(mem.counts(code,g),n) for g,n in groups]
     assert sum(a for (a,b),n in stats)+result[0]==193
