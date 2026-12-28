@@ -68,7 +68,7 @@ def transitions(ins,contexts,target):
     print('FG_WRAP_BYTE',3*256*4,flush=True)
 
 
-def foreground(ins,labels,contexts,closed,sites,cost,target,cumulative):
+def foreground(ins,labels,contexts,closed,sites,cost,target,cumulative,*,inspect=None):
     from pwm_sample_state import edge_cycles
     op=lambda p:dms.axes.op(ins,p)
     transitions(ins,contexts,target)
@@ -175,6 +175,8 @@ def foreground(ins,labels,contexts,closed,sites,cost,target,cumulative):
     assert (base[0xe438][0],final[0xe438][0])==(691,549)
     assert (base[0x1f414][0],final[0x1f414][0])==(462,395)
     assert all(all(a<=b for a,b in zip(final[p],base[p],strict=True)) for p in START)
+    if inspect:
+        inspect(solve,merge,common,one,failed)
     return final
 
 
