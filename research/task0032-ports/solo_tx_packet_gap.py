@@ -11,8 +11,8 @@ import sys
 from unittest.mock import patch
 
 
-def run(*args):
-    from solo_endpoint_pause import Pause, Stream, solo_route, PINS, validate
+def sender():
+    from solo_endpoint_pause import Pause, Stream
 
     class WaitFor237(Pause):
         def queue(self, earliest):
@@ -29,12 +29,17 @@ def run(*args):
                 for _ in range(5):
                     Stream.queue(self, earliest)
 
+    return WaitFor237
+
+
+def run(*args):
+    from solo_endpoint_pause import solo_route, PINS, validate
     *boot, root, archive, target = args
     assert not target.exists()
     validate(root, archive)
     start = solo_route.start
     with patch.object(start, 'synthetic', partial(start.synthetic, with_bed_pid=True)):
-        solo_route.simulate(*boot, root, 'mesh', target, PINS, 0x3B2EC, partial(WaitFor237, ms=None))
+        solo_route.simulate(*boot, root, 'mesh', target, PINS, 0x3B2EC, partial(sender(), ms=None))
 
 
 def wire_windows(traces):
