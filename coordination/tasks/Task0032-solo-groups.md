@@ -476,6 +476,8 @@ Die breite Rechnung umfasst nun 14 Timer1-Stellen und 112 Vordergrundadressen, d
 
 Die [aktuelle Fristrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/b729341ab1d9703a7ee058b1fbd253cf89222686/research/task0032-ports/solo_tx_combined.md) deckt bei sofort möglichem COMPA 258 der 313 Paare bei fortgesetzter Fahrt ab, wenn der nächste Timer1 die jeweilige Frist einhält. Die längste liegt bei 1.532 Takten. Ab 1.398 Takten bis zum ersten COMPA genügen bei 291 Paaren die bisherigen Timer1-Bedingungen. Bei den übrigen 22 reichen die einzeln ausgegebenen Fristen bis 1.398. Mit freiem TX-Marker reichen entsprechend 1.388 Takte.
 
+Die [Alternative mit früherem COMPA](https://github.com/Nibbels/Repetier-Firmware/blob/7d01116bc01172aeaedf640f0ce05971ecac720b/research/task0032-ports/solo_tx_shared_limit.md) lässt die erste Auswahl ab Takt 1.314 zu. Dann müssen 36 Paare die zusätzlichen Timer1-Fristen einhalten. Bei sechs davon liegt die Frist nach Takt 1.314, spätestens bei 2.414. Sie betreffen die Heizprobe und die beiden Heizwiderrufe. Bei freiem TX-Marker reichen entsprechend 1.304 und 2.404 Takte. Für diese Kombinationen ist keine Pause vor dem zweiten Byte vorausgesetzt. Bei einem Takt unter der kürzesten geprüften COMPA-Grenze bleibt 0xec26 mit 0xe438 offen.
+
 Die [vorherige Prüfung der beiden Zeitgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/5150d509d4867272871a31a6195472e60fe7d1a5/research/task0032-ports/solo_tx_selection.md) erfasste bei fortgesetzter Fahrt 295 der damals 354 verbleibenden Paare auch bei sofort möglichem COMPA, wenn der nächste Timer1 die jeweilige Frist einhält. Die längste lag bei 1.511 Takten ab der TX-Auswahl. Liegt die erste COMPA-Auswahl frühestens bei 1.339 Takten, bleiben nach Anwendung der Timer1-Fristen nur 0xec26 mit 0xe436 und 0xe438 offen.
 
 In dieser vorigen Prüfung brauchten 24 Paare zusätzliche Timer1-Fristen. Die Prüfung umfasst beide Heizkanäle und erlaubt weiterhin Wiederholungen für E und Z. Ob alle realen Verläufe die Zeitbedingungen erfüllen, ist noch offen.
@@ -484,21 +486,21 @@ Im früheren Stand genügten bis zur [ersten COMPA-Auswahl](https://github.com/N
 
 ### Abstand vor dem zweiten Byte
 
-Der [Prüfer für den zweiten autonomen COMPA](https://github.com/Nibbels/Repetier-Firmware/blob/be5686055d2a12632bc13843f5dc9c46ddbac17a/research/task0032-ports/solo_tx_return_gap.md) verwendet die [480 bzw. 354 Paare nach der Stoppprüfung](#gemeinsame-zustände-vor-und-nach-der-rückkehr). Er berücksichtigt, dass der erste COMPA auf bestimmten Wegen erst nach einem Teil des alten Timer1 beginnen kann. Die Obergrenze für diese Arbeit steckt in allen späteren Zeitwerten. Damit lässt sich der mögliche zweite COMPA genauer eingrenzen. Ohne diese Verfeinerung bestätigt der Prüfer die [früheren Grenzen](https://github.com/Nibbels/Repetier-Firmware/blob/da51802e147db0b61fd16f673b6c89fbee951ff3/research/task0032-ports/solo_tx_joint_gap.md) von 2.372 und 1.841 Takten.
+Die [gemeinsame Rechnung für Vordergrund und Timer3](https://github.com/Nibbels/Repetier-Firmware/blob/e9e08aee4b1fc83c9d44f4271ce97c27d425957a/research/task0032-ports/solo_tx_shared_gap.md) übernimmt die Erfolge für die ersten 2.560 Takte und untersucht alle verbliebenen Kombinationen aus Paar und Phase mit einem längeren Zeitfenster. Dabei sinken die [bisherigen Zusatzzeiten](https://github.com/Nibbels/Repetier-Firmware/blob/be5686055d2a12632bc13843f5dc9c46ddbac17a/research/task0032-ports/solo_tx_return_gap.md) von 1.958 auf 1.800 Takte im breiten Fall und von 1.647 auf 1.329 bei fortgesetzter Fahrt. Der erste COMPA darf sofort eintreten.
 
-Die [Rechnung mit zwei autonomen COMPA-Diensten](https://github.com/Nibbels/Repetier-Firmware/blob/a825a41d8887f8ccf128e16b851eb5f6780b9fda/research/task0032-ports/solo_tx_second_byte.md) verlangt die erste Empfangslücke vor Takt 4.096 und innerhalb von sieben Auswahlen. Bei I = 36 muss der volle autonome Abstand auch für den zweiten Dienst gelten. Eine erneute Freigabe und ein verkürzter alter Rest sind ausgeschlossen. Deshalb stehen bei null Zusatzzeit hier 468 und 344 offene Paare. Die Prüfung bis Takt 2.560 hatte damals 480 und 354 offene Paare.
+Die [Rechnung mit zwei autonomen COMPA-Diensten](https://github.com/Nibbels/Repetier-Firmware/blob/a825a41d8887f8ccf128e16b851eb5f6780b9fda/research/task0032-ports/solo_tx_second_byte.md) verlangt die erste Empfangslücke vor Takt 4.096 und innerhalb von sieben Auswahlen. Bei I = 36 muss der volle autonome Abstand auch für den zweiten Dienst gelten. Eine erneute Freigabe und ein verkürzter alter Rest sind ausgeschlossen. Deshalb bleiben ohne Zusatzzeit hier 409 und 306 Paare offen. Die Prüfung bis Takt 2.560 ergibt 418 und 313.
 
-| Zusätzliche Takte vor Byte zwei | Breit | Fortgesetzte Fahrt |
-|---:|---:|---:|
-| 0 | 468 | 344 |
-| 320 | 135 | 64 |
-| 640 | 73 | 29 |
-| 1.280 | 23 | 9 |
-| 1.600 | 7 | 1 |
-| 1.920 | 2 | 0 |
-| Kleinste vollständig bestandene Zusatzzeit im Prüfer | 1.958 | 1.647 |
+| Zusätzliche Takte vor Byte zwei | Breit | Breit mit freiem TX-Marker | Fortgesetzte Fahrt | Fahrt mit freiem Marker |
+|---:|---:|---:|---:|---:|
+| 0 | 409 | 376 | 306 | 279 |
+| 320 | 117 | 103 | 57 | 53 |
+| 640 | 68 | 63 | 27 | 27 |
+| 1.280 | 20 | 10 | 5 | 5 |
+| 1.600 | 2 | 0 | 0 | 0 |
+| 1.920 | 0 | 0 | 0 | 0 |
+| Kleinste vollständig bestandene Zusatzzeit im Prüfer | 1.800 | 1.584 | 1.329 | 1.319 |
 
-Zeit null ist die Auswahl von TX. Das erste Byte endet während dieses Dienstes ohne älteren Rückstand, das zweite frühestens bei 640 plus der jeweiligen Zusatzzeit. Für weitere Byteenden gelten wieder mindestens 640 Takte Abstand. 1.958 und 1.647 Takte entsprechen 122,375 und 102,9375 µs zusätzlich. Bei freiem Marker genügen jeweils zehn Takte weniger. Bei einem Takt unter der jeweiligen Grenze bleibt im breiten Fall 0xe7f6 mit 0xe438 offen, bei fortgesetzter Fahrt 0xec24 mit 0xe438. Der Sender garantiert solche Pausen innerhalb eines Pakets bisher nicht. Die [Bestätigung vor N238](#eine-bestätigung-vor-n238) betrifft den Paketanfang.
+Zeit null ist die Auswahl von TX. Das erste Byte endet während dieses Dienstes ohne älteren Rückstand, das zweite frühestens bei 640 plus der jeweiligen Zusatzzeit. Für weitere Byteenden gelten wieder mindestens 640 Takte Abstand. 1.800 und 1.329 Takte entsprechen 112,5 und 83,0625 µs zusätzlich. Bei einem Takt weniger bleibt im breiten Fall 0xe7f6 mit 0xe438 offen, bei fortgesetzter Fahrt 0xe7a8 mit 0xe438. Der Sender garantiert solche Pausen innerhalb eines Pakets bisher nicht. Die [Bestätigung vor N238](#eine-bestätigung-vor-n238) betrifft den Paketanfang.
 
 ### Weitere Teilfälle
 
