@@ -40,7 +40,7 @@ def endings(paths, reduction):
     return {j: max(5+j, t-reduction) for j,t in paths.items()}
 
 
-def windows(case, key, profiles=None):
+def windows(case, key, profiles=None, *, allow=None):
     """Compile the suffixes once for the entire sweep of one pair."""
     name,tx,first,pairs,table,adjusted,short,fresh,rows,prices,costs,inside,gap,pending = case
     pc,p = key
@@ -52,7 +52,7 @@ def windows(case, key, profiles=None):
         tails(row, tuple(active), tuple(returns.items()), tuple(pending), gap, transition(pc,p)))
     assert suffixes and all(len(row) == 7 for row in suffixes)
     segments = tuple(zip(geometry(), prices, strict=True))
-    allowed = partial(dms.pref.allowed, tx=tx, earliest=first)
+    allowed = partial(dms.pref.allowed, tx=tx, earliest=first) if allow is None else allow
     assert all(not (chain.COMMON & region & ~allowed(tuple(rows[pc]), b))
                for region,b in segments)
     def missed(reduction):
