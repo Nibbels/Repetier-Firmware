@@ -120,10 +120,12 @@ class Audit:
     def refine(self, case, *, z15=False):
         assert self.ready and clock.WAIT <= dms.NULL
         name,tx,first,pairs,table,adjusted,short,fresh,rows,fees,costs,inside,gap,pending = case
-        assert (costs[0xec26],costs[0xec24]) == ({0:625},{1:626})
         charge = 618 if z15 else 625
         bounds = {0xec24:{1:charge+1}, 0xec26:{0:charge}}
         group = {k:b for k,b in pairs.items() if k[0] in bounds}
+        # A compact checkpoint retains costs only for PCs still present.
+        original = {0xec24:{1:626},0xec26:{0:625}}
+        assert all(costs[pc] == original[pc] for pc,p in group)
         with patch.object(chain,'walks',partial(profiles,chain.walks)):
             out = chain.check(group,rows,fees,table | adjusted,short,{},bounds,gap,pending,
                               allowed=partial(dms.pref.allowed,tx=tx,earliest=first),prefixes=inside)

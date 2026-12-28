@@ -63,6 +63,9 @@ class TestReentry(unittest.TestCase):
                 self.assertEqual(call.call_args.args[6],{0xec24:{1:bound+1},0xec26:{0:bound}})
             self.assertEqual(old,{a:7,b:1,c:4})
             self.assertEqual(costs,{0xec24:{1:626},0xec26:{0:625}})
+        compact = (*case[:3], {b:1,c:4}, *case[4:10], {0xec26:{0:625}}, *case[11:])
+        with patch.object(auto.chain,'check', return_value={}):
+            self.assertEqual(audit.refine(compact),{c:4})
 
 
 if __name__ == '__main__':
