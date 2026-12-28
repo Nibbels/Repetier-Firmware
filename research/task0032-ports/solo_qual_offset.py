@@ -245,6 +245,65 @@ def offsets(code, graph, previous):
     return groups
 
 
+def caller_window(code, graph, pc, offset, size):
+    """Check a local buffer at Y+offset at pc. The caller must prove
+    the argument register and any intermediate copies separately.
+    """
+    _, edges, rev, calls = graph
+    # Walk back to the unique Y snapshot. Direct compiler writes
+    # to SP have already been checked by the frame pass.
+    seen, work, heads = set(), [pc], set()
+    while work:
+        p = work.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        assert rev[p] and p not in calls.values()
+        if word(code, p) == 0xb7de:
+            heads.add(p)
+        else:
+            work.extend(rev[p])
+    at, = heads
+    assert word(code, at-2) == 0xb7cd and rev[at] == {at-2}
+    init = word(code, at+2)
+    if init & 0xff30 == 0x9720:
+        budget = (init & 15) | ((init >> 2) & 48)
+        start = at+14
+    elif init & 0xf0f0 == 0x50c0:
+        assert word(code, at+4) == 0x09d1
+        budget = frame.immediate(init)
+        start = at+16
+    else:
+        budget, k, start = 0, at-2, at+2
+        while word(code, k-2) in (0x921f, 0xd000):
+            assert rev[k] == {k-2}
+            k -= 2
+            budget += 1 if word(code, k) == 0x921f else 3
+    if start != at+2:
+        assert word(code, start-2) == 0xbfcd
+        assert all(rev[p] == {p-2} for p in range(at+2, start, 2))
+    assert 0 < offset <= budget-size+1, ('caller', hex(pc), offset, budget, size)
+    # Follow both sides of branches. No temporary Y displacement
+    # may remain on any path to the address calculation.
+    focus = region(graph, start-2, pc)
+    visited, work = set(), [(start, 0)]
+    while work:
+        k, y = work.pop()
+        if k not in focus or (k, y) in visited:
+            continue
+        visited.add((k, y))
+        x = word(code, k)
+        assert x not in (0xbfcd, 0xd000) and x & 0xfe0f not in (0x920f, 0x900f)
+        assert calls.get(k) not in frame.LOOSE_Y and -1024 <= y <= 1024
+        if frame.written(x) & 6:
+            assert x & 0xfe30 == 0x9620
+            n = (x & 15) | ((x >> 2) & 48)
+            y += -n if x & 0x100 else n
+        work.extend((p, y) for p in edges[k])
+    assert {k for k, y in visited} == focus and {y for k, y in visited if k == pc} == {0}
+    return offset, budget, size
+
+
 def arguments(code, graph):
     _, edges, rev, calls = graph
     entries = {
@@ -280,58 +339,7 @@ def arguments(code, graph):
                 assert word(code, pc-6) == 0x01ce and rev[pc-2] == {pc-4} and rev[pc-4] == {pc-6}
                 offset = 65536-frame.immediate(lo)-256*frame.immediate(hi)
             assert rev[pc] == {pc-2}
-            # Walk back to the unique Y snapshot. Direct compiler writes
-            # to SP have already been checked by the frame pass.
-            seen, work, heads = set(), [pc], set()
-            while work:
-                p = work.pop()
-                if p in seen:
-                    continue
-                seen.add(p)
-                assert rev[p] and p not in calls.values()
-                if word(code, p) == 0xb7de:
-                    heads.add(p)
-                else:
-                    work.extend(rev[p])
-            at, = heads
-            assert word(code, at-2) == 0xb7cd and rev[at] == {at-2}
-            init = word(code, at+2)
-            if init & 0xff30 == 0x9720:
-                budget = (init & 15) | ((init >> 2) & 48)
-                start = at+14
-            elif init & 0xf0f0 == 0x50c0:
-                assert word(code, at+4) == 0x09d1
-                budget = frame.immediate(init)
-                start = at+16
-            else:
-                budget, k, start = 0, at-2, at+2
-                while word(code, k-2) in (0x921f, 0xd000):
-                    assert rev[k] == {k-2}
-                    k -= 2
-                    budget += 1 if word(code, k) == 0x921f else 3
-            if start != at+2:
-                assert word(code, start-2) == 0xbfcd
-                assert all(rev[p] == {p-2} for p in range(at+2, start, 2))
-            assert 0 < offset <= budget-size+1, ('caller', hex(pc), offset, budget, size)
-            # Follow both sides of branches. No temporary Y displacement
-            # may remain on any path to the address calculation.
-            focus = region(graph, start-2, pc)
-            visited, work = set(), [(start, 0)]
-            while work:
-                k, y = work.pop()
-                if k not in focus or (k, y) in visited:
-                    continue
-                visited.add((k, y))
-                x = word(code, k)
-                assert x not in (0xbfcd, 0xd000) and x & 0xfe0f not in (0x920f, 0x900f)
-                assert calls.get(k) not in frame.LOOSE_Y and -1024 <= y <= 1024
-                if frame.written(x) & 6:
-                    assert x & 0xfe30 == 0x9620
-                    n = (x & 15) | ((x >> 2) & 48)
-                    y += -n if x & 0x100 else n
-                work.extend((p, y) for p in edges[k])
-            assert {k for k, y in visited} == focus and {y for k, y in visited if k == pc} == {0}
-            passed[pc] = (offset, budget, size)
+            passed[pc] = caller_window(code, graph, pc, offset, size)
     assert len(passed) == 29
     return passed
 

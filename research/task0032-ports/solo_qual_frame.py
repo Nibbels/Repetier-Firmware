@@ -111,7 +111,7 @@ def arguments(code, graph, offsets):
     assert (len(sites), len(pushes)) == (11, 28)
 
 
-def audit(code, graph, *, subset=None):
+def audit(code, graph, *, subset=None, inspect=None):
     _, edges, reverse, calls = graph
     exceptional(code, edges, reverse)
     # Every callee is checked separately, including those reached by
@@ -253,6 +253,9 @@ def audit(code, graph, *, subset=None):
         assert observations['mul'] == {0x3c378}
         assert observations['loose'] == {0x3c38e, 0x3c3a8, 0x3c41e, 0x3c42a, 0x3c44c}
         assert observations['calls'] == calls.keys()
+    if inspect is not None:
+        assert subset is None
+        inspect({k:frozenset(v) for k,v in observations.items()})
     return (peaks, sites), {k: len(v) for k, v in observations.items()}, states
 
 
