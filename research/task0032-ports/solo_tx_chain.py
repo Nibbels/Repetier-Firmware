@@ -67,7 +67,7 @@ def maximal(profiles):
 
 
 def check(pairs, rows, prices, curves, active, returns, endings, gap, pending,
-          *, allowed=grid.allowed, first_zero_gap=None):
+          *, allowed=grid.allowed, first_zero_gap=None, prefixes=None):
     """Only paths through old RETI can change the previous positive result."""
     parts = grid.geometry()
 
@@ -89,7 +89,12 @@ def check(pairs, rows, prices, curves, active, returns, endings, gap, pending,
         for j, t in endings[pc].items():
             # The first j selections cost at most the old prefix, and
             # also at most t minus the five clocks of the final RETI.
-            start = tuple(min(x, t-5) for x in rows[pc][:j])
+            # A path returning after j selections must have made all j
+            # inside the old Timer1. Never use these shorter prefixes for
+            # a path which has already returned to the foreground.
+            inside = rows[pc] if prefixes is None else prefixes.get(pc, rows[pc])
+            start = tuple(min(x, y, t-5) for x, y in zip(rows[pc][:j], inside[:j], strict=True))
+            assert len(start) == j and all(start) and start == tuple(sorted(start))
             for seq in suffix(tuple(curves[p])):
                 times = start + tuple(t+x for x in seq[:7-j])
                 good &= cover(times)
