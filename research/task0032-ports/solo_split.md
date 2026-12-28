@@ -55,3 +55,37 @@ do
     python3 -B "$R/solo_split_check.py" "$OBJDUMP" "$g/$v" "$g/$v-run" "$g/booking.json"
 done
 ```
+
+## Drei statt vier Abfragen am Ende
+
+**Die Variante `compact3` spart 14 Bytes Flash gegenüber `double`. In keiner
+der vier Fahrten ist sie schneller.** Die beiden frühen Öffnungen bleiben.
+Mit drei späten Abfragen erhält die Simulation mittlere X-Geschwindigkeiten
+von 30,221 / 29,390 / 28,732 / 25,658 mm/s. Bei 275 ms bleibt der Abstand
+von 49.246 Takten bei N238. Bei 500 ms läuft die Queue wieder leer.
+Die größte beobachtete erste RX-Latenz beträgt 871 Takte. Das Bild belegt
+248.112 Bytes Flash und 5.594 Bytes statisches SRAM. Die unveränderte
+IRQ-Inventur erfasst 38.333 Timer1-Zustände. Die [vollständige Prüfung
+der TX-Startstellen](solo_split_direct.md) gilt nur für `double`.
+
+Die kürzere Variante bringt die zehn Einträge der ZOffsetScan-Sprungtabelle
+an eine andere Adresse. Die letzte Wortadresse 0x9350 wird in der linearen
+Ausgabe mit dem unmittelbar folgenden Befehl zu einem vermeintlichen STS
+verbunden. Tatsächlich beginnt an der durch den ersten Eintrag bestimmten
+Grenze 0x118d2 die Befehlsfolge zum Laden der beiden Argumente für
+`Commands::waitForMotion`. Der erste [Prüflauf mit 1b16d032](https://github.com/Nibbels/Repetier-Firmware/blob/1b16d0320fe91624862b47eaf07987b5c74c0f00/tools/task0034/recovery-link.py)
+bricht dort ab. Die [Korrektur](https://github.com/Nibbels/Repetier-Firmware/commit/cc2cc05c1254338e354d04c6acbadc1e49d5108d)
+prüft zusätzlich den Einstieg in die Funktion, die kodierte Aufrufadresse,
+die Argumente und den Ergebnistest. Der nächste Befehl bei 0x118d4 bleibt
+einzeln sichtbar. Die beiden bisherigen Bauwege mit je vier Boards liefern
+dieselben Prüfergebnisse wie zuvor. Der erneute Versuch verwendet den
+korrigierten Prüfer ohne Ausnahmen für konkrete Programmadressen.
+
+COMPACT bezeichnet einen sauberen Checkout von cc2cc05c. Die anderen
+Eingaben einschließlich booking.json bleiben wie oben.
+
+```sh
+python3 -B "$R/solo_split_build.py" "$COMPACT" "$CLI" "$g/compact3" compact3
+pypy3 -B "$R/solo_split_run.py" "$FW" "$NEW" "$BOOT" "$OBJDUMP" "$g/compact3" "$g/compact3-run"
+python3 -B "$R/solo_split_check.py" "$OBJDUMP" "$g/compact3" "$g/compact3-run" "$g/booking.json"
+```
