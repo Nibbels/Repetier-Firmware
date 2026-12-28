@@ -6,6 +6,8 @@ images must differ from their own references only at the M115 day digit.
 from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from pathlib import Path
+import json
+import re
 import sys
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -16,6 +18,7 @@ import solo_auto_writes as writes
 import solo_auto_thermal as thermal
 import solo_auto_motion as motion
 import solo_auto_rest as rest
+import solo_auto_finalxz as extra
 import solo_auto_cooldown as cooldown
 
 irq,st = mem.irq,mem.st
@@ -48,6 +51,21 @@ def compare(old,new):
         i = 148+0x1191
         assert first[i-5:i+6]==b'Dec 27 2026'
         assert first[:i]+b'8'+first[i+1:]==last
+
+
+def pending(code,remaining,symbols):
+    """Report source labels for triage only. Never infer object ownership from them."""
+    ranges = [(int(m[1],16),int(m[2],16),m[3]) for m in re.finditer(
+              r'^([0-9a-f]+) ([0-9a-f]+) [tT] (.+)$',symbols,re.M)]
+    groups = {}
+    for p in sorted(remaining):
+        label = tuple(sorted((hex(a),name) for a,n,name in ranges if a<=p<a+n))
+        row = groups.setdefault(label,dict(labels=label,stores=[],loads=[]))
+        row['stores' if irq.word(code,p)&512 else 'loads'].append(hex(p))
+    result = sorted(groups.values(),key=lambda g:(-len(g['stores']),-len(g['loads']),g['labels']))
+    assert len(remaining)==sum(len(g['stores'])+len(g['loads']) for g in result)
+    assert remaining=={int(x,16) for g in result for x in g['stores']+g['loads']}
+    return result
 
 
 def inspect(job):
@@ -89,14 +107,19 @@ def inspect(job):
     n = rest.controls(*args)
     assert n==23
     add(rest.verify(*args),n,(63,330))
+    n = extra.controls(*args)
+    assert n==21
+    add(extra.verify(*args),n,(30,247))
     result = mem.counts(code,remaining)
+    with ZipFile(path) as z:
+        todo = pending(code,remaining,z.read(irq.BOARD+'/symbols.txt').decode())
     stats = [(mem.counts(code,g),n) for g,n in groups]
     assert sum(a for (a,b),n in stats)+result[0]==193
     assert sum(b for (a,b),n in stats)+result[1]==1448
-    return groups,remaining,stats,result,cooldown.verify(code,graph,interrupts)
+    return groups,remaining,stats,result,cooldown.verify(code,graph,interrupts),todo
 
 
-def run(paths,jobs=4):
+def run(paths,jobs=4,*,report=False):
     if not __debug__ or len(paths) not in (2,4):
         raise SystemExit(__doc__)
     base = tuple(sha256(p.read_bytes()).hexdigest() for p in paths[:2])
@@ -114,8 +137,10 @@ def run(paths,jobs=4):
     with ProcessPoolExecutor(max_workers=min(jobs,len(batch))) as pool:
         results = list(pool.map(inspect,batch))
     assert all(r==results[0] for r in results)
-    for (p,rev,pins),(_,left,stats,remaining,wait) in zip(batch,results,strict=True):
+    for (p,rev,pins),(_,left,stats,remaining,wait,todo) in zip(batch,results,strict=True):
         print('X44_XZ',p.name,rev,pins,stats,remaining,flush=True)
+    if report:
+        print('X44_PENDING',json.dumps(todo,separators=(',',':'),sort_keys=True))
     assert wait==(((0,36,40),2470),11)
     print('X44_E_WAIT',len(results),wait,'releaseProof=False')
     print('X44_XZ_MATCH',len(results),'controlsPerImage',sum(n for _,n in stats),
@@ -124,4 +149,5 @@ def run(paths,jobs=4):
 
 
 if __name__=='__main__':
-    run([Path(x).resolve() for x in sys.argv[1:]])
+    report = sys.argv[1:2]==['--pending']
+    run([Path(x).resolve() for x in sys.argv[1+int(report):]],report=report)

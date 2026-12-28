@@ -51,6 +51,17 @@ class Checks(TestCase):
         with self.assertRaises(AssertionError):
             check(old)
 
+    def test_pending_addresses(self):
+        symbols = ('00000000 00000004 T caller\n00000002 00000002 t alias\n'
+                   '00000000 00000010 B ignored\n')
+        rows = v.inventory.pending(bytes.fromhex('809180930092'),{0,2,4},symbols)
+        self.assertEqual(len(rows),3)
+        self.assertEqual(rows[0],dict(labels=(),stores=['0x4'],loads=[]))
+        self.assertEqual(rows[1],dict(labels=(('0x0','caller'),('0x2','alias')),
+                                      stores=['0x2'],loads=[]))
+        self.assertEqual(rows[2],dict(labels=(('0x0','caller'),),stores=[],loads=['0x0']))
+        self.assertEqual(v.inventory.pending(b'',set(),symbols),[])
+
     def test_native(self):
         self.assertEqual(v.check_native(self.native,'test',self.pair)['negative'],6)
         with self.assertRaises(AssertionError):
