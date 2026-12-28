@@ -16,6 +16,7 @@ import solo_auto_wait as wait
 import solo_auto_sample as sample
 import solo_auto_uart_drain as drain
 import solo_auto_uart_clock as reset
+import solo_auto_joint as joint
 import solo_auto_transfer as date_transfer
 import solo_auto_zlimit as zlimit
 
@@ -30,7 +31,7 @@ def z_clocks(case):
     return (*case[:10],model,*case[11:])
 
 
-def next_cases(record,published,bound,proof,clock,verify):
+def next_cases(record,published,bound,proof,clock,paired,verify):
     def refine(case,z15):
         resumed = pause.refine(published,case)
         after = bound.refine(audit.replace(case,resumed),z15=z15)
@@ -50,9 +51,15 @@ def next_cases(record,published,bound,proof,clock,verify):
             again = drain.refine(proof,audit.replace(case,other))
             resumed_last = pause.refine(published,audit.replace(case,again))
             assert final==bound.refine(audit.replace(case,resumed_last),z15=z15)
+        joint_mask = joint.refine(paired,audit.replace(case,final))
+        assert all(bits and not bits & ~final[k] for k,bits in joint_mask.items())
+        if verify:
+            other = joint.refine(paired,case)
+            assert joint_mask=={k:b & other[k] for k,b in final.items() if b & other.get(k,0)}
         steps = {k:uart.counts(x) for k,x in (
-            ('reentry',case[3]),('pause',resumed),('wait',after),('drain',settled),('resetClock',final))}
-        return sample.restrict(audit.replace(case,final)),steps
+            ('reentry',case[3]),('pause',resumed),('wait',after),('drain',settled),('resetClock',final),
+            ('joint',joint_mask))}
+        return sample.restrict(audit.replace(case,joint_mask)),steps
     normal,s1 = refine(record[0],False)
     special,s2 = refine(record[1],True)
     return (normal,special,record[2],dict(regular=s1,conditionalZ15=s2))
@@ -84,8 +91,8 @@ def process(args):
 
 def check(rows):
     assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
-    expected = {('broad',84):(357,351), ('broad',74):(333,333),
-                ('recent',84):(271,265), ('recent',74):(254,252)}
+    expected = {('broad',84):(355,349), ('broad',74):(333,333),
+                ('recent',84):(269,263), ('recent',74):(254,252)}
     for row in rows:
         mode,tx,first = row['model']
         normal = row['regular']
@@ -105,7 +112,7 @@ def fingerprints():
     return {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
                for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
                          date_transfer.stamp.__file__,zlimit.__file__,pause.__file__,wait.__file__,
-                         sample.__file__,sample.thermal.__file__,drain.__file__,reset.__file__)}
+                         sample.__file__,sample.thermal.__file__,drain.__file__,reset.__file__,joint.__file__)}
 
 
 def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,candidate=None,m205=None):
@@ -139,7 +146,8 @@ def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,cand
     bound = wait.prepare(root,archive)
     proof = drain.prepare(archive,root)
     clock = reset.prepare(archive)
-    records = {k:next_cases(v,published,bound,proof,clock,verify) for k,v in records.items()}
+    paired = joint.prepare(root,archive)
+    records = {k:next_cases(v,published,bound,proof,clock,paired,verify) for k,v in records.items()}
     # Dispatch heavy (first=1) models before the small comparative runs.
     tasks = [(records[k],split,verify) for k in sorted(records,key=lambda k:(k[2],k))]
     if jobs==1:
