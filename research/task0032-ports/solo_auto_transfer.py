@@ -28,10 +28,37 @@ PINS = {
     2999: ('89a9f33fd0f6ddb6fd2af646b6d9e241b2c0cdb64abf734c56a715b786f4c53c',
            '0cc14d0c98ac39f9cb485eed60b928e80371f322',
            'e74bfbae541502e0562f11a14876927974263828d35c9e3a3d13558cf95a1e28'),
+    3000: ('a8c159c328c84489b84590159efcedd30d77278b408c08a12cb7cafd3b853f6a',
+           'c48c392c0f0d8cd2fa074e57079126c48d5ed70c',
+           '7d84f532b5f81b5b4bb1f396b27cb8286c45fc3e18bf8c50198af820cfbba917'),
 }
 TEXT, END, DIGIT = 0x1164, 0x1220, 0x1191
 A73 = ('crt','verifiedSwitchTableRanges','foreground','interrupts','foregroundMask',
        'sourceOwnershipFingerprint')
+EEPROM = {0x3bc02:0x9af8,0x3bc14:0x9af8,0x3bc1e:0xba1f,0x3bc26:0x9afa,0x3bc28:0x9af9}
+
+
+def admission(row,pins):
+    """#3000 adds the charged EEPROM inventory to A73. Check it separately."""
+    mask = row['foregroundMask']
+    sites = [int(pc,16) for pc,reg,op in mask['explicitSystemRegisterSites']
+             if reg=='EECR' and op in ('out','sbi','cbi','sts')]
+    require(sorted(sites)==sorted(EEPROM),'EECR writes')
+    if pins!=PINS[3000]:
+        require('eepromAdmission' not in mask,'unexpected admission record')
+        return
+    peak = max(v['localPlusClosedCalleeCycles'] for v in mask['rows'])
+    require(peak==mask['largestClosedLocalCycles']==994 and
+            mask['maxInFlightInstructionCycles']==5 and
+            mask['continuousForegroundHeaterResponseCycles']==peak+5, 'nominal mask')
+    expected = dict(sites=list(map(hex,sorted(sites))),extraPerVisit=4,
+                    largestClosedLocalCycles=peak,maxInFlightInstructionCycles=6,
+                    continuousForegroundHeaterResponseCycles=peak+6)
+    lease = row['checkedLeaseResponse']
+    require(lease['eeprom']==expected and lease['releaseProof'] is False and
+            builds.fingerprint(lease)=='f64fcb03c696c498452325b8c8241f36d5c2cf92310379390ce248c27d39dd44',
+            'checked lease response')
+    require(mask.pop('eepromAdmission')==expected,'charged EEPROM mask')
 
 
 def combined(ihex, binary, flash):
@@ -90,6 +117,7 @@ def project(documents, pins, hashes):
     a73 = docs['a73']
     require(a73['merge']==revision and a73['archiveSha256']==temporary and
             not a73['archiveFailures'] and a73['boards']['hashes']==hashes, 'A73 identity')
+    admission(a73['boards'],pins)
     # The A73 inputs below corroborate the CFG. No P0 decision or
     # reviewedImageOwnership record is imported into a different build.
     docs['a73'] = {key:a73['boards'][key] for key in A73}
@@ -200,6 +228,7 @@ def graphs(build):
     payload(code)
     tables,edges,reverse,calls = fg.graph(code)
     require(len(edges)==89940 and len(calls)==4678 and len(tables)==13,'foreground graph')
+    require(all(p in edges and irq.word(code,p)==x for p,x in EEPROM.items()),'EECR instructions')
     require(reverse[0xc84e]=={0xc84c} and reverse[0xc850]=={0xc84e} and
             calls[0xc850]==0x815e and calls[0x815e]==0x6dc0 and calls[0x6dd0]==0x2a05a,
             'M115 call chain')
@@ -267,6 +296,19 @@ def controls(a,b,docs,hashes,pins,identity,reverse):
         trial[name]['boards'][key] += 1
         require(project(trial,pins,hashes)!=identity,'timing mutation')
         count += 1
+    if pins==PINS[3000]:
+        for field in ('sites','extraPerVisit','lease'):
+            trial = deepcopy(docs)
+            row = trial['a73']['boards']
+            mask = row['foregroundMask']['eepromAdmission']
+            if field=='sites':
+                mask['sites'].pop()
+            elif field=='lease':
+                row['checkedLeaseResponse']['eeprom']['maxInFlightInstructionCycles'] -= 1
+            else:
+                mask[field] = 0
+            reject(project,trial,pins,hashes)
+            count += 1
     return count
 
 

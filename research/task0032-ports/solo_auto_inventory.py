@@ -18,6 +18,9 @@ import solo_auto_motion as motion
 
 irq,st = mem.irq,mem.st
 ARCHIVES = {
+    ('a8c159c328c84489b84590159efcedd30d77278b408c08a12cb7cafd3b853f6a',
+     '3cdde602ca19e80e4f0a0ffdcacb7f1bbff32007813cf000102b2a58f042adbc'):
+        'c48c392c0f0d8cd2fa074e57079126c48d5ed70c',
     ('89a9f33fd0f6ddb6fd2af646b6d9e241b2c0cdb64abf734c56a715b786f4c53c',
      'fb67070bf5470024e1b296220677f1f10f22a5baa4600b0bc959ea19644fda1d'):
         '0cc14d0c98ac39f9cb485eed60b928e80371f322',
