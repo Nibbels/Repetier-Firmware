@@ -15,6 +15,7 @@ import solo_qual_report as report
 import solo_qual_storage as storage
 import solo_qual_startup as startup
 import solo_qual_bed as bed
+import solo_qual_raster as raster
 from solo_qual_pointer import frame,irq,word
 
 
@@ -78,6 +79,10 @@ def run(arduino,native):
         writes,reads=take(writes,reads,sites,w,r)
         print('Y_INVENTORY',module.__name__,w,r,'left',len(writes),len(reads),flush=True)
     assert writes=={0x1bc14,0x1bc16} and not reads
+    sites=collect(raster,"verify",paths,codes)
+    writes,reads=take(writes,reads,sites,2,0)
+    assert not writes and not reads
+    print("Y_INVENTORY",raster.__name__,2,0,"left",0,0,flush=True)
     for extra,why in ((sites,'outside or duplicate'),(set(),'direction')):
         try:
             take(writes,reads,extra,0,1)
