@@ -116,10 +116,33 @@ def compare(seen, credits):
     print("TX_SENDER_A", len(seen), len(enabled), actual, "releaseProof=False", flush=True)
 
 
+def controls(d):
+    """Damage one field at a time in the 200 ms trace. The ACK and
+    timer timestamps must be checked against independent observations.
+    """
+    assert d["ms"] == 200
+    ack = d["acknowledgements"][0]
+    state = d["states"][4]
+    rx = d["rows"]["25"][4973]
+    assert rx[-1] < 143725132
+    rejected = wire.audit.reject(lambda: list(windows(d)),
+                                 (ack, 1, ack[1]+1), (state, "at", state["at"]+1),
+                                 (rx, -1, 143725132))
+    visit, = [v for v in d["nested"] if v[0] == 143820661]
+    compare, = [r for r in d["rows"]["21"] if r[0] == 143820661+75]
+    rejected += wire.audit.reject(lambda: list(services(d)),
+                                  (visit, 2, visit[2]+1), (visit, 4, visit[4]+1),
+                                  (compare, 0, compare[0]+1))
+    assert rejected == 6
+    print("TX_SENDER_REJECTED", rejected, flush=True)
+
+
 def check(folder, credits):
     seen, timing = {}, {}
     for ms in (0, 200, 275, 500):
         d = json.loads((folder/f"stop{ms}.json").read_bytes())
+        if ms == 200:
+            controls(d)
         for t, row in windows(d):
             assert seen.setdefault(t, row) == row
         for t, row in services(d):
