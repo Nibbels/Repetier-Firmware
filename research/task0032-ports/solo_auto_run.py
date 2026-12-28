@@ -1,0 +1,134 @@
+"""Offline X44 verification of the first RX gap. See solo_auto.md."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
+from pathlib import Path
+
+import solo_auto_audit as audit
+import solo_auto_build as builds
+import solo_auto_cache as cache
+import solo_auto_cost as cost
+import solo_auto_frontier as frontier
+import solo_auto_uart as uart
+import solo_auto_transfer as date_transfer
+import solo_auto_zlimit as zlimit
+
+
+def z_clocks(case):
+    model = dict(case[10])
+    for pc,t in ((0xec24,619),(0xec26,618)):
+        if pc in model:
+            j, = model[pc]
+            assert model[pc][j]==t+7
+            model[pc] = {j:t}
+    return (*case[:10],model,*case[11:])
+
+
+def process(args):
+    record,split,verify = args
+    regular,conditional,stage = record
+    z15 = z_clocks(conditional)
+    def analyze(case):
+        masks,report = frontier.summarize(case,split,verify=verify)
+        assert masks==case[3]
+        return dict(open=uart.counts(masks),timerBounds=report,
+                    foregroundSites=len({p for pc,p in masks}),
+                    timerSites=len({pc for pc,p in masks}))
+    result = dict(model=list(regular[:3]),uartBeforeReentry=stage,regular=analyze(regular),
+                  conditionalZ15=analyze(z15))
+    if regular[2]==1:
+        # Keep the original conditional exit model as the sensitivity
+        # reference. The stronger WAIT coupling is for the verified cap.
+        sweep = cost.sweep(regular,exact=True,verify=verify)
+        assert sweep['cleared'][0]==0 and sweep['openPhases'][0]==result['regular']['open'][1]
+        result['exitSensitivity']=sweep
+    return result
+
+
+def check(rows):
+    assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
+    expected = {('broad',84):(374,368), ('broad',74):(346,340),
+                ('recent',84):(289,283), ('recent',74):(267,261)}
+    for row in rows:
+        mode,tx,first = row['model']
+        normal = row['regular']
+        if first==1:
+            assert (normal['open'][0],row['conditionalZ15']['open'][0])==expected[mode,tx]
+            if mode=='recent':
+                bound = 1314+tx
+                assert normal['timerBounds']['allSufficient']==((bound,bound),)
+        for group in (normal,row['conditionalZ15']):
+            bounds = group['timerBounds']
+            assert all(x+y+z==group['open'][0] for a,x,y,z,t in bounds['rows'])
+            assert len(bounds['byPair'])==group['open'][0]
+
+
+def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,candidate=None,m205=None):
+    if not __debug__:
+        raise RuntimeError('enabled assertions required')
+    if not 1<=jobs<=12:
+        raise ValueError('jobs must be in [1,12]')
+    transfer = None
+    if candidate is not None:
+        transfer = builds.compare(archive,candidate)
+        if transfer['classification']=='firmware-date':
+            review = date_transfer.review(archive,candidate)
+            if not review['staticRx']:
+                raise ValueError('date transfer refused: '+review['reason'])
+            assert review['candidateArchive']==transfer['candidate']['archiveSha256']
+            assert review['referenceArchive']==transfer['reference']['archiveSha256']
+            transfer['staticOnly'] = review
+        elif not transfer['reusable']:
+            raise ValueError('cannot reuse RX input: '+transfer['classification'])
+    calibration = zlimit.run(archive,m205) if verify or m205 else None
+    cases,split,binding,hit = cache.prepare(root,observer,archive,directory,refresh=refresh)
+    records,hit2 = audit.prepare(cases,binding,root,archive,directory,refresh=refresh)
+    print('RX_CACHE', 'base',hit, 'linked',hit2,flush=True)
+    # Dispatch heavy (first=1) models before the small comparative runs.
+    tasks = [(records[k],split,verify) for k in sorted(records,key=lambda k:(k[2],k))]
+    if jobs==1:
+        rows = list(map(process,tasks))
+    else:
+        with ProcessPoolExecutor(jobs) as pool:
+            rows = list(pool.map(process,tasks))
+    rows.sort(key=lambda x:x['model'])
+    check(rows)
+    assert cache.inputs(root,observer,archive)==binding
+    if candidate is not None:
+        assert builds.inspect(candidate).info==transfer['candidate']
+    scripts = {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
+               for p in (__file__,frontier.__file__,audit.__file__,date_transfer.__file__,
+                         date_transfer.stamp.__file__,zlimit.__file__)}
+    return dict(schema=1,base=binding,linked=audit.key(binding),scripts=scripts,
+                transfer=transfer,calibration=calibration,models=rows,independentChecks=verify,
+                runHistory=False,releaseProof=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('root','observer','archive','directory'):
+        parser.add_argument(name,type=Path)
+    parser.add_argument('--candidate',type=Path)
+    parser.add_argument('--m205',type=Path,help='one raw M205 response, offline only')
+    parser.add_argument('--jobs',type=int,default=4)
+    parser.add_argument('--report',type=Path,required=True)
+    parser.add_argument('--refresh',action='store_true',help='rebuild both local checkpoints')
+    parser.add_argument('--verify',action='store_true',help='also run independent order and cost checks')
+    args = parser.parse_args()
+    report = args.report.resolve()
+    if args.m205 and report==args.m205.resolve():
+        parser.error('report path must differ from M205 input')
+    if report.suffix!='.json':
+        parser.error('expected a local .json output path')
+    result = run(*(p.resolve() for p in (args.root,args.observer,args.archive,args.directory)),
+                 jobs=args.jobs,verify=args.verify,refresh=args.refresh,
+                 m205=args.m205,candidate=args.candidate.resolve() if args.candidate else None)
+    for row in result['models']:
+        print('RX_OPEN',*row['model'],row['regular']['open'],'ifZ15',row['conditionalZ15']['open'])
+    raw = cache.encode(result)+b'\n'
+    cache.atomic(report,raw)
+    print('RX_REPORT',sha256(raw).hexdigest(),'releaseProof=False')
+
+
+if __name__ == '__main__':
+    main()
