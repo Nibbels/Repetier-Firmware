@@ -59,9 +59,9 @@ tatsächlicher Byteverlust sind damit nicht belegt.
 Die [Prüfung des aktiven Auftrags](solo_split_slot.md) schließt inzwischen
 genau diese Folge an 0xdeea und die entsprechende Folge an 0xdeec aus.
 Mit einer ungesperrten Bewegung ohne Z-Warten und COMPB bis 604 Takte
-bestehen beide Stellen in allen 16.384 Phasen. Für die laufende
-Direktfahrt an 0xda94 bleibt in dieser Rechnung eine getrennte
-Gegenprobe mit 1.301 Takten.
+bestehen beide Stellen in allen 16.384 Phasen. Auch die getrennte
+Gegenprobe mit 1.301 Takten an 0xda94 entfällt durch die
+[Prüfung der beiden früheren Richtungstests](solo_split_origin.md).
 
 ## Wann der autonome COMPA-Abstand genügt
 

@@ -28,6 +28,9 @@ Entscheidungen bei 0xdbd8 und 0xdbec im Modell noch 877 eigene Takte.
 Mit COMPA und allein dem COMPB-Einstieg ergäbe sich als erste
 Leseschranke `84 + 234 + 73 + 877 + 33 = 1.301`. Das ist eine
 Gegenprobe der Abschätzung, kein beobachteter Byteverlust.
+Die [verfeinerte Prüfung des Richtungseigentümers](solo_split_origin.md)
+schließt diese Kombination inzwischen aus. Für den vollständigen
+COMPB-Dienst gelten dort eigene Grenzen.
 
 ## Welche Phasen ausreichen
 
