@@ -66,6 +66,36 @@ erzeugt separat die beiden angesetzten E-Vergleichsziele. Für den
 vollständigen Vorlauf fehlen unter anderem die vorherige Schrittbilanz,
 PWM, Z-Ziel, Heizticket und Senderzustand im selben Ablauf.
 
+### Zwei zusätzliche Öffnungen im Z-Wartezweig
+
+Im [Vergleich auf vier X44-Abbildern](https://github.com/Nibbels/Repetier-Firmware/blob/3b30909107d7152703aeb890d71847159370ea08/research/task0032-ports/joint/wait_slots.md)
+nimmt ein früher E-Schritt eine einzelne zusätzliche Öffnung
+vollständig in Anspruch. Das erste Lesen verschlechtert sich um
+einen Takt. Bei zwei Auswahlen direkt nach bestätigtem Z-Warten
+liegt es bei 478 bzw. 488 Takten. Alle 632 vorbereiteten Fälle je
+Bild halten dann die strenge Lesegrenze ein. Beim frühen E-Schritt
+endet Timer1 um 317 Takte später. Auch die Probe für die neue
+Heizfrist verschiebt sich um einen Timer3-Schritt. Diese Zeitlagen
+entstehen durch eingefügte Befehlsfolgen im Interpreter.
+
+Die [Zeitrechnung auf Arduino #2995](https://github.com/Nibbels/Repetier-Firmware/blob/3b30909107d7152703aeb890d71847159370ea08/research/task0032-ports/joint/wait_slot_bound.md)
+erlaubt bei zwei festen Öffnungen auch TX an beiden neuen Stellen.
+Mit freier Timer3-Probe und den dort genannten Fristen reichen
+dann 1.252 Takte bis zum ersten Lesen. Die beiden längeren
+Heizwege bleiben offen. **Vor jeder Öffnung getrennt auf RXC0
+zu prüfen** würde bei aktivem RX-Interrupt diese neuen TX-Stellen
+ausschließen. Unter den angenommenen Abfragekosten und bei
+höchstens einem E-Dienst reichen dann 501 Takte bis zum Lesen
+und 550 bis zur ersten Empfangslücke auf 14.448 warmen Timer0-Phasen.
+Die spätere Heizfreigabe liegt außerhalb dieser ersten Lücke.
+
+Diesen zweiten Ansatz am neu gebauten Programm prüfen, falls der
+gemeinsame Eintritt im Druck nicht auszuschließen ist. Dabei
+die Interruptstellen, die Bewegung, die Heizfristen und die
+strengen P0-Prüfungen neu bewerten. Die Ergebnisse sind kein
+Nachweis für geänderte Firmware. Die offenen Paarzahlen des
+unveränderten Programms bleiben bestehen.
+
 ### Welche Zeitgrenzen weiter gelten
 
 Bei [freier Timer3-Probe und belegter Z-Frist](https://github.com/Nibbels/Repetier-Firmware/blob/b7ab2a0c86b96ca1af0c3cf70a25e9ccaed6078f/research/task0032-ports/joint/wait_window.md)
