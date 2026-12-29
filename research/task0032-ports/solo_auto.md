@@ -1,6 +1,10 @@
 # Task0032 · Automatische Prüfung der ersten RX-Folge auf X44
 
-**[Z-Korrektur, Heizfreigabe und automatische Wiederholung](joint/zqueue_run.md).**
+**[Heizfreigabe mit Z-Warten und E-Schritt auf vier Abbildern](joint/wait_replay.md).**
+[Welche Byteenden das UART-Modell verliert](joint/wait_overlap.md).
+[Erweiterte Zeitgrenzen für COMPA](joint/wait_early.md).
+[Die fünf Abschaltfälle beim Warten](joint/wait_finish.md).
+[Direkte Übernahme an den Z-Stellen](joint/zqueue_run.md).
 [Heizfreigabe am Schritt](joint/step_check.md).
 [Gemeinsame Grenzen vor der Prüfung des Vorlaufs](joint/progress.md).
 [Vorige Fortsetzung](joint/continuation.md).
