@@ -18,8 +18,8 @@ ersten COMPA sofort zu.
 
 | Modell | TX höchstens | Offene Paare | Offene Kombinationen aus Paar und Phase | Paare bei Z-Schwelle ab 15 |
 |---|---:|---:|---:|---:|
-| Breit | 74 | 323 | 2.465.639 | 323 |
-| Breit | 84 | 341 | 2.613.818 | 335 |
+| Breit | 74 | 310 | 2.382.611 | 310 |
+| Breit | 84 | 328 | 2.530.590 | 322 |
 | Fortgesetzte Fahrt | 74 | 247 | 1.959.999 | 247 |
 | Fortgesetzte Fahrt | 84 | 259 | 2.054.577 | 253 |
 
@@ -37,6 +37,10 @@ Danach folgen [Reservierungen](solo_auto_ticket.md), die
 [letzte E-Auswahl](solo_auto_slots.md), [Scanstart und Z-Wiederholung](solo_auto_scanentry.md),
 [beide Heizkanäle](solo_auto_revoke.md) und
 [aufeinanderfolgende Abschaltungen](solo_auto_fault.md).
+Für die [E-Uhr beim Bewegungsfehler](solo_auto_faultclock.md)
+trennt die Prüfung den Aufruf bei ungültigem Intervall von
+beiden Aufrufen während einer Pause. Bei TX bis 84 entfallen
+dadurch 13 weitere Paare mit 83.228 Kombinationen aus Paar und Phase.
 Die wiederholte Rechnung mit umgestellter Reihenfolge bzw. gesondertem
 Schnitt der Phasenmengen verhindert eine doppelte Anrechnung.
 Die [Wartezeitprüfung](solo_auto_cooldown.md) leitet für den festen
@@ -68,7 +72,7 @@ Mit eigenen gemeinsamen Fristen je Timer1-Stelle bleiben 13 maßgebende
 Kurven für zwölf Stellen.
 
 Im breiten Fall mit TX bis 84 reicht jetzt dasselbe Paar für die
-gemeinsame Grenze von 329 der 341 offenen Paare. Genügen würden
+gemeinsame Grenze von 316 der 328 offenen Paare. Genügen würden
 A und T jeweils ab 1.415 Takten. Die Alternativen lauten
 (A, T) ab (1.331, 2.431) oder (2.406, 1.331). Der direkte Weg
 bei `0xec26 × 0xe438` kommt mit 1.279 Takten bis zum Lesen aus.
@@ -88,6 +92,15 @@ prüft die Nachbarn um einen Takt. Ein unabhängiger Test vergleicht
 Die Ausgabe `timingGroups` trennt gemeinsame Fristen und Fristen je
 Timer1-Stelle. `unresolved` bleibt in jeder Gruppe separat sichtbar.
 Die Gruppierung entfernt keine Phase und verändert keinen Ausgangswert.
+
+### Eigene Advance-Prüfung
+
+[Die Prüfung der Extruderdienste](advance/interval.md) verwendet
+beide Archive der Referenz. Sie vergleicht feste Intervalle 36 bis 40,
+einschließlich der Rundungsgrenze bei 20 Buchungen. Der gesonderte
+Aufruf ist im Abschnitt zur Wiederholung angegeben. Die Fristen
+setzen die dort angegebene Schrittdichte und andauernden Bedarf
+voraus. Sie ändern die Intervallannahme der RX-Rechnung nicht.
 
 ## Ein Aufruf für beide Bauwege
 
@@ -135,6 +148,12 @@ python3 -B solo_auto_verify.py "$W/source" "$W/observer" "$W/integration" "$W" "
     "$W/2995.zip" "$W/1431.zip" --report "$W/referenz.json"
 python3 -B solo_auto_verify.py "$W/source" "$W/observer" "$W/integration" "$W" "$W/cache" \
     "$W/3000.zip" "$W/1436.zip" --report "$W/vergleich.json"
+```
+
+Die gesonderte Advance-Prüfung verwendet denselben Arbeitsordner.
+
+```sh
+python3 -B advance/interval.py "$W/source" "$W/2995.zip" "$W/1431.zip"
 ```
 
 Der kombinierte Lauf vergleicht alle 48 Einzelprüfungen namentlich.
