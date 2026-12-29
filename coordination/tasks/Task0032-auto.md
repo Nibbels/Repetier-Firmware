@@ -15,6 +15,98 @@ Der Druckertest ist weiterhin zurückgestellt.
 [Stand von H1 bis H4](Task0032.md) · [Bisherige Messungen](Task0032-solo-groups.md) ·
 [Aufgaben beider Bauwege](Task0039.md)
 
+## Bewegungsqueue beim Empfang von N21
+
+**Bei der regulären Heizfreigabe nach ACK17 kann die Bewegungsqueue
+während der ersten fünf Byteenden von N21 im untersuchten Auftrag
+nicht leer sein.** N16 ist bereits eingereiht und noch nicht fertig.
+N17 kann noch nicht aktiv sein. Die Rechnung verlangt den regulären
+Vorlauf ab M400, den Fünf-Paket-Host ohne zusätzliche Pausen und die
+unten genannten Grenzen. Ob sich die Heizfreigabe und diese
+Byteenden tatsächlich überlappen, bleibt offen.
+
+**Warum N16 schon eingereiht ist.** Der [Befehlsweg](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_arrival.md)
+hat nur zwei G-Code-Plätze. Bei Annahme von N17 darf höchstens
+N16 noch auf Ausführung warten. Vor der nächsten regulären
+Temperaturprüfung führt die äußere Schleife den ältesten Befehl aus.
+Beim zweiten Empfangsaufruf nach der Temperaturprüfung im Leerlauf
+war die Befehlsqueue vorher leer. Dann war N16 schon ausgeführt.
+Hierfür müssen die G1 wirklich angenommen und als Bewegung
+veröffentlicht werden. Bedienung, Diagnose, Abbruch, Scan, Startline,
+Abschluss und andere Aufrufer bleiben ausgeschlossen.
+
+Zwei mögliche Abkürzungen zur Heizprüfung entfallen.
+
+* Nach erfolgreichem M400 und ohne weitere Produzenten stehen
+  vor N16 höchstens fünf und vor N17 höchstens sechs der
+  [40 Bewegungsplätze](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_occupancy.md) an.
+  Eine neue Gruppe aus vier Aufwärmplätzen verlangt eine leere
+  Queue. Erst vor N51 lässt die Zählung allein 40 Plätze zu.
+* Nach ACK15 dürfen noch bis zu elf Softwarebytes anstehen,
+  einschließlich der vier älteren Zeichen von M110. Bis ACK16 und danach bis ACK17
+  dürfen jeweils 18 weitere Bytes zusätzlich zu den Antworten
+  entstehen. [ACK17 passt](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_replyspace.md)
+  dann selbst ohne TX-Entnahme mit insgesamt höchstens 61 von
+  63 Bytes. In 256 Kontrollen je Programm an allen 64 Ringpositionen
+  passen sieben Antwortbytes noch bei 56 belegten Plätzen. Bei 57
+  genügt nach dem Aufschub eine Entnahme zur Veröffentlichung.
+
+**Warum N16 noch nicht fertig ist.** Die [Senderegel](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_wireprefix.md)
+erlaubt dem Host, auf die Bestätigungen zu warten. Schon N20 ist vor
+der 107. von 1.402 X-Flanken von N15 vollständig übertragen. LF15
+kann daher vor dem ersten X von N16 kein altes UDR mehr belegen.
+Ein dort wartendes Zeichen zählt bereits zu den höchstens 25 Bytes
+bis LF16 oder dieses LF ist selbst schon entnommen.
+
+Mit den [vollständigen X-Fenstern](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_backlog.md)
+und 1.570 Takten je Innenabstand beginnt N21 damit spätestens
+7.478 Takte vor der letzten X-Flanke von N16. Nach dem fünften
+Byte bleiben mindestens **4.278 Takte**. Elf Bytes sind vor der
+Flanke vollständig übertragen. Nur bei verlustfreiem Empfang bis
+einschließlich des erkannten zwölften Starts ohne fremde Entnahme
+müssen dann auch mindestens neun UDR-Lesungen abgeschlossen sein.
+Die Aussage über die Queue während der ersten fünf Byteenden
+verwendet diese spätere Verlustfreiheit nicht.
+
+**Bezug zum E-Dienst und zur offenen Z-Korrektur.** Wenn bereits
+eine Bewegung aktiv ist, überspringt der reguläre Timer1 den
+Z-Wartetest für die Übernahme. Andernfalls erfüllt die belegte
+Queue jetzt eine der Voraussetzungen des [Vier-Bild-Vergleichs](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_live.md).
+Beim Referenzgitter mit ausgeglichenem Start, konstantem nominalem Z
+und den dortigen SenseOffset-Bedingungen bleiben bis N17 höchstens
+32 positive und keine beweglichen negativen Korrekturschritte.
+Eine Korrektur darf also offen sein. Bei regulärem Platz, den
+geprüften Uhren, freiem RX bei TX-Auswahl und erstem Byteende
+im TX genügen an `0xec26 × 0xe438` auf den 10.196 gemeinsamen
+Phasen auch mit einem frühen E-Dienst höchstens
+**84 + 171 + 231 + 82 = 568 Takte** bis RX1 vollständig zurückkehrt.
+Die spätere Empfangsfolge ist davon nicht erfasst.
+
+**Weitere Antwortfenster.** Für ACK17 bis ACK269 gilt unter
+den Bedingungen der [erweiterten Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/4eff9ca6a4a9fed0ff9bb61a669a106336fe2ae4/research/task0032-ports/joint/wait_backlog.md)
+die belegte Queue während der ersten fünf Byteenden von Paket
+n + 4 bei einer solchen Heizfreigabe nach ACK n. Dafür sind in
+jedem gleitenden Fenster von fünf Antwortabständen **zusammen**
+höchstens 18 Zusatzbytes erlaubt, ebenso in den kürzeren
+Anfangsstücken. Das ist strenger als die einzelne N21-Rechnung.
+Bei freier Planung bleiben im engsten Fall 1.138 Takte nach
+dem fünften Byte. Bei einem tatsächlich vollen Puffer können
+bis zum Ende der nächsten fünf Pakete höchstens zehn der 40
+Plätze frei geworden sein. Am Auftragsende zählt nur der Rest.
+
+Das sind **253 Zuordnungen von Antworten zu Paketen**. Die
+allgemeinen 214 bzw. 273 Adresspaare bleiben unverändert.
+Der zusammengefasste Aufruf in `wait_backlog.py` prüft auch
+die vorherige Aktivierung und die 16 gebundenen Berichte.
+834 lokale Tests in `joint` und 54 der Automatisierung bestanden.
+Firmware und CI-Eingaben blieben unverändert.
+
+**Offen** sind insbesondere die tatsächlichen Ausgaben zwischen
+den Antworten, andere Empfangsfenster vor der Veröffentlichung
+von ACK17 oder später im Paket und die Timer1-Wege während
+aktiver Bewegung. Die vorbereiteten Leerlaufverluste bleiben
+als Gegenproben erhalten. H1 bis H4 und der Druckertest bleiben offen.
+
 ## Heizfreigabe beim Warten auf Z
 
 **Bei `0xec26 × 0xe438` reproduzieren alle vier X44-Programme im
@@ -545,10 +637,10 @@ alte Restzeit oder Aufwärmplätze, der anfangs leere Sender mit nur
 der einen Statuszeile, die Öffnungen und Dienstbudgets sowie die
 10.196 gemeinsamen Phasen. Der vollständige Druckablauf ab Start
 ist damit nicht bewiesen. Die allgemeine Rechnung bleibt bei
-214 Paaren in fortgesetzter Fahrt und 273 im breiten Modell. Als
-Nächstes die bei N17 schon belegte Queue mit aktivem Vorgänger
-von der vollen Queue und der verspäteten ACK-Veröffentlichung
-getrennt prüfen. H1 bis H4 und der Druckertest bleiben offen.
+214 Paaren in fortgesetzter Fahrt und 273 im breiten Modell. Die
+[Prüfung der Belegung](#bewegungsqueue-beim-empfang-von-n21)
+trennt die volle Queue und die verspätete ACK-Veröffentlichung
+für die frühen Antwortfenster. H1 bis H4 und der Druckertest bleiben offen.
 
 ### Welche V2-Vorgeschichte ausscheidet
 
