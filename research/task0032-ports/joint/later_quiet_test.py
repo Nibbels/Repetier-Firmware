@@ -22,10 +22,10 @@ class Quiet(unittest.TestCase):
                                         earliestA=2321-max(y for _,_,y in entries)))
 
     def test_quiet(self):
-        self.assertEqual([q.deadline(t,84)['earliestA'] for t in (159,162,311)],
-                         [1303,1300,1151])
-        self.assertEqual(q.deadline(159,84,sync=True)['earliestA'],1148)
-        self.assertEqual(q.deadline(159,84,sync=True,third=True)['earliestA'],1037)
+        self.assertEqual([q.deadline(t,84)['earliestA'] for t in (174,177,326)],
+                         [1288,1285,1136])
+        self.assertEqual(q.deadline(174,84,sync=True)['earliestA'],1133)
+        self.assertEqual(q.deadline(174,84,sync=True,third=True)['earliestA'],1022)
         with self.assertRaises(AssertionError):
             q.deadline(160,84)
 
