@@ -23,8 +23,11 @@ def limits():
     assert (max(s.B),s.A,any_tx.OTHER)==(837,231,111)
     # The extra opening e7ba admits A. Even with Q and four more
     # selections there is room for only one A and one B in this prefix.
-    counter = 4+2+196+177+s.A+max(s.B)+3*any_tx.OTHER
-    assert counter==1780 and counter+84+52+4+512<3000
+    # Include the branch through e7ba even when A wins there.
+    own,openings = s.later.PREFIX[s.STEP]
+    assert (own,openings)==(179,4)
+    counter = 4+2+196+own+s.A+max(s.B)+3*any_tx.OTHER
+    assert counter==1782 and counter+84+52+4+512<3000
     assert c.step_third_z.bounds()['upper']==2410
     # May have reached STEP before TX, hence no timestamp argument from
     # the previous line alone. Require the actual Z age at the test.

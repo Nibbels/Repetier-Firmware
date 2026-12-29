@@ -9,7 +9,8 @@ from joint.step_third_test import CAPS,fixture as third
 class Motion(unittest.TestCase):
     def test_age(self):
         row = m.limits()
-        self.assertEqual(row,dict(clock=1780,sample=398,age=114,priorTop=1039))
+        self.assertEqual(row,dict(clock=1782,sample=398,age=114,priorTop=1039))
+        self.assertEqual(row['clock'],4+2+196+(1+1+9+168)+231+837+3*111)
         self.assertEqual(row['age']+row['sample'],512)
         self.assertLess(row['age']-1+row['sample'],512)
         # Compare upper bound includes all four uncertainty clocks.

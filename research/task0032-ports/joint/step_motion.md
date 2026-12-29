@@ -44,8 +44,12 @@ Prüfer unverändert die vorherige Abschätzung.
    [der allgemeinen Rechnung](step_any.md). Bis TX am Schritt liegen
    höchstens eine A-Auswahl, eine B-Auswahl und drei andere Dienste
    zwischen der letzten Auswahl vor IN und TX. Auch das zusätzliche
-   A bei `0xe7ba` ist enthalten. Für TCNT1 genügen
-   `4 + 2 + 196 + 177 + 231 + 837 + 3 × 111 = 1.780`.
+   A bei `0xe7ba` ist enthalten. Die [beiden Lesezugriffe auf den
+   aktiven Slot](../solo_tx_slots.py) müssen denselben Zeiger liefern.
+   So entfällt der lange Eintritt über `0xebea → 0xec0e`. Die
+   [Pfadprüfung](later.py) ergibt einschließlich des zusätzlichen
+   Zweigs 179 eigene Takte und vier Öffnungen ab dem ersten NOP.
+   Für TCNT1 genügen `4 + 2 + 196 + 179 + 231 + 837 + 3 × 111 = 1.782`.
 3. Ein gesetztes Vergleichsflag führt daher zur kurzen Programmierung
    mit Markierung und positiver Restzeit. Timer1 muss bei der ersten
    Gelegenheit vor einem anderen Dienst gewinnen. Die Prüfung dieses
@@ -88,6 +92,6 @@ python3 -B joint/step_motion.py "$W/source" "$W/observer" "$W/2995.zip" "$W/1431
 ```
 
 Ein und fünf Prozesse lieferten den Bericht mit SHA-256
-`5c7e149c694889cf922c85b0ea5ef0ba7fb8f11dddae35969d85f2e175f466e8`.
+`306508646a6aa87415a54cea7652210055522db1efea41c6da712360ee2d05cd`.
 Keine Aussage über die Häufigkeit der Fälle oder die physische
 Abnahme. `releaseProof=False`.
