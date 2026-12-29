@@ -60,6 +60,25 @@ def profiles(row, active, returns, pending, gap, kind, limit=None):
     return tuple(sorted(for_sort))
 
 
+def e_slots(p, j, i, limit):
+    """Eligible A/B/O/R positions for COMPA before a mandatory disarm."""
+    if p in (0x33070,0x33072):
+        # Bit 3 already set on entry (solo_tx_fg_inhibit).
+        return 0
+    if limit is not None:
+        # Only the KILL branch of solo_auto_heat. The no-cut branch
+        # keeps all opportunities, including a pending Timer1.
+        assert terminal.LEVEL[p]==limit
+        level=limit
+    else:
+        # Two unconditional revokes (solo_tx_fg_disarm), including
+        # the IN just before CLI. Earlier branches may skip the CLI.
+        level={0xf08c:0,0x2b4f8:0,0xf08a:1,0x2b4f6:1}.get(p,7)
+    # A fresh entry before the CLI can add its own nested slots. Keep
+    # every opportunity in that case, even if it later returns early.
+    return 7 if i<level else min(7,j+level)
+
+
 def timelines(case, key, split, limit=None):
     _,tx,first,pairs,table,adjusted,short,fresh,rows,prices,costs,inside,gap,pending = case
     pc,p = key
@@ -81,10 +100,10 @@ def timelines(case, key, split, limit=None):
                 # the first charged instruction of that T1. Add all prior
                 # services, including those before the old RETI, below.
                 when = (j+i,t+row[i]) if j+i<7 else (7,0)
-                yield times,when
+                yield times,when,e_slots(p,j,i,limit)
 
 
-def failures(times,when,b,tx,first,mask):
+def failures(times,when,b,tx,first,mask,slots=7):
     """Expand only feasible prefixes. Return a mask for each bad rectangle."""
     found = {}
     i,base = when
@@ -101,7 +120,7 @@ def failures(times,when,b,tx,first,mask):
             return
         if tick+82 >= (r+1)*640:
             visit(k+1,r+1,used,paid+82,a,t,bits)
-        if not used&1 and tick>=first:
+        if not used&1 and tick>=first and k<slots:
             visit(k+1,r,used|1,paid+233,tick,t,bits)
         if not used&2:
             visit(k+1,r,used|2,paid+b,a,t,bits & chain.phase.visible(2,tick))
@@ -111,7 +130,7 @@ def failures(times,when,b,tx,first,mask):
     return found
 
 
-def independent(times,when,b,tx,first,mask):
+def independent(times,when,b,tx,first,mask,slots=7):
     """All 210 permutations, using first visibility deadlines, no prefix DP."""
     found = {}
     i,base = when
@@ -133,7 +152,7 @@ def independent(times,when,b,tx,first,mask):
                 if tick+82 < r*640:
                     break
             elif event=='A':
-                if tick<first:
+                if tick<first or k>=slots:
                     break
                 a = min(LIMIT,tick)
             else:
@@ -159,10 +178,10 @@ def rectangles(case,key,split,*,verify=False,limit=None):
         mask = region & pairs[key]
         if not mask:
             continue
-        for times,when in timelines(case,key,split,limit):
-            data = failures(times,when,b,tx,first,mask)
+        for times,when,slots in timelines(case,key,split,limit):
+            data = failures(times,when,b,tx,first,mask,slots)
             if verify:
-                brute = independent(times,when,b,tx,first,mask)
+                brute = independent(times,when,b,tx,first,mask,slots)
                 assert dominates(data,brute) and dominates(brute,data)
             for z,bits in data.items():
                 result[z] = result.get(z,0) | bits

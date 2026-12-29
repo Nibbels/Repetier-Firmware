@@ -39,6 +39,19 @@ class Thresholds(unittest.TestCase):
         self.assertFalse(f.covered(rect,1084,1319))
         self.assertTrue(f.covered(rect,1085,1320))
 
+    def test_disarm(self):
+        for j in range(3):
+            for i in range(8):
+                self.assertEqual(f.e_slots(0xf08c,j,i,None),j)
+                self.assertEqual(f.e_slots(0x2b4f6,j,i,None),j+1 if i else 7)
+                self.assertEqual(f.e_slots(0xf086,j,i,None),7)
+                self.assertEqual(f.e_slots(0x27810,j,i,None),7)
+                self.assertEqual(f.e_slots(0x27810,j,i,1),j+1 if i else 7)
+                self.assertEqual(f.e_slots(0x33070,j,i,None),0)
+        args=((1000,1174,1175,1176,1177,1178,1179),(1,1002),739,84,1,f.chain.COMMON)
+        self.assertIn((1084,1319),f.failures(*args,1))
+        self.assertNotIn((1084,1319),f.failures(*args,0))
+
     def test_orders(self):
         rand = Random(10196)
         for _ in range(200):
@@ -46,7 +59,7 @@ class Thresholds(unittest.TestCase):
             i = rand.randrange(8)
             when = i, 0 if i==7 else rand.randint(1,times[i])
             args = (times,when,rand.choice((739,850,808)),rand.choice((74,84)),
-                    rand.choice((1,1450,2531)),rand.getrandbits(16384))
+                    rand.choice((1,1450,2531)),rand.getrandbits(16384),rand.randrange(8))
             a,b = f.failures(*args),f.independent(*args)
             self.assertTrue(f.dominates(a,b) and f.dominates(b,a))
 
