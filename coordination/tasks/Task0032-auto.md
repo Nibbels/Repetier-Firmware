@@ -66,6 +66,89 @@ erzeugt separat die beiden angesetzten E-Vergleichsziele. Für den
 vollständigen Vorlauf fehlen unter anderem die vorherige Schrittbilanz,
 PWM, Z-Ziel, Heizticket und Senderzustand im selben Ablauf.
 
+### Referenzschicht und sechs frühere Z-Vergleiche
+
+**Für den Referenzdruck fehlt dem vorbereiteten Verlust bei
+`0xec26 × 0xe438` der nötige Z-Rückstand.** Das ist ein bedingter
+Nachweis für die Testschicht. Die vorbereiteten Verlustfälle bleiben
+in den vier X44-Programmen reproduzierbar. Es gibt keine Änderung
+der Firmware, keine erneute Simulation des gesamten Drucks und keinen Gerätetest.
+
+**Belegte Queue.** Der [V2-Auftrag](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_job.md) umfasst 256 G1 von N15
+bis N270 mit 9.174 nominellen X-Schritten. Nach ausgeglichenem
+M400, bei unverändertem Testgitter, nominalem Z = 256 und regulär
+freigegebenem SenseOffset bleiben höchstens acht Schritte abwärts
+und 38 aufwärts offen. Für die Kombination aus Korrekturpuls und
+anschließendem Warten wären vor dem Puls mindestens 322 nötig.
+Die [Verknüpfung mit der Queue-Übernahme](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_live.md) verlangt einen
+normalen Eintrag mit TaskId null und freiem Bit 7. Sie prüft auf
+allen vier Programmen 8.679 Adressen. Bei anfangs leerem RX und
+erstem Byteende während TX gelten bis zur ersten Empfangslücke
+folgende Grenzen ab TX-Auswahl.
+
+| Angenommene TX-Dauer | RX1 beendet auf 10.196 gemeinsamen Phasen | RX1 gelesen auf allen 16.384 bei freier Timer3-Probe in B |
+|---|---:|---:|
+| Bis 74 | 558 | 1.202 |
+| Bis 84 | 568 | 1.212 |
+
+Bei direktem Anschluss von N21 an N20 liegt nach der
+[Rechnung zur ersten X-Fahrt](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_job_e.md) das Ende von N21 noch vor der
+letzten X-Flanke von N15. Vor Aktivierung fehlt beim ausgeglichenen
+Start der E-Auftrag. Während der aktiven Fahrt sperrt der
+Bewegungszeiger den Weg zu `0xec26`.
+
+**Leere Queue.** [Bei ausgeglichener Z-Korrektur](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_clear.md) ergeben
+211 Zustände höchstens 317 Takte vom Wiedereintritt an der CLI bis
+einschließlich RETI. Bei ausgeschaltetem E-Timer dauert es unter
+den geprüften Heiz- und Eintrittsbedingungen bis zum ersten Lesen
+höchstens 1.154 Takte. Für höchstens einen leeren E-Dienst, freie
+Heizprobe, stepperWait null und freien Vergleichstest beim frischen
+Timer1 sind es 1.143. Die leere Queue mit offenem Z- oder E-Auftrag
+ist davon getrennt.
+
+**Wenn Z tatsächlich wartet.** Der [Vorlauf mit fünf Vergleichen](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_zbound.md)
+und der [Übergang zum sechzehnten](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_bridge.md) berücksichtigen alte
+Dienste, die möglichen E-Flagwege und die Zählergrenzen. Daraus
+ergeben sich zwei voneinander getrennte Ausschlüsse.
+
+* [Normale Antworten](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_supply.md) auf N16 und N17 beim Fünf-Paket-Host
+  mit 640 Takten Reaktion reichen für die [benötigten Zeichenstarts](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_shifts.md)
+  nicht aus. Nach −3.200 sind acht Zeichen erforderlich, nach LF16
+  stehen nur sieben zur Verfügung. Beim direkten Anschluss muss LF16
+  rechtzeitig begonnen haben. Bei früherem Reglerbeginn genügen
+  für die späteste Übertragung bis zum LF-Start höchstens 11.157 Takte
+  beim Hotend und 11.738 beim Bett. Verfügbar sind 11.974.
+  Beim späteren Reglerbeginn widerlegen die freien Auswahlstellen
+  den nötigen Rückstau. Geprüft sind neun Reglerverläufe, alle
+  22 Startpositionen, vier Zeichenlagen und x von 1 bis 32.
+  Die [PWM- und E-Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_counts.md) bleiben erforderlich.
+* [Nach einem stehenden X-Ende](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_end.md) bleiben unter den angegebenen
+  Bewegungs- und Dienstbedingungen höchstens drei Rückschritte.
+  Ist der Vorhalt spätestens bei −17.966 freigegeben und kommt
+  kein neuer Auftrag hinzu, endet der letzte ausführbare Rückpuls
+  bei I = 36 spätestens bei −555, bei I = 40 spätestens bei −43.
+  Ein gehaltener Gegenschritt darf stehen bleiben. Bei I = 36
+  und dem geprüften Z- und Heizweg genügt danach auch mit einem
+  leeren E-Dienst die erste Lesung bis 1.257 bzw. 1.267 bei TX
+  von 74 bzw. 84 Takten. Null ist jeweils der Heizaufruf.
+  Die Lesezeiten zählen ab der späteren TX-Auswahl.
+
+**Wiederholung.** Die [gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_history.md) bindet 15
+Berichte für die vier Programme und zwei gesonderte Ergebnisse für
+Quelle und Referenz. Hinzu kommt die getrennte Prüfung der leeren
+Queue. Die 261 lokalen Tests bestanden. Die gemeinsame JSON-Zeile
+einschließlich LF hat SHA-256
+`2874dbd6dcd4a3bcb2642df0abd917084063506bc5911126d903575945fb67b3`.
+Die bisherigen neun Berichte und die folgenden früheren Ergebnisse
+bleiben als Vergleich erhalten.
+
+**Offen.** Insbesondere kürzere Wartefolgen nach einer frischen
+E-Buchung, die leere Queue mit nicht ausgeglichenem Z, Sonderaufträge,
+andere Vergleichsphasen und zusätzliche Ausgaben erfordern weitere
+Nachweise. Die allgemeinen 273 bzw. 214 Paare werden durch diese
+bedingten Ergebnisse nicht pauschal verringert. Der Druckertest
+bleibt zurückgestellt.
+
 ### Welche V2-Vorgeschichte ausscheidet
 
 **Der Verlust im Modell lässt sich jetzt über zwei Z-Aufrufe
