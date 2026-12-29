@@ -1,5 +1,7 @@
 # Task0032 · Fortsetzung der X44-Empfangsprüfung
 
+[Aktueller Stand mit Vorgeschichten und Wiederholung](progress.md).
+
 **Bei TX bis 84 Takten sinkt die Zahl offener Adresspaare von 315
 auf 280 und bei fortgesetzter Fahrt von 251 auf 219.** Die Zahlen
 beziehen sich auf dieselben 10.196 gemeinsamen Phasen der beiden
