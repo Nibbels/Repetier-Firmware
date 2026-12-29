@@ -56,7 +56,7 @@ Bericht stoppt den Lauf. Neue Werte werden nie selbständig freigegeben.
 |---|---|
 | RX-Grundbericht | `a44f0c89ccecfd1a75c7f3e93e8939432b044d68c2e784f8f4f0aba5de2e3599` |
 | Gemeinsame Zeitrechnung | `844b38a835c30a03cb4e68774253ad66cf22ea74f9167e363965e25e01f53b50` |
-| Nachlauf | `dedb1bf38554da19de998ba128c30f3232d606236bcb5c361344885f8eefcbaf` |
+| Nachlauf | `754b77caab553ade7935c6fe388dacf0fe178d92cc37b053796f0ad4bd66d8fa` |
 
 ## Welche Rechnung sich wiederverwenden lässt
 
@@ -86,6 +86,13 @@ Die tatsächlichen Abstände sind weiterhin zu prüfen.
   die fortgesetzte Fahrt ab. Im breiten Modell bleibt bei TX bis 84
   `0x2d216 × 0x27812`. Bei einem gespeicherten Z-Alter ab −2.487,
   erhaltener Heizteilnahme oder TX bis 74 entfällt auch dieses Paar.
+  Unter [regulärem Dispatch](heatwait_marker.md) ist es für jeden TX
+  abgedeckt. Bei angenommener M116-Abschaltung kann kein TX-Marker
+  anstehen. Auf dem langen Weg sind es höchstens 74 + 386 + 783 + 33
+  = 1.276 Takte. Für die anderen Abschaltungen sowie den kurzen
+  Abbruch bleibt die 84er-Grenze erhalten. Diese Zusatzannahme ergibt
+  im breiten Modell 314 statt 315 Paare und im ersten wartenden TX
+  null. Der Bericht hält sie in `conditionalDispatch` getrennt.
 - [Anfangs belegtes Senderegister](late.md) und erneutes TX-Angebot
   innerhalb von [640 Takten nach dem vorherigen UDR-Schreiben](late_clock.md)
   schließen drei TX-Stellen für den ersten TX aus. Die Rechnung
