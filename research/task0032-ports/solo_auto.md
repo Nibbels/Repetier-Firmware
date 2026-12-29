@@ -1,6 +1,7 @@
 # Task0032 · Automatische Prüfung der ersten RX-Folge auf X44
 
-**[Aktueller RX-Nachweis und automatischer Nachlauf](joint/verification.md).**
+**[Aktueller RX-Nachweis und automatische Wiederholung](joint/continuation.md).**
+[Gemeinsame Zeitrechnung und erster Nachlauf](joint/verification.md).
 Die Tabellen hier bleiben der reproduzierbare Ausgangspunkt. Die
 zusätzliche Stufe prüft die gemeinsamen Timerkosten und die Bedingungen
 für ebene Fahrt an den Referenzarchiven. Sie lässt die ursprünglichen

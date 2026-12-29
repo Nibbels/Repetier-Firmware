@@ -1,7 +1,10 @@
 # Task0032 · Gemeinsame RX-Prüfung für X44
 
-**Bei TX bis 84 bleiben breit 315 Paare und bei fortgesetzter Fahrt
-251 Paare offen.** Für [ebene Fahrt](plane.md) mit regulärem
+**[Aktuelle Fortsetzung mit 280 bzw. 219 offenen Paaren](continuation.md).**
+Die folgenden Zahlen dokumentieren den dafür benötigten Zwischenstand.
+
+Bei TX bis 84 bleiben in dieser Stufe breit 315 Paare und bei
+fortgesetzter Fahrt 251 Paare offen. Für [ebene Fahrt](plane.md) mit regulärem
 ADC-Vorlauf, zweitem Widerruf, E-Reserve und freier Timer3-Probe
 sind alle 10.196 gemeinsamen Phasen bis zur ersten Empfangslücke
 abgedeckt. Die Voraussetzungen sind einzeln nachzuweisen. Das
