@@ -32,7 +32,8 @@ class History(TestCase):
             return 5
         with patch.object(h.wait_replay,'evaluate',evaluate),patch.object(h.wait_reverse,'evaluate',evaluate), \
              patch.object(h.wait_inflight,'evaluate',evaluate),patch.object(h.wait_packet,'evaluate',evaluate), \
-             patch.object(h.wait_ack,'evaluate',evaluate),patch.object(h.wait_series,'evaluate',evaluate):
+             patch.object(h.wait_prior,'evaluate',evaluate),patch.object(h.wait_ack,'evaluate',evaluate), \
+             patch.object(h.wait_series,'evaluate',evaluate):
             data = h.evaluate(None,(None,img),sites=[])
             self.assertEqual(set(data),set(h.PINS)-{'forward'})
             self.assertTrue(all(v==(5,[1,2]) for v in data.values()))

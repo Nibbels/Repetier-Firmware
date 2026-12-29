@@ -8,7 +8,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import (wait_ack, wait_forward, wait_inflight, wait_origin, wait_packet, wait_phase, wait_replay,
+from joint import (wait_ack, wait_forward, wait_inflight, wait_origin, wait_packet, wait_phase, wait_prior,
+                   wait_replay,
                    wait_reverse, wait_series)
 
 pair = wait_replay.pair
@@ -17,6 +18,7 @@ PINS = dict(
     reverse='37ad9d2b678f18de7ab30cf8335fda1a20c7ef3d05721794bac5ad219e15abdd',
     inflight='316f23b8aa29877aa2f0a0e509641f10b3c86eefa24ffa189acdd2b7e7481b58',
     packet='2ce22d7f171407ea76ec3cf3a995f6ef12e0cfb9a7395257a39f0cc57c73a69c',
+    prior='079584bb681c0e1e2b63644b32198d46be2991c6fe6642187ee757857c7b63f0',
     ack='079d08e8ab10b4acd02537f15a0455ed8f545b85bb5c2b00649881013a6870a0',
     forward='46feeeb64901804f870ece38c83580bed27f103115ac5cc89b64f13379a89a94',
     series='45c6e7668a0889b629699bda0d30acfd27dba6907616b4ebe708751e90c6a115')
@@ -25,7 +27,8 @@ PINS = dict(
 def evaluate(root,inputs,*,sites):
     groups = dict(replay=wait_replay.evaluate,reverse=wait_reverse.evaluate,
                   inflight=wait_inflight.evaluate,packet=wait_packet.evaluate,
-                  ack=wait_ack.evaluate,series=partial(wait_series.evaluate,sites=sites))
+                  prior=wait_prior.evaluate,ack=wait_ack.evaluate,
+                  series=partial(wait_series.evaluate,sites=sites))
     used = inputs[1].code.used
     results = {}
     for name,evaluator in groups.items():
@@ -76,7 +79,7 @@ def check(root,observer,*paths,jobs=4):
                    series=wait_series.summary(parts['series'],sites,price))
     common = dict(builds=list(pair.ORDER),conditional=True,prepared=True,runHistory=False,
                   physicalAcceptance=False,releaseProof=False)
-    for name in ('ack','reverse','inflight','packet'):
+    for name in ('ack','reverse','inflight','packet','prior'):
         report,addresses = first[name]
         data = dict(**common,distinctFetchedAddresses=len(addresses),perImage=report)
         if name!='ack':
