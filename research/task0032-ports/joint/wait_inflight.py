@@ -45,6 +45,23 @@ def plan(duration,offset):
 
 
 class Arrival(erx.Active):
+    channel,mask = 1,3
+    rx_tail,backlog = 0,b''
+
+    def prepare(self,*args):
+        super().prepare(*args)
+        assert len(self.backlog)+4<256
+        self.put(0x627,self.rx_tail)
+        self.put(0x626,(self.rx_tail+len(self.backlog))&255)
+        for i,b in enumerate(self.backlog):
+            self.put(0x526+((self.rx_tail+i)&255),b)
+
+    def verify_ring(self,received):
+        data = self.backlog+received
+        assert self.get(0x627)==self.rx_tail
+        assert self.get(0x626)==(self.rx_tail+len(data))&255
+        assert bytes(self.get(0x526+((self.rx_tail+i)&255)) for i in range(len(data)))==data
+
     def uart(self,duration,tail):
         super().uart(duration,tail)
         if duration==74:
@@ -74,10 +91,9 @@ class Arrival(erx.Active):
         self.rx.advance(640+self.cy-self.origin)
         assert not self.rx.unfinished and not self.rx.dor
         assert self.cy==self.schedule['rx']+self.price
-        assert self.get(0x626)==int(self.request==74) and self.get(0x627)==0
+        self.verify_ring(PACKET[:int(self.request==74)])
         assert self.get(tx.FLAGS)==(0 if self.request==74 else 128)
         assert self.reads==[self.schedule['rx']+33-self.origin]
-        assert self.request!=74 or self.get(0x526)==PRE
         self.incoming=PACKET[1:4]
 
     def boundary(self,pc):
@@ -122,9 +138,9 @@ class Arrival(erx.Active):
             return rx([(32+offset+i*640,640+offset+i*640,b) for i,b in enumerate(PACKET[1:5])],
                       peripheral_first=order)
         self.mode,self.before,self.device='step',0,device
-        paths,z,own=self.opening('negative',duration,1,3,'current',stream,offset)
-        assert own==392 and z['old']==611 and self.origin==40+self.schedule['second']
-        assert self.cy-self.origin==duration+611+392 and z['counter']==self.schedule['second']
+        paths,z,own=self.opening('negative',duration,self.channel,self.mask,'current',stream,offset)
+        assert own==g.COSTS[self.channel][self.mask] and z['old']==611 and self.origin==40+self.schedule['second']
+        assert self.cy-self.origin==duration+611+own and z['counter']==self.schedule['second']
         assert z['firstShift']==self.schedule['shift'] and z['clock']+z['counter']==89
         assert self.timer.due(2)==832>self.origin
         assert [self.timer.due(i) for i in (1,4)]==[2752,2816]
@@ -144,16 +160,16 @@ class Arrival(erx.Active):
         end=self.cy-self.origin
         self.timer.advance(self.cy)
         assert not self.timer.flags and z['counter']+end<2996
-        assert not self.get(tx.FLAGS) and self.get(0x627)==0
+        assert not self.get(tx.FLAGS)
         assert [b['readComplete']-640 for b in self.rx.reads]==self.reads
-        first=duration+1269
+        first=duration+611+own+231+2+33
         kind=overlap.classify(first,offset,order)
         lost=kind=='dropped'
         n=2 if lost else 3
         assert self.reads==[first+84*i for i in range(n)]
-        assert end==duration+611+392+231+n*(2+82)
+        assert end==duration+611+own+231+n*(2+82)
         expect=PACKET[int(duration==84):1+n]
-        assert self.get(0x626)==len(expect) and self.mem[0x526:0x526+len(expect)]==expect
+        self.verify_ring(expect)
         # Offer five frames to one receiver and replay the reads to the first gap.
         wire=rx([(32+offset+i*640,640+offset+i*640,b) for i,b in enumerate(PACKET[:5])],
                 peripheral_first=order)
