@@ -12,6 +12,7 @@ from unittest.mock import patch
 import solo_auto_build as builds
 import solo_auto_cache as cache
 import solo_auto_thermal as thermal
+import solo_auto_ticket as ticket
 import solo_adc_queue as queue
 import solo_tx_heat_clock as clock
 
@@ -67,6 +68,7 @@ def ownership(archive):
     out = thermal.Targets(code,objects)
     thermal.controllers(code,graph,data,interrupts,out)
     thermal.acquisition(code,graph,out)
+    ticket.verify(code,graph,interrupts)
     assert objects[0x88e][:2]==(0x88c,3)
     assert b'0080088c 00000003 B ' in image.symbols
     _,edges,rev,calls = graph
@@ -110,6 +112,7 @@ def prices(solve,merge,common,one,failed,*,prior=clock.refine):
     # Reuse the two old upper bounds for the two-sync and failed exits.
     base = prior(solve,merge,common,one,failed)
     dual = solve(common|{0xd17c:0xd180,0xd1a8:0xd1aa,0xe48c:0xe48e,0x1f47a:0x1f47c},True)
+    ticket.recompute(solve,merge,common,one,failed,dual)
     result = {}
     for name in ('broad','recent'):
         reset = {0xd1ec:0xd1f0} if name=='recent' else {}
@@ -135,6 +138,8 @@ def observe():
         seen.append(prices(*args))
         return original(*args)
     assert builds.fingerprint(CAP)=='07317484c5e00e04a52c78cdbc5dbeeacc56c6461055dc0a7101319bfb680577'
+    assert builds.fingerprint({k:ticket.cap(k) for k in ticket.ENTRY}) == \
+        '34388f0731b37437e427d64c49313133670c5f568007c65113e713d010af5485'
     with patch.object(clock,'refine',capture):
         yield seen
 
@@ -143,7 +148,7 @@ def restrict(case):
     table = case[4]
     limit = CAP[case[0]]
     assert case[5].keys().isdisjoint(limit)
-    tighter = {p:tuple(map(min,zip(row,limit[p],strict=True)))
+    tighter = {p:tuple(map(min,zip(row,limit[p],ticket.cap(p),strict=True)))
                for p,row in table.items() if p in limit}
     return (*case[:4], table|tighter, *case[5:])
 
@@ -161,6 +166,7 @@ def verify(root,archive):
     curves, = result
     assert curves['broad'][0xe438][0]==544
     assert 84+618+544+33==1279<1280<=84+618+546+33
+    print('TICKET_LIMIT',ticket.cap(0xe438),ticket.cap(0x1f414),'controls',10,flush=True)
     print('SLOT_TWO',builds.fingerprint(curves),curves,flush=True)
     return curves
 

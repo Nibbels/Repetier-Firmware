@@ -98,8 +98,8 @@ def process(args):
 
 def check(rows):
     assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
-    expected = {('broad',84):(348,342), ('broad',74):(328,328),
-                ('recent',84):(262,256), ('recent',74):(249,247)}
+    expected = {('broad',84):(347,341), ('broad',74):(326,326),
+                ('recent',84):(262,256), ('recent',74):(247,247)}
     for row in rows:
         mode,tx,first = row['model']
         normal = row['regular']
@@ -119,7 +119,7 @@ def fingerprints():
     return {Path(p).name:sha256(Path(p).read_bytes()).hexdigest()
                for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
                          date_transfer.stamp.__file__,zlimit.__file__,pause.__file__,wait.__file__,
-                         sample.__file__,sample.thermal.__file__,drain.__file__,reset.__file__,joint.__file__,
+                         sample.__file__,sample.ticket.__file__,sample.thermal.__file__,drain.__file__,reset.__file__,joint.__file__,
                          dominance.__file__,ret.__file__,guard.__file__)}
 
 
