@@ -58,7 +58,8 @@ def next_cases(record,published,bound,proof,clock,paired,return_pc,panel,scan_en
         steps = {k:uart.counts(x) for k,x in (
             ('reentry',case[3]),('pause',resumed),('wait',after),('drain',settled),('resetClock',final))}
         for name,fn in (('joint',lambda c:joint.refine(paired,c)),
-                        ('return',lambda c:ret.refine(return_pc,c)),('panel',panel.refine),('scanEntry',scan_entry.refine)):
+                        ('return',lambda c:ret.refine(return_pc,c)),('panel',panel.refine),('scanEntry',scan_entry.refine),
+                        ('faultClock',scan_entry.faultclock.refine)):
             left = fn(audit.replace(case,final))
             assert all(bits and not bits & ~final[k] for k,bits in left.items())
             if verify:
@@ -101,7 +102,7 @@ def process(args):
 
 def check(rows):
     assert [tuple(x['model']) for x in rows]==sorted(cache.CASES)
-    expected = {('broad',84):(341,335), ('broad',74):(323,323),
+    expected = {('broad',84):(328,322), ('broad',74):(310,310),
                 ('recent',84):(259,253), ('recent',74):(247,247)}
     for row in rows:
         mode,tx,first = row['model']
@@ -123,7 +124,7 @@ def fingerprints():
                for p in (__file__,frontier.__file__,audit.__file__,heat.__file__,date_transfer.__file__,
                          date_transfer.stamp.__file__,zlimit.__file__,pause.__file__,wait.__file__,
                          sample.__file__,sample.ticket.__file__,sample.thermal.__file__,drain.__file__,reset.__file__,joint.__file__,
-                         dominance.__file__,ret.__file__,guard.__file__,entry.__file__,entry.revoke.__file__,entry.fault.__file__)}
+                         dominance.__file__,ret.__file__,guard.__file__,entry.__file__,entry.revoke.__file__,entry.fault.__file__,entry.faultclock.__file__)}
 
 
 def run(root,observer,archive,directory,*,jobs=4,verify=False,refresh=False,candidate=None,m205=None):

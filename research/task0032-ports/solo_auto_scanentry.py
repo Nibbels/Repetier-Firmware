@@ -14,6 +14,7 @@ import solo_auto_build as builds
 import solo_auto_joint as joint
 import solo_auto_revoke as revoke
 import solo_auto_fault as fault
+import solo_auto_faultclock as faultclock
 import solo_native_stack as fg
 from solo_auto_uart import chain, clock, dms, m, prices, reject_changes
 
@@ -330,4 +331,5 @@ def prepare(archive,root):
     proof = Proof(bounds(ins,irq,g,c),retry(ins,irq))
     proof.revocations = revoke.prepare(ins,irq,g,c)
     proof.fault = fault.check_graph(ins,irq,g,r,c)
+    proof.faultclock = faultclock.check_graph(ins,irq,g,r,c,build.flash[:build.text_size])
     return proof
