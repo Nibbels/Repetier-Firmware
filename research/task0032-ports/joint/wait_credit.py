@@ -18,12 +18,12 @@ FRAME = 640
 RETURNS = range(-1659,-1459)
 
 
-def bounds(x,r,gap=5):
+def bounds(x,r,gap=5,*,start=START):
     """The two exact release alternatives of the non-idling sender."""
     if type(x) is not int or not 1<=x<=74 or not 1<=gap<=14:
         raise ValueError('Expected a normal TX offset and a positive service gap')
     # S is the beginning of N21. D is the latest ACK16-LF end.
-    s = START+x
+    s = start+x
     d = s-FRAME
     # If TX loses the first three opportunities to successful RX handlers.
     third = r+3*gap+2*82
@@ -33,7 +33,7 @@ def bounds(x,r,gap=5):
     # If N20 controls release, fourth is at latest its penultimate byte.
     penultimate = s-FRAME
     fourth_start = penultimate-608
-    common = d<START and d-FRAME<r and third<min(B,TX)
+    common = d<start and d-FRAME<r and third<min(B,start-42)
     return dict(third=third,oldest=oldest,lf=[lower,upper],fourth=fourth_start,
                 ready=d-FRAME,common=common,
                 credit=common and oldest<lower<=upper<r,
