@@ -89,6 +89,8 @@ def run(root,arduino,native,report):
     spacing.interval.sources(root)
     assert tuple(map(recheck.joint.digest,pair))==spacing.inventory.DURABLE
     print('PLANAR_DONE',checks,'conditional=True','releaseProof=False')
+    assert checks==204
+    return checks
 
 
 if __name__=='__main__':
