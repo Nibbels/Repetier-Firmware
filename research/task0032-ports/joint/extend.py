@@ -7,29 +7,36 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
-from joint import (fgwait_motors, fgwait_retry, later, pending, restore_idle,
-                   rx_tail, zpath_four, zpath_retry)
+from joint import (fgwait_motors, fgwait_retry, fgwait_stop, later, later_again, later_order, later_pwm,
+                   pending, restore_idle, rx_tail, zpath_four, zpath_retry, zpath_split)
 
 run,cache = pending.run,pending.cache
 verify,recheck = pending.verify,pending.recheck
 
 
 def sources():
-    names = ('extend','fgwait','fgwait_motors','fgwait_retry','fgwait_scan','later','pending',
-             'restore_idle','rx_tail','verify','zpath','zpath_four','zpath_retry')
+    names = ('extend','fgwait','fgwait_motors','fgwait_retry','fgwait_scan','fgwait_stop',
+             'later','later_again','later_order','later_pwm','pending','restore_idle','rx_tail','verify',
+             'zpath','zpath_four','zpath_retry','zpath_split')
     return {name+'.py':run.digest(HERE/(name+'.py')) for name in names}
 
 
 def clocks(root,archive):
     nominal = zpath_retry.nominal(root)
+    results = []
     def inspect(g,start,ins,irq,*_):
         zpath_retry.zpath.linked(g,start,ins,irq,archive=archive)
         zpath_retry.linked(g,start,ins,irq,archive=archive)
         zpath_four.linked(g,start,ins,irq)
         assert fgwait_retry.linked(g,start,ins,irq)==337
         rx_tail.linked(g,start,ins,irq)
+        results.append(dict(split=zpath_split.linked(g,start,ins,irq,archive=archive),
+                            dispatch=later_again.linked(g,start,ins,irq),
+                            fourOpenings=later_pwm.linked(g,ins,irq),
+                            minimumB=later_order.linked(ins,irq,archive)))
     later.txready.phase.run(root,archive,follow=inspect)
-    return dict(nominal=nominal,short=rx_tail.SHORT,positive=rx_tail.POSITIVE)
+    extra, = results
+    return dict(nominal=nominal,short=rx_tail.SHORT,positive=rx_tail.POSITIVE,**extra)
 
 
 def checks(root,observer,archive,directory,jobs):
@@ -37,7 +44,8 @@ def checks(root,observer,archive,directory,jobs):
             directory/(recheck.RESULT+'.joint.json'),directory/(verify.RESULT+'.supplement.json'))
     tasks = dict(repeated=partial(later.check,*args),timers=partial(clocks,root,archive),
                  settings=partial(restore_idle.check,archive,root),
-                 motors=partial(fgwait_motors.check,archive,root))
+                 motors=partial(fgwait_motors.check,archive,root),
+                 stop=partial(fgwait_stop.check,archive,root))
     if jobs==1:
         return {name:fn() for name,fn in tasks.items()}
     with ProcessPoolExecutor(min(jobs,len(tasks))) as pool:
@@ -48,9 +56,11 @@ def checks(root,observer,archive,directory,jobs):
 def qualify(case,split,caps,peer):
     # A rule is applied only to its own subset. Keep alternative proofs
     # separate so that their old/new entry credits cannot accumulate.
-    clocks = zpath_four.Proof(caps)
+    clocks = zpath_split.Proof(caps)
+    braking = fgwait_stop.Proof(caps)
     motors,settings = fgwait_retry.Proof(caps),restore_idle.Proof(caps)
-    special = {}
+    special = {motors:'motor',settings:'settings',braking:'stop'}
+    complete = {}
     counts = run.base.uart.counts
     def before(data,key,tree,*,verify=False):
         selected = clocks
@@ -58,10 +68,12 @@ def qualify(case,split,caps,peer):
             selected = settings
         elif key in fgwait_retry.PAIRS:
             selected = motors
+        elif key in fgwait_stop.PAIRS:
+            selected = braking
         result = selected.rectangles(data,key,tree,verify=verify)
         if selected is not clocks:
             assert not result
-            special[key] = selected is motors
+            complete[key] = special[selected]
         return result
     initial = case[3]
     partial_masks,_ = run.front.summarize(case,split,evaluate=before,verify=True)
@@ -73,12 +85,11 @@ def qualify(case,split,caps,peer):
     groups = run.base.dominance.summarize(bounds,case[2])
     def pairs(keys):
         return [[hex(p),hex(q)] for p,q in sorted(keys)]
-    only = dict(motor=pairs(k for k in special if special[k]),
-                settings=pairs(k for k in special if not special[k]),
-                timer=pairs(initial.keys()-special.keys()-partial_masks.keys()),
-                rxTail=pairs(partial_masks.keys()-final.keys()))
+    only = {name:pairs(k for k in complete if complete[k]==name) for name in special.values()}
+    only['timer'] = pairs(initial.keys()-complete.keys()-partial_masks.keys())
+    only['rxTail'] = pairs(partial_masks.keys()-final.keys())
     assert sum(map(len,only.values()))==len(initial)-len(final)
-    result = dict(priorOpen=counts(initial),beforeRxTail=counts(partial_masks),
+    result = dict(priorOpen=counts(initial),beforeGeneralTail=counts(partial_masks),
                   open=counts(final),closed=only,foregroundSites=len({q for _,q in final}),
                   timerBounds=bounds,timingGroups=groups)
     if peer:
@@ -105,6 +116,16 @@ def qualify(case,split,caps,peer):
         result['laterConditional'] = dict(profile=profile,unresolved=unresolved,
                                            sufficientTExceptUnresolved=max(limited,default=1),
                                            byRequiredT=sorted(limited.items()))
+        result['laterDispatch'] = later_again.qualify(case,split,caps,peer,rows)
+        result['laterOrder'] = later_order.qualify(case,split,caps,peer,rows)
+        assert result['laterDispatch']['pairs']==profiles[profile][0]
+        if case[0]=='recent':
+            price = later_pwm.qualify(case,split,peer)
+            assert result['laterDispatch']['settled']==[]
+            hit, = result['laterOrder']['settled']
+            assert price['settled'] and price['pair']==hit[:2]
+            result['laterOrder']['settledAfterPhase'] = []
+            result['laterOrder']['phaseCheck'] = price
         stop = verify.finish.STOP
         if case[0]=='broad' and case[1]==84:
             hit, = [r for r in rows if r[:2]==stop]
@@ -134,6 +155,10 @@ def combine(data,linked,jobs):
     assert tuple(linked['timers']['short'])==rx_tail.SHORT
     assert tuple(linked['timers']['positive'])==rx_tail.POSITIVE
     assert linked['settings']['disarmed'] is True and linked['motors']['scanWait']<=608
+    assert linked['timers']['fourOpenings']==4
+    assert linked['timers']['minimumB']==later_order.B_MIN
+    assert tuple(linked['timers']['split'])==(245,497)
+    assert linked['stop']['clears']==8 and linked['stop']['rejectCLI']==fgwait_stop.REJECT[0]
     motor = linked['motors']
     assert motor['retire']=={'0x28454':414,'0x31464':290}
     assert (motor['scanCLI'],motor['scanA'],motor['scanReject'])==(183,162,61)

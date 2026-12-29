@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from joint import extend
 
-RESULT = 'b1049578884e58c88bcac9a26c35e9a5ec5955527c406dafc077a1b3dfb75205'
+RESULT = 'bfbd9ebcccca89ee76fb5a1cd08dc1c51260e627fbbb0143a661d90c3de6bbeb'
 cache = extend.cache
 
 
@@ -46,7 +46,7 @@ def replay(root,observer,arduino,native,directory,reference,*,jobs=4,refresh=Fal
         cache.atomic(path,raw)
     for row in report['models']:
         if row['model'][-1]==1:
-            print('REMAINING',*row['model'],row['regular']['open'],row['conditionalZ15']['open'])
+            print('CONTINUATION',*row['model'],row['regular']['open'],row['conditionalZ15']['open'])
     print('RX_CONTINUATION',RESULT,'cached',hit,'releaseProof=False')
     return raw
 
