@@ -44,21 +44,24 @@ def tail(row,tx):
 
 
 class Probe(cold_boot.boot_cpu()):
+    # Prepared backlog at selection. A freshly due compare enters at zero.
+    entry_counter = 100
+
     def boundary(self,pc):
         if pc==RETURN:
             raise cold_boot.Done
         if pc==CLI:
             assert self.flag(7) and not self.get(0x6f)&2 and self.site is None
-            self.site = dict(clock=self.get(0x208,4,True),counter=self.cy+100,state=self.get(0x20d),
+            self.site = dict(clock=self.get(0x208,4,True),counter=self.cy+self.entry_counter,state=self.get(0x20d),
                              remaining=self.get(0x46a,4,True)-self.get(0x46e,4,True))
             # Hold all application state. This is a time gap, not an ISR.
             self.cy += self.tx
-        assert self.cy+100<self.top
+        assert self.cy+self.entry_counter<self.top
         self.trace.append((pc,self.cy))
 
     def read(self,a):
         if a==0x84:
-            self.put(a,self.cy+100,2)
+            self.put(a,self.cy+self.entry_counter,2)
             if self.trace[-1][0]==0x31008:
                 self.phase = self.get(a,2)
         return super().read(a)

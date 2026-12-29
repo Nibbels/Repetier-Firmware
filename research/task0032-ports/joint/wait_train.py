@@ -78,7 +78,7 @@ class Train(t.Nested):
         self.prior_trace,self.prior_writes = [],[]
         row = super().run_case(name,tx,tail,resume)
         assert row['pulse'] and self.start_tx==OWN[name]+self.prior
-        assert row['clock']+row['counter']==89 and row['counter']==self.start_tx+100
+        assert row['clock']+row['counter']==89 and row['counter']==self.start_tx+self.entry_counter
         assert row['tail']==(tail+bool(t.DATA[tx]))&63
         assert bool(self.prior_trace)==bool(tx)==self.shifted
         row.update(prior=self.prior,firstAt=self.first_at if tx else None,

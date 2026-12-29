@@ -102,7 +102,7 @@ class Nested(w.Probe):
         return True
 
     def inside_tx(self):
-        assert not self.flag(7) and self.cy+100<self.top
+        assert not self.flag(7) and self.cy+self.entry_counter<self.top
         self.tx_trace.append((self.pc,self.cy))
         self.tx_floor = min(self.tx_floor,self.sp)
 
@@ -124,7 +124,7 @@ class Nested(w.Probe):
         elif pc==w.CLI:
             assert self.site is None and self.flag(7) and not self.get(0x6f)&2
             assert [p for p,t in self.trace[-6:]]==list(range(0xec1a,0xec26,2))
-            self.site = dict(clock=self.get(0x208,4,True),counter=self.cy+100,state=self.get(0x20d),
+            self.site = dict(clock=self.get(0x208,4,True),counter=self.cy+self.entry_counter,state=self.get(0x20d),
                              remaining=self.get(0x46a,4,True)-self.get(0x46e,4,True))
             self.tx = self.request
             self.start_tx = self.cy
@@ -134,7 +134,7 @@ class Nested(w.Probe):
             assert self.get(A)==READY and self.get(B)==0x98
         if pc==w.CLI:
             # Resume the interrupted CLI directly. The base class adds a time gap here.
-            assert self.cy+100<self.top
+            assert self.cy+self.entry_counter<self.top
             self.trace.append((pc,self.cy))
             return
         if self.site is not None:
