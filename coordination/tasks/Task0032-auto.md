@@ -197,9 +197,34 @@ Die vier X44-Programme stimmen in den geprüften Pfaden überein.
 Die PWM-Kosten aus Arduino #2995 bleiben eine Voraussetzung für die
 Übertragung. Der vorbereitete Empfangsfall bleibt reproduzierbar.
 
-**Offen.** Weitere Timer1-Aufrufe zwischen X-Ende und Einstieg
-sind gesondert zu prüfen.
-Neue E-Buchungen, die leere Queue mit offenem Z, Sonderaufträge,
+### Zwischenaufrufe und Z-Motor
+
+**Auch mit beliebig vielen der geprüften regulären Z-Warteaufrufe
+bleibt keiner der drei Einstiege übrig.** Das Ergebnis gilt am
+Paar `0xec26 × 0xe438` für die bisherige E-Pulsfolge, eine belegte
+Queue nach dem stehenden X-Ende, bewegliche negative Korrektur,
+unveränderten Besitzer und die [vollständigen Zeit- und
+Betriebsbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/c6b8c58fccb340ebcbca855c2609fe2be59b3ffb/research/task0032-ports/joint/wait_junction.md). Es enthält die
+[pulsfreien Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/c6b8c58fccb340ebcbca855c2609fe2be59b3ffb/research/task0032-ports/joint/wait_earlier.md) und die [sechs Wege des
+Z-Motors](https://github.com/Nibbels/Repetier-Firmware/blob/c6b8c58fccb340ebcbca855c2609fe2be59b3ffb/research/task0032-ports/joint/wait_pulse.md), darunter eine Flanke beim Aufwachen.
+
+| Weg bis zum Einstieg | Mindestens fehlende Takte | Was die Grenze bestimmt |
+|---|---:|---|
+| Direkt vom X-Ende | 37 | Letzte Öffnungen im X-Aufruf |
+| Nur Richtungswahl, mindestens ein Warteaufruf | 85 bei 15, 92 bei 16 | Erste Öffnung des Folgeaufrufs |
+| Richtung und Rückpuls, ein regulärer Warteaufruf ohne Aufteilung | 37 | TOP bleibt 3.000, auch beim Aufwachen mit Puls |
+| Richtung und Rückpuls, mindestens zwei reguläre Warteaufrufe | 95 | Rückpuls spätestens bei −5.208, benötigt ab −5.113 |
+| Aufteilung direkt vor 16 | 387 | Zeit vom Z-Puls im Zwischenaufruf bis zur nötigen Z-Probe bei 17 |
+
+Beim Aufwachen erreicht die letzte Probe unter Einrechnung beider
+PWM-Dienste höchstens 2.852. Ohne deren Mindestpreis genügt 2.868.
+Die Anhebung würde den Sollwert erst oberhalb von 2.872 verlängern.
+Der [reine Zwischenaufruf](https://github.com/Nibbels/Repetier-Firmware/blob/c6b8c58fccb340ebcbca855c2609fe2be59b3ffb/research/task0032-ports/joint/wait_debt.md) übernimmt das echte
+Restwort und gibt die Z-Flanke aus. Bis Vergleich 17 bleiben dann
+höchstens 4.854 Takte Gutschrift. Die [Stufenprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/c6b8c58fccb340ebcbca855c2609fe2be59b3ffb/research/task0032-ports/joint/wait_clamp.md)
+begrenzt die Zeit bei 16 auch ohne exakte Vorgabe von 48.016.
+
+**Offen.** Neue E-Buchungen, die leere Queue mit offenem Z, Sonderaufträge,
 andere Vergleichsphasen und zusätzliche Ausgaben erfordern weitere
 Nachweise. Die allgemeinen 273 bzw. 214 Paare werden durch diese
 bedingten Ergebnisse nicht pauschal verringert. Der Druckertest
