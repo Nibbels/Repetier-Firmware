@@ -64,9 +64,15 @@ die Probe ohne Wiederholung. Der Fehleraufruf bei `0xe450` führt
 direkt zur Wiederherstellung von SREG.
 
 Der alte Timer1 hat vor RETI höchstens eine Auswahl. Liegt im
-Vordergrund noch das IN vor CLI, hat er keine. Nach RETI kann der
-nächste Timer1 wegen des Abstands von 13 Takten nicht schon nach
-diesem IN anstehen. Nach einem eingeschobenen Dienst folgt CLI.
+Vordergrund noch das IN vor CLI, hat er keine. Bei [Restzeit null](../solo_tx_timer_compare.md)
+gilt ein Abstand von mindestens 13 Takten ab RETI. Ein schon nach IN
+ausgewählter Timer1 hat deshalb positive Restzeit. Er erreicht alle
+sieben Öffnungen vor der Rückkehr zur CLI. Der Prüfer vergleicht
+diesen Fall getrennt mit beiden Heizpreisen. Beide geben ab IN dieselbe
+Reihe von 205 bis 228 Takten. Die 179 Takte betreffen ausschließlich
+eine innerhalb des RX-Fensters erreichte Probe.
+
+Nach einem anderen eingeschobenen Dienst folgt CLI.
 Einziger Zusatz ist daher höchstens ein Dienst von 233 Takten.
 COMPB und Überlauf von Timer0 liegen außerhalb dieses Fensters.
 Der längste Weg hat 84 + 286 + 233 + 179 = 782 Takte. Selbst bei

@@ -70,12 +70,27 @@ def horizon(ins,irq):
     return high
 
 
+def early_entry():
+    # The pending-flag case must not rely on the 13-clock separation.
+    # An immediate T1 after IN with positive remainder has seven
+    # opportunities of its own. Its history never reaches the CLI.
+    pending = (204,205,206,224,225,226,227)
+    full = (1,521,523,525,527,529,531)
+    quiet = recheck.joint.base.heat.PROOF['heat'][0][PRE]
+    assert quiet==(1,393,395,397,399,401,403)
+    for row in (full,quiet):
+        histories = recheck.joint.front.profiles(row,(172,173,174,375,1188,1199,1201),
+                    ((4,742),(5,744)),pending,13,None)
+        assert [seq for seq,i in histories if i==0]==[tuple(1+x for x in pending)]
+
+
 def latest(ticks):
     # A wrap can be one clock away at 65535.
     return 65535-(ticks+255)//256
 
 
 def deadlines(report,high):
+    early_entry()
     results = []
     for model in report['models']:
         name,tx,first = model['model']
@@ -91,8 +106,9 @@ def deadlines(report,high):
             j,old = OLD[int(pc,16)]
             before = int(int(fg,16)==PRE)
             # The old Timer1 cannot re-enter itself. After RETI, CLI is
-            # immediate or follows a single IN. The first possible new
-            # Timer1 is 128 - 115 clocks after RETI (solo_tx_spacing).
+            # immediate or follows a single IN. The first zero-remainder
+            # Timer1 is at least 128 - 115 clocks after RETI. A positive
+            # immediate T1 is covered separately in early_entry().
             # A service selected after IN must resume at CLI.
             assert j+before<=1 and before<128-115
             through = tx+old+before+(j+before)*233+high
