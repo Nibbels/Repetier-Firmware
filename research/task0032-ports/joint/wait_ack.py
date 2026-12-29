@@ -99,6 +99,8 @@ def eligible(img,trace):
 
 class Controller(g.core(g.wait_train.Train)):
     """Single linked foreground path, with no pending foreground work inserted."""
+    channels = 2
+
     def boundary(self,pc):
         if pc==g.base.RETURN:
             raise g.base.cold_boot.Done
@@ -113,7 +115,7 @@ class Controller(g.core(g.wait_train.Train)):
         if pc==g.GAP:
             self.lengths.append(self.cy-self.starts[-1])
             assert self.flag(7) and self.renew is not None
-            if len(self.lengths)==2:
+            if len(self.lengths)==self.channels:
                 self.visited.append((pc,self.cy,1))
                 raise g.base.cold_boot.Done
         self.visited.append((pc,self.cy,self.flag(7)))
@@ -136,7 +138,7 @@ class Controller(g.core(g.wait_train.Train)):
         limits = min(top,self.get(a+22)),-min(top,self.get(a+23))
         assert struct.unpack_from('<ff',self.mem,a+37)==limits
 
-    def profile(self,history):
+    def setup(self,history):
         self.setflag(7,True)
         self.put(0x45c,0x7878,2)  # prepared bed limits
         self.put(0x4a9,2500,4)
@@ -166,6 +168,9 @@ class Controller(g.core(g.wait_train.Train)):
             self.put(0x871+4*i,2480,4)
             self.put(0x88c+i,3)
             self.put(0x886+2*i,480+512*i,2)
+
+    def profile(self,history):
+        self.setup(history)
         self.cy = 0
         self.setflag(7,True)
         self.pushreturn(g.base.RETURN)
@@ -175,10 +180,11 @@ class Controller(g.core(g.wait_train.Train)):
             self.run(START)
         except g.base.cold_boot.Done:
             pass
-        assert self.pc==g.GAP and self.lengths==[381,392]
-        assert [x for x,v in self.callsizes]==[0,1] and not self.get(0x809)
-        assert [self.get(0x7ec+i) for i in range(2)]==[v for x,v in self.callsizes]
-        assert self.get(0x71)==6 and self.get(0x88d)==5
+        assert self.pc==g.GAP and self.lengths==([381,392] if self.channels==2 else [368])
+        assert [x for x,v in self.callsizes]==list(range(self.channels)) and not self.get(0x809)
+        assert [self.get(0x7ec+i) for i in range(self.channels)]==[v for x,v in self.callsizes]
+        assert self.get(0x71)==(6 if self.channels==2 else 2)
+        assert self.get(0x88b+self.channels)==5
         return self.visited
 
 

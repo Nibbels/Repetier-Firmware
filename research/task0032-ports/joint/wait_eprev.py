@@ -44,14 +44,16 @@ class Pulse(g.core(g.wait_train.Train)):
                 v = self.timer.flags
         super().write(a,v)
 
-    def replay(self,device,old,new):
+    def replay(self,device,old,new,*,direction=1):
+        assert direction in (-1,1)
+        port = 0x44 if direction>0 else 4
         # A-only projection. B may need a separate service before the grant.
         timer = self.timer = device(8,64,0,old,(old,))
         self.access = []
-        for a,v in ((0x21,0x54),(0x22,0x44),(0x672,12),(0x673,12),(0x78b,1),
-                    (0x47,old),(0x6e,7),(0x71,6),(E+4,70),(E+13,1),(E+15,1)):
+        for a,v in ((0x21,0x54),(0x22,port),(0x672,12),(0x673,12),(0x78b,1),
+                    (0x47,old),(0x6e,7),(0x71,6),(E+4,70),(E+13,direction),(E+15,1)):
             self.put(a,v)
-        self.put(E,2,2)
+        self.put(E,2*direction,2)
         self.put(E+5,36,4)
         assert not (self.get(E+9,4) or self.get(E+16) or self.get(0x809) or self.get(0xaa2))
         assert not self.get(0x38)&6
@@ -65,8 +67,8 @@ class Pulse(g.core(g.wait_train.Train)):
         self.cy,self.pc = 5,e.VECTOR
         path = self.execute(g.base.RETURN)
         assert self.context()==saved and self.cy==231 and path[-2][0]==0xda16
-        assert self.edges==[('E0',1,115),('E0',0,146)] and self.get(0x22)==0x44
-        assert self.get(E,2)==self.get(E+13)==self.get(E+15)==1
+        assert self.edges==[('E0',1,115),('E0',0,146)] and self.get(0x22)==port
+        assert self.get(E,2,True)==self.get(E+13,1,True)==direction and self.get(E+15)==1
         assert self.get(E+4)==70 and self.get(E+5,4)==36 and self.get(E+9,4)==0 and self.get(0x6e)==7
         row = verify(old,new,self.access)
         # Only the clock advances in this gap. No foreground history is inferred.
