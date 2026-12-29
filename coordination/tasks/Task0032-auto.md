@@ -378,18 +378,33 @@ Timer1-Takten ist spätestens −3.433 möglich. Zur Vorbereitung
 bei −3.090 fehlen 343 Takte. Bei drei vollen E-Diensten reicht
 diese letzte Abschätzung nicht.
 
-**Wiederholung.** Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_renew.md)
-bindet 16 Berichte und den vorherigen Abschluss. Die vier Raster
-umfassen zusammen 15.099 teilweise überlappende Ausführungen
+**Bettanforderung aktiv.** Die [Gegenprobe mit beiden Kanälen](https://github.com/Nibbels/Repetier-Firmware/blob/3a8bfe298909722aef0b95645b9234e8e9b31305/research/task0032-ports/joint/wait_bed.md)
+erhöht den Heizabschnitt von 368 auf 381 Takte. Bei 321 offenen
+Schritten bleiben alle vier N21-Bytes in 1.933 Fällen je Programm
+erhalten. Im Grundraster bleiben mindestens sechs Takte Reserve.
+Bei 322 und Bettanforderung 91 verlieren je E-Richtung und
+Entspannungszähler 40 von 80 Zeitlagen Byte vier. Alle 40 liegen
+bei bereits negativer Z-Richtung. Schaltet der Bett-Ausgang bei
+PWM-Stand 12 ab, dauert COMPB drei Takte länger. Timer1 trifft
+jetzt `0xe432`. Alle 162 Kontrollen mit fallender Flanke je
+Programm behalten die vier Bytes. Diese Ergebnisse betreffen
+vorbereitete Zeitlagen. Die gemeinsame Entstehung der Vorgaben
+ist offen.
+
+**Wiederholung.** Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/3a8bfe298909722aef0b95645b9234e8e9b31305/research/task0032-ports/joint/wait_renew.md)
+bindet 17 Berichte und den vorherigen Abschluss. Die fünf Raster
+umfassen zusammen 18.965 teilweise überlappende Ausführungen
 je X44-Programm. Die gemeinsame JSON-Zeile hat SHA-256
-`eade170bb08d853864dd6b1d65230f1bce10db335bef86427f0967d1fa557a95`.
-Die gezielte Wiederholung der Wartegrenze, Z-Alter, Veröffentlichung
-und Heizfreigabe ergibt dieselbe Zeile. 436 lokale Tests bestanden.
+`6cf71670080f610541a2844c37d5ec2a6a294ef278e67a1c016eea68a6a2b46b`.
+Die vorherige Prüfung der 16 Berichte ohne Bett-Gegenprobe ergab
+auch bei gezielter Wiederholung von vier Einzelprüfungen dieselbe
+[damalige Abschlusszeile](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_renew.md).
+Die erweiterte lokale Suite besteht alle 440 Tests.
 
 **Offen.** Für eine vollständige Druckfahrt müssen insbesondere
 die Dienstgrenzen mit den tatsächlich veröffentlichten Z-Zielen,
 der E-Phase und der Ausgabehistorie zusammenpassen. Andere
-produktive Bewegungen, beide aktiven Heizanforderungen, weitere
+produktive Bewegungen, weitere Heiz- und PWM-Phasen, zusätzliche
 Ausgaben und Sonderaufträge bleiben zu prüfen. Die allgemeinen
 273 bzw. 214 Paare bleiben bestehen. Der Druckertest bleibt
 zurückgestellt.
