@@ -84,6 +84,7 @@ python3 -B joint/step_accept.py "$W/source" "$W/observer" "$W/2995.zip" "$W/1431
 
 Lokal dauerte der erste Aufruf über dem vorhandenen Hauptbericht
 74 Sekunden, die Wiederholung etwa drei Sekunden. Eine Wiederholung
-mit `--refresh` verwirft auch die Abkürzungen der Vorstufen. Bei einem
-anderen Firmwarebild muss die Gültigkeit erneut geprüft werden.
+mit `--refresh` berechnet die Projektion über den beiden bestätigten
+RX-Basisberichten neu. Bei einem anderen Firmwarebild muss die
+Gültigkeit erneut geprüft werden.
 Weder Archive noch generierte Berichte gehören ins Repository.

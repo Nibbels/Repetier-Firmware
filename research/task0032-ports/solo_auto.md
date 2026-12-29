@@ -1,6 +1,7 @@
 # Task0032 · Automatische Prüfung der ersten RX-Folge auf X44
 
-**[Aktueller RX-Nachweis und automatische Wiederholung](joint/progress.md).**
+**[Heizfreigabe, RX-Nachweis und automatische Wiederholung](joint/step_check.md).**
+[Gemeinsame Grenzen vor der Prüfung des Vorlaufs](joint/progress.md).
 [Vorige Fortsetzung](joint/continuation.md).
 [Gemeinsame Zeitrechnung und erster Nachlauf](joint/verification.md).
 Die Tabellen hier bleiben der reproduzierbare Ausgangspunkt. Die
