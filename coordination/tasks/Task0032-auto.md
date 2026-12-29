@@ -261,11 +261,69 @@ Arduino #2995 und #3000 sowie Native #1431 und #1436 überein.
 Alle 357 Tests der Wartepfade bestanden. Die abschließende JSON-Zeile
 hat SHA-256 `d7fcce3d37c3df2f1e51a6316a04d6094c861058c07911bdc92ca78faf563d8a`.
 
-**Offen.** Neue E-Buchungen, die leere Queue mit offenem Z, Sonderaufträge,
-andere Vergleichsphasen und zusätzliche Ausgaben erfordern weitere
-Nachweise. Die allgemeinen 273 bzw. 214 Paare werden durch diese
-bedingten Ergebnisse nicht pauschal verringert. Der Druckertest
-bleibt zurückgestellt.
+### Neue E-Buchungen und leere Queue
+
+**Nachfüllen allein bucht keinen E-Schritt.** Maßgeblich ist der
+letzte reguläre stehende Abschluss einer produktiven Fahrt vor dem
+inaktiven Zielaufruf. Die [Quellprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/81979c7b350260e92ab263ffae9eea741008c435/research/task0032-ports/joint/wait_writers.md)
+unterscheidet 41 mögliche Belegungen bei inaktivem Platz. Die
+[vier IRQ-Graphen](https://github.com/Nibbels/Repetier-Firmware/blob/81979c7b350260e92ab263ffae9eea741008c435/research/task0032-ports/joint/wait_owners.md) bestätigen auch bei
+leerer Queue, dass Timer1 im echten Z-Warten weder den Zähler der
+Queue liest noch den E-Auftrag ändert. Das gilt ebenfalls beim
+reinen Zwischenvergleich. Für den Leerlauf unterhalb der Schwelle
+muss der Vorhalt bereits null sein.
+
+**Ein neu aktivierter Platz** startet bei Ruhe mit Eintritt null.
+Die [288 Aktivierungen je Bild](https://github.com/Nibbels/Repetier-Firmware/blob/81979c7b350260e92ab263ffae9eea741008c435/research/task0032-ports/joint/wait_activation.md) beziehen
+auch vorbereitetes positives `vStart` ein. Bei der primären
+Beschleunigung bis 914.280 Schritte/s² und intaktem Zeitanker
+vergehen bis zum ersten produktiven Termin mindestens 23.669 Takte.
+Das übersteigt die 18.006 Takte zwischen den Vergleichen 11 und 17.
+Ein früherer Start oder eine Verkettung braucht eine eigene Prüfung.
+
+**Letzter produktiver Schritt.** Bei N X-Schritten und e < N
+E-Grundbuchungen fehlt im letzten Slot bereits die Grundbuchung
+für einen ECMP-Übertrag. Die [Rechnung über die letzten 16 Abstände](https://github.com/Nibbels/Repetier-Firmware/blob/81979c7b350260e92ab263ffae9eea741008c435/research/task0032-ports/joint/wait_lastbook.md)
+lässt bei I = 36 unter den dortigen Last- und Bewegungsbedingungen
+drei X je E mit ECMP bis 1.684.808 / 8.388.608 zu. Bei fünf X je E
+darf das Verhältnis bis eins reichen. Bei e = N gewinnt E die
+Primärachse. Der letzte Schritt kann dann zwei Vorwärtsschritte
+buchen, auch wenn die Queue anschließend leer ist. Die Zeitrechnung
+für X gilt hier nicht.
+
+**Leere Queue mit offenem Z.** Bei aktivem Ausgleich, freier
+Heizprobe, anfangs leerem RX und den [geprüften Eintrittsbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/81979c7b350260e92ab263ffae9eea741008c435/research/task0032-ports/joint/wait_vacant.md)
+auf den 10.196 gemeinsamen Phasen gelten folgende Obergrenzen ab TX
+bei höchstens 84 Takten Sendedienst. Der erste Abschluss x liegt
+im TX. Das nächste Byte folgt frühestens nach 640 Takten.
+
+| Ablauf unterhalb oder an der Warteschwelle | Lesen RX1 bis | Strenge Grenze ab x | FIFO-Modell ab x |
+|---|---:|---:|---:|
+| Nach Z-Puls ohne E-Dienst | 1.278 | 1 | 1 |
+| Mit aufgeteilter Restzeit ohne E-Dienst | 1.310 | 31 | 1 |
+| Mit frühem E-Puls und neuem Timer1 frühestens bei 1.473 | 1.337 | 58 | 26 |
+
+Für die letzte Zeile genügen TCNT1 bis 1.523 sowie die Summe aus
+Z-Zeitbasis und Zähler bis 4.525 bei TX. Es gelten jeweils auch
+die Voraussetzungen an die Z-Probe und an die alte Rückkehr.
+Die 936 vorbereiteten Timer1-Aufrufe je Programm umfassen 288
+Aufteilungen. Die Fristen gelten bis zur ersten Empfangslücke.
+
+**Die Wartegrenze im durchlaufenden N21-Modell.** Bei 322 offenen
+negativen Schritten vor dem Z-Puls bleiben 321 übrig. Damit wartet
+Timer1 unabhängig von der Queue. Bei 321 bleiben 320, und die leere
+Queue führt über den Leerlauf. Die [beiden benachbarten Fälle](https://github.com/Nibbels/Repetier-Firmware/blob/81979c7b350260e92ab263ffae9eea741008c435/research/task0032-ports/joint/wait_crossing.md)
+verwenden dieselben Eingangsdaten und drei Stände des
+Entspannungszählers. Bei 322 fallen jeweils 22 von 80 Fällen aus.
+Bei 321 bleiben alle vier N21-Bytes in allen 80 Fällen erhalten.
+Mindestens 19 Takte bleiben bis zum erkannten fünften Start.
+Die strengere Frist vor Abschluss von Byte vier ist bei schon
+negativer Richtung verfehlt. Die Firmware blieb unverändert.
+
+**Offen.** Die zeitliche Verbindung mit anderen produktiven
+Bewegungen, Sonderaufträge, weitere Vergleichsphasen und Ausgaben
+erfordern eigene Nachweise. Die allgemeinen 273 bzw. 214 Paare
+bleiben bestehen. Der Druckertest bleibt zurückgestellt.
 
 ### Welche V2-Vorgeschichte ausscheidet
 
