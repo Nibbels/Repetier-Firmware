@@ -66,6 +66,81 @@ erzeugt separat die beiden angesetzten E-Vergleichsziele. Für den
 vollständigen Vorlauf fehlen unter anderem die vorherige Schrittbilanz,
 PWM, Z-Ziel, Heizticket und Senderzustand im selben Ablauf.
 
+### Welche V2-Vorgeschichte ausscheidet
+
+**Der Verlust im Modell lässt sich jetzt über zwei Z-Aufrufe
+verfolgen. Der dafür vorbereitete Senderzustand scheidet unter
+den unten angegebenen Bedingungen aus.** Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_history.md)
+vergleicht neun Berichte und im gemeinsam geladenen Teil
+4.388 Befehlsadressen je X44-Programm. Die lokale Nachprüfung
+umfasst 194 Tests. Die Firmware und die bisherigen CI-Eingaben
+sind unverändert.
+
+* Ein [E-Rückschritt](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_reverse.md) kostet dieselben
+  231 Takte wie der Vorwärtsschritt. Nach einem [stehenden X-Ende](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_forward.md)
+  ist der Vorwärtspuls unter den geprüften Bedingungen ausgeschlossen.
+  Der Rückpuls bleibt möglich.
+* Mit N18 bis N20 im RX-Ring und dem Anfang von N21 zeigt der
+  [vorbereitete Empfang](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_packet.md) auch bei
+  ausgeschaltetem Bett sechs eindeutige Verluste in 74 Lagen.
+  Die siebte hängt vom Gleichstand ab. Bei zwei aktiven Heizungen
+  sind es 19 für das Hotend und 30 für das Bett. Das zusätzliche
+  vorherige Byte verschiebt den Verlust auf das vierte Byte von N21.
+* Zwischen zwei positiven Reglerfreigaben desselben Durchlaufs
+  reicht eine einzelne ältere Antwort auf N17 für den vorbereiteten
+  Bettfall nicht aus. Bei den [drei Zeitverläufen](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_ack.md)
+  und der dortigen Timer3-Frist sind bei der Hotend-Erneuerung
+  mindestens 14, 15 bzw. 17 Softwarebytes nötig.
+
+Der [Zeitvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_series.md) betrachtet
+den negativen Z-Schritt mit vorigem RX, zwei normalen TX, einem
+E-Puls als Vorgänger und laufendem PWM-Raster. Ab −2.000 bei
+OCR0A = 185 bzw. [−2.100 ohne festen Vergleichswert](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_phase.md)
+muss der Vordergrund erreichbar sein. Nach höchstens fünf eigenen
+Takten ist jeweils die nächste Auswahl möglich. Es gibt keinen
+älteren Timer1. COMPB bei OCR0B = 192 braucht ohne Timer3-Synchronisierung
+höchstens 651 Takte. Für den Fünf-Paket-Sender mit 640 Takten
+Reaktion, bereits veröffentlichter normaler Ausgabe und lückenlosen
+Bytes sind die nötigen Zeichenstarts −489 bis −486 ausgeschlossen.
+Das schließt die Auswahlzeiten an `0xec24` und `0xec26` ein.
+Die [22 Startpositionen](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_origin.md) umfassen
+x = 1 bis 32 und damit alle Verluste und Gleichstände des geprüften
+normalen TX. Bei sechs Vordergrundtakten kann die Rechnung versagen.
+
+**Mit vorigem Timer1.** Im [zusammenhängenden Abschnitt](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_prior.md)
+von `0x3ba38` im Hotend-Regler bis zur ersten Empfangslücke
+belegt der erste Timer1 die beiden früheren Startpunkte. OCR0A
+ist anfangs 184. Bei −3.090 beginnt CR der Antwort auf N16,
+bei −486 das Leerzeichen von `ok 17`. Die vorangehenden fünf
+Bytes von N20, der PWM-Dienst, zwei E-Rückschritte und der
+Z-Schritt laufen auf derselben Uhr. Bei bereits negativer
+Z-Richtung erreicht TX bei +794 die CLI `0xec26`. Von zehn
+frühen Zeitlagen verlieren vier unter allen geprüften Reihenfolgen
+das vierte N21-Byte. Bei späterer Auswahl nach Wiederherstellung
+von SREG sind es sechs. Der jeweils nächste Fall hängt vom
+Gleichstand ab. Ein Z-Richtungswechsel kostet zwölf weitere Takte
+und lässt in allen zehn Lagen einen frühen RX zu. Die 80 Fälle
+je Programm sind gezielte Versuche.
+
+**Wie alt kann die Antwort sein?** Die [Vorgeschichte von CR](https://github.com/Nibbels/Repetier-Firmware/blob/298e59eb02f9ed7a262e24294aff09965309a051/research/task0032-ports/joint/wait_chain.md)
+braucht bei fünf Plätzen mindestens 12.106 Takte zwischen
+der vollständigen Antwort auf N15 und dem vorbereiteten Start.
+Beginnt der geprüfte Reglerweg innerhalb dieses letzten Zeitfensters,
+lassen die 5.051 eigenen Takte und die freien Sendegelegenheiten
+den Rückstau nicht zu. Bei früherem Beginn reichen die
+angegebenen Interruptgrenzen für höchstens 11.933 Takte.
+Das verlangt unter anderem den untersuchten Z-Warteweg,
+die Obergrenzen für sämtliche Dienste samt Überhängen und
+höchstens je einen E-, PWM- und Überlaufdienst zwischen erster
+und zehnter Öffnung jedes der vier früheren Timer1. Diese
+Voraussetzungen sind für einen vollständigen Druck noch offen.
+
+**Weiter prüfen.** Die genannten Grenzen im Vorlauf einer
+durchgehenden Bewegung verifizieren. Andere Startzeichen,
+zusätzliche Ausgaben, erneute E-Freigaben, geänderte
+Hostpausen und der Markertreffer brauchen eigene Nachweise.
+Die allgemeinen Paarzahlen und die Sperre des Druckertests bleiben bestehen.
+
 ### Zwei zusätzliche Öffnungen im Z-Wartezweig
 
 Im [Vergleich auf vier X44-Abbildern](https://github.com/Nibbels/Repetier-Firmware/blob/3b30909107d7152703aeb890d71847159370ea08/research/task0032-ports/joint/wait_slots.md)
