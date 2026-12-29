@@ -99,6 +99,26 @@ RX. Bei `0x31478` und `0x3147c` sind es mindestens zehn Öffnungen ab
 Takt 145. Bis dorthin passen in höchstens 1.124 eigene Takte zuzüglich
 zweier A, eines B, eines Überlaufs und fünf RX höchstens neun Dienste.
 
+## Timer3 vor dem ersten Angebot
+
+Wo 15 Öffnungen zählen, ist TX spätestens an der ersten davon bereit.
+Die Timer3-Vektoren 32 und 33 haben geringeren Vorrang. Ein früherer
+Dienst endet vor dieser Öffnung. Bereits anstehende B, Überläufe und
+RX sind in den 14 möglichen Verdrängungen enthalten.
+
+Bei acht oder zehn Öffnungen kann vor dem ersten Angebot ein
+Timer3-Dienst dazwischenliegen. Dann beginnt die Rechnung bei der
+letzten solchen Auswahl. Dort sind B, Überlauf und RX frei, sonst hätten
+sie Vorrang gehabt. Bis zum Ende des laufenden Dienstes kommen zu den
+obigen Obergrenzen höchstens [111 Takte](../solo_timer_carry.md) hinzu.
+Auch die erste nachfolgende A-Auswahl verschiebt sich mindestens um die
+tatsächliche Dauer dieses Dienstes. Bei acht Öffnungen bleibt daher
+für einen zweiten A nur das Fenster von höchstens 2.399 Takten ab Ende
+des Dienstes. Ab seiner Auswahl sind es höchstens 2.510 Takte bis zur
+achten Öffnung. Das fünfte neue RX kann frühestens bei 2.561 enden.
+Bei zehn Öffnungen ergeben sich 3.048 Takte bis zur zehnten Öffnung,
+vor dem sechsten neuen RX bei 3.201.
+
 ## Wiederholung
 
 Im gleichen Verzeichnis und mit denselben Python-Abhängigkeiten wie
