@@ -409,6 +409,68 @@ Ausgaben und Sonderaufträge bleiben zu prüfen. Die allgemeinen
 273 bzw. 214 Paare bleiben bestehen. Der Druckertest bleibt
 zurückgestellt.
 
+### Sendering bei zwei aktiven Heizungen
+
+**Auch bei leerer Queue kann der vorbereitete USART das dritte Byte
+verlieren.** Der [neue Versuch](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_powered.md) startet mit zwei
+aktiven Heizanforderungen, noch 15 Schritten nach unten nach dem
+Z-Puls, Entspannungszähler null und einem E-Puls vor der ersten Lesung.
+Ab der zweiten TX-Auswahl mit 74 Takten liest das Hotend bei 1.314,
+das Bett bei 1.325. Am Hotend geht Byte drei bei x = 1 verloren, am
+Bett bei x = 1 bis 12. Jeweils die folgende Lage hängt von der
+Ereignisreihenfolge ab. Die [frühere Grenze](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_hotonly.md)
+von 1.311 setzt Kanal null und ausgeschaltete Bettanforderung voraus.
+In 296 Gegenproben mit späterem E und 2.560 Kontrollen mit vorigem
+Timer1 blieben die Bytes erhalten. Alle vier X44-Bilder stimmen
+bei je 9.456 Ausführungen überein. Das sind vorbereitete Ausschnitte.
+
+**Wann der Sender bereits leer ist.** Der [Parser](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_ackgap.md)
+braucht für die regulären binären G1 von N16 bis N21 genügend Zeit,
+um jeweils bis zu sieben alte Softwarebytes vor Veröffentlichung
+der nächsten Antwort abzubauen. Bei höchstens sieben vor N16
+bleibt der Bestand damit unter den geprüften Bedingungen bei höchstens
+sieben. Die Rechnung umfasst je Paket alle 2.097.152 Aufteilungen
+der 22 Bytes. Sie verlangt die geprüften Aufrufwege, freien
+Befehlsplatz und reguläre Ausgabe ohne Nachfüllung. Im weiteren
+Dienstbudget braucht der bisherige Nachweis für N20 und N21 die
+engere Schieberegel mit 566 statt 608 eigenen Takten.
+
+Bei höchstens sieben Softwarebytes am Reglereintritt ist nach der
+[Auswahlrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_column.md) unter beiden Dienstbudgets
+UDRIE0 schon vor allen neun untersuchten regulären Heizfreigaben
+aus. Mit 14 Bytes gilt das für die drei Bettfreigaben und der
+spezielle vorbereitete Hotendeintritt mit acht Restbytes bei
+`0x3ba38` entfällt ebenfalls. Kein Nachfüllen bis zur betrachteten
+Stelle. Eine zusätzliche Statuszeile, erneute Veröffentlichung nach
+Platzmangel und andere Reglerpfade brauchen eigene Prüfungen.
+
+**E-Schritt und Z-Ziel.** Der [Mesh- und SenseOffset-Abgleich](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_targetflow.md)
+erzeugt die drei verspäteten Zielwechsel durch reguläre Berechnung
+mit vorgegebenem Aufrufzeitpunkt. Zwei rechtzeitige Berechnungen
+mit Sense-Dienst dazwischen schließen sie aus. Bei gemeinsam
+veröffentlichtem Ziel und ECMP 419.430 auf Z = 1.000 und tatsächlichem
+Altwert bis 180 µm genügen bereits maximal 281 Schritte Zielabfall.
+Unabhängig davon erzwingt [lückenloser Empfang](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_overlap_rx.md)
+in den 16 produktiven Ausgängen mit festen Z-Stempeln mindestens
+164 weitere Takte vor der Timerprobe. Dazu fehlen mindestens 48.
+Andere Stempel oder Paketpausen ändern die Voraussetzungen.
+
+**Frühere Dienste.** Die [gemeinsame Zählung](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_stall.md)
+schließt den um 31 Takte verfehlten Grenzfall mit drei E-Diensten
+und vollständig berechneten Timer1 jetzt mit 190 Takten Abstand aus.
+Im Bettweg endet der [ältere COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_oldpwm.md) unter seinen
+Bedingungen spätestens 132 Takte vor dem Schnitt bei −15.174.
+Ohne diesen Überhang reicht die Sendezeit auch bei fünf E-Diensten
+und den drei betrachteten Timer1. Bis zum nötigen Beginn von LF16
+bleiben separat 132 Takte. Für das warme Timer0-Raster gelten die
+Voraussetzungen aus #2995. Keine allgemeine Garantie für alle Dienste.
+
+Die vollständige Neuberechnung der Ausgangstabelle bestätigt
+214 Paare bei fortgesetzter Fahrt und 273 im breiten Modell.
+Die 741 lokalen Tests im Verzeichnis `joint` bestanden. Reine
+Prüfprogramme auf dem Forschungszweig, unveränderte Firmware und
+CI-Eingaben. Keine Gerätefreigabe.
+
 ### Welche V2-Vorgeschichte ausscheidet
 
 **Der Verlust im Modell lässt sich jetzt über zwei Z-Aufrufe
