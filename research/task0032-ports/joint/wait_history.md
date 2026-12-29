@@ -4,10 +4,13 @@
 Ohne vorherigen Timer1 kann die dafür angesetzte normale Sendephase
 unter den folgenden Bedingungen nicht entstehen. Mit einem
 [früheren Z-Aufruf](wait_prior.md) kann sie dagegen bei vorbereitetem
-Sender entstehen. Für diesen konkreten Einstieg scheidet wiederum
-die [vorbereitete Antwort auf N16](wait_chain.md) unter den geprüften
-Bedingungen für den älteren Reglerweg aus. Der [Gesamtlauf](wait_history.py)
-verlangt alle vier Ergebnisse. Eine spätere Änderung, die einen Versuch
+Sender entstehen. Die [erweiterte Vorgeschichte](wait_supply.md) schließt mit
+dem vorherigen Timer1 unter den angegebenen Bedingungen alle
+22 Positionen von N21 für gewöhnliche Antworten aus. Unabhängig
+davon fehlen im [Testauftrag](wait_job.md) die nötigen Z-Schritte
+und bei der frühen [X-Fahrt](wait_job_e.md) der passende E-Zustand.
+Der [Gesamtlauf](wait_history.py) verlangt auch die positiven
+Verlustbeispiele. Eine spätere Änderung, die einen Versuch
 oder eine Voraussetzung entfallen lässt, braucht eine neue Bewertung.
 
 Der Ausschluss ohne älteren Timer1 gilt für ein Fenster von fünf lückenlosen Bytes
@@ -38,8 +41,14 @@ bleibt ein Takt. Einzelheiten und Gegenproben stehen in der
 | [Regler](wait_ack.md) | Die vorbereitete Antwort auf N17 braucht unter den dortigen Zeitbedingungen mindestens 14, 15 oder 17 Softwarebytes bei der Hotend-Erneuerung. |
 | [Kredit](wait_credit.md) und [Zeitvergleich](wait_series.md) | Beide möglichen Gründe für den Paketbeginn und alle normalen Zeichenpositionen bei den geprüften Rückwegen |
 | [Startposition](wait_origin.md) | 22 mögliche Startbytes im G1 einschließlich der zusätzlichen Fälle am Paketanfang |
+| [Z-Zeitbasis](wait_zbound.md) und [Übergang](wait_bridge.md) | Sechs ältere Timer1-Vergleiche, Rest des ersten und Auswahlfenster des letzten |
+| [Interruptkosten](wait_counts.md) | Überhänge, PWM-Zählphase, Zahl der E-Dienste sowie alte und neue Empfangsbytes auf Arduino #2995 |
+| [Beide Paketgründe](wait_supply.md) | Fünf erzwungene Starts nach −3.200 und die verfügbare Antwortlänge für neun Reglerwege |
+| [Referenzschicht](wait_job.md) | Gerichtete Z-Korrekturen entlang der 9.174 nominellen Schritte auf dem Testgitter |
+| [Erster Kredit](wait_job_e.md) | ACK15 bei regulärer erster X-Fahrt und obere Grenze für den Abschluss von N21 |
 
-Der Prüfer vergleicht neun Berichte mit ihren Einzelprüfsummen.
+Der Prüfer vergleicht 13 Berichte für vier Bilder und zwei
+gesonderte Ergebnisse für Quelle und Referenz mit ihren Einzelprüfsummen.
 Die Kreditprüfung ist im Zeitvergleich enthalten. Die Positionsprüfung
 nutzt dessen Grenzen. Der PWM-Graph für Arduino #2995 und die
 Bewegungsrechnung mit den Referenzbildern können gleichzeitig laufen.
@@ -63,8 +72,8 @@ python3 -B -m unittest discover -s joint -p 'wait*_test.py'
 ```
 
 Der Vierprozesslauf hat einschließlich Zeilenumbruch SHA-256
-`1570940e539e8f289f8d754e64a38a15b216519bac22993e5c9f20b1ed08246a`.
-Die Tests umfassen 194 Fälle.
+`30dd76209c49559883799faa1adc2cbb065f6d15adcd966069e456169391bfb3`.
+Die Einzeltests enthalten auch die Grenzfälle für zusätzliche Zeichen und längere Sperren.
 
 ## Abgrenzung
 

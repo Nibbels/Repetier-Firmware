@@ -30,15 +30,25 @@ class History(TestCase):
             self.assertFalse(used)
             used.update([1,2])
             return 5
-        with patch.object(h.wait_replay,'evaluate',evaluate),patch.object(h.wait_reverse,'evaluate',evaluate), \
+        with patch.object(h.wait_zbound,'evaluate',evaluate),patch.object(h.wait_bridge,'evaluate',evaluate), \
+             patch.object(h.wait_supply,'evaluate',evaluate), \
+             patch.object(h.wait_replay,'evaluate',evaluate),patch.object(h.wait_reverse,'evaluate',evaluate), \
              patch.object(h.wait_inflight,'evaluate',evaluate),patch.object(h.wait_packet,'evaluate',evaluate), \
              patch.object(h.wait_prior,'evaluate',evaluate),patch.object(h.wait_ack,'evaluate',evaluate), \
              patch.object(h.wait_chain,'evaluate',evaluate),patch.object(h.wait_series,'evaluate',evaluate):
             data = h.evaluate(None,(None,img),sites=[])
-            self.assertEqual(set(data),set(h.PINS)-{'forward'})
+            self.assertEqual(set(data),set(h.PINS)-{'forward','jobE'})
             self.assertTrue(all(v==(5,[1,2]) for v in data.values()))
             self.assertEqual(used,{1,2})
             self.assertRaises(AssertionError,h.evaluate,None,(None,img),sites=[])
+
+    def test_source_reference(self):
+        row = dict(conditional=True,runHistory=False,physicalAcceptance=False,releaseProof=False)
+        reports = dict(job=row,costs=dict(row,build=2995))
+        with patch.object(h,'EXTRA',{k:h.wait_replay.digest(r) for k,r in reports.items()}):
+            self.assertEqual(h.validate_extra(reports),h.EXTRA)
+            self.assertRaises(AssertionError,h.validate_extra,dict(job=row))
+            self.assertRaises(AssertionError,h.validate_extra,reports|dict(job=dict(row,edges=0)))
 
     def test_parameters(self):
         for jobs in (0,5):
