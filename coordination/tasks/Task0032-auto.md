@@ -320,10 +320,79 @@ Mindestens 19 Takte bleiben bis zum erkannten fünften Start.
 Die strengere Frist vor Abschluss von Byte vier ist bei schon
 negativer Richtung verfehlt. Die Firmware blieb unverändert.
 
-**Offen.** Die zeitliche Verbindung mit anderen produktiven
-Bewegungen, Sonderaufträge, weitere Vergleichsphasen und Ausgaben
-erfordern eigene Nachweise. Die allgemeinen 273 bzw. 214 Paare
-bleiben bestehen. Der Druckertest bleibt zurückgestellt.
+**Leerlauf unterhalb der Schwelle.** Bei intakter Heizfreigabe
+und den regulären [Übergängen des Vorhalts](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_relax.md)
+erreicht die leere Queue den Leerlauf mit Vorhalt null. Ein
+abgelaufener Heizvergleich kann Vorhalt hinterlassen. Die
+Fehlermarkierung verhindert dann die neue E-Freigabe. Bei einem
+[offenen Rest von 1 bis 320](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_below.md) bleiben
+in 6.899 vorbereiteten Abläufen je Programm die ersten vier
+N21-Bytes erhalten. Das Raster umfasst alle 640 vorzeichenbehafteten
+Abstände. In 3.120 Läufen kommt der zweite E-Puls vor dem Z-Puls.
+
+**Früher E-Puls bei Kanal 0.** Unter den obigen Bedingungen
+für die letzte Tabellenzeile begrenzt der [Hotend-Pfad](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_hotonly.md)
+bei bisher ausgeschalteter Bettanforderung den Heizabschnitt auf
+368 und den alten Timer1-Rest auf 593 Takte. Für TX bis 84 folgt
+RX1 bis 1.311. Damit reicht das Startmodell für alle x, im
+knappsten Fall mit zwei Takten Reserve. Die strenge Frist gilt
+ab x = 32. Bei beliebiger Bettanforderung und bisher inaktivem
+Hotend genügen im Leerlauf sogar 1.277 Takte. Bei beiden aktiven
+Anforderungen reicht die allgemeinere Grenze von 1.324 erst ab
+x = 13 für das Startmodell. Diese Aussagen enden an der ersten
+Empfangslücke.
+
+**Neue Buchungen im letzten Schritt.** Für das stehende X-Ende
+bleiben unter den [geprüften Dichte- und Dienstbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_density.md)
+für die bisherige E-Phase 48 und 37 Takte Reserve, auch bei
+der gesonderten Erweiterung des Vorhaltfaktors von 152 auf 189.
+Bei [zwei Linien mit X = E = 1](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_singleline.md)
+hält die erste einen positiven E-Schritt gegen die alte Richtung.
+Die zweite kann mit ECMP zwei weitere buchen und die Richtung
+noch vor der X-Flanke umschalten. Diese Quelle ist damit belegt.
+
+**Vergleichswerte und Z-Uhr.** Mit Z-Stufe 15 und anfangs 322
+negativen Schritten verliert der [vorbereitete Regler](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_compare.md)
+für jeden alten OCR0A-Wert von 184 bis 200 bei bereits negativer
+Z-Richtung in 22 von 40 Zeitlagen das vierte N21-Byte. Bei 183
+und 201 bleibt es erhalten. Eine alleinige Prüfung der ursprünglichen
+E-Phase genügt daher nicht. Die [Folgen mit Z-Flanken](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_age.md)
+liefern unter vorgegebenen Zielwechseln die Stufen 10, 11 und 14.
+Damit verschiebt sich der Heizbeginn um sechs Takte. Timer1 trifft
+`0xe408`. Alle [4.200 Gegenproben je Bild](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_align.md)
+behalten die vier Bytes. Stufe 11 ist eine Projektion gleicher
+Gutschrift. Der konkrete direkte Vorgänger endet bei −3.031 und
+ist somit bei −3.090 noch aktiv.
+
+**Warum der Vorlauf scheitert.** Für die [späte Rücksetzung auf
+Stufe 15](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_publish.md) könnte die Veröffentlichung
+des neuen Z-Ziels allein noch in die 463 Takte passen. Gemeinsam
+mit dem Regler fehlen nach RETI mindestens 1.646 Takte bis zum
+vorbereiteten Einstieg. Für alle neun geprüften Wege bis zum
+Heizbeginn fehlen unter den dortigen Wartebedingungen mindestens
+1.038. Unabhängig davon verlangt der [Fünf-Paket-Betrieb](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_outlay.md)
+bei den geprüften Preisen für PWM, Überlauf und RX, einer
+Richtungswahl und höchstens einem Puls einen früheren Start von
+CR aus ACK16. Mit höchstens 1.716 + 1.570 + 1.405 eigenen
+Timer1-Takten ist spätestens −3.433 möglich. Zur Vorbereitung
+bei −3.090 fehlen 343 Takte. Bei drei vollen E-Diensten reicht
+diese letzte Abschätzung nicht.
+
+**Wiederholung.** Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/b17fa593287b1ae091eb60883b0a2da41dae9563/research/task0032-ports/joint/wait_renew.md)
+bindet 16 Berichte und den vorherigen Abschluss. Die vier Raster
+umfassen zusammen 15.099 teilweise überlappende Ausführungen
+je X44-Programm. Die gemeinsame JSON-Zeile hat SHA-256
+`eade170bb08d853864dd6b1d65230f1bce10db335bef86427f0967d1fa557a95`.
+Die gezielte Wiederholung der Wartegrenze, Z-Alter, Veröffentlichung
+und Heizfreigabe ergibt dieselbe Zeile. 436 lokale Tests bestanden.
+
+**Offen.** Für eine vollständige Druckfahrt müssen insbesondere
+die Dienstgrenzen mit den tatsächlich veröffentlichten Z-Zielen,
+der E-Phase und der Ausgabehistorie zusammenpassen. Andere
+produktive Bewegungen, beide aktiven Heizanforderungen, weitere
+Ausgaben und Sonderaufträge bleiben zu prüfen. Die allgemeinen
+273 bzw. 214 Paare bleiben bestehen. Der Druckertest bleibt
+zurückgestellt.
 
 ### Welche V2-Vorgeschichte ausscheidet
 
