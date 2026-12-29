@@ -20,6 +20,7 @@ import solo_auto_motion as motion
 import solo_auto_rest as rest
 import solo_auto_finalxz as extra
 import solo_auto_scanxz as scan
+import solo_auto_eepromxz as eeprom
 import solo_auto_cooldown as cooldown
 
 irq,st = mem.irq,mem.st
@@ -114,6 +115,10 @@ def inspect(job):
     n = scan.controls(*args)
     assert n==26
     add(scan.verify(*args),n,(20,210))
+    storage = code,graph,eeprom.with_recovery(path,objects),interrupts,remaining,uses
+    n = eeprom.controls(*storage)
+    assert n==32
+    add(eeprom.verify(*storage),n,(11,127))
     result = mem.counts(code,remaining)
     with ZipFile(path) as z:
         todo = pending(code,remaining,z.read(irq.BOARD+'/symbols.txt').decode())

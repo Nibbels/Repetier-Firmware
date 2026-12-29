@@ -162,9 +162,9 @@ def main():
         assert todo.startswith('X44_PENDING ')
         pending = json.loads(todo.split(' ',1)[1])
         amounts = tuple(sum(len(row[k]) for row in pending) for k in ('stores','loads'))
-        assert amounts==(20,210)
+        assert amounts==(11,127)
         assert wait==f'X44_E_WAIT {len(batch)} (((0, 36, 40), 2470), 11) releaseProof=False'
-        assert line==f'X44_XZ_MATCH {len(batch)} controlsPerImage 138 remaining {amounts} releaseProof=False'
+        assert line==f'X44_XZ_MATCH {len(batch)} controlsPerImage 170 remaining {amounts} releaseProof=False'
         print(line,flush=True)
         canonical,comparison = p0.result(),native.result()
         check = check_p0(json.loads(canonical),revision,pair[0])
