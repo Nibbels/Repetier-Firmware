@@ -1,6 +1,6 @@
 # Task0032/0039 · Automatische Nachprüfung für RF2000-X44
 
-**Arbeitsstand der Builds vom 28.12.2026.** Die Softwareprüfungen
+**Nachprüfung vom 29.12.2026 für die Builds vom 28.12.2026.** Die Softwareprüfungen
 [Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395578140/job/162070784726),
 [Native #1436](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577794/job/162070784690) und
 [Simulation #1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929) auf
@@ -11,14 +11,14 @@ aus. Die bedingten historischen Zusatzjobs waren übersprungen.
 Die Änderung betraf nur die Nachweise. Die Firmware blieb unverändert.
 Der Druckertest ist weiterhin zurückgestellt.
 
-[Prüfanleitung, Eingaben und Skripte](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto.md) ·
+[Prüfanleitung, Eingaben und Skripte](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto.md) ·
 [Stand von H1 bis H4](Task0032.md) · [Bisherige Messungen](Task0032-solo-groups.md) ·
 [Aufgaben beider Bauwege](Task0039.md)
 
 ## Gemeinsame Zeitgrenzen
 
-Die ältere Zusammenfassung nannte 384 bzw. 299 offene Paare.
-Vier davon waren am Anfang dieses Durchgangs bereits geklärt.
+Die letzte Prüfung ließ bei TX bis 84 Takten im breiten Modell
+348 und bei fortgesetzter Fahrt 262 Paare offen.
 Ein Paar ist die Rückkehrstelle im alten Timer1 zusammen mit der Stelle
 des unterbrochenen Vordergrunds. Es bleibt offen, wenn für mindestens
 eine der 10.196 gemeinsamen Timerphasen der Zeitnachweis bis zur ersten
@@ -26,25 +26,44 @@ Empfangslücke fehlt. Diese Zahlen sind keine gemessenen Byteverluste.
 
 | Bei TX bis 84 Takte | Vorher | Jetzt | Offene Kombinationen aus Paar und Phase |
 |---|---:|---:|---:|
-| Breites Modell | 380 | 348 | 2.667.918 |
-| Fortgesetzte Fahrt | 295 | 262 | 2.087.442 |
+| Breites Modell | 348 | 328 | 2.530.590 |
+| Fortgesetzte Fahrt | 262 | 259 | 2.054.577 |
 
 Die Klassen überschneiden sich. Die fortgesetzte Fahrt verlangt unter
 anderem regulären ADC-Vorlauf und den zweiten Widerruf.
-[Die Kurvenprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto.md#wie-viele-zeitkurven-müssen-wir-wirklich-prüfen)
+[Die Kurvenprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto.md#wie-viele-zeitkurven-müssen-wir-wirklich-prüfen)
 fasst die hinreichenden Zeitgrenzen für COMPA und den nächsten Timer1
 zusammen. Bei gleichen Mindestabständen bestimmt in der fortgesetzten
-Fahrt die Kombination aus Z-Warten und Heizprobe die Grenze aller 262
+Fahrt die Kombination aus Z-Warten und Heizprobe die Grenze aller 259
 Paare. Werden die Abstände je Timer1-Stelle getrennt nachgewiesen,
 sind 13 Zeitkurven maßgebend. Die vollständige Liste pro Paar bleibt erhalten.
 
-Im breiten Modell genügen für 335 Paare gemeinsam mindestens 2.446 Takte
-vor COMPA und 1.337 vor dem nächsten Timer1. Für zwölf Fehlerübergänge und
-eine Heizprobe gibt es im Modell keine ausreichende Kombination dieser
-beiden Bedingungen. Die [Z-Kalibrierung](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_zlimit.md)
-hilft bei der Heizprobe. Für die Allgemeinaussage wurde sie nicht vorausgesetzt.
+Die [Heizprobe](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_ticket.md) nach Z-Warten
+braucht auf dem direkten Weg zur ersten Lesung höchstens
+84 + 625 + 537 + 33 = 1.279 Takte. Das ist ein Takt unter der
+strikten Grenze. Eingeschobene Dienste zählen zusätzlich. Die
+[Abschaltung des E-Vergleichs](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_slots.md)
+begrenzt die möglichen Stellen für einen solchen Dienst. Die
+[Zustände beim Scanstart](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_scanentry.md) und
+[der gemeinsame Widerruf](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_revoke.md) schließen
+jeweils drei weitere Paare im breiten Modell. Bei freiem TX-Marker
+entfallen durch die [Fehlerpfade](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_fault.md)
+zwei zusätzliche Paare. Die [Analyse des Bewegungsfehlers](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_faultclock.md)
+trennt zwei Aufrufe während der Pause von dem Aufruf nach dem
+Abschalten der E-Uhr. Das schließt 13 weitere Paare im breiten
+Modell bei beiden TX-Grenzen, davon 83.228 Kombinationen aus
+Paar und Timerphase bei TX bis 84.
 
-Die [E-Uhr](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_cooldown.md) hinterlässt nach vollständigem
+Bei TX bis 84 bestimmt jetzt `0xec26 × 0xe438` auch im breiten Modell
+die gemeinsamen Fristen für 316 der 328 Paare. Ein Beispiel sind beide
+Dienste frühestens 1.415 Takte nach TX-Auswahl. Bei fortgesetzter
+Fahrt genügen für alle 259 jeweils 1.398 Takte. Die tatsächlichen
+Auswahlzeiten sind noch zu belegen. Für zwölf Fehlerübergänge
+reichen die beiden Fristen im breiten Modell allein nicht aus.
+Die [Z-Kalibrierung](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_zlimit.md) bleibt
+eine gesonderte Bedingung.
+
+Die [E-Uhr](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_cooldown.md) hinterlässt nach vollständigem
 Zurücksetzen bei festem Intervall 36 nur die Wartewerte 0, 36 oder 40.
 Der autonome Folgeabstand beträgt unter den bisherigen Timer- und
 Besitzbedingungen mindestens 2.470 Takte. Für die reguläre fortgesetzte
@@ -52,44 +71,112 @@ Fahrt reicht deshalb beispielsweise eine letzte autonome COMPA-Auswahl
 höchstens 1.072 Takte vor TX bei unveränderter Kette, zusammen mit
 dem nächsten Timer1 frühestens 1.398 Takte nach TX.
 
+[Die getrennte Rechnung für Warten, Schritt und Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/advance/spacing.md)
+ermöglicht zwei Zeitstempel. Unter denselben Bedingungen bei Intervall
+36 gelten für die COMPA-Grenze von 1.398 Takten folgende Höchstwerte
+für die bereits vergangene Zeit bei TX. Es genügt eine der beiden
+Zeitangaben. Die Timer1-Bedingung bleibt bestehen.
+
+| Voriger E-Dienst | Ab seiner Auswahl | Ab Ende seines RETI |
+|---|---:|---:|
+| Warten | 1.072 | 924 |
+| Schritt | 1.146 | 923 |
+| Richtungswechsel | 1.346 | 1.179 |
+
+Beide Programme der Referenz bestehen je 84 Ausführungen und
+zehn Gegenproben. Die 930 Vergleiche der Altersgrenzen mit den
+einzelnen Zeitkurven stimmen für den seriellen RX-Bericht und
+beide kombinierten Berichte überein. Die Umrechnung nach RETI
+setzt den ungestörten Weg ab der Zählerprobe voraus. Sie
+verändert die Zahl der noch offenen Paare nicht.
+
 **Nächster Schritt für H2.** Die tatsächlich möglichen gemeinsamen
 Vorgeschichten dieser beiden Auswahlen begrenzen, einschließlich gesetzter
 Flags, beider Heizkanäle und Schrittwiederholungen. Die zwölf Fehlerpfade,
 eine Wiederfreigabe des E-Timers, andere Phasen und weitere Empfangsfolgen
 brauchen eigene Betrachtungen. Ein beobachteter Lauf kann die gemeinsamen
-Bedingungen nicht belegen. H1 bleibt bei der bisherigen Einzelbewegung
-mit offener Prüfung des Nachschubs und von Advance unter Dauerlast.
+Bedingungen nicht belegen.
+
+## Advance bei festem E-Intervall
+
+Der [neue Vergleich](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/advance/interval.md) prüft
+Arduino #2995 und Native #1431 mit festem E-Intervall von 36 bis 40
+Timer0-Ticks. Je Bild bestehen 144 Kalibrierungsfälle, 3.276
+COMPA-Übergänge, 63.336 Schwellenprüfungen, 224 gehaltene
+Einzelschritte mit Entleerung und zehn Buchungsfolgen mit
+Rundungsüberträgen. Die folgenden Grenzen gelten bei mindestens
+sieben X-Schritten je E-Grundbuchung, ECMP bis 419.431 / 2²³,
+fortbestehendem Bedarf und den dort belegten Dienstbedingungen.
+
+| Intervall | Bis auf einen Schritt | Vollständig bei passender Richtung oder mindestens zwei fehlenden Schritten |
+|---|---:|---:|
+| 36 | 26.251 | 32.917 |
+| 37 | 26.315 | 33.045 |
+| 38 | 26.379 | 33.173 |
+| 39 | 26.443 | 33.301 |
+| 40 | 26.507 | 33.429 |
+
+Die Zeiten sind CPU-Takte. Bei Intervall 40 kann bereits die
+20. Buchung den zweiten Zusatzschritt auslösen. In der früheren
+Rechnung mit mindestens 7.272 Takten zwischen zwei Buchungen
+kostet das 272 Takte zusätzlich. Die sieben nachgewiesenen
+Rücksprünge aus Timer1 bringen den Mindestabstand auf 7.307
+Takte. Damit gelten die Tabellenwerte auch mit der Rundung.
+Bei Vorhalt bis 34 bleibt der Betrag des offenen Saldos bei höchstens
+39 Schritten. Für Intervall 41 reicht diese Dichtebedingung
+nicht mehr. Für einen gehaltenen einzelnen Gegenschritt ohne
+Folgebedarf oder Entleerung gilt weiterhin keine allgemeine Frist.
+Die tatsächliche Nachlieferung und die Erfüllung aller Voraussetzungen
+unter Dauerlast bleiben offen. Die RX-Prüfung behält ihre eigene
+Intervallbedingung.
 
 ## Indirekte Speicherzugriffe
 
-Die [gemeinsame Inventur](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_inventory.py) zählt jede
+Die [gemeinsame Inventur](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_inventory.py) zählt jede
 Befehlsadresse einmal. Sie bestimmt alle Zielmengen pro Programm neu
-und prüft ihre Gleichheit einschließlich der offenen Adressen.
+und prüft die Übereinstimmung der beiden Bauwege.
 Vorher waren 193 von 1.220 Schreibstellen und 1.448 von 2.677 Lesestellen
-über X oder Z offen. Auf jedem X44-Programm sind jetzt **30 Schreibstellen
-und 247 Lesestellen** offen. Es gelten weiterhin die Bedingungen an
+über X oder Z offen. Im letzten Stand blieben davon 30 Schreibstellen
+und 247 Lesestellen. Jetzt sind pro X44-Programm **alle 3.897 Stellen**
+zugeordnet. Es gelten weiterhin die Bedingungen an
 gültige Zeiger und Indizes, Register, Stack, Puffernutzung und Lebensdauer.
 
 | Zusätzliche Zuordnung je Programm | Schreiben | Lesen |
 |---|---:|---:|
-| [Aktueller GCode](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_memory.md) | 4 | 473 |
-| [Weitere Schreibziele](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_writes.md) | 38 | 0 |
-| [Temperaturregelung](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_thermal.md) | 45 | 118 |
-| [Bewegung](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_motion.md) | 18 | 258 |
-| [Empfang, Ereignisspeicher und Anzeige](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_rest.md) | 25 | 269 |
-| [Weitere Objektgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_finalxz.md) | 33 | 83 |
-| Insgesamt | 163 | 1.201 |
+| [Aktueller GCode](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_memory.md) | 4 | 473 |
+| [Weitere Schreibziele](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_writes.md) | 38 | 0 |
+| [Temperaturregelung](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_thermal.md) | 45 | 118 |
+| [Bewegung](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_motion.md) | 18 | 258 |
+| [Empfang, Ereignisspeicher und Anzeige](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_rest.md) | 25 | 269 |
+| [Weitere Objektgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_finalxz.md) | 33 | 83 |
+| [Scan und Interpolation](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_scanxz.md) | 10 | 37 |
+| [EEPROM](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_eepromxz.md) | 9 | 83 |
+| [Bewegungsplanung](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_motionxz.md) | 0 | 61 |
+| [Profile, TWI und Messdaten](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_profilexz.md) | 3 | 22 |
+| [Bibliothek und Motorströme](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_libxz.md) | 4 | 12 |
+| [UART und Display](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_outputxz.md) | 0 | 2 |
+| [Messkurven und Profilversatz](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_tracexz.md) | 0 | 10 |
+| [Ereignisse und Ausgabe](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_logxz.md) | 3 | 7 |
+| [Temperaturregler](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_limitsxz.md) | 1 | 13 |
+| Insgesamt | 193 | 1.448 |
 
-Pro Programm laufen 112 Gegenproben für diese Gruppen und elf für die E-Uhr.
-Der Bericht enthält die 277 offenen Adressen unter `pendingXZ` in 82
-Gruppen. Bei vier Gruppen überlappen sich die Symbolbereiche. Die Namen
-dienen der Arbeitsplanung. `dispatchScanWork` enthält sechs offene
-Schreibstellen und acht Lesestellen. In `extendLookahead` bleiben
-14 Leser, die von der im Bewegungseintrag gespeicherten Primärachse
-abhängen. Für beide Gruppen die Gültigkeit der jeweiligen Auswahl
-bis zur letzten Verwendung prüfen.
-H3 und H4 bleiben einschließlich Abschlussprüfung am endgültigen
-Programmpaar offen.
+Je Programm bestehen 334 Gegenproben und weitere elf für die E-Uhr.
+Das Feld `pendingXZ` ist leer. Für die letzten 1.641 Zuordnungen
+stimmen die Zielmengen pro Befehlsadresse auf #2995, #1431, #3000
+und #1436 überein. Das schließt die Gültigkeit des M117-Textes bis zur
+Anzeige ein, auch wenn vorher ein älterer Befehl entnommen wird.
+Die Kennung der sortierten Ziele ist
+`b52beeab9e4cc0e66d4d4679e2f346e68828ebcdd436108692edfc2a13eb77f7`.
+Die Zuordnung ersetzt keine allgemeine Prüfung beliebiger Zeiger.
+H3 und H4 bleiben für die endgültigen Programme an ihre Bedingungen
+und die gemeinsame Abnahme gebunden.
+
+Der [lokale Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_xzaudit.py)
+darf die Inventur nur bei identischen Archivpaaren, Prüferquellen und
+Laufzeitversionen übernehmen. Der direkte Inventuraufruf sowie
+`--refresh` beim gemeinsamen Prüfer rechnen alles neu. Neue Bilder
+brauchen eine eigene Prüfung. P0 und der Native-Vergleich laufen
+bei jeder Wiederholung.
 
 ## Eingaben und Abgleich
 
@@ -135,13 +222,13 @@ der gemeinsame Prüfer liefern dieselben SHA-256-Werte der Standardausgabe.
 
 Der kombinierte lokale Bericht zu #3000 und #1436 mit Python 3.12.16
 und NetworkX 3.4.2 hat SHA-256
-`d6825411449d81840a2077bbf815e1f348a3d6f05dbd0aa57267c2b82c640642`.
-Der vollständig neu berechnete RX-Bericht war mit der Wiederholung
-aus den geprüften Zwischenergebnissen bytegleich. Die RX-Rechnung
-mit Gegenprüfung dauerte bei diesem Vergleich 313 bzw. 31,9 Sekunden.
-Alle 44 zusätzlichen Python-Einzeltests der Automatisierung bestanden.
-Diese Laufzeiten schließen P0, Speicherinventur, Bauwegvergleich und
-die eigentlichen CI-Builds aus.
+`e23bd0124a69b1cc6483ea830b526c43bee82892f692a0f45247d32702b59f2e`.
+Die beiden RX-Zwischenstände wurden unabhängig neu erzeugt und
+byteweise verglichen. Die abschließende RX-Gegenprüfung der Referenz
+ergab mit einem und vier Prozessen denselben Bericht. Alle 54
+Python-Einzeltests der Automatisierung bestanden.
+Neun Prüfungen vertauschter oder gemischter Archivpaare lehnten die
+Eingaben bereits vor dem Start der parallelen Auswertung ab.
 
 Die [dauerhaften Eingaben #2995 und #1431](Task0032-m400.md#task0039-und-reproduzierbare-eingaben)
 bleiben die Referenz. Die Nachprüfung kann ausschließlich mit diesen
@@ -149,10 +236,10 @@ beiden archivierten ZIPs laufen. Beim erneuten Lauf dieser Referenz
 stimmten alle zwölf RX-Modelle einschließlich der zusätzlichen
 Z-Varianten und die vollständige Liste der offenen Speicherstellen
 mit dem aktuellen Paar überein. Der Referenzbericht hat SHA-256
-`95e8ddca84085a5d57ec60f82dc802794a378c68ebb260909c451006f6701928`.
+`e3e9f4abadfc9f9b6acbae655606a8179ff754395df61513ff125b9d060edfa6`.
 Der gesonderte Abgleich der späteren
 Datumsvariante erfordert die tatsächlichen CI-Archive. Keine weitere
 Kopie der Zwischenergebnisse im externen Archiv.
-Die [statische RX-Übertragung](https://github.com/Nibbels/Repetier-Firmware/blob/51282969a1bb74ccfba5a653802befe1ecd19373/research/task0032-ports/solo_auto_transfer.md)
+Die [statische RX-Übertragung](https://github.com/Nibbels/Repetier-Firmware/blob/2d9c2bb7e4fe6a8d7da3a43fb23404408d93a6c2/research/task0032-ports/solo_auto_transfer.md)
 prüft insbesondere das zusätzliche EEPROM-Inventar in #3000.
 Hostverläufe, physische Abnahme und Freigabe werden nicht übertragen.
