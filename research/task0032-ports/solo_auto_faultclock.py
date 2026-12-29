@@ -200,4 +200,3 @@ def check_graph(ins,irq,g,r,c,code):
     pause(ins,g,r,c)
     clock(ins,g,r,c,code)
     return Proof()
-

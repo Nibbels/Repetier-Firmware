@@ -231,4 +231,3 @@ def check_graph(ins,irq,g,r,c):
         0xdcaa:'0x3f, r29',0x246ba:'0x1ebfc',0x1ebd4:'.+8'})
     inactive((None,g,r,c))
     return Proof(bounds(ins,irq,g,r,c),offsets(ins,irq,g,r,c))
-
