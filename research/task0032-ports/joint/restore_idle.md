@@ -12,6 +12,10 @@ Der Fehlerpfad `failSettings` hat weitere Aufrufer und bleibt separat.
 1. [Der Aufrufernachweis](restore_idle.py) trennt den Startaufruf vor
    der Freigabe von Timer1 vom späteren Zurücksetzen. Im zweiten Fall
    verlangt `idle()` eine leere Queue und eine inaktive Direktfahrt.
+   Beide Lesezugriffe sind einzeln unterbrechbar. Zwischen ihnen
+   kann nur ein Interrupt laufen. Der [Schreibstellennachweis](heatwait.py)
+   lässt dort keine Erhöhung der Anzahl zu. Beide negativen Tests
+   erzwingen die Rückgabe von null.
    Wie in der Bewegungsprüfung gelten gültiger Queue-Zustand einschließlich
    leerem aktuellen Platz bei Zähler null, Objektgrenzen für indirekte
    Zugriffe, AVR-Aufrufkonvention und unbeschädigter Stack.

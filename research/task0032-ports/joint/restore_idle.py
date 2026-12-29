@@ -9,7 +9,7 @@ import sys
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import fgwait, timer_retire
+from joint import fgwait, heatwait, timer_retire
 
 fault,irq = fgwait.fault,fgwait.inhibit.irq
 SITES = {0x1331c,0x1331e}
@@ -58,6 +58,8 @@ def graph_check(archive,code,ins,decoder,g,r,c):
         0x134ec:'r22, 0x01',0x12e08:'r9, r20',0x7ebe:'.+92',0xa734:'r24, 0x00',
         0x1ec6c:'r18, 0xff',0x2edb4:'r18, 0x0a44',0x27752:'r24, 0x00',
         0xe632:'r24, 0x0aa1',0xe58c:'r24, 0x00'})
+    heatwait.occupied(ins,code)
+    assert g[0x11812]==g[0x1181a]=={0x117f0} and g[0x117f2]=={0x11836}
     witness = fgwait.idle_irq(archive,ins,code)
     graph = None,g,r,c
     reach = partial(fault.ticket.reachable,graph)
