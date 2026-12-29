@@ -432,8 +432,10 @@ bleibt der Bestand damit unter den geprüften Bedingungen bei höchstens
 sieben. Die Rechnung umfasst je Paket alle 2.097.152 Aufteilungen
 der 22 Bytes. Sie verlangt die geprüften Aufrufwege, freien
 Befehlsplatz und reguläre Ausgabe ohne Nachfüllung. Im weiteren
-Dienstbudget braucht der bisherige Nachweis für N20 und N21 die
-engere Schieberegel mit 566 statt 608 eigenen Takten.
+Dienstbudget brauchte die erste Rechnung für N20 und N21 die
+engere Schieberegel mit 566 statt 608 eigenen Takten. Die
+[direkte Zählung](#erste-aktivierung-von-n17-mit-statusmeldung)
+kommt bei regulären Timer1-Eintritten auch mit 608 aus.
 
 Bei höchstens sieben Softwarebytes am Reglereintritt ist nach der
 [Auswahlrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/6a7817aee06eaba61af37de75f8a09f8e8b2f05b/research/task0032-ports/joint/wait_column.md) unter beiden Dienstbudgets
@@ -470,6 +472,83 @@ Die vollständige Neuberechnung der Ausgangstabelle bestätigt
 Die 741 lokalen Tests im Verzeichnis `joint` bestanden. Reine
 Prüfprogramme auf dem Forschungszweig, unveränderte Firmware und
 CI-Eingaben. Keine Gerätefreigabe.
+
+### Erste Aktivierung von N17 mit Statusmeldung
+
+**Bei der direkten Übernahme des neu eingereihten N17 sind unter den
+geprüften Bedingungen alle 46 Adresspaare dieses Ausschnitts bis zur
+ersten RX-Lücke abgedeckt.** Das gilt auch bei der längeren
+Timer3-Synchronisierung und einem frühen E-Dienst bis 231 Takte.
+Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_readyline.md)
+bindet die [16 vorangehenden Berichte](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_bundle.md).
+Sie ändert keine Firmware und keine CI-Eingabe.
+
+**Vom Vorlauf zum Sender.** Der [Übergang von M114 über M110 zu N15](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_firstpump.md)
+lässt bei ruhender Bewegung und den angegebenen Auswahlabständen
+8.545 Takte Reserve für die alte Ausgabe. Nach ACK15 stehen dann
+höchstens sieben Softwarebytes an. Für N16 bis N21 genügt bei
+[regulären Timer1-Eintritten](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_directrx.md)
+auch im größeren Zeitbudget die lockerere Grenze von 608 eigenen
+Takten für alle 2.097.152 Aufteilungen je Paket.
+
+Der [Planer](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_preheat.md)
+gibt dem Sender im direkten N17 genügend Zeit, die beiden Antworten
+abzuarbeiten. Bei 2.000 ms seit der letzten Statusmeldung kann der
+Vordergrund danach 18 Bytes für `busy: processing` veröffentlichen.
+Bei 1.999 ms bleibt der Sender in den vorbereiteten Läufen aus.
+Die vorherige Bestätigung allein setzt diese Statuszeit nicht zurück.
+Die volle Bewegungsqueue und eine wegen Platzmangels zurückgestellte
+Bestätigung haben eigene kurze Wege.
+
+**Vom Einreihen zur Aktivierung.** Der [Vergleich mit der vollständigen Tabelle](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_dispatch.md)
+findet 41 Paare an fünf Stellen mit eingeschaltetem Sender im Versuch
+ohne Timer1. Die sechste Stelle vor der Bettfreigabe bringt bei
+vorsorglich zugelassenem TX fünf weitere. Die [gemeinsame CPU-Ausführung](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_joined.md)
+bestätigt in 72 Varianten je Bild den unveränderten Vordergrund.
+Die 135 verschachtelten Sendedienste treffen 56 verschiedene Stellen,
+keine der 14 offenen Timer1-Adressen. Die Zeitrechnung verbindet
+die getrennt erfassten Vordergrund- und Timer1-Wege. Der gemeinsame
+Lauf dient als Gegenprobe. Die erste Modellschicht kostet
+bei der Aktivierung 117 Takte mehr als eine isolierte Übernahme allein
+des Bewegungsplatzes. Die [Rechnung mit dem zugehörigen Minimum](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_fresh.md)
+verwendet 3.400 für höchstens 3.307 beobachtete eigene Takte.
+
+| Bei TX bis 84 und beiden Heizstellen | Paare |
+|---|---:|
+| Kombination im Aktivierungsweg nicht erreicht | 23 |
+| Erste Empfangslücke noch im laufenden Timer1 | 14 |
+| Rückkehr in den Vordergrund genügt auch bei langer Synchronisierung | 5 |
+| Sender schon vor den beiden späten Timer1-Stellen aus | 4 |
+
+In der letzten Zeile kreuzen sich `0xe8f6` und `0xe802` mit
+`0xe436` und `0xe438`. Die [Zeitrechnung für die längere Sperre](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_slowgrant.md)
+allein reicht dort bei COMPA bis 231 Takten nicht aus. Die Rechnung
+über alle 18 einzelnen Veröffentlichungen und den Leer-TX lässt bei
+105 konkurrierenden Diensten im engsten Fall noch 63 eigene Takte
+bis zur letzten verwendeten Öffnung. Dafür ist die fortlaufende
+Schieberegel mit 566 nötig. Die 608er-Rechnung genügt hier nur vor
+der Bettfreigabe.
+
+**Wann eine leere Queue ausscheidet.** Bei höchstens 18 Bytes im Ring
+und ohne spätere Ausgabe genügen ab dem letzten einzelnen Statusbyte
+[20 vollständige X-Schritte](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_xdrain.md)
+zum Abschalten des Senders. Unabhängig davon endet im
+[Fünf-Paket-Host](https://github.com/Nibbels/Repetier-Firmware/blob/3407b720161dbabe71840897e824eff445b1d403/research/task0032-ports/joint/wait_creditflow.md)
+bei stehendem Ende von N17 und höchstens 28 Softwarebytes durch LF17
+schon N22 mindestens 20.898 Takte vor der letzten X-Flanke von N17.
+Eine erst nach vollständigem N17 geleerte Queue kann in dieser
+Variante nicht mit den letzten Bytes von N20 oder N21 zusammenfallen.
+
+**Reichweite.** Für die erste Aktivierung gelten der einzelne neue
+X30-Platz, die Z-Differenz bis 320 bei der geprüften Z-Uhr, keine
+alte Restzeit oder Aufwärmplätze, der anfangs leere Sender mit nur
+der einen Statuszeile, die Öffnungen und Dienstbudgets sowie die
+10.196 gemeinsamen Phasen. Der vollständige Druckablauf ab Start
+ist damit nicht bewiesen. Die allgemeine Rechnung bleibt bei
+214 Paaren in fortgesetzter Fahrt und 273 im breiten Modell. Als
+Nächstes die bei N17 schon belegte Queue mit aktivem Vorgänger
+von der vollen Queue und der verspäteten ACK-Veröffentlichung
+getrennt prüfen. H1 bis H4 und der Druckertest bleiben offen.
 
 ### Welche V2-Vorgeschichte ausscheidet
 
