@@ -224,6 +224,43 @@ Restwort und gibt die Z-Flanke aus. Bis Vergleich 17 bleiben dann
 höchstens 4.854 Takte Gutschrift. Die [Stufenprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/c6b8c58fccb340ebcbca855c2609fe2be59b3ffb/research/task0032-ports/joint/wait_clamp.md)
 begrenzt die Zeit bei 16 auch ohne exakte Vorgabe von 48.016.
 
+### Zeitlage vor der Heizfreigabe und Byte vier
+
+**Der letzte reguläre Wartevergleich bei −2.961 ergibt sich aus
+dem Eintritt in die Heizfunktion bei null und dem Treffer bei +40.**
+Die [Rückrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/5747ce99a8f34c9f0583eede13a264d777c06e8a/research/task0032-ports/joint/wait_anchor.md) setzt weder den
+vorletzten Vergleich bei −5.962 noch leere Timer0-Flags voraus.
+Endet X unmittelbar vor +40, fehlen selbst bei passender E-Richtung
+mindestens 74 Takte. Für die untersuchte Folge aus zwei physischen
+E-Schritten bei I = 36 scheidet auch ein erster Puls [vor Freigabe
+des X-Vorhalts](https://github.com/Nibbels/Repetier-Firmware/blob/5747ce99a8f34c9f0583eede13a264d777c06e8a/research/task0032-ports/joint/wait_limit.md) aus. Er könnte spätestens
+bei −1.833 gewählt werden, benötigt wird er frühestens bei −1.785.
+Diese Grenze setzt den intakten primären Zeitanker und unveränderte
+E-Grundbuchungen voraus.
+
+Die [6.720 Kombinationen aus Z-Stufe und Zeit](https://github.com/Nibbels/Repetier-Firmware/blob/5747ce99a8f34c9f0583eede13a264d777c06e8a/research/task0032-ports/joint/wait_phaselevel.md)
+prüfen die Sendephase separat. Für die letzte Öffnung wäre bei
+sonst gleicher Belegung −483 nötig. Der geänderte Vorlauf erlaubt
+frühestens −480. In der [durchlaufenden Gegenprobe](https://github.com/Nibbels/Repetier-Firmware/blob/5747ce99a8f34c9f0583eede13a264d777c06e8a/research/task0032-ports/joint/wait_handoff.md)
+beginnt die Heizfunktion bei +6. Timer1 trifft bei `0xe408` ein,
+sechs eigene Takte vor `0xe438`. Beide angenommenen Reihenfolgen
+am gleichzeitigen COMPB-Flag ergeben denselben Befund. Die reale
+Reihenfolge bleibt offen.
+
+| Vorbereitung je X44-Programm | FIFO beim Start von N21-Byte fünf | Was mit Byte vier geschieht |
+|---|---|---|
+| 22 von 80 Originalfällen | Byte zwei und drei | Aus dem Schieberegister verworfen |
+| 58 von 80 Originalfällen | Byte drei und vier | Gelesen |
+| 2.520 Fälle mit geänderter Z-Folgestufe | Nur Byte vier | Anschließend in den Ring übernommen |
+
+Die [Empfangsprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/5747ce99a8f34c9f0583eede13a264d777c06e8a/research/task0032-ports/joint/wait_suffix.md) endet vor Abschluss
+von Byte fünf. Die Fallzahlen beschreiben gezielt vorbereitete
+Modellzustände. Die Firmware blieb unverändert. Die
+[gemeinsame Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/5747ce99a8f34c9f0583eede13a264d777c06e8a/research/task0032-ports/joint/wait_closure.md) stimmt auf
+Arduino #2995 und #3000 sowie Native #1431 und #1436 überein.
+Alle 357 Tests der Wartepfade bestanden. Die abschließende JSON-Zeile
+hat SHA-256 `d7fcce3d37c3df2f1e51a6316a04d6094c861058c07911bdc92ca78faf563d8a`.
+
 **Offen.** Neue E-Buchungen, die leere Queue mit offenem Z, Sonderaufträge,
 andere Vergleichsphasen und zusätzliche Ausgaben erfordern weitere
 Nachweise. Die allgemeinen 273 bzw. 214 Paare werden durch diese
