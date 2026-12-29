@@ -115,19 +115,20 @@ def evaluate(root,inputs,*,sites):
         pc = 0xec26-2*i
         assert img.code[pc][1]=='nop' and (pc,754-i) in cpu.trace
     assert img.code[0xec26][1]=='cli' and cpu.origin-2*640==S
-    counts = []
+    counts,extended = [],[]
     for cls in (credit.Hotend,ack.Controller):
         for history in ('first','steady','slope'):
             c = cls(img)
             trace = c.profile(history)
             choices = set(ack.eligible(img,trace))
             for cli in c.starts:
-                times = [t for pc,t,on in trace if cli-40-2000<=t<=cli]
-                assert times[0]<=cli-40-2000+4 and times[-1]==cli
-                assert all(t in choices for t in times)
-                assert max(u-t for t,u in zip(times,times[1:]))==5
-                counts.append(len(times))
-    return dict(controllerCounts=counts,credit=result,creditSites=credit_sites)
+                for prefix,dst in ((2000,counts),(2100,extended)):
+                    times = [t for pc,t,on in trace if cli-40-prefix<=t<=cli]
+                    assert times[0]<=cli-40-prefix+4 and times[-1]==cli
+                    assert all(t in choices for t in times)
+                    assert max(u-t for t,u in zip(times,times[1:]))==5
+                    dst.append(len(times))
+    return dict(controllerCounts=counts,extended=extended,credit=result,creditSites=credit_sites)
 
 
 def check(root,observer,*paths,jobs=4):

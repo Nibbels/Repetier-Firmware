@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import (wait_ack, wait_forward, wait_inflight, wait_origin, wait_packet, wait_replay,
+from joint import (wait_ack, wait_forward, wait_inflight, wait_origin, wait_packet, wait_phase, wait_replay,
                    wait_reverse, wait_series)
 
 pair = wait_replay.pair
@@ -82,10 +82,14 @@ def check(root,observer,*paths,jobs=4):
         if name!='ack':
             data['firstGapOnly'] = True
         reports[name] = data
+    extended = first['series'][0]['extended']
+    counts = reports['series']['controllerCounts']
+    assert len(extended)==9 and all(a>b for a,b in zip(extended,counts,strict=True))
     hashes = validate(reports)
     assert reports['replay']['modelLossReproduced']
     return dict(**common,checks=hashes,sharedImageAddresses=len(pcs),modelLossReproduced=True,
                 historyExclusion=reports['series']['proof'],packetPositions=wait_origin.check(),
+                previousCompare=wait_phase.phase_check(),extended=extended,
                 backlog={
                     k:v['necessaryAtRenewal']['5'] for k,v in reports['ack']['perImage']['results'].items()})
 

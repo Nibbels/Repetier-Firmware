@@ -6,10 +6,11 @@ normale Sendephase nicht entstehen.** Der [Gesamtlauf](wait_history.py)
 verlangt beide Ergebnisse. Eine spätere Änderung, die einen Versuch
 oder eine Voraussetzung entfallen lässt, braucht eine neue Bewertung.
 
-Die stärkste zeitliche Einschränkung betrifft ein Fenster von fünf
-lückenlosen Bytes mit vorigem E-Puls bei OCR0A = 185. Der Vordergrund
-ist ab 2.000 Takten vor Eintritt in die Heizfunktion ohne älteren
-Timer1 erreichbar. Die nächste Auswahl ist jeweils nach höchstens
+Der Nachweis gilt für ein Fenster von fünf lückenlosen Bytes
+mit vorhergehendem E-Puls. Bei OCR0A = 185 muss der Vordergrund
+ab 2.000 Takten vor Eintritt in die Heizfunktion ohne älteren
+Timer1 erreichbar sein. Bei [2.100 Takten ohne altes Flag](wait_phase.md)
+kann der vorherige Vergleichswert offenbleiben. Die nächste Auswahl ist jeweils nach höchstens
 fünf eigenen Takten möglich. Bei warmem COMPB mit OCR0B = 192
 und freier Timer3-Probe genügen 651 Takte. Für den Fünf-Paket-Sender
 mit 640 Takten Reaktion und regulärer Ausgabe sind dann die nötigen
@@ -56,13 +57,13 @@ python3 -B -m unittest discover -s joint -p 'wait*_test.py'
 ```
 
 Der Vierprozesslauf hat einschließlich Zeilenumbruch SHA-256
-`3a43fe8eef3c913410c850c4084ed2ea01c785ec60a8f7cdc93968719020713d`.
-Die Tests umfassen 180 Fälle.
+`0cc5bfceb7b0009add9551358f24aee7580d4c984ebf563316a376620ce828c1`.
+Die Tests umfassen 184 Fälle.
 
 ## Abgrenzung
 
 Eine Rückkehr aus dem vorigen E-Dienst in einen älteren Timer1,
-ein anderes vorheriges Vergleichsziel oder eine weitere Sperre
+eine erneute E-Freigabe oder eine weitere Sperre
 kann die zeitliche Rechnung verändern. Offen bleiben auch der
 Markertreffer, andere Hostzeiten, abweichende Paketfolgen, längere
 Heizwege und die weiteren Empfangsfolgen. Die Teilprüfungen bilden
