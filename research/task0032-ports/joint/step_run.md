@@ -64,3 +64,26 @@ python3 -B -m unittest discover -s joint -p 'step*_test.py'
 Der Befund beruht auf einer bedingten Softwareprüfung. Er belegt weder
 eine bestimmte Ankunftsgeschichte noch eine physische Abnahme.
 `releaseProof=False`.
+
+## Bestätigtes Ergebnis wiederverwenden
+
+Ein und fünf Prozesse lieferten für beide geprüften Eingabeberichte
+denselben SHA-256-Wert
+`777046311079b01f44ffcf43cc81aa84bd89a00ddfe9a8a6a5450bd3d5ac439a`.
+Die [schnelle Wiederholung](step_accept.py) berechnet beim ersten
+Aufruf das Ergebnis, verifiziert es und speichert es lokal. Beim
+nächsten Aufruf prüft sie wieder alle Eingaben des Hauptberichts, die
+Profilquellen, die hier verwendeten Prüfer, die Modellmenge und den
+genauen Ergebniswert. Die [Tests](step_accept_test.py) verändern
+Prüfprogramme, Berichte und Geltungsbereich einzeln.
+
+```sh
+python3 -B joint/step_accept.py "$W/source" "$W/observer" "$W/2995.zip" "$W/1431.zip" \
+    "$W/cache" "$W/pruefung.json" --jobs 5 --report "$W/heizpaar.json"
+```
+
+Lokal dauerte der erste Aufruf über dem vorhandenen Hauptbericht
+74 Sekunden, die Wiederholung etwa drei Sekunden. Eine Wiederholung
+mit `--refresh` verwirft auch die Abkürzungen der Vorstufen. Bei einem
+anderen Firmwarebild muss die Gültigkeit erneut geprüft werden.
+Weder Archive noch generierte Berichte gehören ins Repository.
