@@ -19,6 +19,7 @@ import solo_auto_thermal as thermal
 import solo_auto_motion as motion
 import solo_auto_rest as rest
 import solo_auto_finalxz as extra
+import solo_auto_scanxz as scan
 import solo_auto_cooldown as cooldown
 
 irq,st = mem.irq,mem.st
@@ -110,6 +111,9 @@ def inspect(job):
     n = extra.controls(*args)
     assert n==21
     add(extra.verify(*args),n,(30,247))
+    n = scan.controls(*args)
+    assert n==26
+    add(scan.verify(*args),n,(20,210))
     result = mem.counts(code,remaining)
     with ZipFile(path) as z:
         todo = pending(code,remaining,z.read(irq.BOARD+'/symbols.txt').decode())
