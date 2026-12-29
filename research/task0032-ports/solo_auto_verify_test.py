@@ -1,6 +1,7 @@
 """Refuse incomplete gate output, swapped archives and unconstrained pair results."""
 from copy import deepcopy
 from unittest import TestCase, main
+from unittest.mock import patch
 
 import solo_auto_verify as v
 
@@ -61,6 +62,22 @@ class Checks(TestCase):
                                       stores=['0x2'],loads=[]))
         self.assertEqual(rows[2],dict(labels=(('0x0','caller'),),stores=[],loads=['0x0']))
         self.assertEqual(v.inventory.pending(b'',set(),symbols),[])
+
+    def test_unreviewed_order(self):
+        manifest = v.inventory.DURABLE
+        candidate = next(iter(v.inventory.ARCHIVES))
+        class Input:
+            def __init__(self,value):
+                self.value = value
+            def read_bytes(self):
+                return self
+            def hexdigest(self):
+                return self.value
+        with patch.object(v.inventory,'sha256',lambda data:data), \
+             patch.object(v.inventory,'ProcessPoolExecutor',side_effect=AssertionError):
+            for batch in (manifest[::-1],candidate,manifest+candidate[::-1],manifest+manifest):
+                with self.assertRaisesRegex(ValueError,'unreviewed or swapped'):
+                    v.inventory.run(list(map(Input,batch)))
 
     def test_native(self):
         self.assertEqual(v.check_native(self.native,'test',self.pair)['negative'],6)

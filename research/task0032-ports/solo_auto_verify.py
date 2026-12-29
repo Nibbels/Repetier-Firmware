@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 import solo_auto_cache as cache
 import solo_auto_inventory as inventory
+import solo_auto_xzaudit as xz
 
 BOARDS = {'RF1000','RF2000','RF2000v2','RF2000-X44'}
 SHARED = {
@@ -157,14 +158,11 @@ def main():
         assert not result['runHistory'] and not result['releaseProof']
         print('RX_VERIFIED',digest(rx),flush=True)
         batch = reference if historical else (*reference,a,n)
-        out = execute(HERE/'solo_auto_inventory.py','--pending',*batch)
-        todo,wait,line = out.decode().splitlines()[-3:]
-        assert todo.startswith('X44_PENDING ')
+        lines,key,hit = xz.run(batch,args.cache,execute,refresh=args.refresh)
+        targets,todo,wait,line = lines
         pending = json.loads(todo.split(' ',1)[1])
-        amounts = tuple(sum(len(row[k]) for row in pending) for k in ('stores','loads'))
-        assert amounts==(8,44)
-        assert wait==f'X44_E_WAIT {len(batch)} (((0, 36, 40), 2470), 11) releaseProof=False'
-        assert line==f'X44_XZ_MATCH {len(batch)} controlsPerImage 225 remaining {amounts} releaseProof=False'
+        print('X44_XZ_CACHE',key,'reused',hit,flush=True)
+        print(targets,flush=True)
         print(line,flush=True)
         canonical,comparison = p0.result(),native.result()
         check = check_p0(json.loads(canonical),revision,pair[0])
@@ -173,7 +171,7 @@ def main():
         assert tuple(map(digest,reference))==inventory.DURABLE
         assert scripts==dependencies()
         result.update(verifierScripts=scripts,integration=head,revision=revision,archives=pair,images=images,
-                      xz=line,pendingXZ=pending,cooldown=wait,p0=check,native=target,p0Sha256=sha256(canonical).hexdigest(),
+                      xzBinding=key,xzTargets=targets,xz=line,pendingXZ=pending,cooldown=wait,p0=check,native=target,p0Sha256=sha256(canonical).hexdigest(),
                       nativeSha256=sha256(comparison).hexdigest(),rxSha256=digest(rx),
                       verifier=digest(Path(__file__)),inventory=digest(Path(inventory.__file__)))
         cache.atomic(args.report.resolve(),cache.encode(result)+b'\n')

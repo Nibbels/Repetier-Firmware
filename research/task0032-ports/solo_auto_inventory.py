@@ -23,6 +23,11 @@ import solo_auto_scanxz as scan
 import solo_auto_eepromxz as eeprom
 import solo_auto_motionxz as motion_xz
 import solo_auto_profilexz as profile_xz
+import solo_auto_libxz as lib_xz
+import solo_auto_outputxz as output_xz
+import solo_auto_tracexz as trace_xz
+import solo_auto_logxz as log_xz
+import solo_auto_limitsxz as limits_xz
 import solo_auto_cooldown as cooldown
 
 irq,st = mem.irq,mem.st
@@ -127,6 +132,21 @@ def inspect(job):
     n = profile_xz.controls(*args)
     assert n==29
     add(profile_xz.verify(*args),n,(8,44))
+    n = lib_xz.controls(*args)
+    assert n==22
+    add(lib_xz.verify(*args),n,(4,32))
+    n = output_xz.controls(code,graph,objects,commands,remaining)
+    assert n==20
+    add(output_xz.verify(code,graph,objects,commands,remaining),n,(4,30))
+    n = trace_xz.controls(*args)
+    assert n==20
+    add(trace_xz.verify(*args),n,(4,20))
+    n = log_xz.controls(*args)
+    assert n==22
+    add(log_xz.verify(*args),n,(1,13))
+    n = limits_xz.controls(*args,data)
+    assert n==25
+    add(limits_xz.verify(*args,data),n,(0,0))
     result = mem.counts(code,remaining)
     with ZipFile(path) as z:
         todo = pending(code,remaining,z.read(irq.BOARD+'/symbols.txt').decode())
@@ -156,6 +176,11 @@ def run(paths,jobs=4,*,report=False):
     assert all(r==results[0] for r in results)
     for (p,rev,pins),(_,left,stats,remaining,wait,todo) in zip(batch,results,strict=True):
         print('X44_XZ',p.name,rev,pins,stats,remaining,flush=True)
+    assignments = sorted((pc,sorted(slots)) for rows,_ in results[0][0]
+                         for pc,slots in rows.items())
+    assert len({pc for pc,slots in assignments if slots})==len(assignments)==1641-sum(remaining)
+    encoded = json.dumps(assignments,separators=(',',':')).encode()
+    print('X44_XZ_TARGETS',len(assignments),sha256(encoded).hexdigest(),flush=True)
     if report:
         print('X44_PENDING',json.dumps(todo,separators=(',',':'),sort_keys=True))
     assert wait==(((0,36,40),2470),11)
