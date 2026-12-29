@@ -46,8 +46,10 @@ bleibt ein Takt. Einzelheiten und Gegenproben stehen in der
 | [Beide Paketgründe](wait_supply.md) | Fünf erzwungene Starts nach −3.200 und die verfügbare Antwortlänge für neun Reglerwege |
 | [Referenzschicht](wait_job.md) | Gerichtete Z-Korrekturen entlang der 9.174 nominellen Schritte auf dem Testgitter |
 | [Erster Kredit](wait_job_e.md) | ACK15 bei regulärer erster X-Fahrt und obere Grenze für den Abschluss von N21 |
+| [Belegter Slot](wait_live.md) | Normaler Übergang vom Z-Test zur Queue für die ganze Referenzschicht unter den dort genannten Bedingungen |
+| [Stationäres Ende](wait_end.md) | Saldo bis zur Freigabe und Zeitpunkt der letzten ausführbaren E-Rückschritte bei sechs älteren Timer1-Aufrufen |
 
-Der Prüfer vergleicht 13 Berichte für vier Bilder und zwei
+Der Prüfer vergleicht 15 Berichte für vier Bilder und zwei
 gesonderte Ergebnisse für Quelle und Referenz mit ihren Einzelprüfsummen.
 Die Kreditprüfung ist im Zeitvergleich enthalten. Die Positionsprüfung
 nutzt dessen Grenzen. Der PWM-Graph für Arduino #2995 und die
@@ -57,6 +59,41 @@ Die geprüften Adressmengen werden pro Baustein getrennt erhoben und
 danach vereinigt. Die 4.388 Adressen zählen nur diesen gemeinsamen
 Teil. Das gesonderte Bewegungsmodell führt zusätzlich 18 Übergänge
 je Programm aus.
+
+## Wenn das Z-Warten schon vor der Heizfunktion bestand
+
+Die [Rechnung zum X-Ende](wait_end.md) liefert eine weitere
+hinreichende Bedingung, unabhängig von der Länge der Bestätigungen.
+Sie verlangt ein stehendes Ende und freigegebenen Vorhalt
+spätestens beim Vergleich bei −17.966. Bis zum betrachteten Empfang
+darf kein neuer Auftrag hinzukommen. Für die Verknüpfung gilt I = 36.
+Eine gehaltene Einzelanforderung schaltet A spätestens nach
+einem möglichen Wartedienst und der ersten Prüfung ohne Rest ab.
+Bei noch aktiver Maske nach der letzten ausgeführten Flanke kann
+nur der leere COMPA mit Saldo und Restwort null vor RX gewinnen.
+
+Beim [vorbereiteten negativen Z-Impuls](wait_erx.md) folgt auf TX
+der Rückweg von 611 und die erste Heizöffnung nach höchstens 392
+Takten. Bei TX spätestens bei +794 liegen die nächsten B-, Überlauf-
+und Timer1-Vergleiche mindestens 1.958 Takte entfernt. Die vorherigen
+Flags müssen erledigt sein. Der Zeitvergleich setzt die freien
+Abschlusstests, den regulär wirksamen TOP 3.000, die freie Timer3-Probe
+und die [Schutzbedingungen des leeren E-Dienstes](wait_early.md)
+voraus. Der Empfänger ist bei TX-Auswahl leer, das erste Byte wird
+während TX fertig. Weitere Abschlüsse folgen frühestens nach 640 Takten.
+
+| TX-Dauer | Erstes Lesen spätestens | Letzte nötige Auswahl spätestens |
+|---|---:|---:|
+| 74 | 1.257 | 1.392 |
+| 84 | 1.267 | 1.402 |
+
+Beide Zeilen sind ab TX gerechnet und gelten bis zur ersten
+Empfangslücke. Die Ausführung mit leerem A dauert 145 Takte.
+Der Prüfer vergleicht die Zeitrechnung mit beiden Ereignisreihenfolgen
+auf den vier Bildern. Ohne aktives A entfällt dessen Beitrag.
+Das beweist keine Entstehung der angenommenen Z-Zeitbasis nach einem
+beliebigen X-Ende. Ebenso bleibt der Markertreffer außerhalb dieser
+Vorgeschichte gesondert zu prüfen.
 
 ## Wiederholen
 
@@ -72,7 +109,7 @@ python3 -B -m unittest discover -s joint -p 'wait*_test.py'
 ```
 
 Der Vierprozesslauf hat einschließlich Zeilenumbruch SHA-256
-`30dd76209c49559883799faa1adc2cbb065f6d15adcd966069e456169391bfb3`.
+`2874dbd6dcd4a3bcb2642df0abd917084063506bc5911126d903575945fb67b3`.
 Die Einzeltests enthalten auch die Grenzfälle für zusätzliche Zeichen und längere Sperren.
 
 ## Abgrenzung

@@ -37,7 +37,7 @@ class History(TestCase):
              patch.object(h.wait_prior,'evaluate',evaluate),patch.object(h.wait_ack,'evaluate',evaluate), \
              patch.object(h.wait_chain,'evaluate',evaluate),patch.object(h.wait_series,'evaluate',evaluate):
             data = h.evaluate(None,(None,img),sites=[])
-            self.assertEqual(set(data),set(h.PINS)-{'forward','jobE'})
+            self.assertEqual(set(data),set(h.PINS)-{'forward','jobE','live','end'})
             self.assertTrue(all(v==(5,[1,2]) for v in data.values()))
             self.assertEqual(used,{1,2})
             self.assertRaises(AssertionError,h.evaluate,None,(None,img),sites=[])
@@ -49,6 +49,22 @@ class History(TestCase):
             self.assertEqual(h.validate_extra(reports),h.EXTRA)
             self.assertRaises(AssertionError,h.validate_extra,dict(job=row))
             self.assertRaises(AssertionError,h.validate_extra,reports|dict(job=dict(row,edges=0)))
+
+    def test_after_exit(self):
+        def results():
+            return {f'empty-{tx}-before-RX1-{order}':dict(first=tx+1183,dropped=0,
+                                                           retained=0,strict=tx)
+                    for tx in (74,84) for order in range(2)}
+        end = dict(timed={36:h.wait_end.prices(36,costs=(156,183,231))},
+                   fixed36=h.wait_end.prices(),service=dict(costs=dict(idle=168)))
+        proof = h.after_exit(end,results())
+        self.assertEqual(proof['firstRead'],{74:1257,84:1267})
+        self.assertEqual(proof['gridFromTx'],1958)
+        bad = results()
+        bad['empty-84-before-RX1-1']['dropped']=1
+        self.assertRaises(AssertionError,h.after_exit,end,bad)
+        end['timed'][36]['thirdBy']=0
+        self.assertRaises(AssertionError,h.after_exit,end,results())
 
     def test_parameters(self):
         for jobs in (0,5):

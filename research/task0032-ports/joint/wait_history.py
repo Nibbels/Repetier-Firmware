@@ -8,8 +8,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import (wait_ack, wait_bridge, wait_chain, wait_counts, wait_forward,
-                   wait_inflight, wait_job, wait_job_e, wait_origin, wait_packet,
+from joint import (wait_ack, wait_bridge, wait_chain, wait_counts, wait_early, wait_end, wait_forward,
+                   wait_inflight, wait_job, wait_job_e, wait_live, wait_origin, wait_packet,
                    wait_phase, wait_prior, wait_replay, wait_reverse, wait_series,
                    wait_supply, wait_zbound)
 
@@ -17,6 +17,8 @@ pair = wait_replay.pair
 EXTRA = dict(job='8b8ff4f3c9b783cdfc239978a9d1f068be3f9797dbe4f392ae869164826e332c',
              costs='2f0bad845e63a7b549c0ee177ccadd28c1c368fea2e54364f2484fde017a202c')
 PINS = dict(
+    end='7112486b2493870963c544e7ad612ce6aa5a9b391c47f6d522cd27473f3c1192',
+    live='0858e32d3c98708926ac6a6bb5130c851320b2f1f92ee7d284fcf831831d377e',
     zbound='90a26c77cfdbfb330b3fbbcd350d948b4943a0fc25bbae0351b2e03c1aaf25ca',
     bridge='bed9d17ce940f655ccaef7033a6c51a745ff08c132d2fae7573d72c4f4d7ef7c',
     supply='c5e17ab066cb0f8fbf2ca7a03fcc13d57740cb4279a20c62f2237f67a079bc27',
@@ -69,6 +71,39 @@ def validate_extra(reports):
     return hashes
 
 
+def after_exit(end,reverse):
+    """Fixed I=36, old Timer1 at +40, emitted Z pulse, no new E booking."""
+    assert end['timed'][36]['thirdBy']<0 and end['fixed36']['thirdBy']<0
+    assert end['service']['costs']['idle']<=168
+    # A held singleton stops at its first non-wait compare. Charge
+    # even a full old compare and one wait before the disabling service.
+    p = end['fixed36']
+    assert -17966+p['retained']+p['extra']+p['turn']<0
+    # If still enabled, P and W are both zero. Check the actual empty
+    # vector, including a TX that clears a software marker.
+    assert wait_reverse.COST['empty']==wait_early.COST['idle']==145
+    latest = max(wait_supply.shifts.S)+2*wait_supply.F
+    assert latest==794
+    first_grid = min(40+3001,-1280+4096,256*64-213*64)
+    assert first_grid==2752
+    table = {}
+    for tx in (74,84):
+        bound = wait_early.line(tx,611,145,'early')
+        assert bound['timer']<=first_grid-latest
+        assert latest-40<=bound['tcnt1']<=bound['agePlusCounter']
+        assert bound['firstRead']<1280 and bound['lastSelection']+82<1920
+        for order in range(2):
+            row = reverse[f'empty-{tx}-before-RX1-{order}']
+            assert row==dict(first=bound['firstRead'],dropped=0,retained=0,strict=tx)
+        table[tx] = bound['firstRead']
+    return dict(firstRead=table,gridFromTx=first_grid-latest,firstGapOnly=True)
+
+
+def ending(root,*paths):
+    motion = static(wait_forward.check,root,*paths)
+    return motion,wait_end.check(root,*paths,motion=motion)
+
+
 def static(checker,*args):
     with redirect_stdout(sys.stderr):
         return checker(*args)
@@ -82,24 +117,27 @@ def check(root,observer,*paths,jobs=4):
     job = wait_job.check(root)
     if jobs==1:
         costs,sites = static(wait_counts.priced,root,observer,paths[0])
-        motion = static(wait_forward.check,root,*paths)
+        motion,end = ending(root,*paths)
+        live = wait_live.check(root,*paths,jobs=1)
         active = static(wait_job_e.check,root,*paths)
     else:
-        with ProcessPoolExecutor(min(jobs,3)) as pool:
+        with ProcessPoolExecutor(jobs) as pool:
             pwm = pool.submit(static,wait_counts.priced,root,observer,paths[0])
-            movement = pool.submit(static,wait_forward.check,root,*paths)
+            movement = pool.submit(ending,root,*paths)
+            occupied = pool.submit(wait_live.check,root,*paths,jobs=1)
             steps = pool.submit(static,wait_job_e.check,root,*paths)
             costs,sites = pwm.result()
-            motion,active = movement.result(),steps.result()
+            motion,end = movement.result()
+            live,active = occupied.result(),steps.result()
     extra = validate_extra(dict(job=job,costs=costs))
     price = costs['pwm']
     rows = pair.collect(root,*paths,jobs=jobs,evaluate=partial(evaluate,sites=sites))
     assert len(rows)==len(pair.ORDER) and all(row==rows[0] for row in rows)
     first,pcs = rows[0]
-    assert set(first)==set(PINS)-{'forward','jobE'}
+    assert set(first)==set(PINS)-{'forward','jobE','live','end'}
     assert sorted(set().union(*(p for data,p in first.values())))==pcs
     parts = {k:[row[k] for row,_ in rows] for k in first}
-    reports = dict(replay=wait_replay.summary(parts['replay']),forward=motion,jobE=active,
+    reports = dict(replay=wait_replay.summary(parts['replay']),forward=motion,jobE=active,live=live,end=end,
                    series=wait_series.summary(parts['series'],sites,price))
     common = dict(builds=list(pair.ORDER),conditional=True,prepared=True,runHistory=False,
                   physicalAcceptance=False,releaseProof=False)
@@ -116,6 +154,8 @@ def check(root,observer,*paths,jobs=4):
     assert reports['replay']['modelLossReproduced']
     return dict(**common,checks=hashes,sourceAndReference=extra,
                 job=dict(mesh=job['throughN270'],beforeN21=job['n21'],credit=active['credit']),
+                afterExit=after_exit(end,reports['reverse']['perImage']['rows']),
+                occupied=live['prices'],reverseAtExit=end['bounds'],lastReverse=end['timed'],
                 supply=reports['supply']['perImage'],sharedImageAddresses=len(pcs),modelLossReproduced=True,
                 historyExclusion=reports['series']['proof'],packetPositions=wait_origin.check(),
                 previousCompare=wait_phase.phase_check(),extended=extended,
