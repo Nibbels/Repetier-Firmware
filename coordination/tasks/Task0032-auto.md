@@ -15,6 +15,48 @@ Der Druckertest ist weiterhin zurückgestellt.
 [Stand von H1 bis H4](Task0032.md) · [Bisherige Messungen](Task0032-solo-groups.md) ·
 [Aufgaben beider Bauwege](Task0039.md)
 
+## Statusausgaben und ganze Pakete
+
+**30.12.2026 · Der Binärlauf von #2995 ist bytegenau reproduziert.**
+In den [vier vollständigen Drucksimulationen](https://github.com/Nibbels/Repetier-Firmware/blob/8a35cff03b7f55f5155ebf5e3a543d469e0ebc39/research/task0032-ports/joint/wait_actual.md)
+mit 0, 200, 275 und 500 ms Pause vor N238 kommt von ACK15 bis ACK269
+genau einmal `busy: processing` hinzu, zwischen ACK78 und ACK79.
+Die 18 Bytes werden einzeln veröffentlicht. Zu keinem Zeitpunkt
+stehen in diesem Abschnitt mehr als acht Bytes im Software-Sendering.
+Drei frühere Busy-Zeilen und ein `wait` gehören zum Vorlauf.
+
+**Was die Firmware garantiert.** Die [vier X44-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/8a35cff03b7f55f5155ebf5e3a543d469e0ebc39/research/task0032-ports/joint/wait_notices.md)
+zeigen, dass eine reguläre Bestätigung die Busy-Uhr nicht zurücksetzt.
+In der geprüften G1-Folge ohne andere Ausgabepfade genügen höchstens
+1.000 ms pro Annahmeabstand und 1.999 ms über fünf Abstände.
+Damit entfällt `wait` und höchstens eine Processing-Zeile kommt hinzu.
+Bei höchstens elf Softwarebytes nach ACK15 sind zunächst höchstens 57,
+anschließend höchstens 58 der 63 nutzbaren Plätze nötig.
+
+**Warum die Paketenden jetzt mitgezählt werden können.** Für den
+Fünf-Paket-Host ohne zusätzliche Pause gilt unter den [geprüften
+Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/8a35cff03b7f55f5155ebf5e3a543d469e0ebc39/research/task0032-ports/joint/wait_latebytes.md) die stärkere Grenze für alle
+253 Zuordnungen von ACK17/N21 bis ACK269/N273. Das gesamte Paket
+n + 4 endet vor dem letzten X von n − 1. Bei bis zu vier Plätzen
+begrenzt der Planer die Schrittfrequenz. Bei mehr als vier Plätzen
+steht die vorherige Bewegung noch vollständig aus und gibt dem
+Sender zusätzliche Zeit. Die Rechnung deckt zusammengefasste
+Bewegungen ab. Unter dem regulären X-Zeitanker verbleiben mindestens
+3.978 Takte. Das ist eine Leitungsgrenze. Ohne Annahmen zum
+Empfang folgt daraus keine vollständige Lesung durch die Firmware.
+
+**Heizfreigabe und Empfang.** Die [gemeinsame Aufzeichnung](https://github.com/Nibbels/Repetier-Firmware/blob/8a35cff03b7f55f5155ebf5e3a543d469e0ebc39/research/task0032-ports/joint/wait_grants.md)
+prüft alle positiven Hotend-Freigaben von Beginn N15 bis Ende LF273.
+In keiner Fahrt berührt ein Binärpaket das Fenster vom IN bis
+537 Takte nach der CLI. Der Mindestabstand beträgt 5.447 Takte.
+In der langen Pause gibt es zwei Freigaben bei leerer Queue.
+Auch dort ist der Sender schon abgeschaltet. Die gemeinsamen
+Vorlaufstücke zählen in jeder Fahrt mit. Andere Phasen und zwei
+gleichzeitig angeforderte Heizungen bleiben eigene Fälle.
+
+Die folgenden älteren Abschnitte halten die Zwischenrechnungen
+fest. Der Druckertest bleibt zurückgestellt.
+
 ## Bewegungsqueue beim Empfang von N21
 
 **Bei der regulären Heizfreigabe nach ACK17 kann die Bewegungsqueue
