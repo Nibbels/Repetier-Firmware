@@ -72,8 +72,9 @@ Die 80 Fälle je Bild sind gezielte Gegenproben, keine Häufigkeiten.
 Jede Ausführung endet nach der Entleerung des Empfängers vor dem
 Abschluss des fünften N21-Bytes. Der Prüfer kontrolliert die
 Befehlskosten, die Rückkehrkontexte und alle bis dahin übernommenen
-Bytes. Der vollständige Druck und die Entstehung der vorbereiteten
-Ausgabe bleiben getrennte Fragen.
+Bytes. Die [vorausgehende Ausgabe](wait_chain.md) ist für diesen
+Einstieg unter den dort genannten Bedingungen ausgeschlossen.
+Der vollständige Druck bleibt offen.
 
 ## Wiederholung
 

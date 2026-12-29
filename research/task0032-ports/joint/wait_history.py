@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import (wait_ack, wait_forward, wait_inflight, wait_origin, wait_packet, wait_phase, wait_prior,
+from joint import (wait_ack, wait_chain, wait_forward, wait_inflight, wait_origin, wait_packet, wait_phase, wait_prior,
                    wait_replay,
                    wait_reverse, wait_series)
 
@@ -18,6 +18,7 @@ PINS = dict(
     reverse='37ad9d2b678f18de7ab30cf8335fda1a20c7ef3d05721794bac5ad219e15abdd',
     inflight='316f23b8aa29877aa2f0a0e509641f10b3c86eefa24ffa189acdd2b7e7481b58',
     packet='2ce22d7f171407ea76ec3cf3a995f6ef12e0cfb9a7395257a39f0cc57c73a69c',
+    chain='532214e02441631e5597e52333b7c02773f0333fe7e1e139bd813406082f3168',
     prior='079584bb681c0e1e2b63644b32198d46be2991c6fe6642187ee757857c7b63f0',
     ack='079d08e8ab10b4acd02537f15a0455ed8f545b85bb5c2b00649881013a6870a0',
     forward='46feeeb64901804f870ece38c83580bed27f103115ac5cc89b64f13379a89a94',
@@ -27,7 +28,7 @@ PINS = dict(
 def evaluate(root,inputs,*,sites):
     groups = dict(replay=wait_replay.evaluate,reverse=wait_reverse.evaluate,
                   inflight=wait_inflight.evaluate,packet=wait_packet.evaluate,
-                  prior=wait_prior.evaluate,ack=wait_ack.evaluate,
+                  prior=wait_prior.evaluate,ack=wait_ack.evaluate,chain=wait_chain.evaluate,
                   series=partial(wait_series.evaluate,sites=sites))
     used = inputs[1].code.used
     results = {}
@@ -79,10 +80,10 @@ def check(root,observer,*paths,jobs=4):
                    series=wait_series.summary(parts['series'],sites,price))
     common = dict(builds=list(pair.ORDER),conditional=True,prepared=True,runHistory=False,
                   physicalAcceptance=False,releaseProof=False)
-    for name in ('ack','reverse','inflight','packet','prior'):
+    for name in ('ack','reverse','inflight','packet','prior','chain'):
         report,addresses = first[name]
         data = dict(**common,distinctFetchedAddresses=len(addresses),perImage=report)
-        if name!='ack':
+        if name not in ('ack','chain'):
             data['firstGapOnly'] = True
         reports[name] = data
     extended = first['series'][0]['extended']
@@ -93,6 +94,7 @@ def check(root,observer,*paths,jobs=4):
     return dict(**common,checks=hashes,sharedImageAddresses=len(pcs),modelLossReproduced=True,
                 historyExclusion=reports['series']['proof'],packetPositions=wait_origin.check(),
                 previousCompare=wait_phase.phase_check(),extended=extended,
+                cr16=reports['chain']['perImage']['proof'],
                 backlog={
                     k:v['necessaryAtRenewal']['5'] for k,v in reports['ack']['perImage']['results'].items()})
 
