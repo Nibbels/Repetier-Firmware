@@ -36,6 +36,7 @@ Sperre und 200 zufällig erzeugte Kostenreihen und Sperrpositionen.
 Ohne zusätzliche Zeitgrenze bleibt die Zahl der Paare gleich.
 Für die gemeinsamen Zeitgrenzen im breiten Modell reicht nach der
 [Rechnung zu Heizproben](solo_auto_ticket.md) jetzt dieselbe
-maßgebende Kombination wie bei fortgesetzter Fahrt. Für 335 der 347
-Paare genügen beide Dienste ab jeweils 1.415 Takten. Die zwölf
-übrigen bleiben offen. `releaseProof=False`.
+maßgebende Kombination `0xec26 × 0xe438` wie bei fortgesetzter Fahrt.
+Für 335 der 347 Paare genügen beide Dienste ab jeweils 1.415 Takten.
+Die zwölf übrigen bleiben offen. Bei fortgesetzter Fahrt genügen
+für alle 262 Paare jeweils 1.398 Takte. `releaseProof=False`.

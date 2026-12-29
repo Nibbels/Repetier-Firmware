@@ -18,9 +18,12 @@ im Vordergrund des verknüpften Programms. Jede Reservierung gehört zu
 einem der drei lokalen Objekte. Der vierte Aufruf bei `0x38f84`
 übergibt einen Nullzeiger. Bei `0x1f546` wird die Reservierung gesetzt
 und bei `0x1f566` derselbe Index in das zugehörige Objekt geschrieben.
-Kein Weg gelangt dazwischen zu einem weiteren Aufruf. Die Freigabe
-bei `0xdcb0` löscht beide Reservierungsbits vor der Invalidierung
-des Index. Eine frühere interne Freigabe ist zulässig.
+Der Prüfer verfolgt das Indexregister r11 bis zum einzigen Ladebefehl
+bei `0x1f3f2` zurück und das Zeigerpaar r9 und r8 bis zum Argument
+des Messaufrufs. Kein Interrupt erreicht die Probenahme oder ihre
+Freigabe. Die Freigabe bei `0xdcb0` löscht beide Reservierungsbits
+vor der Invalidierung des Index. Eine frühere interne Freigabe ist
+zulässig.
 
 | Messaufruf | Objekt relativ zum Rahmen | Freigaben oder Widerruf | Erreichbare Befehlsadressen ab Rückkehr bis zur Grenze |
 |---|---:|---|---:|
@@ -34,9 +37,13 @@ weitere Probenahme oder einen Rücksprung aus der zugehörigen Funktion.
 Beim Speichern der PID-Werte kann die Wartefunktion der EEPROM-Ausgabe
 die normale Regelung tatsächlich erneut aufrufen. Vorher führt
 `0x3a7b0` über `finishAutotune` zum Löschen des Sollwerts am
-selben Regler. Der Aufruf mit Leistung null bei `0x2b04c` widerruft
-die Reservierung bei `0xdc5c`. Der Kontrolllauf ohne diese Grenze
-erreicht die nächste Messung im Graphen.
+selben Regler. Der Prüfer folgt den vier Abschnitten ab `0x2b314`,
+`0x2aff0`, `0xe3de` und `0xdc1e` bis zum Widerruf bei `0xdc5c`.
+Die Kanalnummer 0 oder 1 und die bei `0x2b048` geladene Leistung null
+erzwingen den Aufruf bei `0xe40e`. Vor dem Löschen der Reservierung
+ist auf diesem Weg keine vorzeitige Rückkehr möglich. Auch die
+Unteraufrufe erreichen bis dahin keine weitere Messung. Der Kontrolllauf
+ohne diese Grenze erreicht die nächste Messung im Graphen.
 
 Damit sind beim Lesen vor der Reservierung beide Kanäle frei. Bei
 der Heizfreigabe ist mindestens einer frei. Auf einem solchen Kanal
@@ -50,7 +57,16 @@ Ist `heaterBatchPrevious` bei `0xd1ec` null, entfällt der Umweg
 Kanal, dass ein gesetztes Gültigkeitsbit 0 ein gesetztes Bit 5 erfordert.
 Der einzige Schreiber, der das Vorlaufbyte auf einen positiven Wert
 setzen kann, ist `0xd1f4`. Dann sind alle drei Zustände bereits
-fortgeschrieben. Ein Prüflauf über alle 256 Eingangsbytes bestätigt
+fortgeschrieben. Für die drei Zustandsbytes prüft der Lauf sämtliche
+direkten Schreibstellen im Vordergrund und in den Interrupts.
+
+| Zustandsbyte | Fortschreibung | Verlust der Zeitbasis |
+|---|---|---|
+| `0x88c` | `0xd1bc` | `0xd234` |
+| `0x88d` | `0xd1d0` | `0xd23e` |
+| `0x88e` | `0xd1e4` | `0xd248` |
+
+Ein Prüflauf über alle 256 Eingangsbytes bestätigt
 die Eigenschaft nach der Fortschreibung und ihren Erhalt unter den
 übrigen Masken. Nur die ADC-Veröffentlichung kann eine neue gültige
 Probe liefern. Sie setzt das Vorlaufbyte im selben gesperrten Aufruf
