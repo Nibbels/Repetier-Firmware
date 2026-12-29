@@ -18,10 +18,10 @@ ersten COMPA sofort zu.
 
 | Modell | TX höchstens | Offene Paare | Offene Kombinationen aus Paar und Phase | Paare bei Z-Schwelle ab 15 |
 |---|---:|---:|---:|---:|
-| Breit | 74 | 328 | 2.499.608 | 328 |
-| Breit | 84 | 348 | 2.667.918 | 342 |
-| Fortgesetzte Fahrt | 74 | 249 | 1.962.016 | 247 |
-| Fortgesetzte Fahrt | 84 | 262 | 2.087.442 | 256 |
+| Breit | 74 | 323 | 2.465.639 | 323 |
+| Breit | 84 | 341 | 2.613.818 | 335 |
+| Fortgesetzte Fahrt | 74 | 247 | 1.959.999 | 247 |
+| Fortgesetzte Fahrt | 84 | 259 | 2.054.577 | 253 |
 
 Vor dem ersten neuen Schritt waren im breiten Modell 380 Paare und
 bei fortgesetzter Fahrt 295 Paare offen. Die vier früheren Abschlüsse
@@ -33,6 +33,10 @@ beruhen auf der Trennung von [Reset](solo_auto_uart.md),
 [Intervallwechsel](solo_auto_uart_clock.md),
 [Widerruf](solo_auto_joint.md), [Rückkehr zur Kraftmessung](solo_auto_joint_ret.md),
 [manueller Bewegung](solo_auto_guard.md) und [ADC-Proben](solo_auto_sample.md).
+Danach folgen [Reservierungen](solo_auto_ticket.md), die
+[letzte E-Auswahl](solo_auto_slots.md), [Scanstart und Z-Wiederholung](solo_auto_scanentry.md),
+[beide Heizkanäle](solo_auto_revoke.md) und
+[aufeinanderfolgende Abschaltungen](solo_auto_fault.md).
 Die wiederholte Rechnung mit umgestellter Reihenfolge bzw. gesondertem
 Schnitt der Phasenmengen verhindert eine doppelte Anrechnung.
 Die [Wartezeitprüfung](solo_auto_cooldown.md) leitet für den festen
@@ -43,8 +47,8 @@ E-Takt nach vollständiger Initialisierung den autonomen Abstand her.
 A und T bezeichnen hier die früheste Auswahl von Timer0 COMPA und
 des folgenden Timer1 in CPU-Takten ab TX. Der 74er-Fall verlangt
 einen freien TX-Marker. Für die fortgesetzte Fahrt mit TX bis 84
-gibt es 262 offene Paare und
-221 verschiedene Zeitkurven. Wenn dieselben Untergrenzen für A und T
+gibt es 259 offene Paare und
+233 verschiedene Zeitkurven. Wenn dieselben Untergrenzen für A und T
 für alle diese Einstiege nachgewiesen sind, bestimmt **ein einziges
 Paar** alle gemeinsamen Grenzen, nämlich `0xec26 × 0xe438` beim
 Z-Warten und Veröffentlichen einer Heizprobe.
@@ -63,14 +67,15 @@ Einstieg mit 1.398 Takten belegt keine allgemeine Untergrenze.
 Mit eigenen gemeinsamen Fristen je Timer1-Stelle bleiben 13 maßgebende
 Kurven für zwölf Stellen.
 
-Im breiten Fall mit TX bis 84 lassen sich 335 der 348 Paare mit
-gemeinsamen Fristen von A ≥ 2.446 und T ≥ 1.337 abdecken. Maßgebend
-sind `0xec26 × 0xe436` und `0x28454 × 0x27810`. Für die übrigen
-13 reichen diese beiden Arten von Zeitbedingungen allein im Modell
-nicht aus. Zwölf betreffen Fehler- und Abschaltpfade. Beim dreizehnten
-Paar `0xec26 × 0xe438` hilft die zusätzlich belegte Z-Schwelle.
-Mit dieser Bedingung genügen für die übrigen Paare A ≥ 2.446 und
-T ≥ 1.331. Alle früheren Modellbedingungen bleiben bestehen.
+Im breiten Fall mit TX bis 84 reicht jetzt dasselbe Paar für die
+gemeinsame Grenze von 329 der 341 offenen Paare. Genügen würden
+A und T jeweils ab 1.415 Takten. Die Alternativen lauten
+(A, T) ab (1.331, 2.431) oder (2.406, 1.331). Der direkte Weg
+bei `0xec26 × 0xe438` kommt mit 1.279 Takten bis zum Lesen aus.
+Dafür ist keine zusätzliche Z-Kalibrierungsbedingung erforderlich.
+Eine Auswahl vor der Lesung kann die Frist weiterhin überschreiten.
+Bei zwölf Fehlerpfaden reichen selbst die größten untersuchten
+Abstände für A und T allein nicht aus.
 
 [Die Gruppierung](solo_auto_dominance.py) vergleicht die Eckpunkte
 aller Zeitkurven. Erfüllt jeder hinreichende Eckpunkt der ersten
@@ -141,22 +146,71 @@ Archivprüfung](solo_auto_transfer.md) betrifft nur die statische
 X44-RX-Tabelle. Die Inventur verfolgt jedes X44-Programm separat und
 vergleicht danach die vollständigen Zielmengen.
 
-In `pendingXZ` stehen die verbleibenden Befehlsadressen getrennt nach
-Schreib- und Lesezugriffen. Die Reihenfolge priorisiert Funktionen
-mit vielen offenen Schreibstellen. Überlappende Symbole werden zusammen
-als Beschriftung angegeben. Ein Symbol begründet keine Speicherzuordnung.
-Von 3.897 X/Z-Stellen sind pro Programm 3.620 unter den angegebenen
-Bedingungen zugeordnet. 30 Speicherungen und 247 Ladevorgänge bleiben
-offen. Die [letzte Gruppe](solo_auto_finalxz.md) beschreibt die
-Zuordnung für Ereignisspeicher, Druckmessung, Befehle und Regler.
+## Indirekte X/Z-Zugriffe
 
-Die wiederholte RX-Rechnung mit `--verify` dauerte lokal mit vier
-Prozessen 31,9 Sekunden, bei vollständiger Neuberechnung 5 Minuten und 13 Sekunden.
-Beide erzeugten denselben Bericht mit SHA-256
-`48c172e4a3ea8f55f2bd995d650c44de706dc4476c43574bc8ef9f5b464f00d3`.
-Die Messung betrifft die zwölf RX-Modelle einschließlich der separaten
-Z-Varianten. Die Inventur, P0 und der Bauwegvergleich haben eigene
-Laufzeiten. Die tatsächliche Dauer hängt von der Parallelbelastung ab.
+Der vollständige Lauf endet für beide Paare mit `pendingXZ = []`.
+Alle 1.220 Schreibstellen und 2.677 Lesestellen sind unter den
+bisherigen Objekt-, Register-, Stack- und Interruptbedingungen
+zugeordnet. Die ersten 2.256 Stellen übernehmen die spezialisierten
+Prüfungen. Nach der [vorigen Gruppe](solo_auto_finalxz.md) waren noch
+30 Schreibstellen und 247 Lesestellen unklar.
+
+| Weitere Gruppen je Programm | Schreiben | Lesen |
+|---|---:|---:|
+| [Scan und Interpolation](solo_auto_scanxz.md) | 10 | 37 |
+| [EEPROM und Wiederherstellung](solo_auto_eepromxz.md) | 9 | 83 |
+| [Bewegung und Nachschub](solo_auto_motionxz.md) | 0 | 61 |
+| [Profile und TWI](solo_auto_profilexz.md) | 3 | 22 |
+| [Bibliothek und Motorströme](solo_auto_libxz.md) | 4 | 12 |
+| [UART und M117](solo_auto_outputxz.md) | 0 | 2 |
+| [Messkurven und Profilversatz](solo_auto_tracexz.md) | 0 | 10 |
+| [Ereignisse und Anzeige](solo_auto_logxz.md) | 3 | 7 |
+| [Temperaturregler und Ausgaben](solo_auto_limitsxz.md) | 1 | 13 |
+| Insgesamt | 30 | 247 |
+
+Für die letzten 1.641 Stellen vergleicht der Prüfer die vollständigen
+Zielmengen nach Adresse und Objekt einschließlich der Bytes bzw.
+Bereiche im lokalen Stackrahmen. Jede Befehlsadresse erscheint genau
+einmal mit mindestens einem Ziel. Erst nach diesem Vergleich entsteht
+die gemeinsame Kennung `xzTargets`. Der SHA-256-Wert der sortierten
+Zuordnungen beträgt
+`b52beeab9e4cc0e66d4d4679e2f346e68828ebcdd436108692edfc2a13eb77f7`.
+Je Programm laufen 334 Gegenproben und weitere elf zur E-Uhr. Der
+M117-Nachweis umfasst den geliehenen Text bis zur Anzeige und einen
+möglichen 21. Lesezugriff nach dem letzten sichtbaren Zeichen.
+Die Zuordnung beantwortet die Frage nach den möglichen Zielen.
+Die Bedingungen für die Gültigkeit dieser Objekte bleiben bestehen.
+
+### Wiederholung und Änderungen
+
+[Der lokale Zwischenspeicher](solo_auto_xzaudit.py) bindet das
+geprüfte Ergebnis an die vollständigen ZIP-Prüfsummen in ihrer
+Reihenfolge, die Python-Implementierung und Version, NetworkX und
+die Inhalte aller Python-Module im Prüferverzeichnis außer den
+Testdateien. Ein Treffer verlangt die genaue Kennung der Zielmengen,
+die leere Restliste, die E-Werte und die Zahl der Gegenproben.
+Eine beschädigte Datei stoppt die Übernahme. Beim Erstlauf und bei
+`--refresh` rechnet die Inventur vollständig neu. Dasselbe gilt
+bei geänderten Eingaben innerhalb der bereits geprüften Archivpaare.
+Fremde oder vertauschte Paare werden vor dem Start zurückgewiesen.
+Die Ausgabe `X44_XZ_CACHE` weist die Wiederverwendung gesondert aus.
+Die lokale Datei ist für Wiederholungen in einer vertrauenswürdigen
+Arbeitskopie bestimmt. Für einen unabhängigen Lauf ein leeres
+Verzeichnis oder `--refresh` verwenden.
+
+P0, der Native-Vergleich und die RX-Gegenprüfung bleiben aktiv.
+Die eigentliche [Inventur](solo_auto_inventory.py) arbeitet bei
+direktem Aufruf stets ohne Zwischenspeicher. Eine Änderung am
+Maschinencode erfordert einen neuen Abgleich der betroffenen
+Annahmen. Bei reinen Adressverschiebungen dient der
+[Funktionsvergleich](solo_auto_build.py) zunächst der Eingrenzung.
+
+Für die vier X44-Programme dauerte die Inventur allein mit vier
+Prozessen lokal 156,5 Sekunden. Das erneute Prüfen der lokalen
+Zuordnung mit denselben vier Archiven und Prüfern dauerte 0,394
+Sekunden innerhalb des laufenden Python-Prozesses. Beide Zeiten
+lassen RX, P0 und den Bauwegvergleich außen vor. Sie erlauben
+keine Hochrechnung auf eine andere Maschine oder die gesamte CI.
 
 Der erste RX-Aufruf erzeugt fehlende Zwischenstände. `--refresh` erzwingt
 eine vollständige Neuberechnung. `--verify` ergänzt die unabhängigen
