@@ -68,6 +68,14 @@ Die vier Zeilen sind Alternativen. Die letzte Spalte setzt insbesondere
 keine zwischenzeitliche Neufreigabe voraus. Die Bedingungen können
 auch einzeln je Paar erfüllt werden. Ein einzelner beobachteter
 Einstieg mit 1.398 Takten belegt keine allgemeine Untergrenze.
+
+Der [Abstand ab dem letzten Extruderdienst](advance/spacing.md)
+unterscheidet Warten, Schritt und Richtungswechsel. Für den
+Eckpunkt A und T ab 1.398 genügen bei I = 36 nach einem Schritt
+höchstens 1.146 Takte seit der letzten Auswahl oder 923 seit Ende
+ihres RETI. Nach einem Richtungswechsel sind es 1.346 bzw. 1.179.
+Die Bedingung für T bleibt separat.
+
 Mit eigenen gemeinsamen Fristen je Timer1-Stelle bleiben 13 maßgebende
 Kurven für zwölf Stellen.
 
@@ -150,10 +158,13 @@ python3 -B solo_auto_verify.py "$W/source" "$W/observer" "$W/integration" "$W" "
     "$W/3000.zip" "$W/1436.zip" --report "$W/vergleich.json"
 ```
 
-Die gesonderte Advance-Prüfung verwendet denselben Arbeitsordner.
+Für die gesonderte Advance-Prüfung und den Abstand zum nächsten
+E-Dienst gilt derselbe Arbeitsordner. Der zweite Aufruf liest den
+oben erzeugten RX-Bericht mit Gegenprüfung.
 
 ```sh
 python3 -B advance/interval.py "$W/source" "$W/2995.zip" "$W/1431.zip"
+python3 -B advance/spacing.py "$W/source" "$W/2995.zip" "$W/1431.zip" "$W/pruefung.json"
 ```
 
 Der kombinierte Lauf vergleicht alle 48 Einzelprüfungen namentlich.
