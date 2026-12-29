@@ -133,17 +133,52 @@ ergeben sich zwei voneinander getrennte Ausschlüsse.
   von 74 bzw. 84 Takten. Null ist jeweils der Heizaufruf.
   Die Lesezeiten zählen ab der späteren TX-Auswahl.
 
+**Kürzere Z-Wartefolgen.** Der [getrennte Lauf mit einem bis fünf
+Vergleichen](https://github.com/Nibbels/Repetier-Firmware/blob/9ad38a7bff7db722b4541385572992bad608febb/research/task0032-ports/joint/wait_span.md) prüft 60 Startfälle bei festem E-Intervall 36.
+Dazu gehören zwei oder drei offene Rückschritte, die Richtung und
+drei Restwerte. Beim ersten betrachteten Treffer sind der vorherige Timer1,
+COMPB und Überlauf erledigt. COMPA darf bereits fällig sein,
+darf aber noch nicht laufen.
+Die E-Uhr ist aktiv. Die Zeit bis zur Auswahl des Rückpulses
+muss zum Fenster −1.785 bis −1.720 passen. Mit den neun Heizwegen,
+den beiden späten PWM-Diensten vor null und höchstens 163 eigenen
+Vordergrundtakten je Lücke außerhalb des Reglers bleiben acht
+Fälle offen. Bei frischem E-Start, Rest null bereits vor dem Start
+und noch keiner A-Auswahl sind alle 20 entsprechenden Fälle
+ausgeschlossen.
+
+Unter den [zusätzlichen Bedingungen am stehenden X-Ende](https://github.com/Nibbels/Repetier-Firmware/blob/9ad38a7bff7db722b4541385572992bad608febb/research/task0032-ports/joint/wait_release.md)
+mit Vorhaltfreigabe spätestens zum Einstieg bleiben davon **drei
+der 60 Fälle**. Bei ausschließlich vorwärts gebuchter Grundmenge
+setzt der negative Saldo einen früheren physischen E-Schritt voraus.
+Ohne Reset bleibt das Restwort null. Ein noch nötiger Richtungswechsel
+erfordert hier den frischen Start. Die drei offenen Fälle haben
+daher bereits passende Rückrichtung.
+
+| Einstieg | Rückschritte offen | Benötigte Auswahl | OCR0A beim Einstieg |
+|---|---:|---|---|
+| Vergleich 15 bei −5.962 | 3 | zweiter Puls | 126 bis 145 |
+| Vergleich 16 bei −2.961 | 2 oder 3 | erster Puls | 173 bis 185 |
+
+Vergleiche 12 bis 14 als Einstieg scheiden in dieser Rechnung aus.
+Die vorbereitete 184 bei Vergleich 16 bleibt enthalten. Die
+Zeitgrenzen für den vorherigen E-Dienst sind jetzt unabhängig
+von der Ausgabe prüfbar. Die 60 Fälle sind weder Adresspaare
+noch Häufigkeiten im Druck.
+
 **Wiederholung.** Die [gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/92ceb116653f685de97822a9f1b90ade6e7f4e71/research/task0032-ports/joint/wait_history.md) bindet 15
 Berichte für die vier Programme und zwei gesonderte Ergebnisse für
-Quelle und Referenz. Hinzu kommt die getrennte Prüfung der leeren
-Queue. Die 261 lokalen Tests bestanden. Die gemeinsame JSON-Zeile
+Quelle und Referenz. Getrennt liefen die Prüfungen der leeren Queue,
+der kürzeren Z-Folgen und der Vorhaltfreigabe. Alle 275 lokalen
+Tests bestanden. Die gemeinsame JSON-Zeile
 einschließlich LF hat SHA-256
 `2874dbd6dcd4a3bcb2642df0abd917084063506bc5911126d903575945fb67b3`.
 Die bisherigen neun Berichte und die folgenden früheren Ergebnisse
 bleiben als Vergleich erhalten.
 
-**Offen.** Insbesondere kürzere Wartefolgen nach einer frischen
-E-Buchung, die leere Queue mit nicht ausgeglichenem Z, Sonderaufträge,
+**Offen.** Die drei verbleibenden Fälle müssen noch mit dem Ende
+des vorigen Timer1 und dem vorherigen E-Dienst verbunden werden.
+Neue E-Buchungen, die leere Queue mit offenem Z, Sonderaufträge,
 andere Vergleichsphasen und zusätzliche Ausgaben erfordern weitere
 Nachweise. Die allgemeinen 273 bzw. 214 Paare werden durch diese
 bedingten Ergebnisse nicht pauschal verringert. Der Druckertest
