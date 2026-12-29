@@ -6,14 +6,14 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
-from joint import ages, heatwait_duty, recheck, timer_retire, window
+from joint import ages, heatwait_marker, recheck, timer_retire, window
 
 STOP = ['0x2d216','0x27812']
 LABELS = ('regular','conditionalZ15')
 
 
 def sources():
-    paths = [HERE/(n+'.py') for n in ('ages','finish','heatwait_duty','recheck','timer_retire','window')]
+    paths = [HERE/(n+'.py') for n in ('ages','finish','heatwait_duty','heatwait_marker','recheck','timer_retire','window')]
     paths.extend(HERE.parent/'advance'/(n+'.py') for n in ('interval','spacing'))
     return {str(p.relative_to(HERE.parent)):recheck.joint.digest(p) for p in paths}
 
@@ -26,6 +26,20 @@ def heat_bound(model,price):
         row, = [r for r in bounds if r[:2]==STOP]
         assert row[2:]==[386,786,377,10196,[[1,1]]]
         assert price<=row[3] and 74+row[2]+price+33<1280
+
+
+def dispatch_bound(model,duty):
+    # Only the long, accepted M116 shutdown can use the marker result.
+    # The normal 84-clock check at F1=776 includes the uncut branch.
+    assert model['model']==['broad',84,1]
+    assert duty['markerExcluded'] is True and duty['queuedM116TX']==74
+    assert recheck.joint.base.heat.PROOF['off'][0][0x27812][0]==107
+    for label in LABELS:
+        faults = model[label]['faults']
+        row, = [r for r in faults['bounds'] if r[:2]==STOP]
+        assert row[2:]==[386,776,367,10196,[[1,1]]]
+        assert STOP not in faults['unresolved']['any']['nonHeatWait']
+        assert 84+386+719+33<1280
 
 
 def subtract(prior,closed,first):
@@ -70,6 +84,7 @@ def combine(data,retirement,duty):
     cases = {tuple(m['model']):m for m in data['models']}
     assert set(cases)==recheck.cache.CASES
     heat_bound(cases['broad',74,1],price)
+    dispatch_bound(cases['broad',84,1],duty)
     output = []
     for (name,tx,first),model in sorted(cases.items()):
         row = dict(model=model['model'])
@@ -83,6 +98,11 @@ def combine(data,retirement,duty):
             else:
                 closed = [STOP] if name=='broad' and tx==74 else []
                 row[label] = subtract(prior,closed,first)
+            if name=='broad' and tx==84:
+                # The M116 provenance is an extra premise. Keep the
+                # result without it in the main counts.
+                settled = row[label]['closed']+[STOP]
+                row[label]['conditionalDispatch'] = subtract(prior,settled,first)
         if first==1:
             row['conditionalPlanar'] = planar(model['regular']['conditionalPlanar'],
                                               row['regular']['closed'])
@@ -99,7 +119,7 @@ def run(root,observer,arduino,native,directory,raw,jobs):
         report = Path(tmp)/'joint.json'
         report.write_bytes(raw)
         tasks = [(timer_retire.check,(root,observer,arduino,directory,report)),
-                 (heatwait_duty.check,(arduino,root)),
+                 (heatwait_marker.check,(arduino,root)),
                  (ages.run,(root,arduino,native,report)),
                  (window.check,(root,arduino,data))]
         if jobs==1:

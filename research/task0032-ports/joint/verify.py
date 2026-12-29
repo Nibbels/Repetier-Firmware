@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from joint import finish, recheck
 
-RESULT = 'dedb1bf38554da19de998ba128c30f3232d606236bcb5c361344885f8eefcbaf'
+RESULT = '754b77caab553ade7935c6fe388dacf0fe178d92cc37b053796f0ad4bd66d8fa'
 
 
 def checked(raw,scripts):

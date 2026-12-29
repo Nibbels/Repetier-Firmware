@@ -39,9 +39,9 @@ def replay(root,observer,arduino,native,directory,report,*,jobs=4,refresh=False)
     if not __debug__ or not 1<=jobs<=12:
         raise ValueError('Run with assertions enabled and 1 to 12 workers')
     def inputs():
-        binding = cache.inputs(root,observer,arduino)
         if tuple(map(joint.digest,(arduino,native)))!=joint.txring.inv.DURABLE:
             raise ValueError('Expected Arduino #2995 followed by Native #1431')
+        binding = cache.inputs(root,observer,arduino)
         data = json.loads(report.read_bytes())
         raw = core(data)
         if data['base']!=binding or data['linked']!=joint.base.audit.key(binding):

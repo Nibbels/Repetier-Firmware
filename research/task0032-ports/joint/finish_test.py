@@ -44,6 +44,20 @@ class FinalChecks(unittest.TestCase):
         with self.assertRaises(AssertionError):
             f.heat_bound(model | dict(model=['broad',84,1]),783)
 
+    def test_dispatch_requires_marker_and_both_alternatives(self):
+        bounds = [f.STOP+[386,776,367,10196,[[1,1]]]]
+        unresolved = dict(any=dict(nonHeatWait=[]))
+        row = dict(faults=dict(bounds=bounds,unresolved=unresolved))
+        model = dict.fromkeys(f.LABELS,row) | dict(model=['broad',84,1])
+        duty = dict(markerExcluded=True,queuedM116TX=74)
+        f.dispatch_bound(model,duty)
+        for key,value in (('markerExcluded',False),('queuedM116TX',84)):
+            with self.assertRaises(AssertionError):
+                f.dispatch_bound(model,duty | {key:value})
+        unresolved['any']['nonHeatWait'].append(f.STOP)
+        with self.assertRaises(AssertionError):
+            f.dispatch_bound(model,duty)
+
     def test_cache(self):
         base = dict(scripts={},joint=f.recheck.RESULT,baseline=f.recheck.BASE,
                     releaseProof=False,runHistory=False,physicalAcceptance=False)
