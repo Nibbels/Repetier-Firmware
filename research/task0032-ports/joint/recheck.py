@@ -11,7 +11,7 @@ from joint import run as joint
 
 cache = joint.cache
 BASE = 'a44f0c89ccecfd1a75c7f3e93e8939432b044d68c2e784f8f4f0aba5de2e3599'
-RESULT = '0bfc84ed3956a021b01f2da3296bcac9875d15dc08f7eee456624ffbc06c5e7b'
+RESULT = '844b38a835c30a03cb4e68774253ad66cf22ea74f9167e363965e25e01f53b50'
 FIELDS = ('schema','base','linked','scripts','models','calibration',
           'independentChecks','releaseProof','runHistory')
 

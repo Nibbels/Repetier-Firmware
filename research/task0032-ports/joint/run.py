@@ -5,11 +5,14 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
 import solo_auto_run as base
 from joint import booking, carry, faultflags, faults, late, plane, timer, timer_phase, txready, txring
+
+from joint import heatwait, late_clock, timer_warm
 
 front, cache = base.frontier, base.cache
 
@@ -19,7 +22,8 @@ def digest(path):
 
 
 def sources():
-    names = ('run','booking','timer','timer_wait','txready','txring','faults','faultflags','plane','carry','late','timer_phase')
+    names = ('run','booking','timer','timer_wait','txready','txring','faults','faultflags','plane','carry','late','timer_phase',
+             'heatwait','late_clock','timer_warm')
     return {name+'.py':digest(HERE/(name+'.py')) for name in names}
 
 
@@ -78,10 +82,19 @@ def qualify(args):
 
 
 def linked_costs(root,archive):
+    with ZipFile(archive) as z:
+        flash = z.read(late_clock.raw.BOARD+'/build/Repetier.ino.elf')[148:247464]
+    service = late_clock.interrupts(flash)
     limits = []
     def linked(g,start,ins,irq,*args):
         txring.marker.verify(ins,irq['target'])
-        timer_phase.linked(g,start,ins,irq,archive)
+        audit = timer_phase.Audit(archive)
+        slots = plane.slots.bounds(g,start,ins,irq)
+        audit.graph(g,start,ins,irq,slots)
+        timer_phase.uart.wait.bounds(g,start,ins,irq,slots,archive,observe=audit)
+        assert audit.ready
+        timer_warm.linked(g,start,ins,irq,*args)
+        late_clock.history(g,start,ins,irq,service)
         late.prefix(g,start,ins,irq,*args)
         limits.append((booking.prepare(g,start,ins,irq,*args),plane.prepare(g,start,ins,irq)))
     txready.phase.run(root,archive,follow=linked)
@@ -101,7 +114,7 @@ def read_cases(root,observer,archive,native,directory,binding,rows):
     records = {k:base.next_cases(v,*params,False) for k,v in records.items()}
     fp = faults.prepare(archive,root)
     clock = timer.prepare(archive,root,observer)
-    return records,split,timer_phase.Proof(clock.caps),fp
+    return records,split,timer_warm.Proof(clock.caps),fp
 
 
 def run(root,observer,archive,native,directory,reference,jobs=4):
@@ -114,17 +127,21 @@ def run(root,observer,archive,native,directory,reference,jobs=4):
     prior,rows = before(reference,binding)
     if jobs==1:
         flags = faultflags.check(archive)
+        queued = heatwait.check(archive,root)
         booking_limits,tails = linked_costs(root,archive)
         records,split,clock,fp = read_cases(root,observer,archive,native,directory,binding,rows)
     else:
-        with ProcessPoolExecutor(min(jobs,3)) as pool:
+        with ProcessPoolExecutor(min(jobs,4)) as pool:
             slot = pool.submit(faultflags.check,archive)
+            heat = pool.submit(heatwait.check,archive,root)
             prices = pool.submit(linked_costs,root,archive)
             state = pool.submit(read_cases,root,observer,archive,native,directory,binding,rows)
             records,split,clock,fp = state.result()
             booking_limits,tails = prices.result()
             flags = slot.result()
+            queued = heat.result()
     assert flags['blocked'] is False and flags['slots']==40
+    assert queued["queuedHeatWait"]==["M116"] and queued["releaseProof"] is False
     tasks = [(records[k],split,prior[k],clock,fp,booking_limits,tails)
              for k in sorted(records,key=lambda k:(k[2],k))]
     if jobs==1:
@@ -139,7 +156,7 @@ def run(root,observer,archive,native,directory,reference,jobs=4):
     assert hashes==list(map(digest,inputs)) and scripts==sources()
     assert binding==cache.inputs(root,observer,archive)
     assert before(reference,binding)[0]==prior
-    return dict(schema=1,models=result,scripts=scripts,inputs=hashes,referenceBuild=cache.SOURCE,
+    return dict(schema=2,heatWait=queued,models=result,scripts=scripts,inputs=hashes,referenceBuild=cache.SOURCE,
                 entry=carry.check(),slots=flags,jointOrderChecks=True,physicalAcceptance=False,runHistory=False,releaseProof=False)
 
 

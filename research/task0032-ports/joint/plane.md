@@ -17,7 +17,7 @@ bei 1.532. Die weiteren [Betriebsbedingungen](../solo_tx_axes.md) und
 
 | Zusätzliche Bedingung | Breit offen | Fortgesetzte Fahrt offen | Paare × Phasen offen bei fortgesetzter Fahrt |
 |---|---:|---:|---:|
-| Keine | 319 | 252 | 1.992.198 |
+| Keine | 317 | 251 | 1.991.751 |
 | Ebene Fahrt | 52 | 22 | 204.337 |
 | Ebene Fahrt und E-Reserve | 28 | 9 | 91.764 |
 | Ebene Fahrt und freie Timer3-Probe | 41 | 11 | 91.784 |
