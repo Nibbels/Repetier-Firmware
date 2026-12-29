@@ -26,6 +26,7 @@ PINS = dict(
     age='517a453b8cd8c55cae82bf74fce27bc78f1ebb6ac7b0915eacf0c478b5c38cdb',
     align='e5e7b96faeb63c5c482c433101cf72ba8aa23ac8742472035ccc058d9e2f47a0',
     publish='71a5853de0799814cf800b0e16d28ae883fb7e7521feaf0dfbec82b312635652',
+    bed='18bb42b8f708404fcc07eb6a88d2036da9177dd4f9dbbf257d9d18dcebb1446b',
     hotonly='42fb6887d9043ab4f364be67929f174916eb00b9ca3f021ac62df21ac9888c7e')
 HERE = Path(__file__).resolve().parent
 
@@ -78,7 +79,7 @@ def join(rows,finish):
                for name in ('activation','singleline','age','publish'))
     assert rows['lastbook']['graphRechecked'] and rows['density']['unconditionalPairReduction']==0
     assert all(rows[k]['fifthStartObserved'] and not rows[k]['fifthComplete']
-               for k in ('crossing','below','compare','align'))
+               for k in ('crossing','below','compare','align','bed'))
     original,changed = rows['compare']['perImage'],rows['align']['perImage']
     old = rows['crossing']['bounds']
     assert [old[f'{d}/0']['losses'] for d in (321,322)]==[0,22]
@@ -94,11 +95,15 @@ def join(rows,finish):
     last = rows['outlay']['cases']['wide']
     assert max(r['own'] for r in stage.values())==last['timer'][0]
     assert last['prefix']['latest']==-3090-last['entire']['margin']
+    dual = rows['bed']['perImage']
+    assert dual['lost']['base/321']==dual['lost']['edge/322']==0
+    assert dual['lost']['base/322']*2==dual['groups']['base/322']==480
     pulse = rows['hotonly']['bounds']['368/593']['84']
     assert rows['vacant']['rx']['oneA']['forward']['modelFrom']==26 and pulse['modelFrom']==1
-    counts = {k:rows[k]['perImage']['cases'] for k in ('below','crossing','compare','align')}
+    counts = {k:rows[k]['perImage']['cases'] for k in ('below','crossing','compare','align','bed')}
     return dict(builds=list(pair.ORDER),reports=PINS,finish=density.PINS['finish'],
                 continuousSlicesPerImage=counts,originalPhaseCodes=sorted(band),
+                activeBedBaseLossesPer80=dual['lost']['base/322']//6,
                 belowDistances=rows['below']['perImage']['distances'],
                 idleWithBedOff=pulse,latestCR16=last['prefix']['latest'],
                 resetShortfall=rows['publish']['proof']['463']['prefix']['missing'],

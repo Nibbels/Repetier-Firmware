@@ -3,7 +3,7 @@
 **Die Einzelschritte können den benötigten E-Saldo erzeugen. Die
 gemeinsame Zeitachse mit dem geprüften Heizregler und der angenommenen
 Hostantwort scheidet unter den unten verlinkten Bedingungen aus.**
-Die 16 Prüfungen betreffen vor allem `0xec26 × 0xe438`. Aus den
+Die 17 Prüfungen betreffen vor allem `0xec26 × 0xe438`. Aus den
 getrennten Ausführungen ergibt sich keine vollständige Druckfahrt.
 
 | Frage | Ergebnis und geprüfte Voraussetzung |
@@ -19,7 +19,7 @@ getrennten Ausführungen ergibt sich keine vollständige Druckfahrt.
 
 ## Kontrollen am Start des fünften N21-Bytes
 
-Die vier Ausschnitte enthalten pro X44-Programm zusammen 15.099
+Die fünf Raster enthalten pro X44-Programm zusammen 18.965
 Ausführungen. Sie überlappen sich teilweise und enden vor Abschluss
 des fünften Bytes. Die Zeilen haben unterschiedliche Bezugsgrößen.
 
@@ -29,6 +29,7 @@ des fünften Bytes. Die Zeilen haben unterschiedliche Bezugsgrößen.
 | [1 bis 320 in beiden Richtungen](wait_below.md) | 6.899 | Alle 640 vorzeichenbehafteten Abstände vertreten, kein Verlust |
 | [OCR0A 173 bis 201](wait_compare.md) | 3.520 | Bei 184 bis 200 je 22 unter 40 bei bereits negativer Z-Richtung |
 | [Z-Stufe 10, 11 oder 14](wait_align.md) | 4.200 | Alle vier Bytes erhalten. Stufe 11 ist eine Projektion gleicher Gutschrift. |
+| [Aktive Bettanforderung](wait_bed.md) | 3.866 | Bei 322 im Grundraster je 40 unter 80, bei 321 keine. Die fallende Bettflanke verschiebt die Unterbrechung. |
 
 Die drei früheren Fälle einer Pulsphase und die 17 Vergleichswerte
 sind keine weiteren Adresspaare. Für andere Last, Phase, Zielwechsel
@@ -54,7 +55,7 @@ python3 -B joint/wait_renew.py "$W/source" "$@" --finish "$W/finish.json" --cach
 python3 -B -m unittest discover -s joint -p 'wait*_test.py'
 ```
 
-Ohne `--cache` entstehen die 16 Berichte jedes Mal neu in einem
+Ohne `--cache` entstehen die 17 Berichte jedes Mal neu in einem
 temporären Verzeichnis. Die Bildprüfungen laufen intern parallel.
 Mit `--cache` bleiben fertige Einzelberichte für die Fortsetzung
 erhalten. `--rerun age --rerun hotonly` wiederholt zum Beispiel genau
@@ -71,7 +72,7 @@ Ein wiederverwendeter Bericht belegt keinen neuen Lauf eines
 geänderten Prüfprogramms.
 
 SHA-256 der gemeinsamen sortierten JSON-Zeile mit LF
-`eade170bb08d853864dd6b1d65230f1bce10db335bef86427f0967d1fa557a95`.
+`6cf71670080f610541a2844c37d5ec2a6a294ef278e67a1c016eea68a6a2b46b`.
 
 `conditional=True`, `unconditionalPairReduction=0`, `combinedJob=False`,
 `runHistory=False`, `physicalAcceptance=False`, `releaseProof=False`.

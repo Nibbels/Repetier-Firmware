@@ -16,8 +16,8 @@ class Renew(TestCase):
         self.folder = Path(sandbox.name)
 
     def test_inventory(self):
-        self.assertEqual(len(r.PINS),16)
-        self.assertEqual(len(set(r.PINS.values())),16)
+        self.assertEqual(len(r.PINS),17)
+        self.assertEqual(len(set(r.PINS.values())),17)
         self.assertEqual(r.PINS['lastbook'],r.density.PINS['lastbook'])
         self.assertLess(list(r.PINS).index('lastbook'),list(r.PINS).index('density'))
         images = ['a','b','c','d']
