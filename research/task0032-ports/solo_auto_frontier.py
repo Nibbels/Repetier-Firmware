@@ -103,7 +103,7 @@ def timelines(case, key, split, limit=None):
                 yield times,when,e_slots(p,j,i,limit)
 
 
-def failures(times,when,b,tx,first,mask,slots=7):
+def failures(times,when,b,tx,first,mask,slots=7,a_cost=233,o_cost=87):
     """Expand only feasible prefixes. Return a mask for each bad rectangle."""
     found = {}
     i,base = when
@@ -121,20 +121,20 @@ def failures(times,when,b,tx,first,mask,slots=7):
         if tick+82 >= (r+1)*640:
             visit(k+1,r+1,used,paid+82,a,t,bits)
         if not used&1 and tick>=first and k<slots:
-            visit(k+1,r,used|1,paid+233,tick,t,bits)
+            visit(k+1,r,used|1,paid+a_cost,tick,t,bits)
         if not used&2:
             visit(k+1,r,used|2,paid+b,a,t,bits & chain.phase.visible(2,tick))
         if not used&4:
-            visit(k+1,r,used|4,paid+87,a,t,bits & chain.phase.visible(4,tick))
+            visit(k+1,r,used|4,paid+o_cost,a,t,bits & chain.phase.visible(4,tick))
     visit(0,0,0,tx,LIMIT,LIMIT,mask)
     return found
 
 
-def independent(times,when,b,tx,first,mask,slots=7):
+def independent(times,when,b,tx,first,mask,slots=7,a_cost=233,o_cost=87):
     """All 210 permutations, using first visibility deadlines, no prefix DP."""
     found = {}
     i,base = when
-    charge = dict(A=233,B=b,O=87,R=82)
+    charge = dict(A=a_cost,B=b,O=o_cost,R=82)
     for order in chain.grid.ORDERS:
         limits = dict(B=chain.phase.PERIOD, O=chain.phase.PERIOD)
         paid,r,a,t = tx,0,LIMIT,LIMIT
@@ -171,7 +171,7 @@ def dominates(left,right):
                for (a,t),bits in right.items())
 
 
-def rectangles(case,key,split,*,verify=False,limit=None):
+def rectangles(case,key,split,*,verify=False,limit=None,a_cost=233,o_cost=87):
     name,tx,first,pairs = case[:4]
     result = {}
     for region,b in zip(cost.geometry(),case[9],strict=True):
@@ -179,9 +179,9 @@ def rectangles(case,key,split,*,verify=False,limit=None):
         if not mask:
             continue
         for times,when,slots in timelines(case,key,split,limit):
-            data = failures(times,when,b,tx,first,mask,slots)
+            data = failures(times,when,b,tx,first,mask,slots,a_cost,o_cost)
             if verify:
-                brute = independent(times,when,b,tx,first,mask,slots)
+                brute = independent(times,when,b,tx,first,mask,slots,a_cost,o_cost)
                 assert dominates(data,brute) and dominates(brute,data)
             for z,bits in data.items():
                 result[z] = result.get(z,0) | bits
