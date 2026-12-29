@@ -176,8 +176,29 @@ einschließlich LF hat SHA-256
 Die bisherigen neun Berichte und die folgenden früheren Ergebnisse
 bleiben als Vergleich erhalten.
 
-**Offen.** Die drei verbleibenden Fälle müssen noch mit dem Ende
-des vorigen Timer1 und dem vorherigen E-Dienst verbunden werden.
+### Voriger Timer1 bei den drei kurzen Z-Fällen
+
+**Alle drei Fälle scheiden beim direkten Übergang vom regulären
+X-Ende aus.** Die [alte E-Uhr](https://github.com/Nibbels/Repetier-Firmware/blob/66c344d37c8ac767cfeed49c8ad59b1cb138a0f6/research/task0032-ports/joint/wait_settle.md) steht bei den
+betrachteten Salden bereits vor dem letzten X-Schritt. Erst nach
+Freigabe des Vorhalts kann der Extruder die Richtung wechseln.
+Vom Richtungswechsel bis Vergleich 15 wären mindestens 1.086 Takte
+nötig, bis Vergleich 16 mindestens 1.527. Mit einem zusätzlichen
+Rückpuls vor Vergleich 16 wären es 4.087.
+
+Die [17 Öffnungen am Ende des vorigen Timer1](https://github.com/Nibbels/Repetier-Firmware/blob/66c344d37c8ac767cfeed49c8ad59b1cb138a0f6/research/task0032-ports/joint/wait_return.md)
+und die [Zeitgrenzen für PWM und UART](https://github.com/Nibbels/Repetier-Firmware/blob/66c344d37c8ac767cfeed49c8ad59b1cb138a0f6/research/task0032-ports/joint/wait_close.md) lassen
+höchstens **1.049 Takte** bis zum unmittelbar folgenden Treffer zu.
+Die kleinste Reserve beträgt **37 Takte**, auch mit 84 Takten für
+TX innerhalb des X-Abschlusses. Für die spätere Folge gelten deren
+eigene TX-Bedingungen. Der [getrennte Vergleich der Z-Zeit](https://github.com/Nibbels/Repetier-Firmware/blob/66c344d37c8ac767cfeed49c8ad59b1cb138a0f6/research/task0032-ports/joint/wait_cadence.md)
+prüft zusätzlich den letzten Z-Schritt und das Korrekturziel.
+Die vier X44-Programme stimmen in den geprüften Pfaden überein.
+Die PWM-Kosten aus Arduino #2995 bleiben eine Voraussetzung für die
+Übertragung. Der vorbereitete Empfangsfall bleibt reproduzierbar.
+
+**Offen.** Weitere Timer1-Aufrufe zwischen X-Ende und Einstieg
+sind gesondert zu prüfen.
 Neue E-Buchungen, die leere Queue mit offenem Z, Sonderaufträge,
 andere Vergleichsphasen und zusätzliche Ausgaben erfordern weitere
 Nachweise. Die allgemeinen 273 bzw. 214 Paare werden durch diese
