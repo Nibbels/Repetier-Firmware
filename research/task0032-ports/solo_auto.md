@@ -1,5 +1,11 @@
 # Task0032 · Automatische Prüfung der ersten RX-Folge auf X44
 
+**[Aktueller RX-Nachweis und automatischer Nachlauf](joint/verification.md).**
+Die Tabellen hier bleiben der reproduzierbare Ausgangspunkt. Die
+zusätzliche Stufe prüft die gemeinsamen Timerkosten und die Bedingungen
+für ebene Fahrt an den Referenzarchiven. Sie lässt die ursprünglichen
+Modelle für den Vergleich der Bauwege unverändert.
+
 [Der gemeinsame Lauf](solo_auto_run.py) prüft zwölf Modelle. Für jede noch
 offene Kombination aus alter Timer1-Rückkehrstelle und unterbrochenem
 Vordergrund verfolgt er die relevanten Timerphasen. Die Rechnung endet
