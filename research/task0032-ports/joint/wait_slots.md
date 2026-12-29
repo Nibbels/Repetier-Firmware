@@ -67,9 +67,10 @@ Fälle aus 74 und 84 Zeitlagen, zwei E-Fristen und zwei Regeln
 für Gleichstände. Bei zwei Auswahlen bestehen alle strengen
 Lesegrenzen. Geprüft sind die [vorbereiteten Timer](wait_erx.md)
 mit festem I = 36. TX hat an der alten CLI bereits gewonnen.
-Andere TX-Positionen, PWM, Überlauf, Änderungen des Programmlayouts,
-weitere Timerphasen und der vollständige Heiz- und Bewegungsverlauf
-erfordern gesonderte Nachweise. Ein realer Umbau müsste außerdem die
+Die [gesonderte Rechnung](wait_slot_bound.md) prüft auch TX an beiden
+neuen Stellen bis zur ersten Empfangslücke. PWM, Überlauf, Änderungen
+des Programmlayouts, weitere Timerphasen und der vollständige Heiz-
+und Bewegungsverlauf erfordern zusätzliche Nachweise. Ein realer Umbau müsste außerdem die
 Prüfung der Interruptstellen einschließlich ihrer Anzahl und Lage
 sowie die P0-Qualifikation auf den neu verknüpften Bildern bestehen.
 

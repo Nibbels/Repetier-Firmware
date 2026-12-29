@@ -51,6 +51,9 @@ verdrängt es. Im gewählten Modell liegt dieser Start 608 Takte vor
 dem vierten Byteende, also bei x + 1.312. Das erklärt den Abstand
 der beiden Grenzen und die einzelne unentschiedene Zeitlage.
 
+Der [Zeitversuch mit zwei zusätzlichen Öffnungen](wait_slots.md)
+prüft eine mögliche Abhilfe auf derselben Vorbereitung.
+
 Die [Gegenproben](wait_overlap_test.py) prüfen die Gleichheit an
 beiden Grenzen. Der Lauf vergleicht die Rechnung mit den Ereignissen,
 den gelesenen Byte-IDs und dem Softwarepuffer. Im Verlustfall liegen
