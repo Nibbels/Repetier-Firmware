@@ -24,8 +24,8 @@ Ein festes Sendeverhalten wird damit nicht vorausgesetzt oder erzwungen.
 
 Die [Einstellungsrechnung](wait_settings.md) liefert auch die Regel
 für Bewegung und Druckgrenze. Für M = TX + alter Rest + F1 muss
-Timer1 hinter der zweiten Auswahl liegen, noch vor dem ersten
-möglichen COMPB oder Überlauf an Takt 1.532. Für die vierte
+die zweite RX-Auswahl vor Timer1, COMPB und Überlauf liegen.
+COMPB und Überlauf sind ab Takt 1.532 möglich. Für die vierte
 RX-Rückkehr genügt die jeweilige Obergrenze aus sechs Befehlen,
 dem echten Folge-Timer1, 740 Takten für COMPB und Überlauf und
 vier RX-Diensten. Die Fälle ohne volle Abschaltung enden vorab
