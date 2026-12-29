@@ -46,6 +46,7 @@ def tail(row,tx):
 class Probe(cold_boot.boot_cpu()):
     # Prepared backlog at selection. A freshly due compare enters at zero.
     entry_counter = 100
+    ready_mask = 4
 
     def boundary(self,pc):
         if pc==RETURN:
@@ -79,7 +80,7 @@ class Probe(cold_boot.boot_cpu()):
         self.trace,self.site,self.phase = [],None,None
         self.put(0x6f,2)
         self.put(0x88,self.top,2)
-        self.put(0x673,4)
+        self.put(0x673,self.ready_mask)
         self.put(0x100,2)
         self.put(0x487,1)
         self.put(0x488,enabled)

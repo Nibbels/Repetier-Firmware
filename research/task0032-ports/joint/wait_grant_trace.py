@@ -63,6 +63,7 @@ def clocks(timer,origin,end):
 def core(cls):
     class Grant(cls):
         incoming = RX
+        deadlines = (7000,7000)
         entry_counter = 0
         due = 40
 
@@ -140,7 +141,7 @@ def core(cls):
             self.put(0x17d6,0xd39a6c51 if mask else 0,4)
             for i in range(2):
                 self.put(0x7ec+i,(mask>>i&1)*91)
-                self.put(0x98+2*i,7000,2)
+                self.put(0x98+2*i,self.deadlines[i],2)
             self.sp -= 3
             self.put(self.sp+1,ch)
             self.put(self.sp+2,stamp,2)
@@ -176,13 +177,13 @@ def core(cls):
             assert self.get(0x88c+ch)==SAMPLES[kind][0]&0xa5
             assert self.get(0x4fe)==mask|(int(fresh)<<ch)
             assert self.get(0x17d6,4)==(0xd39a6c51 if mask or fresh else 0)
-            assert self.get(0x98+2*(1-ch),2)==7000
+            assert self.get(0x98+2*(1-ch),2)==self.deadlines[1-ch]
             if fresh:
                 assert own==COSTS[ch][mask] and self.renew is not None
                 assert self.get(0x98+2*ch,2)==self.renew+12500
             else:
                 assert own<COSTS[ch][mask] and self.renew is None
-                assert self.get(0x98+2*ch,2)==7000
+                assert self.get(0x98+2*ch,2)==self.deadlines[ch]
 
         def publication(self,duration):
             assert self.get(tx.FLAGS)==(128 if duration==78 else 0)
