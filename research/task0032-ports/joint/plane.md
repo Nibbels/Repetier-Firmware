@@ -17,11 +17,15 @@ bei 1.532. Die weiteren [Betriebsbedingungen](../solo_tx_axes.md) und
 
 | Zusätzliche Bedingung | Breit offen | Fortgesetzte Fahrt offen | Paare × Phasen offen bei fortgesetzter Fahrt |
 |---|---:|---:|---:|
-| Keine | 317 | 251 | 1.991.751 |
-| Ebene Fahrt | 52 | 22 | 204.337 |
-| Ebene Fahrt und E-Reserve | 28 | 9 | 91.764 |
-| Ebene Fahrt und freie Timer3-Probe | 41 | 11 | 91.784 |
-| Alle drei Bedingungen | 19 | 0 | 0 |
+| Keine | 315 | 251 | 1.991.751 |
+| Ebene Fahrt | 50 | 22 | 204.337 |
+| Ebene Fahrt und E-Reserve | 26 | 9 | 91.764 |
+| Ebene Fahrt und freie Timer3-Probe | 39 | 11 | 91.784 |
+| Alle drei Bedingungen | 17 | 0 | 0 |
+
+Die Tabelle umfasst den [Nachlauf zur Queue-Rückgabe](timer_retire.md).
+Er entfernt in jeder breiten Zeile zwei Paare. Die [gemeinsamen
+Zeitgrenzen](ages.md) bleiben dabei gleich.
 
 ## Was die drei Bedingungen bedeuten
 

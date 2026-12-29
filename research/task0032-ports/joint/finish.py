@@ -47,6 +47,18 @@ def subtract(prior,closed,first):
     return result
 
 
+def planar(profiles,closed):
+    """Apply globally settled pairs once, also in the narrower classes."""
+    result = {}
+    for label,profile in profiles.items():
+        rows = profile['byPair']
+        retained = [r for r in rows if r[:2] not in closed]
+        assert [len(rows),sum(r[2] for r in rows)]==profile['open']
+        assert ages.envelope(retained)==profile['sufficient']
+        result[label] = [len(retained),sum(r[2] for r in retained)]
+    return result
+
+
 def combine(data,retirement,duty):
     assert retirement['reference']==recheck.RESULT and retirement['jointOrderChecks']
     assert recheck.cache.encode(data['heatWait'])==recheck.cache.encode({k:duty[k] for k in data['heatWait']})
@@ -71,6 +83,9 @@ def combine(data,retirement,duty):
             else:
                 closed = [STOP] if name=='broad' and tx==74 else []
                 row[label] = subtract(prior,closed,first)
+        if first==1:
+            row['conditionalPlanar'] = planar(model['regular']['conditionalPlanar'],
+                                              row['regular']['closed'])
         output.append(row)
     return output
 

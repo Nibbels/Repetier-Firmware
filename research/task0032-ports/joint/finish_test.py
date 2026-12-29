@@ -12,6 +12,14 @@ class FinalChecks(unittest.TestCase):
         self.base = dict(open=[2,10198],timerBounds=dict(byPair=rows),
                          timingGroups=dict(common=dict(sufficientExceptUnresolved=[[2,1]])))
 
+    def test_planar_subset(self):
+        rows = self.base['timerBounds']['byPair']
+        profiles = dict(flat=dict(byPair=rows,open=[2,10198],sufficient=[[2,1]]),
+                        both=dict(byPair=[],open=[0,0],sufficient=[[1,1]]))
+        self.assertEqual(f.planar(profiles,[['pc','first']]),dict(flat=[1,2],both=[0,0]))
+        with self.assertRaises(AssertionError):
+            f.planar(profiles,[['pc','last']])
+
     def test_exact_delta(self):
         got = f.subtract(self.base,[['pc','first']],1)
         self.assertEqual(got['open'],[1,2])
