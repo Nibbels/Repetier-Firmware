@@ -56,13 +56,13 @@ class Instructions(dict):
         return row
 
 
-def execute(root,original,index,path):
+def execute(root,original,index,path,evaluate):
     ref,arduino,_,irq,edge = g.tx.inputs(root,original)
     img = read(path,index,arduino)
     ins = {p:(n,op,','.join(args)+' ; '+c) for p,(n,op,args,c) in img.code.items()}
     assert g.tx.zmove_wait.vector(ins,irq)==list(base.GAPS)
     img.code = Instructions(img,arduino)
-    result = g.evaluate(root,(ref,img,ins,irq,edge))
+    result = evaluate(root,(ref,img,ins,irq,edge))
     return result,sorted(img.code.used)
 
 
@@ -77,12 +77,12 @@ def compare(rows):
                 perImage=first,runHistory=False,physicalAcceptance=False,releaseProof=False)
 
 
-def check(root,*paths,jobs=4):
+def collect(root,*paths,jobs=4,evaluate=g.evaluate):
     if not __debug__ or not 1<=jobs<=4:
         raise ValueError('Active assertions and one to four workers required')
     root,*paths = [Path(p).resolve() for p in (root,*paths)]
     bind(paths)
-    args = [(root,paths[0],i,path) for i,path in enumerate(paths)]
+    args = [(root,paths[0],i,path,evaluate) for i,path in enumerate(paths)]
     if jobs==1:
         rows = [execute(*arg) for arg in args]
     else:
@@ -90,7 +90,11 @@ def check(root,*paths,jobs=4):
             futures = [pool.submit(execute,*arg) for arg in args]
             rows = [future.result() for future in futures]
     bind(paths)
-    return compare(rows)
+    return rows
+
+
+def check(root,*paths,jobs=4):
+    return compare(collect(root,*paths,jobs=jobs))
 
 
 if __name__=='__main__':

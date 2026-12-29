@@ -15,8 +15,8 @@ OWN = dict(negative=596,positive=605,unwindNegative=596,unwindPositive=605)
 PREFIX = {61:b'\r\n',74:b'\r\n',78:b':1',84:b'1\r'}
 
 
-def plan(name,tx,tail):
-    if name not in OWN:
+def plan(name,tx,tail,*,own=OWN):
+    if name not in own:
         raise ValueError('Expected a Z pulse case')
     head,mark = t.layout(tx,tail)
     if not tx:
@@ -24,12 +24,14 @@ def plan(name,tx,tail):
     prior = t.zmove_wait.selected(head,(tail-1)&63,mark)
     assert prior==(78 if tx in (78,84) else 74)
     assert t.zmove_wait.selected(head,(tail-1)&63,mark,1)==tx
-    origin = OWN[name]+prior-t.FRAME
+    origin = own[name]+prior-t.FRAME
     assert 0<origin<165<165+42<origin+t.FRAME
     return prior,origin
 
 
 class Train(t.Nested):
+    own = OWN
+
     def uart(self,tx,tail):
         super().uart(tx,tail)
         if tx:
@@ -73,11 +75,11 @@ class Train(t.Nested):
         return super().boundary(pc)
 
     def run_case(self,name,tx,tail=63,resume=False):
-        self.prior,self.first_shift = plan(name,tx,tail)
+        self.prior,self.first_shift = plan(name,tx,tail,own=self.own)
         self.second_tail,self.shifted = tail,False
         self.prior_trace,self.prior_writes = [],[]
         row = super().run_case(name,tx,tail,resume)
-        assert row['pulse'] and self.start_tx==OWN[name]+self.prior
+        assert row['pulse'] and self.start_tx==self.own[name]+self.prior
         assert row['clock']+row['counter']==89 and row['counter']==self.start_tx+self.entry_counter
         assert row['tail']==(tail+bool(t.DATA[tx]))&63
         assert bool(self.prior_trace)==bool(tx)==self.shifted

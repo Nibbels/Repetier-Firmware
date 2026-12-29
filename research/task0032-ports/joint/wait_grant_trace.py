@@ -20,6 +20,7 @@ STATUS,ENABLE,UDR = tx.A,tx.B,tx.UDR
 SAMPLES = {'current':(0x1f,1000,True),'previous':(0x7f,64536,True),
            'stale':(0x7f,60000,False)}
 RX = (0x4e,0x32)
+THREE = (*RX,0x33)
 COSTS = ((321,368,334,381),(329,341,380,392))
 
 
@@ -38,7 +39,7 @@ def receiver(root):
 
 def stream(rx,offset):
     # Local epoch 640 at the final UDRE selection. No older RX pending.
-    return rx([(t-608,t,b) for i,b in enumerate((*RX,0x33))
+    return rx([(t-608,t,b) for i,b in enumerate(THREE)
                for t in (640+offset+i*640,)])
 
 
@@ -61,6 +62,7 @@ def clocks(timer,origin,end):
 
 def core(cls):
     class Grant(cls):
+        incoming = RX
         entry_counter = 0
         due = 40
 
@@ -78,12 +80,12 @@ def core(cls):
                 return self.rx.status(t,tx_status=self.get(STATUS))
             if a==UDR:
                 assert not self.in_timer and self.visited[-1][0]==0x29f80
-                assert len(self.reads)<2
+                assert len(self.reads)<len(self.incoming)
                 i = len(self.reads)
                 self.reads.append(self.cy+1-self.origin)
                 t = 640+self.cy-self.origin
                 b = self.rx.begin_read(t,t+1)
-                assert b==RX[i]
+                assert b==self.incoming[i]
                 return b
             return super().read(a)
 
@@ -189,7 +191,7 @@ def core(cls):
             assert tuple(self.mem[0x526:0x526+count])==RX[:count]
             return count
 
-        def replay(self,name,duration,ch,mask,kind,rx,offset=1):
+        def opening(self,name,duration,ch,mask,kind,rx,offset):
             assert duration in base.GAPS and ch in (0,1) and 0<=mask<=3
             self.prepare(ch,mask,kind,duration)
             paths = [self.execute(CLI)]
@@ -216,6 +218,10 @@ def core(cls):
             paths.append(self.execute(GAP))
             own = self.cy-at
             self.grant(ch,mask,kind,own)
+            return paths,row,own
+
+        def replay(self,name,duration,ch,mask,kind,rx,offset=1):
+            paths,row,own = self.opening(name,duration,ch,mask,kind,rx,offset)
             first = self.cy-self.origin
             assert first<1179 and first>=640+duration
             paths.append(self.receive())
