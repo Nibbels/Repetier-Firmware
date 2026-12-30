@@ -49,3 +49,12 @@ class TurnCut(TestCase):
         self.assertEqual([r['packet'] for r in states if r['mask']==519],[114,121])
         self.assertEqual(states[4]['pending'],65535)
         self.assertEqual(states[11]['step'],3525)
+
+    def test_settled_z(self):
+        before = c.settled(4048,0)
+        after = c.settled(4073,-1)
+        self.assertEqual(before,dict(xyz=[2676,0,256],z=[256,256,0,0,0]))
+        self.assertEqual(after,dict(xyz=[2701,0,255],z=[255,256,0,-1,-1]))
+        self.assertRaises(ValueError,c.same,after|dict(at=13103529,z=[255,256,0,-1,0]),after)
+        for correction in (-2,1,False):
+            self.assertRaises(ValueError,c.settled,4073,correction)
