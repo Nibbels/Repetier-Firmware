@@ -63,7 +63,8 @@ def refine(paths,calendar,front,clock):
     return proof
 
 
-def reads(first,calendar,clock,proof):
+def reads(first,calendar,clock,proof,allowed=((28568,270),(7771,80))):
+    """The caller proves the exact pair and the predecessor costs for its own window."""
     if rx.p.TAIL-v.READ+pulse.PULSE>=rx.GAP:
         raise ValueError('Possible second A')
     b,o=calendar
@@ -82,7 +83,7 @@ def reads(first,calendar,clock,proof):
             if clock['off']<=until:
                 prices=clock['wide']
                 if k==0 and len(extra)==2:
-                    if not proof or extra!=[(28568,270),(7771,80)]:
+                    if not proof or tuple(extra)!=allowed:
                         raise ValueError('Missing proof for simultaneous stop, B and O')
                     prices=proof['prices']
                     critical.append(i)

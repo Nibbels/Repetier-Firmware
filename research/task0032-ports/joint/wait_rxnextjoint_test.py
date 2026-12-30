@@ -16,6 +16,11 @@ class NextJoint(TestCase):
         self.assertRaises(ValueError,j.reads,6879041,calendar,self.clock,None)
         self.assertRaises(ValueError,j.reads,6879041,calendar,self.clock,dict(prices=self.clock['wide']))
 
+    def test_pair_identity(self):
+        calendar=j.grid.calendar(6877687,6894400)
+        for allowed in (None,(),((28568,270),(7771,85)),((28568,270),(7770,80))):
+            self.assertRaises(ValueError,j.reads,6879041,calendar,self.clock,self.proof,allowed)
+
     def test_changed_previous(self):
         b,o=j.grid.calendar(6877687,6894400)
         b[0]=(28567,6877914,340)
