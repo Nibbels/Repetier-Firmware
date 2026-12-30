@@ -9,16 +9,18 @@ Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
 ## Nächste Entscheidungen
 
-**Der gemeinsame Zeitnachweis bleibt der Engpass.** Beide direkten
-Interruptsperren sind im V2-Referenzauftrag bis zur ersten abgebauten
-Empfangslücke unter den angegebenen Zeitgrenzen geklärt. Ist die
-Z-Korrektur bereits am Ziel, entfällt sogar die Mindestfrist für den
-folgenden Timer1. Offen bleibt vor allem die Kombination aus frühem
-Timer1, noch ausstehender Z-Korrektur und möglichem Transportfehler.
+**Der gemeinsame Zeitnachweis bleibt der Engpass.** Beim langen
+inneren X-Schritt ist der volle Transportstopp auch mit sofort
+wieder fälligem Timer1 und offener Z-Korrektur als erster Fehler
+im geprüften V2-Profil ausgeschlossen. Das gilt ab intaktem N14,
+bei gültiger Timer5-Frist und unter den unten verlinkten Bedingungen
+für reguläre Bewegung, UART und Referenzhost. Ein schon früherer
+Empfangsverlust bleibt möglich. Für die Gleichheit von Z-Ziel und
+Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Der volle Transportstopp erlaubt die erste Lesung bis Takt 1.279 bei nächstem Timer1 ab 1.247. | Den noch offenen Z-Fall an die tatsächlichen Zähler und die Transportvorgeschichte binden. Die Empfangsfenster über die nächsten Aufrufe hinweg prüfen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Den ersten möglichen UART-Verlust vor der Stoppentscheidung und die Voraussetzungen ab Start prüfen. Die Empfangsfenster über Aufrufer hinweg fortsetzen. |
 | B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. | Dienstzeiten unter gemeinsamer Last, Richtungswechsel, Pause und Zeitpunkt der Entleerung belegen. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
@@ -26,22 +28,19 @@ Timer1, noch ausstehender Z-Korrektur und möglichem Transportfehler.
 
 ### Reihenfolge für H2
 
-1. Am langen inneren X-Schritt erst prüfen, ob der Sender bei Byteende
-   tatsächlich gewinnen kann und Z-Soll und Z-Ist verschieden sind.
-   Für den verbleibenden Fall die Z-Zeitbasis B und TCNT1 bei TX (C)
-   mit dem [konkreten Timer1-Rückweg](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepair.md) verbinden. Bei
-   rechtzeitigem TOP und den dortigen Flagbedingungen genügen C bis
-   1.749 und B + C bis 4.751. Die 45 beobachteten frühen Wiedereintritte
-   mit noch belegtem Senderegister sind bereits in der
-   [Auswertung der vier Fahrten](Task0032-auto.md#senderegister-und-bytephase)
-   berücksichtigt.
-2. Wenn die Frist nicht belegt ist, die drei
-   [Gründe für den Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann)
-   ab Start verfolgen. Insbesondere die tatsächlichen Dienstzeiten
-   bei gemeinsamer Last, die Timer5-Erneuerungen, die erfolgreiche
-   RX-Veröffentlichung und zusätzliche Ausgaben bei ausstehendem ACK
-   prüfen. Ein zu kleiner rechnerischer Abstand allein belegt
-   keinen Ausfall.
+1. Eine **erste** Störung vor der Transportentscheidung bei `0x7110`
+   suchen. Dazu vom Start bis N14 die Zustände des Parsers und die
+   bereits anstehenden Bytes an den V2-Eintritt binden. Danach prüfen,
+   ob ein Byte bei gültigem Eingang vor der UDR-Lesung verloren gehen
+   kann. Die fünf ausstehenden Pakete des Referenzhosts begrenzen
+   den Software-Ring. Sie garantieren keine Bedienzeit des UART.
+2. Die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehistory.md) für die
+   tatsächlich durchlaufenen Abschnitte belegen, besonders Timer5,
+   die Timer0-Dienste und den regulären Bewegungszustand. Beim echten
+   Repetier-Server das Sendefenster und die Pausen im Paket überprüfen.
+   Für abweichende Vorgeschichten bleibt die [direkte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activepair.md)
+   mit TCNT1 und Z-Zeitbasis relevant. Eine bereits überlaufene UART
+   und ein erstmals auftretender Fehler sind getrennte Fälle.
 3. Empfangsfenster über die Grenzen von Temperaturverwaltung, Anzeige
    und zurückkehrenden Aufrufern hinaus fortsetzen. Leere Queue mit
    Z-Korrektur, unterbrochener Nachschub sowie andere Befehle und
@@ -52,11 +51,11 @@ Timer1, noch ausstehender Z-Korrektur und möglichem Transportfehler.
 Die letzte gemeinsame CI für die Integration bleibt
 [`c48c392c`](Task0032-auto.md) mit Arduino #3000, Native #1436 und
 Simulation #1956. Seitdem haben sich auf dem Integrationszweig nur
-Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/442beac7a2f78c4612f39d47396840a281d81deb/research/task0032-ports/joint/wait_activeproof.md)
-bindet 18 Berichte. Für die beiden direkten Sperren gilt der lokale
+Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehistory.md)
+bindet 31 Berichte. Für die beiden direkten Sperren gilt der lokale
 Vergleich der vier Bilder bis zur ersten Empfangslücke. Die neue
 Prüfung der Vorgeschichte und Fortsetzung verwendet Arduino #2995.
-Im aktuellen Durchgang bestanden 1.029 Tests in `joint`. Aus dem
+Im aktuellen Durchgang bestanden 1.083 Tests in `joint`. Aus dem
 vorigen Durchgang gelten weiterhin 58 Tests in `solo_auto` und acht
 für die Advance-Rechnungen. Die Firmware blieb unverändert.
 
