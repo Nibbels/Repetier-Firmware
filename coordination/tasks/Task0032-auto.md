@@ -90,9 +90,9 @@ Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware
 die UART alle Bytes. Für den festen Start auf Arduino #2995 sind
 die UDR-Fristen beider ASCII-Blöcke und der ersten fünf V2-Pakete
 unter den jeweiligen Eingangsbedingungen belegt. Mit dem Timer1-Verlauf
-bis N19 reicht die Rechnung bei den vier beobachteten Sendefolgen bis
-zum siebten Byte von N29. Der Nachweis für den gesamten Auftrag bleibt
-offen.
+bis N19 und den [Eingangsbedingungen für N15](#vom-wecken-bis-zur-aktivierung-von-n15)
+reicht die Rechnung bei den vier Sendefolgen bis zum Ende von N35.
+Der Nachweis für den gesamten Auftrag bleibt offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
 stimmen die [Hauptspuren beider Arduino-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxbuild.md)
@@ -315,16 +315,40 @@ im Fenster reichen zunächst 583 und dann 499 Takte bis UDR0.
 
 | Bezug zu C | Takte | Folgerung im geprüften Profil |
 |---|---:|---|
-| Letztes abgedecktes Byteende | +470.654 | Fristgerechte Lesung vor der Bewegung |
+| Ende der Rechnung vor dem ersten Vergleich | +470.654 | Fristgerechte Lesung vor der Bewegung |
 | Byte sieben von N29 in allen vier Fahrten | +470.374 | Lesung bis +470.873 und RX-Rückkehr bis +470.922 |
-| Byte acht von N29 in allen vier Fahrten | +471.014 | Erster offener Übergang in die Bewegung |
+| Byte acht von N29 in allen vier Fahrten | +471.014 | Lesefrist überlappt den ersten Vergleich |
 | Erster möglicher regulärer Vergleich | +471.154 | 140 Takte nach Byte acht |
 
-Der Stand umfasst 315 V2-Bytes in den vier Sendefolgen. Für andere
-Sendepausen gilt die Zeitgrenze bei gleicher Timer1-Vorgeschichte
-bis Ende N19. Die Rechnung braucht danach keine beobachteten
-RX-Dienstzeiten. Die übrigen Bedingungen für ungestörten Betrieb,
-ausgeglichene Z-Korrektur und die Eingaben bleiben bestehen.
+#### Vom Wecken bis zur Aktivierung von N15
+
+**Unter den folgenden Bedingungen halten Byteenden bis C + 942.889
+die Frist ein.** Das sind 462 V2-Bytes in den vier Sendefolgen.
+Die Übertragung auf andere Paketzeiten erfordert weiterhin mindestens
+640 Takte Abstand und die gleichen Zustandsbedingungen auf #2995.
+
+1. Bei der [Rückkehr nach N15](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxwakeup.md) liegen drei Warteeinträge
+   vor dem ersten echten Segment mit 1.402 X- und vier E-Schritten.
+   XYZ sind bereit. Der erste reguläre Vergleich fordert E0 an.
+   Selbst mit laufender Temperaturverwaltung sind alle Bytes von
+   N29 abgedeckt.
+2. Für den weiteren Verlauf gilt zusätzlich die [vollständige Rückkehr
+   nach B26979](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxwakecut.md). Der [Wecknachweis](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxsettle.md)
+   umfasst 105 COMPB, vier ADC-Veröffentlichungen, einen Heizrahmen
+   und 26 Überläufe. Bis zur ersten Lesung genügen 1.256 Takte.
+   Das nächste Vergleichsflag darf sich durch die Zählerprobe
+   verschieben. Die genaue Anzahl der Versuche ist keine Eingabe.
+3. [Die Aktivierung](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxengage.md) setzt den aktiven Zeiger, ohne
+   bereits einen Schritt auszulösen. Für den anschließenden
+   [Vordergrund](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxmotionfg.md) kosten zwei verdrängte Öffnungen
+   bis zu 502 Takte. Das nächste Timer1-Flag ist ab +944.809 und
+   bis +954.646 fällig. Die erste Lesung im Übergang kostet
+   höchstens 1.184 Takte.
+4. Die [Z-Korrektur von N15](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxwakez.md) bleibt im Profil an allen
+   1.403 X-Positionen ausgeglichen. Der Nachweis endet mit dem
+   Eintragswechsel. Der erste produktive X-Schritt und seine
+   E-Buchung sind der nächste Übergang. N36 beginnt in den vier
+   Fahrten mit dem Byteende +966.023.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
