@@ -18,6 +18,14 @@ ROOT = PREFIX + "build/"
 MERGE = "1b16d0320fe91624862b47eaf07987b5c74c0f00"
 ARDUINO = "c439f282cf8f7e8fe5c877e8691affd7e42268896bce2f65d9e1f152efee4b61"
 NATIVE = "811db3bf902b9e6ddee4b51e8bfe77f30b800e5fb6398bee209967a8ed2effde"
+# Ordered CI archives -> tested revision and digest of the 45 Task0034 scripts.
+PAIRS = {
+    (ARDUINO, NATIVE): (MERGE, "ee642e36cf283e8e04d2391d23b8a02ad566ac4d3155700ecabb475b4f692d01"),
+    ("a8c159c328c84489b84590159efcedd30d77278b408c08a12cb7cafd3b853f6a",
+     "3cdde602ca19e80e4f0a0ffdcacb7f1bbff32007813cf000102b2a58f042adbc"):
+        ("c48c392c0f0d8cd2fa074e57079126c48d5ed70c",
+         "00d0e18bb2e4a2e1d07a43219397a3e399bb0115fb9cccd30fb8481be31e99ab"),
+}
 
 
 def digest(data):
@@ -112,12 +120,13 @@ def application(z, stats, members):
     return bytes(code)
 
 
-def audit(source, tools, a, n):
+def audit(source, tools, a, n, *, pair=(ARDUINO, NATIVE)):
+    revision, scripts = PAIRS[pair]
     cfg = source/"tools/task0034"
     files = sorted(cfg.glob("*.py"))
     assert len(files) == 45
     ids = b"".join(p.name.encode()+b"\0"+hashlib.sha256(p.read_bytes()).digest() for p in files)
-    assert digest(ids) == "ee642e36cf283e8e04d2391d23b8a02ad566ac4d3155700ecabb475b4f692d01"
+    assert digest(ids) == scripts
     src = source/"Repetier"
     expected = [p for p in src.iterdir() if p.suffix in (".h",".cpp",".ino",".hpp",".S",".c")]
     assert len(expected) == 200
@@ -133,7 +142,7 @@ def audit(source, tools, a, n):
     for z in (a, n):
         assert len(z.namelist()) == len(set(z.namelist()))
     stats, native = [json.loads(z.read("summary.json")) for z in (a,n)]
-    assert stats["sha"] == native["sha"] == MERGE and not stats["failures"] and not native["failures"]
+    assert stats["sha"] == native["sha"] == revision and not stats["failures"] and not native["failures"]
     assert stats["build_profile"] == "standard-recovery" and native["profile"] == "native-avr-recovery"
     assert a.read(PREFIX+"avr6-recovery.x") == n.read(PREFIX+"avr6-recovery.x")
     cmake = json.loads(n.read("cmake-reports/"+BOARD+".json"))
@@ -238,9 +247,11 @@ def controls(code):
 
 
 def main(source, arduino, native, tools):
-    assert file_digest(arduino) == ARDUINO and file_digest(native) == NATIVE
+    pair = file_digest(arduino), file_digest(native)
+    if pair not in PAIRS:
+        raise ValueError("unreviewed or swapped archive pair")
     with ZipFile(arduino) as a, ZipFile(native) as n:
-        old,new,members = audit(source,tools,a,n)
+        old,new,members = audit(source,tools,a,n,pair=pair)
         aa,nn = objects(a,False),objects(n,True)
         common = [name for name in aa if name != "Repetier.ino.cpp.o"]
         assert common == nn
@@ -258,5 +269,6 @@ def main(source, arduino, native, tools):
 
 if __name__ == "__main__":
     if not __debug__ or len(sys.argv)!=5:
-        raise SystemExit("Require 7af9fd81 checkout, #2995 ZIP, #1431 ZIP and trusted AVR bin")
+        raise SystemExit("Require source, Arduino ZIP, native ZIP and trusted AVR bin "
+                         "(7af9fd81/#2995/#1431 or c48c392c/#3000/#1436)")
     main(*[Path(arg).resolve() for arg in sys.argv[1:]])
