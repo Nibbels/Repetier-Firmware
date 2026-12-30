@@ -84,6 +84,86 @@ muss im selben Timer1 bereits vor den letzten beiden Öffnungen liegen,
 wenn UDRIE0 durchgehend aktiv ist und UDR binnen 640 Takten frei wird.
 Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activegrid.md) hat eigene Fristen.
 
+#### Empfang von G28 bis zum letzten V2-Paket
+
+**30.12.2026 · H2.** In den vier vollständigen Druckfahrten lieferte
+die UART alle Bytes. Für den ersten möglichen Verlust im zweiten
+ASCII-Block sind im engeren Zeitmodell noch 15 Positionen beim
+ersten wartenden Byte und drei beim zweiten zu prüfen. Das sind
+offene Rechnungen, keine festgestellten Transportfehler.
+
+**Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
+stimmen die [Hauptspuren beider Arduino-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxbuild.md)
+#2995 und #3000 einschließlich der [RX-Auswahlen](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxwindow.md)
+überein. Je Fahrt sind es vier Bytes G28 mit LF, 64 weitere ASCII-
+und 5.666 Binärbytes. Der [Vergleich der 22.936 Intervalle](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxchain.md)
+je Programm zeigt, warum ein scheinbares Alter von 1.327 Takten bei
+Zeichen 58 ausscheidet. Das vorige Byte muss mindestens 640 Takte
+früher enden. Für Zeichen 58 bleiben dann 687 Takte. Das Maximum
+über alle Lesungen beträgt mit einem Vorgänger 957, mit zwei 948
+Takte. Das setzt dieselben Interruptentscheidungen voraus.
+Für #2995 gilt die [Timer5-Frist](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxlease.md) vom Start der Uhr
+bis zum Ende aller vier Fahrten. Bei 88, 89, 89 und 91 Erneuerungen
+beträgt der kleinste Abstand zur Schutzgrenze 1.463.422 Takte.
+Die Watchdog-Bedienung selbst ist damit nicht überprüft.
+
+**Geänderte Empfangszeiten.** Auf #2995 startete der zweite Block
+nach G28 mit jedem [Versatz von −320 bis +319 Takten](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxshift.md).
+Alle 40.960 Bytes gelangten in der richtigen Reihenfolge in den Ring.
+Der Höchstwert von 961 Takten bis UDR0 trat bei Zeichen 25 und
+Versatz +148 auf. Bis 1.280 bleiben 319 Takte. Beim letzten RX
+war M104 in 507 Fällen bereits aufgerufen, in 133 noch nicht.
+Der Lauf endet hier. Für den weiteren Übergang zu N15 darf der
+veränderte Zustand nicht stillschweigend durch den ursprünglichen
+ersetzt werden.
+
+**Erste mögliche Verspätung.** Im Startprofil auf #2995 liegen
+die vier [G28-Grenzen](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxstart.md) bei 1.210, 1.047, 1.047
+und 577 Takten. Im zweiten Block folgt vor N14-LF plus 1.279
+[noch kein nominaler Schritt](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxascii.md). Bis dahin kann
+höchstens der erste Warteeintrag ausscheiden. Die [Z-Korrektur](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxwarm.md)
+darf weiterlaufen. Bei 640 Takten je Byte, der festen Referenzphase
+und bis dahin pünktlichem Empfang kann unter den [Timer0-Diensten](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxpoll.md)
+nur B25472 eine ADC-Serie veröffentlichen. Die [Vordergrundrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxfront.md)
+berücksichtigt auch die zu Beginn laufenden Sperren. Die
+[gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxreview.md) bindet elf Ergebnisse
+einschließlich der Vorgeschichte.
+
+**Zeitlage von Timer1.** Für die [durchgehende RX-Anforderung](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxbusy.md)
+bleibt ein erster Fehler ab dem dritten wartenden Byte ausgeschlossen.
+Im engeren Profil gelten insbesondere die geprüfte Ausgangslage nach
+G28, durchgehende Z-Bereitschaft, E und Vorhalt null, COMPA aus,
+Bettanforderung null, die Bedingungen für die ruhenden Eingänge,
+TX bis 74 Takte ohne Resend-Markierung und acht Takte Eintritt.
+Mit [vor dem Byteende fälligen Diensten](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxcarry.md) blieben
+zunächst 26 und fünf Positionen offen.
+
+Nach dem [dritten Z-Korrekturschritt](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxepoch.md) sind noch zehn
+Schritte offen. Der vierte kann frühestens 42.014 Takte nach dem
+dritten kommen. Für die ersten sechs Leerlaufentscheidungen liefert
+die [gemeinsame Zeitrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxtimeline.md) maximal 2.667 Takte
+ab dem Timer1-Flag bis RETI. Sie schließt Position 7 beim zweiten
+wartenden Byte aus. Auch bei [teilweise veröffentlichter Queue](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxarm.md)
+gilt für den Dienst bei +17.994 ein frühester Folgetermin von +19.995.
+Das deckt Position 30 beim ersten und 33 beim zweiten wartenden Byte.
+Für die 33 begann der Rückstand schon 155 Takte vor diesem frühesten
+Folgetermin. Damit konnte der laufende Timer1 noch keinen alten
+Restauftrag aus dem ersten Warmup fortsetzen.
+
+| Erste möglicherweise verspätete Lesung | Offene Positionen ab dem M von M104, gezählt ab eins |
+|---|---|
+| Erstes wartendes Byte | 12, 31, 32, 37, 38, 43, 44, 45, 50, 51, 56, 57, 58, 63, 64 |
+| Zweites wartendes Byte | 57, 58, 59 |
+
+Bleibt die Queue bei den Entscheidungen 6 bis 10 leer, entfallen
+zusätzlich 32, 37, 38, 43 und 51 in der ersten Zeile. Diese Bedingung
+ist gesondert zu prüfen. Vorrang hat das Fenster der ADC-Veröffentlichung
+bei 57 bis 59. Für die 57 ist ein neuer Timer1 vor der Lesung nötig,
+für 58 und 59 mindestens ein alter Restauftrag oder ein neuer Aufruf.
+Die Aussagen zur Vorgeschichte gelten für die angegebenen Bedingungen
+und Programmstände. Ein echter Repetier-Server, andere Zeitlagen,
+weitere Aufrufer und die Freigabe am Gerät bleiben offen.
+
 #### Vom ASCII-Vorlauf zu N15
 
 Der [Referenzhost](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeascii_host.md) verlangt für N15 sieben
