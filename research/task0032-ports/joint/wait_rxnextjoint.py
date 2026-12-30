@@ -86,17 +86,19 @@ def carried(t,until,calendar,extra,clock):
     return max(absent,active)
 
 
-def reads(first,calendar,clock,proof,allowed=((28568,270),(7771,80)),*,carry=False):
+def reads(first,calendar,clock,proof,allowed=((28568,270),(7771,80)),*,carry=False,count=22):
     """The caller proves the exact pair and the predecessor costs for its own window."""
+    if type(count) is not int or not 1<=count<=22:
+        raise ValueError('Expected one packet or a prefix ending with an empty FIFO')
     if rx.p.TAIL-v.READ+pulse.PULSE>=rx.GAP:
         raise ValueError('Possible second A')
     b,o=calendar
     service=clock['service']
     critical=[]
     by={a:[0]*3 for a in (0,pulse.PULSE,pulse.OFF)}
-    for i in range(22):
+    for i in range(count):
         t=first+i*v.FRAME
-        for k in range(min(3,22-i)):
+        for k in range(min(3,count-i)):
             until=t+prior.rank(k)-v.READ
             extra=(prior.eligibility(b,t,until,service['compb'])+
                    prior.eligibility(o,t,until,service['overflow']))

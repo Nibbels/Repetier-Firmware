@@ -56,3 +56,9 @@ class NextJoint(TestCase):
         row=j.reads(0,cal,clock,None,fees,carry=True)
         self.assertEqual(row['critical'],[10,11])
         self.assertEqual(row['byRun'],[1272,1710,1794])
+
+    def test_prefix(self):
+        for count in (False,0,23,1.5):
+            self.assertRaises(ValueError,j.reads,0,([],[]),self.clock,None,count=count)
+        self.assertEqual(j.reads(0,([],[]),self.clock,None,count=1)['byRun'],[672,0,0])
+        self.assertEqual(j.reads(0,([],[]),self.clock,None,count=2)['byRun'],[672,756,0])

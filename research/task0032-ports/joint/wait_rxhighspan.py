@@ -16,7 +16,7 @@ PINS = {
 OWNERS = ('baseOld','baseNew')
 
 
-def motion(row,graph,curve,calendar,model=x):
+def motion(row,graph,curve,calendar,model=x,*,limit=498):
     b,o = calendar
     if (row['irq'] or not row['enabled'] or row['skip'] or row['pending'] or row['mask']!=517
             or not row['neutral'] or row['lead']!=17 or row['fifo']
@@ -31,7 +31,7 @@ def motion(row,graph,curve,calendar,model=x):
     kinds = {model.name(k,d) for k in range(first,stop) for d in (0,2)}
     paths = {q:graph['paths'][q] for q in kinds}
     heavy = max(c for _,_,c in b)
-    if heavy>498 or max(c for _,_,c in o)>85 or min(q['minimum'] for q in paths.values())<=5:
+    if not heavy<=limit<=step.timer.service.q.LIGHT or max(c for _,_,c in o)>85 or min(q['minimum'] for q in paths.values())<=5:
         raise ValueError('Missing vector price')
     wide = rx.costs(paths,curve,True)
     service = tail.tail.n.response(wide,heavy,85,rx.GAP)
