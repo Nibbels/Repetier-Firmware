@@ -33,6 +33,8 @@ def position(mem,k,queue):
             or mem[0x6e]!=5 or mem[0xa35:0xa46]!=MASKED or any(mem[0x7da:0x7e2])
             or any(mem[0xa66:0xa6a]) or mem[0x809] or mem[0x694:0x698]!=struct.pack('<I',(-4*k)%1402)):
         raise ValueError('Expected the active X segment with COMPA off and no open E credit')
+    if struct.unpack_from('<IHI',mem,0x792)!=(987**2,x.MAX,1402):
+        raise ValueError('Different active exit reservation, target, or initial distance')
     scale.fields(mem)
     return 1402-k
 

@@ -21,7 +21,9 @@ Arduino-Bild #2995 an dieselbe Fahrt wie die
 * Der Zeiger zeigt auf Platz 20, der Ring enthält 25 Einträge.
   N15 hat noch 945 von 1.402 Schritten. Der E-Fehler ist 976,
   der Saldo null, die Richtung positiv und COMPA gesperrt. Die
-  gespeicherte Austrittsrate ist 987. Das Energiefeld enthält
+  gespeicherte Austrittsrate ist 987. Die separat abgelegte
+  Reservierung bei `0x0792` ist 987², die Zielrate 14.939 und die
+  ursprüngliche Schrittsumme 1.402. Das Energiefeld enthält
   458 × 457.140, die Wurzel 14.469 und das Intervall 1.107.
   Die Skala bleibt neutral. Die Z-Differenz ist null.
 
