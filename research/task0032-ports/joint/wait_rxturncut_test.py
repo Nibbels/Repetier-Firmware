@@ -58,3 +58,9 @@ class TurnCut(TestCase):
         self.assertRaises(ValueError,c.same,after|dict(at=13103529,z=[255,256,0,-1,0]),after)
         for correction in (-2,1,False):
             self.assertRaises(ValueError,c.settled,4073,correction)
+
+    def test_next_correction(self):
+        self.assertEqual(c.settled(4445,-2,-1),dict(xyz=[3073,0,254],z=[254,256,0,-2,-2]))
+        self.assertEqual(c.settled(4445,-2,-1),c.settled(4445,-2,-2))
+        for previous in (0,-3,False):
+            self.assertRaises(ValueError,c.settled,4445,-2,previous)

@@ -163,14 +163,16 @@ def dispatcher(row,pin,samples,targets,reads):
     return row
 
 
-def settled(step,correction):
-    if type(correction) is not int or correction not in (0,-1):
+def settled(step,correction,previous=0):
+    if (type(previous) is not int or type(correction) is not int
+            or correction-previous not in (0,-1) or not -256<=correction<=previous<=0):
         raise ValueError('Expected an unchanged or single-step negative Z correction')
     z = 256+correction
     return dict(xyz=[step-1372,0,z],z=[z,256,0,correction,correction])
 
 
-def opening(row,pin,clock,first,samples,targets,descriptors,model,carry=0,consumed=0,correction=0):
+def opening(row,pin,clock,first,samples,targets,descriptors,model,carry=0,consumed=0,
+            correction=0,origin=0):
     """First unmasked foreground boundary after a completed Timer1 service."""
     at = row['at']
     packet,step,t,b,o,commands,tx,size = clock
@@ -196,7 +198,7 @@ def opening(row,pin,clock,first,samples,targets,descriptors,model,carry=0,consum
     result = dict(packet=packet,step=step,firstByte=first,repeat=0,**row)
     same(result,dict(commands=commands,txenabled=tx,received=reads,reads=reads,fifo=0,
         last=last,nextT=t,nextB=b,nextO=o,top=t-last-1,neutral=True,
-        xy=[x,0,x,0],**settled(step,correction),
+        xy=[x,0,x,0],**settled(step,correction,origin),
         descriptorNow=raw.hex(),successor=descriptors[n+1].hex(),following=descriptors[n+2].hex(),
         **state))
     return result
