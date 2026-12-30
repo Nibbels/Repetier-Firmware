@@ -57,9 +57,10 @@ Ersatz durch einen anderen Befehl liegt außerhalb dieser Rechnung.
 Die [Bewegungsdaten](wait_activesize.md) sind hier enger gebunden.
 Die Tabelle `ADDRS` im Prüfer enthält die gelesenen globalen Bytes.
 136 davon werden im Wiederholungsmodus am [gesicherten Schnitt nach
-G28](wait_rxenqueue.md) geprüft. Für C liegt kein solcher vollständiger
-Speicherabzug vor. Die folgenden Eingangswerte sind daher ausdrückliche
-Bedingungen für den Planerteil.
+G28](wait_rxenqueue.md) geprüft. Der [gesonderte Speichervergleich](wait_rxstate.md)
+bestätigt alle 149 Werte bei C und beim Eintritt in den Planer für
+den Modelllauf mit Platz 16 und Druckphase 1. Für andere Vorläufe
+bleiben die folgenden Eingangswerte Bedingungen für den Planerteil.
 
 * Unveränderte Kalibrierung, Geschwindigkeits- und Beschleunigungsgrenzen,
   Vorschubmultiplikator 100, feste Flussfaktoren, Wobble aus, keine
