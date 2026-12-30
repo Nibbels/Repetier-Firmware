@@ -71,6 +71,22 @@ Damit ist der Link ohne Arduino-Core auf diesen Bildern direkt geprüft.
 Der im CI-ZIP enthaltene CMake-Bericht wurde mit dem nativen Bericht
 verglichen. Die lokale Prüfung hat die archivierten Objekte neu verknüpft.
 
+## H3 · Watchdog-Neustart mit frühem Empfang
+
+[Reset, Marker und sechs Läufe auf #3000 und #1436](https://github.com/Nibbels/Repetier-Firmware/blob/44a8f07ee45a92ff349767edc655899874a53110/research/task0032-ports/solo_pair_audit_watchdog_3000.md)
+sind für RF2000-X44 wiederholt. Pro Bild führen 16 Resetmasken in
+den Monitor und 16 mit WDRF nach 23.475 Befehlen zu `main`. Die lokale
+Entscheidung über 32 Masken und 2³² Markerwörter setzt stabile Eingaben
+und normale Rückkehr der aufgerufenen Funktionen voraus.
+
+Bei gesetztem Watchdog-Reset erreicht die Firmware den thermischen Stopp
+je nach Sendebeginn 40.467 bis 42.019 Takte vor der ersten Entnahme aus
+dem Empfangsring. Alle 127 Bytes kommen in Reihenfolge an. Die Firmware
+quittiert alle 21 Zeilen und führt keine aus. Die längste gemessene Zeit
+bis zur UDR-Lesung beträgt 356 Takte. Der Vergleich endet in der Diagnose
+bei fester Timerphase und vorgegebenen ADC-Werten. Die Auslösung am
+Gerät und spätere Hostreaktionen bleiben offen.
+
 ## H4 · Welche Prüfungen erhalten bleiben
 
 Im Vergleich zu [#2997 und #1433](Task0032-solo-groups.md#bestätigung-der-builds)
@@ -96,6 +112,6 @@ der Werkzeuge zusammen mit diesen Regressionen erforderlich.
 **Offen** bleiben insbesondere die gemeinsame Zeitrechnung, der Abgleich
 an geänderten endgültigen Bildern und die gemeinsame Abnahme mit
 [0039](Task0039.md#contract-and-remaining-acceptance). Die früheren
-[CMake- und Watchdog-Läufe](Task0032-solo-groups.md#unabhängiger-cmake-build-und-scanpunkte)
+[unabhängigen lokalen CMake-Läufe](Task0032-solo-groups.md#unabhängiger-cmake-build-und-scanpunkte)
 beziehen sich weiter auf #2997 und #1433. Keine Aussage über den
 installierten Bootloader, die Wiederherstellung am Gerät oder eine Freigabe.

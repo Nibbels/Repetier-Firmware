@@ -1,6 +1,6 @@
 # Task0032/0039 · Automatische Nachprüfung für RF2000-X44
 
-**Nachprüfung vom 29.12.2026 für die Builds vom 28.12.2026.** Die Softwareprüfungen
+**Nachprüfung vom 29. und 30.12.2026 für die Builds vom 28.12.2026.** Die Softwareprüfungen
 [Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395578140/job/162070784726),
 [Native #1436](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577794/job/162070784690) und
 [Simulation #1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929) auf
@@ -38,14 +38,105 @@ Empfangslücke ab, sofern COMPA und nächster Timer1 ab TX-Auswahl frühestens
 nach 1.186 Takten eingreifen und die übrigen Modellannahmen gelten.
 Timer1 kam bei anderen Besuchen bereits nach 232 Takten zurück.
 Die [zusätzliche Frist aus dem vorigen E-Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_activegap.md)
-gilt nur unter ihren eigenen Voraussetzungen. In broad bleiben bei langem
-Auftrag selbst mit den ausgewiesenen Fristen die Kombinationen von `0xe802`
-mit `0x1168a`, `0x27810` und `0x27812` offen. Als Nächstes die tatsächlichen
-Aufrufer und Folgewege dieser drei Fälle prüfen. Keine allgemeine Paarreduktion.
+gilt nur unter ihren eigenen Voraussetzungen. Der ursprüngliche
+[Gesamtvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_review.md)
+und die unabhängige Gegenrechnung bestanden.
 
-[Gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_review.md) und unabhängige Gegenrechnung
-bestanden. Lokal 913 joint- und 54 solo_auto-Tests grün. Firmware unverändert.
-H1 bis H4 bleiben offen. Keine Hardwarefreigabe.
+### Zwei direkte Sperren
+
+Für den langen inneren Schritt in der breiteren Modellklasse
+sind die drei bisher offenen Kombinationen bei `0xe802` jetzt getrennt.
+Bei TX bis 84, frühestem COMPA und nächstem Timer1 ab 1.465 Takten
+sowie den [gemeinsamen Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/38bd94a3abf87ef8d7786ac4c936355bc8a7896f/research/task0032-ports/joint/wait_activecut.md)
+ist `0x27810` abgedeckt. Dort kann RX vor der Abschaltung gewinnen.
+Ohne die Z-Probe bei `0x31008` bestehen unter diesen Bedingungen alle drei.
+
+Bei voller Abschaltung und bis zu 501 Takten Rest gelten an den beiden
+direkten CLI die folgenden [hinreichenden Grenzen](https://github.com/Nibbels/Repetier-Firmware/blob/3717d68a9cc5379965ea39d7d0c2f772bc8545d0/research/task0032-ports/joint/wait_activewire.md)
+für TX bis 84. Die erste Zahlenkombination oder die letzte Spalte reicht.
+Alle Angaben zählen ab TX-Auswahl bis zur ersten Empfangslücke.
+
+| Aufrufer | Timer1 frühestens | Drittes Byteende frühestens | Drittes Byteende bei Timer1 ab 1.179 |
+|---|---:|---:|---:|
+| Einstellungen bei `0x1168a` | 1.382 | 1.331 | 1.746 |
+| Transport bei `0x27812` | 1.387 | 1.337 | 1.676 |
+| Diagnose bei `0x27812` | 1.388 | 1.338 | 1.677 |
+| HeatWait bei `0x27812` | 1.464 | 1.414 | 1.753 |
+
+Für den Einstellungsfehler kostet der folgende Timer1 bis zu 227 Takte,
+für die drei anderen Gründe bis zu 149. Ein früheres Byteende allein
+belegt keinen Verlust. Ob der Host, der wirksame Widerruf, die Z-Probe
+und die Timer tatsächlich gemeinsam so liegen können, bleibt offen.
+
+### Vorgänger eines TX beim inneren X-Schritt
+
+* Der [letzte Platz ohne vorrangigen Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/f6121287f10c2016443c6e89a7f52c627a27786b/research/task0032-ports/joint/wait_activetail.md)
+  liegt bei einem wiederholten TX unter den letzten sechs Öffnungen.
+  Hat seit dem vorigen TX ein COMPA stattgefunden und seit diesem
+  Platz kein COMPB, kann der nächste autonome COMPA unter den genannten
+  Voraussetzungen frühestens nach 1.723 Takten gewinnen.
+* Bei [durchgehender Freigabe und ohne COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/0c5117838a15d07819ba8c3deb46553b341fe6a1/research/task0032-ports/joint/wait_activequiet.md)
+  in den letzten 95 offenen Befehlen vor `0xe802` kann der TX mit
+  gleichzeitigem RX-Byteende keinen weiteren TX in den letzten 89
+  dieser Befehle haben. Über 94 Befehle vor dem Sprung `0xe8f6`
+  sind es 88. Die Schranke lässt bis zu drei alte Empfangsbytes
+  am Anfang des Fensters zu. Der erste TX, ältere Vorgänger und
+  COMPB im Fenster bleiben eigene Fälle.
+
+### Senderegister und Bytephase
+
+**Alle vier Fahrten erneut vom Start an simuliert.** Die zwölf
+[Eingabedateien des Vergleichs](https://github.com/Nibbels/Repetier-Firmware/blob/c67ca38874ade9987266b08d787bb84dfdda9986/research/task0032-ports/joint/wait_activeoffer.md)
+stimmen mit den früheren SHA-256-Werten überein. Bei 722 von 25.720
+langen inneren X-Schritten war der TX-Interrupt an `0xe802` aktiviert.
+714-mal war das Datenregister noch belegt. Achtmal gewann TX. In keinem
+der 722 Fälle endete ein Empfangsbyte innerhalb von 84 Takten.
+Bei allen 45 eingeschalteten Fällen mit Timer1-Wiedereintritt vor
+1.532 Takten blieb UDR0 noch mindestens 92 Takte belegt.
+
+Bei freiem Sprung vor der CLI kann das Register nur in den letzten
+beiden Takten frei geworden sein. Für den [Vergleich der Bytephasen](https://github.com/Nibbels/Repetier-Firmware/blob/27a8601e02bd731a231ad14ad572ba62118be8f4/research/task0032-ports/joint/wait_activephase.md)
+zählt die tatsächliche Lage der RX-Enden zur Übernahme des TX-Bytes ins
+Schieberegister. Ein TX bis 84 Takte kann unter diesen Bedingungen nur
+bei den Resten 1 bis 85 modulo 640 mit RX zusammentreffen.
+Von 6.834 lückenlosen Übergaben im V2-Abschnitt der vier Fahrten liegen
+6.605 auf demselben Raster wie das nächste Empfangsbyte. Nur 31 haben
+ein RX-Ende in den folgenden 85 Takten. Vier dieser Fenster schneiden
+Timer1, keines eine offene CLI an `0xe802`. Die beiden bekannten
+Überschneidungen innerhalb Timer1 an anderen Stellen in N240 bleiben
+als Gegenproben erhalten.
+
+Bei [wiederholtem TX und gleicher Phase](https://github.com/Nibbels/Repetier-Firmware/blob/759816f484e34a46a59d776a8ad2b6d12bf1891a/research/task0032-ports/joint/wait_activealigned.md)
+muss für eine Überschneidung ein COMPB unter den letzten sechs Öffnungen
+gewonnen haben. Bei zusätzlich belegtem COMPA seit dem vorherigen TX ist
+der nächste COMPA frühestens nach 1.224 Takten möglich. Unter den
+regulären Folge- und Synchronisierungsbedingungen reicht für die neun
+späten Sensor- und Heizpaare dann auch ein sofortiger Timer1.
+Erster TX, fehlender COMPA, abweichende Phasen und neue Freigaben
+erfordern eigene Belege. Keine allgemeine Paarreduktion.
+
+## E-Grundmenge bei wechselndem Fluss
+
+**Arduino #2995, drei F5880-Profile, Advance 20 ms, I fest bei 36 bis 40.**
+Die [Bilanz mit Rundungsrest](https://github.com/Nibbels/Repetier-Firmware/blob/2007e744dc6fef9ee721fdec2010d3f760bc2570/research/task0032-ports/advance/bookings.md)
+erlaubt M221 von 33 bis 300 %, DigitFlow von 30 bis 100 % und ECMP bis
+419.431 / 2²³. Bei durchgehendem Dienst und fortgeführten Resten fehlen
+höchstens elf bereits gebuchte E-Grundschritte. Für das Mischprofil
+bei I = 36 war bisher die Grenze 26 belegt. Engere Grenzen bei geringerer
+Dichte bleiben gültig. Die Firmware ist unverändert.
+
+| Frage | Belegt unter den jeweiligen Annahmen | Grenze der Aussage |
+|---|---|---|
+| Wie schnell wird die gebuchte Grundmenge nachgeführt? | Bis auf eine Flanke in höchstens 81.883 Takten. Vollständig in 88.805 bei passender Richtung oder mindestens zwei fehlenden Flanken und anhaltender Anforderung. | Kein allgemeiner Maximalabstand für beliebige Geometrien und Dienstunterbrechungen. |
+| Was passiert mit einer einzeln gehaltenen Vorwärtsflanke? | Der [Folgebuchungsnachweis](https://github.com/Nibbels/Repetier-Firmware/blob/2267f392d968fa6ebb469220ae7a0798195d070e/research/task0032-ports/advance/singleton.md) deckt die alte Grundmenge ab der nächsten positiven Grundbuchung in 19.585 Takten. In fortgesetzten Profilen höchstens 1.572 + 31 weitere X-Flanken ab ursprünglicher Buchung. | Ohne Folgebuchung oder Entleerung keine allgemeine Zeitgrenze. Ein verrechneter Vorhalt erfordert keinen bestimmten Rückpuls. |
+| Wie lange dauert die Entleerung? | Bei M220 bis 100 %, der Energiegrenze von 14.939 Schritten/s und ohne neue Aufträge höchstens 779.950 Takte ab Eintritt in `drain()` bis zur letzten Flanke im Mischprofil. | Zeit bis zum Eintritt, Abbruch, Übernahme durch andere Dienste und mechanische Wirkung bleiben getrennt. |
+
+Die Funktionsproben umfassen 137.484 Hostzeilen, 144 Kalibrierungsfälle,
+600 Entleerungen mit 14.880 Pulsen sowie 448 vorbereitete Folgen für
+den Einzelschritt mit 1.040 COMPA-Aufrufen. Die Zeitgrenzen stammen aus
+der Dienstrechnung. Nachschub, Bremsung, Richtungszeiten, gemeinsame
+Interruptlast und der vollständige Eingangsbereich bleiben in
+[H1 und H2](Task0032-abschluss.md) zu prüfen.
 
 ## Statusausgaben und ganze Pakete
 
