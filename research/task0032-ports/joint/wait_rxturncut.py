@@ -143,12 +143,14 @@ def same(row,expected):
             raise ValueError(f"{row['at']} field {k}",row[k],value)
 
 
-def fixed(row,pin,samples,targets):
+def fixed(row,pin,samples,targets,ticks=0):
+    if type(ticks) is not int or ticks not in (0,0x100):
+        raise ValueError('Expected idle foreground or a feature-only tick')
     at = row['at']
     pc,sp,digest = pin
     i = 29325+(at-DATE(29325))//4096-int(row['nextB']<=at)
     same(row,dict(pc=pc,sp=sp,memory=digest,irq=0,enabled=1,skip=False,sticky=False,
-         ticks=0,samples=samples,high=128,unused=0,counter=i%391,nextB=DATE(i+1),
+         ticks=ticks,samples=samples,high=128,unused=0,counter=i%391,nextB=DATE(i+1),
          tool=0x2a1,temperature=[190.,210.],bed=dict(channel=1,target=0,request=0),
          wrap=h.prior.WRAP,cleared=7308325,mask3=2,mask5=0,targets=list(targets)))
     if row['flags3']&3 or not row['cleared']<at<row['wrap']+h.prior.TURN:
@@ -172,7 +174,7 @@ def settled(step,correction,previous=0):
 
 
 def opening(row,pin,clock,first,samples,targets,descriptors,model,carry=0,consumed=0,
-            correction=0,origin=0):
+            correction=0,origin=0,ticks=0):
     """First unmasked foreground boundary after a completed Timer1 service."""
     at = row['at']
     packet,step,t,b,o,commands,tx,size = clock
@@ -185,7 +187,7 @@ def opening(row,pin,clock,first,samples,targets,descriptors,model,carry=0,consum
         event,start,mark = row['last'+str(v)]
         if not previous==event<=start<mark<at:
             raise ValueError('Different Timer0 history')
-    fixed(row,pin,samples,targets)
+    fixed(row,pin,samples,targets,ticks)
     timer(row)
     if row['flags']&row['mask']!=carry:
         raise ValueError('Unexpected interrupt carry-in')

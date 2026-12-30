@@ -64,3 +64,16 @@ class TurnCut(TestCase):
         self.assertEqual(c.settled(4445,-2,-1),c.settled(4445,-2,-2))
         for previous in (0,-3,False):
             self.assertRaises(ValueError,c.settled,4445,-2,previous)
+
+    def test_feature_tick(self):
+        pin = (0x36304,8687,'memory')
+        row = dict(at=15592034,pc=pin[0],sp=pin[1],memory=pin[2],irq=0,enabled=1,
+                   skip=False,sticky=False,ticks=0x100,samples=0,high=128,unused=0,
+                   counter=196,nextB=c.DATE(30695),tool=0x2a1,temperature=[190.,210.],
+                   bed=dict(channel=1,target=0,request=0),wrap=c.h.prior.WRAP,
+                   cleared=7308325,mask3=2,mask5=0,flags3=0,targets=[41830,41832])
+        args = (pin,0,row['targets'])
+        c.fixed(row,*args,0x100)
+        self.assertRaises(ValueError,c.fixed,row,*args)
+        self.assertRaises(ValueError,c.fixed,row|dict(ticks=0),*args,0x100)
+        self.assertRaises(ValueError,c.fixed,row|dict(ticks=257),*args,257)
