@@ -90,8 +90,9 @@ Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware
 die UART alle Bytes. Für den festen Start auf Arduino #2995 sind
 die UDR-Fristen beider ASCII-Blöcke und der ersten fünf V2-Pakete
 unter den jeweiligen Eingangsbedingungen belegt. Mit dem Timer1-Verlauf
-bis N19 und den [Eingangsbedingungen für N15](#vom-wecken-bis-zur-aktivierung-von-n15)
-reicht die Rechnung bei den vier Sendefolgen bis zum Ende von N35.
+bis N19, den [Eingangsbedingungen für N15](#vom-wecken-bis-zur-aktivierung-von-n15)
+und der [Beschleunigung von N15](#beschleunigung-von-n15-und-empfang-bis-n44)
+reicht die Rechnung in allen vier Sendefolgen bis zum Ende von N44.
 Der Nachweis für den gesamten Auftrag bleibt offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
@@ -346,9 +347,87 @@ Die Übertragung auf andere Paketzeiten erfordert weiterhin mindestens
    höchstens 1.184 Takte.
 4. Die [Z-Korrektur von N15](https://github.com/Nibbels/Repetier-Firmware/blob/d27b297022b73a16081946e54ef2c177379547b8/research/task0032-ports/joint/wait_rxwakez.md) bleibt im Profil an allen
    1.403 X-Positionen ausgeglichen. Der Nachweis endet mit dem
-   Eintragswechsel. Der erste produktive X-Schritt und seine
-   E-Buchung sind der nächste Übergang. N36 beginnt in den vier
-   Fahrten mit dem Byteende +966.023.
+   Eintragswechsel. N36 beginnt in den vier Fahrten mit dem
+   Byteende +966.023.
+
+#### Beschleunigung von N15 und Empfang bis N44
+
+**Im Referenzprofil auf Arduino #2995 gilt die UDR0-Frist bis
+C + 1.973.082.** Das umfasst 660 Bytes in 30 V2-Paketen N15 bis
+N44. C ist 120.474.342. Der frühere Vorlauf und seine Bedingungen
+bleiben notwendig. Insbesondere gelten der belegte Ring, freie
+X-Fahrt, keine Bedienaktion, Pause, Abschaltung oder fremde
+E-Freigabe sowie intakte Register und Speicherobjekte.
+
+| Zeitraum ab C | Erste Lesung höchstens | Zweite | Dritte | Grundlage |
+|---|---:|---:|---:|---|
+| +936.000 bis +1.174.362 | 1.221 | 1.561 | 1.700 | [Erste X-Schritte](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxfirstspan.md) bis N39 |
+| +1.162.000 bis +1.973.082 mit Abstand zum ADC | 1.221 | 1.561 | 1.700 | [Alle vier Sendefolgen](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxnextspan.md) bis N44 |
+| +1.162.000 bis +1.973.082 mit gebundenen Hotendwerten | 1.258 | 1.512 | 1.651 | [Beliebige Empfangsphase](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxnextspan.md) ab dem Übergang bei +1.162.000 |
+
+Die Zeiten gelten jeweils im genannten Teilfenster ab dem ersten
+Byteende einer zusammenhängenden Folge. Die Grenzen sind 1.279,
+1.919 und 1.919 Takte. Für frühere Teilfenster gelten die dort
+berechneten Werte. Die letzte Lesung kommt vor dem nächsten
+möglichen Byteende bei 1.920.
+
+* Beim [ersten X-Schritt](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxfirstx.md) bucht Timer1 bereits +1.
+  Bei eingeschaltetem Advance, unbekannter Richtung und ohne Drain
+  bleibt COMPA gesperrt. Die [neutrale Intervallskala](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxfirstscale.md)
+  gilt auch nach neuen DMS-Proben. Für die X-Pfade wurden 1.050
+  verknüpfte Ausführungen über die ersten 350 Schritte verglichen.
+* Vor dem Feature-Tick können bei zwei ADC-Veröffentlichungen ein
+  alter und ein neuer Timer1 rechnerisch zusammen 1.308 Takte bis
+  UDR0 ergeben. Am alten Anker reichen aber 4.408 Takte bis zur
+  Auswahl. Das folgende Flag liegt mindestens 4.688 Takte entfernt.
+  Damit entfällt die gleichzeitige Belastung in diesen Fällen.
+* Ab [B27175](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxnextgrid.md) kommt bis vor B27370 höchstens eine
+  [Druckprobe](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxnextfg.md) zu der bereits vorhandenen hinzu.
+  Die Drucksperre verlangt drei. Bei 190 °C gespeichertem Istwert
+  und 210 °C Sollwert reichen durch die [DMS- und Planerzweige](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxfirstrevoke.md)
+  170 statt 219 Takte bis zur ersten Vordergrundöffnung.
+  Das deckt die sechs weiteren ADC-Veröffentlichungen selbst bei
+  altem und frischem Timer1 ab. Für die breitere Rechnung beträgt der
+  kleinste gemessene Abstand eines Byteendes zum ADC 24.550 Takte.
+
+#### E-Ausgabe zwischen N44 und N45
+
+**Im untersuchten Zeitfenster von N45 entfällt COMPA.** Die
+[vier E-Buchungen](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxfirste.md) liegen bei X1, X351, X702 und
+X1052. Erst [X351](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxsecondx.md) schaltet COMPA nach 544 bis
+632 eigenen Takten frei. Die 822 verknüpften Proben decken die
+beiden Startwege und die Folgeschritte bis X487 ab.
+
+Die [Antwortrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxsecondservice.md) lässt den Temperaturdienst
+ab B27370 zu. Sie setzt wirksame Heizfreigaben und keine fälligen
+freigegebenen Heizvergleiche bei der COMPA-Probe voraus. Beide
+E-Impulse und das Sperren sind ab TCNT0-Lesung nach spätestens
+18.704 Takten abgeschlossen. X362 ist frühestens nach 19.499 möglich.
+Der Prüfer liest TCNT0 am Ende des IN. Der Unterschied von einem
+Takt kann bei Gleichstand den Vergleich um 64 Takte verschieben.
+Die vier Aufzeichnungen und die Obergrenze bleiben unverändert.
+
+Die [Summenrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxsecondgap.md) nimmt die geprüfte Paketlage
+und höchstens 512 TX-Dienste einschließlich eines laufenden Dienstes
+an. In den vier Fahrten sind es jeweils 80. Aus den ACKs und bis zu
+100 weiteren veröffentlichten Bytes ergeben sich höchstens 506.
+Jeder Unterbrecher zählt über die gesamte Beschleunigung nur einmal.
+
+| Ereignis | Takte ab C |
+|---|---:|
+| Letztes RETI der ersten E-Ausgabe spätestens | +2.321.960 |
+| Erstes Byteende N45 | +2.323.713 |
+| Letztes Byteende N45 | +2.337.153 |
+| Horizont einschließlich Rückstand | +2.339.072 |
+| Nächste E-Buchung frühestens | +2.367.167 |
+
+Für die [Untergrenze ab X488](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxthirdfloor.md) genügt jeder
+produktive X-Pfad mit mindestens 680 eigenen Takten im vollständigen
+Timer1-Graphen. Für die Lesefrist von N45 fehlen noch die oberen
+Grenzen am Geschwindigkeitsmaximum und der gemeinsame Ablauf mit
+Temperaturverwaltung, Vordergrund und ADC bei B27456. Das Ergebnis
+gilt für die gebundene Paketlage. Andere Ausgaben, Zeitlagen,
+Programme und der reale Repetier-Server bleiben gesondert zu prüfen.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
