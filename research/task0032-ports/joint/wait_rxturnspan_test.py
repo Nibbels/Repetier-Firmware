@@ -54,3 +54,12 @@ class TurnSpan(TestCase):
     def test_pins(self):
         self.assertRaises(ValueError,a.s.load,'TURNX',b'WAIT_RXTURNX {}\n',a.PINS['TURNX'])
         self.assertEqual(a.PINS['TURNGRID'],a.fg.PINS['TURNGRID'])
+
+    def test_quiet_stop(self):
+        row=dict(at=-2079,nextA=-702,firstByte=0,nextT=178,nextB=194,nextO=12418,
+                 irq=0,flags=0,mask=519,fifo=0)
+        self.assertEqual(a.quiet_stop(row,self.front),-297)
+        for key in ('nextT','nextB','nextO'):
+            self.assertRaises(ValueError,a.quiet_stop,row|{key:-1},self.front)
+        for change in (dict(fifo=1),dict(nextA=-405),dict(irq=1),dict(flags=1)):
+            self.assertRaises(ValueError,a.quiet_stop,row|change,self.front)

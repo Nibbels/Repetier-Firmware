@@ -20,6 +20,18 @@ PINS={
 }
 
 
+def quiet_stop(row,front):
+    """No other enabled source until the first byte except TX and this OFF."""
+    due,first=row['nextA'],row['firstByte']
+    if (not row['at']<due<first<=min(row[k] for k in ('nextT','nextB','nextO'))
+            or row['fifo'] or row['flags']&row['mask'] or row['irq']):
+        raise ValueError('Earlier service could interfere with OFF')
+    end=due+s.TX+front[0]+6+prev.pulse.OFF
+    if end>=first:
+        raise ValueError('An older OFF may still interfere')
+    return end
+
+
 def motion(row,graph,front,calendar,model=x):
     """Use one Timer1 interval per step, including changes in braking and rounding."""
     shape=model.bind(row)
@@ -56,10 +68,12 @@ def motion(row,graph,front,calendar,model=x):
     result=dict(wide=wide,flags=flags,service=service,wall=wall,booking=None,pulse=exclude+1,off=exclude+1)
     if row['nextA'] is not None:
         due=row['nextA']
-        if (row['mask']!=519 or bookings or row['pending'] or due<=row['at']
-                or due+service['compa']+prev.pulse.OFF>=row['firstByte']):
-            raise ValueError('An older OFF may still interfere')
-        result['priorEnd']=due+service['compa']+prev.pulse.OFF
+        if row['mask']!=519 or bookings or row['pending'] or due<=row['at']:
+            raise ValueError('Different OFF carry-in')
+        end=due+service['compa']+prev.pulse.OFF
+        if end>=row['firstByte']:
+            end=quiet_stop(row,front)
+        result['priorEnd']=end
     elif row['mask']!=517:
         raise ValueError('Unpriced pending A')
     if not bookings:
