@@ -20,10 +20,10 @@ von Z-Ziel und Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 Die [vier vollständigen Druckfahrten](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
 auf Arduino #2995 und #3000 zeigen keinen früheren Empfangsverlust.
 Auf #2995 bestanden auch alle 640 verschobenen Starts des zweiten
-ASCII-Blocks. Im engeren Modell mit fester Phase sind bei zwei
-wartenden Bytes **noch die Positionen 57, 58 und 59** offen.
-Bei einem einzelnen wartenden Byte bleiben 15 Positionen. Damit
-bleibt ein früherer Verlust bei anderen Interruptabläufen ungeklärt.
+ASCII-Blocks. Im engeren Modell mit fester Phase ist bei zwei
+wartenden Bytes **nur noch Position 58** offen. Für das erste
+wartende Byte bleiben 14 Positionen. Ein früherer Verlust bei
+anderen Interruptabläufen bleibt ungeklärt.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
@@ -35,14 +35,15 @@ bleibt ein früherer Verlust bei anderen Interruptabläufen ungeklärt.
 
 ### Reihenfolge für H2
 
-1. Den Empfang ab M104 bei [B25472 und den Zeichen 57 bis 59](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxarm.md)
-   untersuchen. Bei der 57 als zweitem wartendem Byte muss ein neuer
-   Timer1 eingreifen. Bei 58 und 59 muss ein alter Restauftrag oder
-   ein neuer Aufruf möglich sein. Die vorangehende Korrekturflanke,
-   den gerade programmierten Vergleich und die Heizsperre gemeinsam
-   führen. Die zehn bereits ausstehenden Z-Schritte lassen sich über
-   den [frühesten vierten Schritt](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxepoch.md) zeitlich einordnen.
-2. Für die [15 Positionen am ersten wartenden Byte](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
+1. Für [Zeichen 58 bei zwei wartenden Bytes](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxadc.md) die
+   Vorgeschichte ab der dritten Z-Korrektur und dem ersten Eintrag
+   in die Queue eingrenzen. Am Ende des 57. Zeichens müsste eine
+   Fortsetzung mit Restzeit laufen. Die Z-Zeitprüfung müsste den
+   Schritt zulassen und alle drei Öffnungen müssten belegt sein.
+   Den Endschalterfall und die tatsächliche Flanke getrennt verfolgen.
+   Die [Rechnung mit Temperaturdienst und Druckschutz](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxseal.md)
+   deckt die zweiten Bytes 57 und 59 im engeren Profil ab.
+2. Für die [14 Positionen am ersten wartenden Byte](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
    den ersten Eintritt in die Queue bestimmen. Eine leere Queue bei den
    Entscheidungen 6 bis 10 würde fünf davon ausschließen. Die vier
    tatsächlich beobachteten Timer5-Verläufe sind geprüft. Für andere
@@ -66,7 +67,7 @@ zur Vorgeschichte. Der [Timer1-Nachweis](https://github.com/Nibbels/Repetier-Fir
 Z-Uhr, den Leerlauf und die ersten möglichen Warteeinträge auf
 Arduino #2995. Der neue Vergleich mit #3000 betrifft die vier
 vollständigen Druckfahrten. Im aktuellen Durchgang bestanden
-1.163 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
+1.182 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
 weiterhin 58 Tests in `solo_auto` und acht für die Advance-Rechnungen. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen

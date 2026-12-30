@@ -88,8 +88,8 @@ Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware
 
 **30.12.2026 · H2.** In den vier vollständigen Druckfahrten lieferte
 die UART alle Bytes. Für den ersten möglichen Verlust im zweiten
-ASCII-Block sind im engeren Zeitmodell noch 15 Positionen beim
-ersten wartenden Byte und drei beim zweiten zu prüfen. Das sind
+ASCII-Block sind im engeren Zeitmodell noch 14 Positionen beim
+ersten wartenden Byte und eine beim zweiten zu prüfen. Das sind
 offene Rechnungen, keine festgestellten Transportfehler.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
@@ -150,19 +150,41 @@ Für die 33 begann der Rückstand schon 155 Takte vor diesem frühesten
 Folgetermin. Damit konnte der laufende Timer1 noch keinen alten
 Restauftrag aus dem ersten Warmup fortsetzen.
 
+**Temperaturdienst und ADC.** Vor der Blockfreigabe sind alle
+[65 Temperaturticks](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxtick.md) verbraucht. Im verbleibenden
+Fenster kann der Zähler selbst mit den kürzesten Dienstzeiten nur
+bis 296 von 391 steigen. Damit entfällt im angegebenen Profil die
+[Interruptsperre für die Heizfreigabe](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxgrant.md) bei `0xe438`. M104 S210
+darf den Sollwert ändern. Die Sperre beim Rücknehmen einer
+Heizanforderung bleibt in der Rechnung. Der leere aktive Zeiger
+begrenzt die Sperre beim [Druckschutz](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxnull.md) auch für
+beide Druckentscheidungen. Position 12 als erstes wartendes Byte
+ist so mit höchstens 1.279 Takten abgedeckt.
+
+Für [zwei wartende Bytes bei B25472](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxadc.md) reichen bei
+Position 57 höchstens 1.279, bei 59 höchstens 1.278 Takte bis UDR0.
+Für die 59 zählt bei zwei noch laufenden oder wartenden Diensten
+bereits die seit dem Überlauf vergangene Zeit. Im Timer1 mit
+Z-Impuls kann die Ausweichrechnung bei `0x31090` nicht hinzukommen.
+So genügen bei drei verdrängten Öffnungen 925 statt 932 eigene
+Takte bis RETI. Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxseal.md) bindet diese
+Bedingungen an die vorherige Rechnung für Leerlauf und Warmup.
+
 | Erste möglicherweise verspätete Lesung | Offene Positionen ab dem M von M104, gezählt ab eins |
 |---|---|
-| Erstes wartendes Byte | 12, 31, 32, 37, 38, 43, 44, 45, 50, 51, 56, 57, 58, 63, 64 |
-| Zweites wartendes Byte | 57, 58, 59 |
+| Erstes wartendes Byte | 31, 32, 37, 38, 43, 44, 45, 50, 51, 56, 57, 58, 63, 64 |
+| Zweites wartendes Byte | 58 |
 
 Bleibt die Queue bei den Entscheidungen 6 bis 10 leer, entfallen
 zusätzlich 32, 37, 38, 43 und 51 in der ersten Zeile. Diese Bedingung
-ist gesondert zu prüfen. Vorrang hat das Fenster der ADC-Veröffentlichung
-bei 57 bis 59. Für die 57 ist ein neuer Timer1 vor der Lesung nötig,
-für 58 und 59 mindestens ein alter Restauftrag oder ein neuer Aufruf.
-Die Aussagen zur Vorgeschichte gelten für die angegebenen Bedingungen
-und Programmstände. Ein echter Repetier-Server, andere Zeitlagen,
-weitere Aufrufer und die Freigabe am Gerät bleiben offen.
+ist gesondert zu prüfen. Bei der 58 in der zweiten Zeile müsste
+bereits am Ende von Zeichen 57 eine Timer1-Fortsetzung mit Restzeit
+laufen. Die Z-Korrektur müsste fällig sein und drei Öffnungen müssten
+durch Überlauf, COMPB und RX belegt werden. Eine fällige Korrektur
+kann noch am Endschalter scheitern. Die Aussagen zur Vorgeschichte
+gelten für die angegebenen Bedingungen und Programmstände. Ein echter
+Repetier-Server, andere Zeitlagen, weitere Aufrufer und die Freigabe
+am Gerät bleiben offen.
 
 #### Vom ASCII-Vorlauf zu N15
 
