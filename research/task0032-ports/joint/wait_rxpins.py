@@ -166,7 +166,7 @@ def sweep(seed,out,jobs):
     return summary(rows)
 
 
-def run(source,previous,loader,objdump,root,archive,out,jobs):
+def run(source,previous,loader,objdump,root,archive,out,jobs,observe=None):
     if not __debug__ or type(jobs) is not int or not 1<=jobs<=1<<WIDTH:
         raise ValueError('Use active assertions and 1..32 workers')
     reports = []
@@ -176,6 +176,8 @@ def run(source,previous,loader,objdump,root,archive,out,jobs):
                 assert pc==self.pc==self.at_loop==0x36304 and self.idx==1
                 assert not self.irq and len(self.commands)==1 and len(self.reads)==4
                 phase.stop.snapshot(bytes(self.mem))
+                if observe is not None:
+                    observe(self)
                 reports.append(sweep(self,out,jobs))
                 raise x.Finished
             return super().boundary(pc)
