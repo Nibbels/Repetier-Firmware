@@ -44,6 +44,81 @@ und die unabhängige Gegenrechnung bestanden.
 
 ### Zwei direkte Sperren
 
+**Beide Kombinationen bei `0xe802` sind für den V2-Referenzauftrag
+bis zur ersten abgebauten Empfangslücke bedingt geklärt.** Die
+[gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeproof.md) verbindet 17 Berichte. Die
+[lokalen Aussagen für die direkten Sperren](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeimages.md) gelten auf
+Arduino #2995 und #3000 sowie Native #1431 und #1436. Die folgenden
+Untersuchungen zur Vorgeschichte und Fortsetzung bleiben an #2995 gebunden.
+
+* **Einstellungen bei `0x1168a`.** Aus den [zulässigen Aufrufern](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activedirect.md)
+  führt im geprüften Profil kein Weg zu dieser [Fehlersperre](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activesettings.md).
+  Das setzt die tatsächliche Befehlsausführung voraus. Zum Profil gehören
+  anfangs leere Queue, Bett aus, keine Selbstkalibrierung, Bedienaktion
+  oder aktive Scanfolge und nur M104, M105, M110, M114 und M400 am
+  M-Dispatcher. Das Hotend darf heizen.
+* **Abschaltung bei `0x27812`.** Nur der Transportstopp aus `0x711a`
+  kann im Profil voll abschalten. Bei mindestens 640 Takten Byteabstand,
+  erstem Byteende während TX ohne älteren Rückstand und den
+  [gemeinsamen Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepair.md) reicht ein nächster Timer1 ab
+  Takt 1.247. Darin enthalten sind I = 36 ohne erneute Freigabe und
+  COMPB und Überlauf frühestens ab 1.532. Auf allen 10.196 gemeinsamen
+  Phasen ergibt sich mit [Z-Probe](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activereturn.md) und [Heizuhr](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activelease.md)
+  für die erste Lesung höchstens 84 + 487 + 675 + 33 = **1.279 Takte**.
+  Die vierte RX-Rückkehr liegt spätestens bei 2.474. Bei Timer1 ab
+  1.246 reicht diese Rechnung nicht mehr.
+  Ein erreichbarer Verlust ist damit nicht belegt.
+* **Z-Ziel bereits erreicht.** Bei [gleichem Z-Soll und Z-Ist](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activesettled.md)
+  nach dem X-Schritt darf Timer1 sofort wieder eintreten. Der alte Rest
+  sinkt auf 217 Takte. Für alle vier vollen Abschaltgründe erfolgt die
+  erste Lesung spätestens bei 1.279 und die dritte Rückkehr bis 1.498.
+  Das gilt unter den dort genannten Bedingungen auch bei zwei aktiven
+  Heizungen. Ein ruhender Motor allein belegt die Gleichheit nicht.
+
+Bei der bisherigen gemeinsamen Frist 1.465 für Timer1 und COMPA
+sind damit im Profil auch zusammen mit `0x27810` alle drei Sonderfälle
+erfasst. Für andere frühe Timer1-Eintritte ist bei offener
+Z-Korrektur die konkrete Lage zu prüfen. Der [erste TX](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activefirst.md)
+muss im selben Timer1 bereits vor den letzten beiden Öffnungen liegen,
+wenn UDRIE0 durchgehend aktiv ist und UDR binnen 640 Takten frei wird.
+Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activegrid.md) hat eigene Fristen.
+
+#### Wann ein Transportstopp den ersten Fehler erklären kann
+
+Die drei Auslöser lassen sich getrennt prüfen. Keiner der folgenden
+Nachweise belegt allein die gesamte Vorgeschichte.
+
+1. Bei fünf ausstehenden Paketen passen selbst mit dem gesamten ASCII-Vorlauf
+   bis zu 178 Byte in die 255 verfügbaren Plätze. Unter den
+   [ACK- und Ringbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeloss.md) setzen die unteren sieben
+   Verlustbits einen schon früheren UART-Fehler voraus. In den vier
+   Fahrten lagen alle 1.036 ACK-Veröffentlichungen nach der jeweiligen
+   letzten UDR-Lesung.
+2. Die [beiden blockierenden Ausgaben](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeblock.md) erreichen ihre
+   Fehlergrenzen bei freigegebenen Interrupts und den geprüften
+   gemeinsamen Dienstzeiten nicht.
+3. Ohne Resend-Anforderung und bei eingehaltenen Sendefristen kann
+   die [Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activereplay.md) nicht fatal werden. Für lückenlose
+   V2-Pakete zu 22 Byte genügt die [Grenze für Teilpakete](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepartial.md).
+   Bei durchgehend gültigem Timer5, den [Sendefenstern](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activegap_tx.md)
+   und einer regulären [Erneuerung zwischen zwei Prüfungen](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepoll.md)
+   erreicht derselbe Fortschrittsstand höchstens 804 ms. Für ein
+   vorgemerktes ACK reichen bei anfänglich vollem Ring höchstens acht
+   Byte einschließlich anderer Veröffentlichungen seit dem Vormerken
+   für die [eigene Grenze von 1.803 ms](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeclock.md). Beide Fristen
+   betragen 2.000 ms. Zusätzliche Erneuerungen bei `setHomed` und
+   weitere Ausgaben müssen im konkreten Verlauf berücksichtigt werden.
+
+Nach einem vollen Transportstopp bleiben [weitere Empfangsfenster](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeafter.md)
+auch [über die Rückkehr zum Aufrufer](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activebridge.md) gedeckt, solange sie
+innerhalb der geprüften Wege liegen. Die nächste freie Öffnung folgt
+dort nach höchstens 1.453 Takten. Fenster über den Eintritt in
+Temperaturverwaltung, Displaypflege oder den nächsten Aufrufer hinaus
+bleiben offen. Die allgemeinen Listen von 214 und 273 Paaren bleiben
+unverändert.
+
+#### Bisherige Grenzen ohne Eingrenzung auf den V2-Auftrag
+
 Für den langen inneren Schritt in der breiteren Modellklasse
 sind die drei bisher offenen Kombinationen bei `0xe802` jetzt getrennt.
 Bei TX bis 84, frühestem COMPA und nächstem Timer1 ab 1.465 Takten
@@ -80,8 +155,8 @@ und die Timer tatsächlich gemeinsam so liegen können, bleibt offen.
   gleichzeitigem RX-Byteende keinen weiteren TX in den letzten 89
   dieser Befehle haben. Über 94 Befehle vor dem Sprung `0xe8f6`
   sind es 88. Die Schranke lässt bis zu drei alte Empfangsbytes
-  am Anfang des Fensters zu. Der erste TX, ältere Vorgänger und
-  COMPB im Fenster bleiben eigene Fälle.
+  am Anfang des Fensters zu. Für ältere Vorgänger und COMPB im Fenster
+  gelten die zusätzlichen Bedingungen oben.
 
 ### Senderegister und Bytephase
 
@@ -112,8 +187,8 @@ gewonnen haben. Bei zusätzlich belegtem COMPA seit dem vorherigen TX ist
 der nächste COMPA frühestens nach 1.224 Takten möglich. Unter den
 regulären Folge- und Synchronisierungsbedingungen reicht für die neun
 späten Sensor- und Heizpaare dann auch ein sofortiger Timer1.
-Erster TX, fehlender COMPA, abweichende Phasen und neue Freigaben
-erfordern eigene Belege. Keine allgemeine Paarreduktion.
+Fehlender COMPA, abweichende Phasen und neue Freigaben erfordern
+je nach Fall eigene Belege. Keine allgemeine Paarreduktion.
 
 ## E-Grundmenge bei wechselndem Fluss
 
