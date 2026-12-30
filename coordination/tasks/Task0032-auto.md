@@ -87,11 +87,12 @@ Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware
 #### Empfang von G28 bis zum letzten V2-Paket
 
 **30.12.2026 · H2.** In den vier vollständigen Druckfahrten lieferte
-die UART alle Bytes. Für den ersten möglichen Verlust im zweiten
-ASCII-Block bleiben im engeren Zeitmodell fünf Positionen beim
-ersten wartenden Byte. Ab dem zweiten ist eine erste Verspätung
-dort ausgeschlossen. Die fünf Positionen sind offene Rechnungen,
-keine festgestellten Transportfehler.
+die UART alle Bytes. Für den festen Start auf Arduino #2995 sind
+die UDR-Fristen beider ASCII-Blöcke und der ersten fünf V2-Pakete
+unter den jeweiligen Eingangsbedingungen belegt. Mit dem Timer1-Verlauf
+bis N19 reicht die Rechnung bei den vier beobachteten Sendefolgen bis
+zum zehnten Byte von N24. Der Nachweis für den gesamten Auftrag bleibt
+offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
 stimmen die [Hauptspuren beider Arduino-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxbuild.md)
@@ -206,17 +207,34 @@ bestehen. Beim geteilten Leerlauf zählt die Rechnung ältere RX
 und TX über beide Timer1-Aufrufe hinweg. Die simulierten
 Startverschiebungen liefern dafür keine allgemeine Zeitgarantie.
 
-| Erste möglicherweise verspätete Lesung | Offene Positionen ab dem M von M104, gezählt ab eins |
-|---|---|
-| Erstes wartendes Byte | 56, 57, 58, 63, 64 |
-| Ab dem zweiten wartenden Byte | Keine im engeren Profil |
+**Abschluss der beiden ASCII-Blöcke im festen Modell.**
+Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxprefix.md) bindet 14 Berichte, darunter
+die vier Lesungen von G28 und den vollständigen Rückstand im
+64-Byte-Block. Für die letzten fünf Positionen als jeweils erstes
+wartendes Byte gelten folgende Grenzen ab Byteende.
 
-Bei Zeichen 58 als erstem Byte wurde Zeichen 57 schon vorher
-gelesen. In diesem Fall gilt die Rechnung für zwei wartende Bytes
-nicht. Die fünf offenen Fälle betreffen die Veröffentlichung der
-ADC-Serie und den nächsten Heizrahmen. Ein echter Repetier-Server,
-andere Zeitlagen, weitere Aufrufer und die Freigabe am Gerät bleiben
-offen.
+| Position ab M104 | Obergrenze bis UDR0 | Höchster simulierter Wert |
+|---|---:|---:|
+| 56 | 1.130 | 394 |
+| 57 | 1.270 | 321 |
+| 58 | 1.264 | 732 |
+| 63 | 1.276 | 527 |
+| 64 | 1.276 | 424 |
+
+Bei 57 liegt die letzte Auswahl im [frühen Timer1](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxphase.md)
+spätestens bei +35.645. Bis RETI reichen +36.124, vor Überlauf und
+COMPB. Die [ADC-Teilsumme](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxsample.md) begrenzt B25472 auf
+489 Takte. Für 63 und 64 greift der [Heizrahmen](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxframe.md)
+bei ausgeschalteter Bettanforderung. Andere Rückstände erreichen
+die vollen 1.279 Takte. Beim [blockierenden Sender](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxtx.md)
+fehlen mindestens 786 Takte für den ersten Fehler in diesem Fenster.
+
+Im [Vergleich von #2995 und #3000](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxcurrent.md) stimmen für
+73.728 Folgen der Z-Endschalter- und Richtungsabfragen alle
+4.718.592 Lesealter je Bild überein. Das Maximum von 954 Takten
+liegt bei Zeichen 44. Die 640 Startverschiebungen und die freien
+Pinentscheidungen wurden getrennt geprüft. Die statischen Grenzen
+gelten weiterhin für das verknüpfte Bild #2995.
 
 #### Vom ASCII-Vorlauf zu N15
 
@@ -238,6 +256,45 @@ für Teilzeilen sechs bzw. acht Millisekunden. Die [Bewegungsprüfung](https://g
 verwendet jetzt den vom AVR gelesenen Wert von `X9.4`. Der Unterschied
 von einer darstellbaren Stufe zur direkten Rundung ändert weder die
 1.432 Ausgangsschritte noch die Ergebnisse der 256 Bewegungsbefehle.
+
+Unter den [Senderbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxhandoff.md) bis zur Hostfreigabe
+C bei 120.474.342 endet der letzte leere TX spätestens bei C + 10.609.
+Bis zum ersten V2-Byteende bleiben 31 Takte. Die engere Rechnung für
+offene ASCII-Zeilen ergibt drei und sechs Millisekunden. Die Bedingungen
+für Leser, Ausgabe und Dienste bleiben erforderlich.
+
+#### Vom ersten V2-Byte bis zur zweiten ADC-Veröffentlichung
+
+Mit noch offener Z-Korrektur genügen für die [ersten beiden Bytes](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxv2.md)
+1.243 und 1.255 Takte. Im gebundenen Vorlauf sind bei C Ziel und Ist
+der Korrektur null. Zwischen M und C genügen 78 der 81 Timer1-Aufrufe,
+um [den Wartezähler abzubauen](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxmove.md#leerlauf-vor-c). Damit stehen
+vier Warteeinträge vor dem ersten nominalen Schritt. Die
+[Antwortrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxreply.md) behandelt alle 254 Folgefreigaben.
+Vor der Veröffentlichung von ACK15 oder der Ausführung von N15 liegen
+mindestens 1.362 Takte nach dessen letztem Byteende.
+
+Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im simulierten
+Vorlauf 149 Planerbytes sowohl bei C als auch beim Planereintritt
+von N15. Der Schreibplatz ist 16, die Druckphase 1 und der
+Wartezähler null. Beim Eintritt in die erste Entnahme stehen vier
+Warteeinträge im Ring. Beim erneuten Freigeben von Timer1 sind es
+drei und es bleiben 67.232 Takte.
+
+| Umfang auf #2995 | Nachweis und Grenze |
+|---|---|
+| [N15 bis N19](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxnext.md) | 327 Fenster über alle Paketgrenzen. Höchstens 1.276 Takte je Byte bei ausgeglichener Korrektur, ruhenden Tasten und bis zu 74 Takten TX-Rest. |
+| [Erster Kredit](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxgap.md) | Abstände ab 640 Takten bis zum Byteende C + 97.754. Ganz N20 ist enthalten, wenn das LF von ACK15 bis C + 83.034 ausgeschoben ist. |
+| [B26912](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxlate.md) | 495 Takte für die ADC-Veröffentlichung. Die erste Entnahme samt Rückkehr bis C + 98.080 würde genügen. |
+| [Zeitfenster mit dem Timer1-Vorlauf bis N19](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxcredit.md) | Die erste Entnahme endet bei C + 71.976. Bei B26912 bleibt Timer1 aus. Einschließlich [B26937](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxcomp.md) reichen die Grenzen bis zum Byteende C + 228.826. |
+
+Für die letzte Zeile sind die 24 bis C + 80.400 abgeschlossenen
+Timer1-Aufrufe gebunden. Ohne Entnahme gäbe es bis C + 79.974 einen
+weiteren. Erst danach wird die Paketfolge zugeordnet. Die vier
+Fahrten enthalten 208 V2-Bytes in diesem Fenster. Das elfte Byte
+von N24 endet bei C + 229.320. Seine Lesefrist reicht bereits über
+B26944 bei C + 230.106 hinaus. Bei anderen Kreditzeiten gilt der
+zeitliche Schnitt, die Paketposition kann sich verschieben.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
