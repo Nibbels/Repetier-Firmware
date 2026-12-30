@@ -15,6 +15,38 @@ Der Druckertest ist weiterhin zurückgestellt.
 [Stand von H1 bis H4](Task0032.md) · [Bisherige Messungen](Task0032-solo-groups.md) ·
 [Aufgaben beider Bauwege](Task0039.md)
 
+## Statusuhren und Timer1 während der X-Bewegung
+
+**30.12.2026 · X44 #2995.** Vier simulierte Fahrten mit 0, 200, 275 und
+500 ms Pause vor N238 empfingen jeweils alle 5.734 Bytes.
+Die [Statusprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_clocks.md) bestätigt 7.144 Zeitabfragen und
+zwischen ACK78 und ACK79 je ein `busy: processing`. Die Pausen erzeugten
+weder `wait` noch Resend. Von den [5.534 zugeordneten Bytes](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_margins.md)
+je Fahrt lagen bei 275 ms alle 44 aus N238–239 und bei 500 ms alle 110
+aus N238–242 hinter dem zugehörigen X-Endpunkt. Nur bei 500 ms kamen
+89 Bytes bei leerer Queue. Keine der [84 Heizfreigaben](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_grants.md)
+überlappte ein Paket. Der kleinste Abstand betrug 5.447 Takte.
+
+Von [26 Besuchen offener Paare](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_visits.md) entfielen 23 auf
+[innere X-Schritte](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_activevisits.md) und drei auf einen Aufruf
+bei leerer Queue. Bei allen war TX deaktiviert. Während der 360 tatsächlichen
+TX-Dienste an den 14 überwachten Stellen endete kein RX-Byte.
+
+Die [Zeitrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_activeall.md) für den [inneren X-Weg](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_activepath.md)
+deckt alle 214 regulären recent-Paare bei 84 TX-Takten bis zur ersten
+Empfangslücke ab, sofern COMPA und nächster Timer1 ab TX-Auswahl frühestens
+nach 1.186 Takten eingreifen und die übrigen Modellannahmen gelten.
+Timer1 kam bei anderen Besuchen bereits nach 232 Takten zurück.
+Die [zusätzliche Frist aus dem vorigen E-Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_activegap.md)
+gilt nur unter ihren eigenen Voraussetzungen. In broad bleiben bei langem
+Auftrag selbst mit den ausgewiesenen Fristen die Kombinationen von `0xe802`
+mit `0x1168a`, `0x27810` und `0x27812` offen. Als Nächstes die tatsächlichen
+Aufrufer und Folgewege dieser drei Fälle prüfen. Keine allgemeine Paarreduktion.
+
+[Gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/9b731a28c16ac1c8d808316e41a368e55d5b3a7e/research/task0032-ports/joint/wait_review.md) und unabhängige Gegenrechnung
+bestanden. Lokal 913 joint- und 54 solo_auto-Tests grün. Firmware unverändert.
+H1 bis H4 bleiben offen. Keine Hardwarefreigabe.
+
 ## Statusausgaben und ganze Pakete
 
 **30.12.2026 · Der Binärlauf von #2995 ist bytegenau reproduziert.**
