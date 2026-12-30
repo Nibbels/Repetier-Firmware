@@ -96,7 +96,8 @@ sind die ersten 660 V2-Bytes bis N44 abgedeckt. Mit den
 [gebundenen Rückkehrpunkten bis N16](#gemeinsame-lesefrist-von-n45-bis-n61)
 und dem [Raster von N17 bis N19](#empfang-im-raster-von-n17-bis-n19)
 reicht die Rechnung in allen vier Sendefolgen bis Ende N65.
-Das sind 1.122 V2-Bytes je Fahrt.
+Die [Fortsetzung ab N66](#temperaturdienst-und-empfang-von-n66-bis-n106)
+bringt den Stand auf 2.024 V2-Bytes bis Ende N106 je Fahrt.
 Der Nachweis für den gesamten Auftrag bleibt offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
@@ -549,12 +550,78 @@ ohne Korrektur. X = 2.666 in N102 ergibt erstmals −1. Für weitere
 Einträge sind die tatsächlichen Versätze und die Schichtkennung
 erneut zu binden.
 
-**Nächste Grenze.** N66 beginnt mit einem Byteende bei +5.178.333.
-O7667 bei +5.178.010 und der Temperaturtick B28152 bei +5.178.074
-liegen unmittelbar davor. Das Zeitraster, die Heizfristen und die
-Kosten der wieder möglichen Temperaturverwaltung sind gemeinsam
-fortzusetzen. Andere Vorgeschichten, Programme und der reale
-Repetier-Server bleiben gesondert zu prüfen.
+#### Temperaturdienst und Empfang von N66 bis N106
+
+**Die 41 weiteren Pakete halten unter den geprüften Voraussetzungen
+die drei Lesefristen ein.** Das sind 902 weitere V2-Bytes je
+Referenzfahrt auf Arduino #2995. Die vier Sendefolgen unterscheiden
+sich erst bei der Pause vor N238. Alle Zeiten zählen ab
+C = 120.474.342, soweit kein anderer Bezug angegeben ist.
+
+| Empfang | Was die Rechnung verbindet | Größte Grenze der ersten Lesung | V2-Bytes bis dahin |
+|---|---|---:|---:|
+| [N66–70](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxpostspan.md) | Temperaturdienst, E-Grundschritt und Rückkehr | 1.250 | 1.232 |
+| [N71–72](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxfastspan.md) | Beschleunigung und schon gesetzte Timerflags | 1.245 | 1.276 |
+| [N73–76](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxlevelspan.md) | Ganzzahlige Rundung des Vorhalts und Ringumlauf | 1.250 | 1.364 |
+| [N77–80](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxnextjoint.md) | Rückkehr nach B28543, Abschaltung mit B und Überlauf | 1.238 | 1.452 |
+| [N81–83](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxdebtspan.md) | Timer3-Umlauf und negativer E-Saldo | 1.165 | 1.518 |
+| [N84–90](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxhighspan.md) | Aktualisierte Austrittsenergien und zwei ADC-Paare | 1.253 | 1.672 |
+| [N91–97](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxrepeatspan.md) | B28934, Wiederholung von N56 und ADC-Termin B29024 | 1.272 | 1.826 |
+| [N98–106](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxmorespan.md) | B29130, zusätzliche leere Empfangspuffer und ADC-Termin B29312 | 1.250 | 2.024 |
+
+**N66 mit B28152.** Nach O7667 bei +5.178.010 und B28152 bei
++5.178.074 endet das erste Byte bei +5.178.333. Die
+[Temperaturverwaltung](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxpostfg.md) darf noch laufen.
+Auch mit X1540 und einem E-Grundschritt reichen ab dem Anker
+3.957 von mindestens 4.065 Takten. Damit entfällt das
+Zusammentreffen eines zurückkehrenden und eines neuen Timer1
+in der Wartezeit. Für die erste Lesung reichen 1.212 von 1.279
+Takten, für die beiden Folgelesungen 1.424 und 1.563 von jeweils
+1.919 Takten. In N66 betrug das größte beobachtete Bytealter
+393 Takte. Dieser Messwert ist von der Obergrenze zu trennen.
+
+**Bewegung und E.** Bei N73 lässt die [Öffnung vor der Rundung](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxlevelx.md)
+den positiven E-Puls rechtzeitig zu. Der Vorhalt bleibt auf 22.
+Die [Gegenprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxpostreview.md) bestätigt eine aktive
+Höchstrate von 10.142 Schritten pro Sekunde und eine davon
+abweichende Austrittsenergie von 9.390². Bei X2271 entsteht ein
+[Saldo von −1](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxdebt.md), der bei X2277 ohne Richtungswechsel
+ausgeglichen wird. Für N48 bis N51 hat die Rückwärtsplanung die
+Austrittsenergie erhöht. Die [späteren Queue-Einträge](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxhighcut.md)
+und die [Wiederholung bei X2652](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxrepeatx.md) belegen für die
+untersuchten Empfangsfenster ab N84 eine konstante Rate von
+7.673 Schritten pro Sekunde.
+
+**Engste Stelle.** In N94 bleiben bei gleichzeitigem Puls und
+ADC-Paar sieben Takte. Für die spätere Abschaltung ergibt sich
+eine andere Grenze. X2743 und X2744 brauchen vor dem Puls mindestens
+3.802 eigene Takte. Mit B29023 und den vier früheren RX-Diensten
+kann das Abschaltflag erst 7.216 Takte nach dem ersten Byteende
+stehen. Wenn B29024 beim elften oder zwölften Byteende noch läuft
+oder wartet, zählt die durchgehende Wartezeit ab seinem Flag.
+Damit genügen in diesem Fall 1.271 Takte. Die [zusätzlichen Schnitte](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxsplitempty.md)
+in N102 und N106 setzen einen beobachteten leeren Empfangspuffer
+nach sechs bzw. zwölf Bytes voraus.
+
+**Beobachtung und Grenze.** In den 41 Paketen wartet je Fahrt
+viermal beim Lesen schon ein zweites Byte. Das betrifft N70,
+N102, N104 und N106. Der größte gemessene Abstand vom eigenen
+Byteende zur Lesung beträgt 728 Takte in N102. Für ganze
+Wartefolgen gelten ab ihrem ersten Byteende über die 41 Pakete
+höchstens 1.272, 1.710 und 1.794 Takte bis zur jeweiligen Lesung.
+
+**Nächste Grenze.** N106 endet bei +9.934.012. Nach B29325 bei
++9.982.682 kommt die X3201-Flanke bei +10.053.327. Das erste
+Byte von N107 endet 143 Takte später bei +10.053.470, noch
+während des Timer1-Aufrufs. Der [Nachfolger N74](https://github.com/Nibbels/Repetier-Firmware/blob/5813903a94c1171f2687f4155353767b6db98b2e/research/task0032-ports/joint/wait_rxmorex.md) hat bereits die Austrittsenergie
+6.821² bei einer Höchstrate von 7.673. Für die weitere Rechnung
+den Eintritt nach dem Temperaturdienst, die Heizfristen und den
+Übergang bis zum niedrigeren Geschwindigkeitslimit prüfen.
+Der X-Schrittzähler und die X-Koordinate sind verschieden. Die
+erste geometrische Z-Abweichung in der Bewegung N102 bei
+X = 2.666 liegt weiterhin voraus. Andere Eintrittszustände,
+die Lücken zwischen den Paketen und das reale Sendefenster
+bleiben offen.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
