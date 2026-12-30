@@ -37,5 +37,11 @@ class SlowSpan(TestCase):
         with patch.object(p.x,'trajectory',return_value=dict(base=[3689],joins=[3690])):
             self.assertRaises(ValueError,self.trial,124,11689404,self.clock)
 
+    def test_changed_price(self):
+        def change(cal):
+            i,t,_=cal[0][2]
+            cal[0][2]=(i,t,276)
+        self.assertRaises(ValueError,self.trial,124,11689404,self.clock,change)
+
     def test_unbound_service(self):
         self.assertRaises(ValueError,self.trial,124,11689404,self.clock|dict(service={}))

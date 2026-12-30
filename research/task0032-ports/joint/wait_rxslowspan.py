@@ -16,15 +16,15 @@ PINS={
     'SLOWZ':'718cf9c717eb6ac34984c7007f642fd7d9cffab6b12b501d2697c545136a664c',
     'BRAKETX':turn.PINS['BRAKETX'],
 }
-PAIRS={124:(29744,8065),130:(29880,8099)}
+PAIRS={124:(29744,8065,270),130:(29880,8099,270)}
 
 
 def triple(row,paths,calendar,front,clock,model=x,pairs=PAIRS):
     """The join before the pulse cannot be the old Timer1 at a subsequent OFF."""
     n=row['packet']
-    i,j=pairs[n]
+    i,j,fee=pairs[n]
     b,o=calendar
-    f,=(at for k,at,fee in b if k==i and fee==270)
+    f,=(at for k,at,c in b if k==i and c==fee)
     if (o!=[(j,f-64,80)] or (i-1,f-4096,339) not in b or front[:6]!=list(tail.FRONT)):
         raise ValueError('Different Timer0 pair, predecessor or foreground')
     shape=model.trajectory(n)
@@ -33,12 +33,12 @@ def triple(row,paths,calendar,front,clock,model=x,pairs=PAIRS):
         raise ValueError('Another join or pulse is possible')
     later={model.name(k,d) for k in range(booking,shape['stop']) for d in (0,2)}
     owners={model.name(booking,d) for d in (0,2)}
-    proof=tail.bound({q:paths[q] for q in later},owners,front,339,(270,80),max(c for _,_,c in b),85)
+    proof=tail.bound({q:paths[q] for q in later},owners,front,339,(fee,80),max(c for _,_,c in b),85)
     if (proof['wide']!=clock['wide'] or proof['service']!=clock['service']
             or proof['split']!=tail.raster.costs(paths,front)
             or f-proof['geometry']['bLatest']-proof['geometry']['last']<=row['at']):
         raise ValueError('Different service or predecessor before cut')
-    return proof,((i,270),(j,80))
+    return proof,((i,fee),(j,80))
 
 
 def packet(row,graph,profile):
