@@ -1,0 +1,101 @@
+# RF2000 Solo · Start, Stack und Testabdeckung
+
+**30.12.2026 · H3/H4.** Die unabhängige Stackrechnung für beide Bauwege
+wurde auf [#3000 und #1436](Task0032-auto.md#eingaben-und-abgleich) sowie
+der [archivierten Referenz #2995 und #1431](Task0032-m400.md#task0039-und-reproduzierbare-eingaben)
+wiederholt. Die exakten ZIPs sind für einen erneuten Lauf erforderlich. Der [Vergleich bis 6ae070f5](https://github.com/Nibbels/Repetier-Firmware/compare/c48c392c0f0d8cd2fa074e57079126c48d5ed70c...6ae070f514367c531948d0ae09c7aa77f0c7cd68)
+enthält fünf Markdown-Dateien in `coordination/tasks`. Der geprüfte
+Integrationsstand bleibt `c48c392c0f0d8cd2fa074e57079126c48d5ed70c`.
+
+## H3 · Nachprüfung auf den geladenen Bildern
+
+Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/9b149d9c0b068ab3cba72b0aeb09f40888c6b964/research/task0032-ports/solo_auto_stack.py)
+benötigt in dieser Reihenfolge den Werkzeugstand `c48c392c`, das Arduino-ZIP,
+das zugehörige Native-ZIP und die unveränderte Standardausgabe der
+[strengen P0-Wiederholung](Task0032-m400.md#strenge-wiederholung-auf-den-fertigen-zips)
+mit diesem Werkzeugstand und der jeweiligen Quellkennung. Getrennte
+Python-Prozesse mit aktiven Assertions verwenden. Die ZIPs, ELF, HEX,
+P0-Berichte und sieben Stackwerkzeuge sind an ihre Prüfsummen gebunden.
+
+| Paar | P0 mit 48 bestandenen Prüfungen | SHA-256 der Standardausgabe |
+|---|---:|---|
+| #2995 und #1431 · `1b16d032` | 414 Gegenproben | `6bfd1d2b39d944f6880788a6a4d9e3fc1176cbf8d29abbd6960489e1c8cf34ad` |
+| #3000 und #1436 · `c48c392c` | 417 Gegenproben | `cf6cab3944436a144a37acdc9db63c64bd90e4547c6a120e5bde0b5f769ddf4d` |
+
+Der in #2995 eingebettete alte Bericht enthält keine konservative
+Stackrechnung. Die Neuberechnung muss für beide Arduino-Archive bei
+Start, Interrupts, Vordergrund und Bildprüfsummen mit dem eingebetteten
+Bericht übereinstimmen. Auf #3000 gilt das auch für die Stackrechnung.
+
+* Je Bild passen alle 247.316 Bytes von `recovery-text.bin` zum ELF-Text.
+  Vor dem identischen 30-Byte-Einstieg bei `0x20000` liegen 256 Nullbytes.
+  Die beiden Berichte über je 36 Bootfälle stimmen pro Paar überein.
+  Die Arduino-Binärdatei mit Bootloader enthält die vollständige Anwendung
+  von 247.996 Bytes, danach ausschließlich `0xff` bis vor Adresse `0x3e000`
+  und denselben 7.454-Byte-Bootloader. Dessen SHA-256 ist
+  `538daad6a09278178b14ef2aa736701e501f6367cc2f355fa755fe792b3c22e7`.
+  Der Vergleich beider Anwendungen deckt die 680 initialisierten Datenbytes
+  mit ab und weist alle 19 Änderungen der Gegenprobe zurück.
+* Die [Start- und Stackbedingungen](Task0032-solo-groups.md#stack-beider-programme)
+  gelten unverändert. Der Konstruktor benötigt vor `main` fünf Byte.
+  Je Programm ergeben 647 Funktionen und 8.743 Aufrufkontexte 1.734 Byte.
+  Timer1 bleibt in allen 24.665 geprüften Zuständen gegen Wiedereintritt
+  geschützt. Die acht Vektoren belegen zusammen höchstens 103 + 41 Byte.
+  Bei intakten Objekten, Indizes, Registern und den geprüften Sperren
+  bleiben **8.192 − 5.594 − 1.734 − 144 = 720 Byte SRAM**.
+* Die Y-Prüfung umfasst pro Bild 3.465 Schreib- und 3.847 Lesestellen
+  einschließlich der fünf Zeigerfortschaltungen. Alle 17 vor der
+  Initialisierung fraglichen Extruderzugriffe sind ausgeschlossen.
+  Die [X/Z-Zuordnungen](Task0032-auto.md#indirekte-speicherzugriffe)
+  und ihre Voraussetzungen sind ein eigener Nachweis.
+
+## H3 und 0039 · Linktest ohne Arduino-Core
+
+Der [Linktest](https://github.com/Nibbels/Repetier-Firmware/blob/c24ef0808c5ae1d790aa3b67b107ee70dd8fe0aa/research/task0032-ports/solo_coreless.py)
+verwendet `c48c392c`, #3000, #1436 und das Binärverzeichnis von
+AVR GCC 7.3.0-atmel3.6.1-arduino7. Die 28 Werkzeugdateien stimmen
+mit der CI überein. Alle 200 Sketchquellen wurden gegen Git geprüft,
+ebenso die verwendeten 45 Task0034-Prüfer. Die Eingabeprüfung erfasst
+außerdem die 51 nativen Objekte, 220 Abhängigkeiten sowie fünf
+Bibliotheks- und Startdateien. 38 Gegenproben am Bild, vier falsche
+Archivpaare und zwei vertauschte Prüferstände werden erkannt.
+
+| Neu verknüpfte Objekte ohne Arduino-Core | Ergebnis für 247.996 geladene Bytes |
+|---|---|
+| 51 native Objekte | Bytegleich mit #1436 |
+| 51 gemeinsame Sketchobjekte aus #3000 | Bytegleich mit #1436 |
+| Alle 52 Sketchobjekte aus #3000 mit leerem Archiv an der bisherigen Stelle | Bytegleich mit #3000 |
+| Alle 52 ohne Archiv | 526 abweichende Bytes zu #3000 ausschließlich in Sprungstummeln, Konstruktoreintrag und Tabellen. Aufgelöste Ziele identisch. |
+
+Damit ist der Link ohne Arduino-Core auf diesen Bildern direkt geprüft.
+Der im CI-ZIP enthaltene CMake-Bericht wurde mit dem nativen Bericht
+verglichen. Die lokale Prüfung hat die archivierten Objekte neu verknüpft.
+
+## H4 · Welche Prüfungen erhalten bleiben
+
+Im Vergleich zu [#2997 und #1433](Task0032-solo-groups.md#bestätigung-der-builds)
+stimmen alle 308 und 204 Abhängigkeitslisten nach Vereinheitlichen nur
+des temporären Buildordners überein. Für die 51 gemeinsamen X44-Einheiten
+ergeben sich dieselben 3.669 lokalen Einträge aus 196 Dateien.
+`Motion.cpp` bleibt der einzige X44-Verwender von `FastRoot98.h`.
+Die historischen Testeingaben und die Hostnutzer von `PreparedStepCadence.h`
+und `RampArithmetic.h` bleiben erhalten.
+
+246 von 262 gemeinsamen Arduino-Hostdateien sind bytegleich. Die 16
+Abweichungen betreffen Aufrufliste, Revision, Inventare, Zeilennummern,
+temporäre Pfade, Laufzeit und die Reihenfolge der Textausgabe.
+Einziger zusätzlicher Hosttest ist [recovery-scan-boundary](../../tests/recovery-scan-boundary.py)
+mit vier bestandenen Tests zur Trennung von Sprungtabelle und Folgebefehl.
+Die [vier übernommenen Gruppen](https://github.com/Nibbels/Repetier-Firmware/blob/9dfd65830212058070aae7090ace74318c4bf724/research/task0032-ports/solo_build_consumers.md),
+das Advance-Protokoll und alle sieben Dateien von `direct-energy-host`
+sind zwischen #2997 und #3000 bytegleich. Hier wurden die archivierten
+CI-Ausgaben verglichen. Alle 58 lokalen Tests der Automatisierung bestanden.
+Die Stackprüfung und ihre Eingabekontrollen bleiben bei einer Ablösung
+der Werkzeuge zusammen mit diesen Regressionen erforderlich.
+
+**Offen** bleiben insbesondere die gemeinsame Zeitrechnung, der Abgleich
+an geänderten endgültigen Bildern und die gemeinsame Abnahme mit
+[0039](Task0039.md#contract-and-remaining-acceptance). Die früheren
+[CMake- und Watchdog-Läufe](Task0032-solo-groups.md#unabhängiger-cmake-build-und-scanpunkte)
+beziehen sich weiter auf #2997 und #1433. Keine Aussage über den
+installierten Bootloader, die Wiederherstellung am Gerät oder eine Freigabe.
