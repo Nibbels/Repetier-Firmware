@@ -19,7 +19,9 @@ Zeit. Die vier gebundenen [Referenzläufe](wait_actual.py) von Arduino
 Der [Referenzsender](wait_activeascii_host.md) gibt die Zeile am
 äußeren Schleifenkopf bei S = 11.257.800 frei. Das erste Byte endet bei
 S + 10.000, die weiteren folgen alle 640 Takte. Für die Schranken gelten
-folgende Voraussetzungen bis zur letzten Lesung.
+folgende Voraussetzungen bis zum letzten RX-RETI. Für die letzte
+ADC-Abstandsaussage bleiben Timer0 und die ADC-Bedingungen bis zur
+Probe des folgenden COMPB bei oder nach S + 13.816 erhalten.
 
 * Am Anfang kein übernommener Dienst, kein altes Empfangsbyte. CPU wach,
   gültige Objekte, Register, Stapel, Rückkehradressen und exklusive
