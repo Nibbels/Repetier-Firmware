@@ -14,13 +14,20 @@ inneren X-Schritt ist der volle Transportstopp auch mit sofort
 wieder fälligem Timer1 und offener Z-Korrektur als erster Fehler
 im geprüften V2-Profil ausgeschlossen. Das gilt ab intaktem N14,
 bei gültiger Timer5-Frist und unter den unten verlinkten Bedingungen
-für reguläre Bewegung, UART und Referenzhost. Ein schon früherer
-Empfangsverlust bleibt möglich. Für die Gleichheit von Z-Ziel und
-Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
+für reguläre Bewegung, UART und Referenzhost. Für die Gleichheit
+von Z-Ziel und Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
+
+Die [vier vollständigen Druckfahrten](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
+auf Arduino #2995 und #3000 zeigen keinen früheren Empfangsverlust.
+Auf #2995 bestanden auch alle 640 verschobenen Starts des zweiten
+ASCII-Blocks. Im engeren Modell mit fester Phase sind bei zwei
+wartenden Bytes **noch die Positionen 57, 58 und 59** offen.
+Bei einem einzelnen wartenden Byte bleiben 15 Positionen. Damit
+bleibt ein früherer Verlust bei anderen Interruptabläufen ungeklärt.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Den ersten möglichen UART-Verlust vor der Stoppentscheidung und die Voraussetzungen ab Start prüfen. Die Empfangsfenster über Aufrufer hinweg fortsetzen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die erste mögliche verspätete UDR-Lesung bei der ADC-Veröffentlichung eingrenzen. Die Voraussetzungen für andere Abläufe und den realen Host prüfen. |
 | B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. | Dienstzeiten unter gemeinsamer Last, Richtungswechsel, Pause und Zeitpunkt der Entleerung belegen. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
@@ -28,20 +35,21 @@ Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 
 ### Reihenfolge für H2
 
-1. Eine **erste** Störung vor der Transportentscheidung bei `0x7110`
-   suchen. Der [Wechsel von N14 auf N15](Task0032-auto.md#vom-ascii-vorlauf-zu-n15)
-   ist für reguläre Leserzustände geprüft. Als Nächstes den früheren
-   UART-Rückstand vom ersten G28 an über die Aufrufer hinweg verfolgen.
-   Für jede Lesung auch anstehende Bytes und die Zeit bis zur Entnahme
-   aus UDR0 mitführen. Die Rechnung für den Software-Ring allein reicht
-   dafür nicht.
-2. Die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehistory.md) für die
-   tatsächlich durchlaufenen Abschnitte belegen, besonders Timer5,
-   die Timer0-Dienste und den regulären Bewegungszustand. Beim echten
-   Repetier-Server das Sendefenster und die Pausen im Paket überprüfen.
-   Für abweichende Vorgeschichten bleibt die [direkte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activepair.md)
-   mit TCNT1 und Z-Zeitbasis relevant. Eine bereits überlaufene UART
-   und ein erstmals auftretender Fehler sind getrennte Fälle.
+1. Den Empfang ab M104 bei [B25472 und den Zeichen 57 bis 59](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxarm.md)
+   untersuchen. Bei der 57 als zweitem wartendem Byte muss ein neuer
+   Timer1 eingreifen. Bei 58 und 59 muss ein alter Restauftrag oder
+   ein neuer Aufruf möglich sein. Die vorangehende Korrekturflanke,
+   den gerade programmierten Vergleich und die Heizsperre gemeinsam
+   führen. Die zehn bereits ausstehenden Z-Schritte lassen sich über
+   den [frühesten vierten Schritt](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxepoch.md) zeitlich einordnen.
+2. Für die [15 Positionen am ersten wartenden Byte](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
+   den ersten Eintritt in die Queue bestimmen. Eine leere Queue bei den
+   Entscheidungen 6 bis 10 würde fünf davon ausschließen. Die vier
+   tatsächlich beobachteten Timer5-Verläufe sind geprüft. Für andere
+   Vorgeschichten bleiben die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxreview.md)
+   und die [direkte Rechnung mit TCNT1 und Z-Zeitbasis](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activepair.md)
+   relevant. Beim echten Repetier-Server das Sendefenster und die
+   Pausen im Paket überprüfen.
 3. Empfangsfenster über die Grenzen von Temperaturverwaltung, Anzeige
    und zurückkehrenden Aufrufern hinaus fortsetzen. Leere Queue mit
    Z-Korrektur, unterbrochener Nachschub sowie andere Befehle und
@@ -52,13 +60,14 @@ Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 Die letzte gemeinsame CI für die Integration bleibt
 [`c48c392c`](Task0032-auto.md) mit Arduino #3000, Native #1436 und
 Simulation #1956. Seitdem haben sich auf dem Integrationszweig nur
-Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehistory.md)
-bindet 33 Berichte. Für die beiden direkten Sperren gilt der lokale
-Vergleich der vier Bilder bis zur ersten Empfangslücke. Die neue
-Prüfung der Vorgeschichte und Fortsetzung verwendet Arduino #2995.
-Im aktuellen Durchgang bestanden 1.090 Tests in `joint`. Aus dem
-vorigen Durchgang gelten weiterhin 58 Tests in `solo_auto` und acht
-für die Advance-Rechnungen. Die Firmware blieb unverändert.
+Aufgabenprotokolle geändert. Die [Empfangsprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxreview.md)
+bindet elf Ergebnisse einschließlich der bisherigen 33 Berichte
+zur Vorgeschichte. Der [Timer1-Nachweis](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxarm.md) ergänzt die
+Z-Uhr, den Leerlauf und die ersten möglichen Warteeinträge auf
+Arduino #2995. Der neue Vergleich mit #3000 betrifft die vier
+vollständigen Druckfahrten. Im aktuellen Durchgang bestanden
+1.163 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
+weiterhin 58 Tests in `solo_auto` und acht für die Advance-Rechnungen. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen
 45, 25, 20 und 10 Prozent des Aufwands. Sobald ein Befund die nächste
