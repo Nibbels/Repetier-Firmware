@@ -45,9 +45,9 @@ def floor(first,paths,clock,calendar,minimum):
     return dict(own=own,pulse=pulse,off=off,delay=delay)
 
 
-def triple(n,paths,calendar,front,clock,begin):
+def triple(n,paths,calendar,front,clock,begin,*,pair=None):
     """Ordinary 350-clock pairs after a single E booking."""
-    i,j = PAIRS[n]
+    i,j = PAIRS[n] if pair is None else pair
     b,o = calendar
     (_,g,_), = o
     f = g+64
