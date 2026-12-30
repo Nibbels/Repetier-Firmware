@@ -135,6 +135,12 @@ def line(record):
     return json.dumps(record,sort_keys=True)
 
 
+def check_curve(proof,prior):
+    # Direct replay returns a tuple. Reloading its pinned JSON yields a list.
+    if proof['narrow']!=list(prior['curve']):
+        raise ValueError('Different foreground curve')
+
+
 def finish(prior,stamps,report):
     if not __debug__:
         raise ValueError('Enable assertions')
@@ -142,7 +148,8 @@ def finish(prior,stamps,report):
         raise ValueError('Different raster history')
     proof = fg.s.load('POSTFG',report.read_bytes(),POSTFG)
     assert proof['begin']==prior['through']+1==fg.BEGIN and proof['through']==fg.END
-    assert proof['narrow']==prior['curve'] and proof['posts']==[[28152,fg.BEGIN],[28348,fg.date(28348)]]
+    check_curve(proof,prior)
+    assert proof['posts']==[[28152,fg.BEGIN],[28348,fg.date(28348)]]
     assert set(stamps)==set(TIMES)
     head = verify(stamps[DISPATCH])
     cuts = [verify(stamps[at]) for at in TIMES if at!=DISPATCH]

@@ -23,6 +23,13 @@ def first():
 
 
 class PostCut(TestCase):
+    def test_direct_and_reloaded_curve(self):
+        curve = [170,171,173,175,177,179,203]
+        for c in (tuple(curve),curve):
+            p.check_curve({'narrow':curve},{'curve':c})
+        for c in (curve[:-1],curve[::-1],curve+[203]):
+            self.assertRaises(ValueError,p.check_curve,{'narrow':curve},{'curve':c})
+
     def test_opening(self):
         row = p.verify(first())
         self.assertEqual((row['packet'],row['step'],row['firstByte']),(66,1539,5178333))
