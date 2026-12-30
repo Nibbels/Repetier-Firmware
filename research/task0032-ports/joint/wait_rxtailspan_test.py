@@ -24,3 +24,15 @@ class TailSpan(TestCase):
     def test_previous_b(self):
         self.clock['service']['compb']=13440-10435
         self.assertRaises(ValueError,p.late_pair,self.first,self.calendar,self.clock)
+
+    def test_z_owner(self):
+        pair=(8427,14248,31192,270,5203,339)
+        calendar=([(31189,2024,270),(31190,6120,339),(31191,10216,339),(31192,14312,270)],
+                  [(8427,14248,80)])
+        clock=self.clock|dict(booking=5203,pulse=10073,off=12543,inside=[469,477,479,481,483,485],
+                              service=dict(compa=894,compb=1212,overflow=1297))
+        result=p.late_pair(0,calendar,clock,pair=pair)
+        self.assertEqual(result['select'],792)
+        self.assertEqual(result['byRun'],[1166,1554,1638])
+        clock['inside']=[469,493,494,495,496,497]
+        self.assertRaises(ValueError,p.late_pair,0,calendar,clock,pair=pair)

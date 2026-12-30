@@ -19,12 +19,13 @@ PINS={
 PAIRS={141:(30156,8168,270)}
 
 
-def late_pair(first,calendar,clock):
+def late_pair(first,calendar,clock,*,pair=(8237,14467,30432,498,4428,498)):
     """The pair may affect a second read but is too late for any first read."""
     b,o=calendar
     last=prev.hot.last(first)
-    if (o!=[(8237,first+14467,80)] or b[-1]!=(30432,first+14531,498)
-            or clock['booking']!=4428 or clock['pulse']+rx.GAP!=clock['off']
+    j,offset,i,fee,booking,maximum=pair
+    if (o!=[(j,first+offset,80)] or b[-1]!=(i,first+offset+64,fee)
+            or clock['booking']!=booking or clock['pulse']+rx.GAP!=clock['off']
             or last-v.FRAME+prev.hot.selection()>=o[0][1]
             or b[-2][1]+clock['service']['compb']>=last):
         raise ValueError('Different terminal pair or previous B')
@@ -36,7 +37,7 @@ def late_pair(first,calendar,clock):
     if last+delay>=o[0][1] or delay+v.READ>partial['byRun'][0]:
         raise ValueError('Late pair might preempt the first read')
     one=max(c for _,_,c in b)
-    if one!=498 or max(c for _,_,c in o)!=80:
+    if one!=maximum or max(c for _,_,c in o)!=80:
         raise ValueError('Different Timer0 service')
     # For higher ranks allow both services for every start.
     by=[partial['byRun'][0]]
