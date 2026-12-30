@@ -16,7 +16,7 @@ PINS = {
 OWNERS = ('baseOld','baseNew')
 
 
-def motion(row,graph,curve,calendar):
+def motion(row,graph,curve,calendar,model=x):
     b,o = calendar
     if (row['irq'] or not row['enabled'] or row['skip'] or row['pending'] or row['mask']!=517
             or not row['neutral'] or row['lead']!=17 or row['fifo']
@@ -25,10 +25,10 @@ def motion(row,graph,curve,calendar):
             or (row['nextB'],row['nextO'])!=(b[0][1],o[0][1])):
         raise ValueError('Different Timer1 or Timer0 boundary')
     n = row['packet']
-    first,stop = x.WINDOWS[n]
+    first,stop = model.WINDOWS[n]
     if first!=row['step']+1:
         raise ValueError('Wrong motion interval')
-    kinds = {x.name(k,d) for k in range(first,stop) for d in (0,2)}
+    kinds = {model.name(k,d) for k in range(first,stop) for d in (0,2)}
     paths = {q:graph['paths'][q] for q in kinds}
     heavy = max(c for _,_,c in b)
     if heavy>498 or max(c for _,_,c in o)>85 or min(q['minimum'] for q in paths.values())<=5:
@@ -42,17 +42,17 @@ def motion(row,graph,curve,calendar):
     flags = [row['nextT']]
     bookings = []
     for k in range(first,stop):
-        names = {x.name(k,d) for d in (0,2)}
-        if k in x.BASE:
+        names = {model.name(k,d) for d in (0,2)}
+        if k in model.BASE:
             assert names==set(OWNERS)
             bookings.append((k,flags[-1]+min(paths[q]['read'][0] for q in names)))
-        intervals = [step.timer.interval(paths[q],x.period(k),lag,wall) for q in names]
+        intervals = [step.timer.interval(paths[q],model.period(k),lag,wall) for q in names]
         flags.append(flags[-1]+min(span[0] for span in intervals))
     exclude = prev.hot.last(row['firstByte'])+rx.p.TAIL
     if len(bookings)>1 or flags[-1]<=exclude:
         raise ValueError('New motion class before last read')
     if not bookings:
-        assert n==88 and not kinds.intersection(OWNERS)
+        assert not kinds.intersection(OWNERS)
         return paths,dict(wide=wide,flags=flags,service=service,booking=None,pulse=exclude+1,off=exclude+1)
     (k,at), = bookings
     inside = step.pulse.inside({q:paths[q] for q in OWNERS})

@@ -39,3 +39,20 @@ class NextJoint(TestCase):
         row=j.reads(7204107,calendar,clock,None)
         self.assertEqual(row['classes'][231],[0,0,0])
         self.assertEqual(row['classes'][145],[0,0,0])
+
+    def test_carried(self):
+        cal=([(29023,1857,339),(29024,5953,495),(29025,10049,270)],[(7885,5889,80)])
+        fees=((29024,495),(7885,80))
+        clock=self.clock|dict(service=dict(compb=1368,overflow=1453),pulse=4663,off=7216)
+        for t,price in ((6400,1271),(7040,900)):
+            self.assertEqual(j.carried(t,t+1246,cal,fees,clock),price)
+        for t in (5760,5952,5953+2470-1246):
+            self.assertRaises(ValueError,j.carried,t,t+1246,cal,fees,clock)
+        self.assertRaises(ValueError,j.carried,6400,7645,cal,fees,clock)
+        self.assertRaises(ValueError,j.carried,6400,7646,(cal[0],[(7885,5890,80)]),fees,clock)
+        self.assertRaises(ValueError,j.reads,0,cal,clock,self.proof,fees,carry=True)
+        self.assertRaises(ValueError,j.reads,0,cal,clock|dict(off=7006),None,fees,carry=True)
+        self.assertRaises(ValueError,j.reads,0,cal,clock,None,fees)
+        row=j.reads(0,cal,clock,None,fees,carry=True)
+        self.assertEqual(row['critical'],[10,11])
+        self.assertEqual(row['byRun'],[1272,1710,1794])

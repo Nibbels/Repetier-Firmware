@@ -63,7 +63,30 @@ def refine(paths,calendar,front,clock):
     return proof
 
 
-def reads(first,calendar,clock,proof,allowed=((28568,270),(7771,80))):
+def carried(t,until,calendar,extra,clock):
+    """First read with OFF and the paired B/O. Start at the earlier B flag
+    if B is still pending or active at t. Otherwise omit B altogether."""
+    b,o=calendar
+    (i,compb),(j,overflow)=extra
+    f, = (at for n,at,fee in b if (n,fee)==(i,compb))
+    if (not f<=t or until!=t+prior.hot.selection() or until-f>=rx.GAP
+            or (j,f-64,overflow) not in o or f+clock['service']['compb']<t
+            or prior.eligibility(b,f,until,clock['service']['compb'])!=[(i,compb)]
+            or prior.eligibility(o,f,until,clock['service']['overflow'])!=[(j,overflow)]):
+        raise ValueError('Unverified continuous wait from B')
+    wide=clock['wide']
+    if (len(wide)!=6 or min(wide)<=0 or wide!=sorted(wide)
+            or not v.RX<=s.TX<pulse.PULSE or max(overflow,pulse.OFF)>pulse.PULSE):
+        raise ValueError('Invalid selection curve or ISR remainder')
+    absent=s.TX+wide[2]+overflow+pulse.OFF+v.READ
+    # From f until t, a B that affects RX excludes new UART selections.
+    # An A already active at f may be the pulse. At most one A can
+    # start from f through the deadline, necessarily OFF in this class.
+    active=pulse.PULSE+wide[3]+compb+overflow+pulse.OFF+v.READ-(t-f)
+    return max(absent,active)
+
+
+def reads(first,calendar,clock,proof,allowed=((28568,270),(7771,80)),*,carry=False):
     """The caller proves the exact pair and the predecessor costs for its own window."""
     if rx.p.TAIL-v.READ+pulse.PULSE>=rx.GAP:
         raise ValueError('Possible second A')
@@ -81,13 +104,19 @@ def reads(first,calendar,clock,proof,allowed=((28568,270),(7771,80))):
             if clock['pulse']<=until:
                 choices.append((pulse.PULSE,clock['inside']))
             if clock['off']<=until:
-                prices=clock['wide']
                 if k==0 and len(extra)==2:
-                    if not proof or tuple(extra)!=allowed:
+                    if tuple(extra)!=allowed or (proof is None)!=carry:
                         raise ValueError('Missing proof for simultaneous stop, B and O')
-                    prices=proof['prices']
                     critical.append(i)
-                choices.append((pulse.OFF,prices))
+                    if carry:
+                        wait=carried(t,until,calendar,extra,clock)
+                        if wait>prior.rank(k):
+                            raise ValueError('Unproved carried OFF',i,wait)
+                        by[pulse.OFF][k]=max(by[pulse.OFF][k],wait)
+                    else:
+                        choices.append((pulse.OFF,proof['prices']))
+                else:
+                    choices.append((pulse.OFF,clock['wide']))
             for a,curve in choices:
                 if len(curve)!=6 or list(curve)!=sorted(curve) or min(curve)<=0:
                     raise ValueError('Missing monotone opening costs')
