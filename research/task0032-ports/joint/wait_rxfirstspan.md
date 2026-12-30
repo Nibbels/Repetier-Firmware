@@ -32,7 +32,8 @@ Horizont genügt der bis dahin erreichte Teil der Rechnung.
   Ein neuer Timer1 kann mit mindestens 430 Öffnungen bis zur Auswahl
   des wartenden Dienstes nicht zurückkehren.
 * Mit bis zu 84 Takten UART-Rest einschließlich der Alternative
-  eines Anschnitts ohne UART ergeben sich 1.186 Takte ab COMPB-Flag
+  eines Anschnitts ohne UART und vorsorglich 85 Takten bei einem
+  laufenden Überlauf ergeben sich 1.187 Takte ab COMPB-Flag
   und 1.273 ab Überlaufflag bis RETI. Das erhält ADC und Raster.
   Die Spanne möglicher konkurrierender Flags ist höchstens
   1.273 + 1.919 − 33 = 3.159 Takte. Damit stören höchstens je ein
@@ -60,7 +61,7 @@ Lesung 84 + 608 + 498 + 85 + 33 = 1.308 Takte. Diese Summe
 einen Überlauf sowie einen alten und einen neuen Timer1.
 
 Ist ein solcher COMPB bei Byteende noch möglich, liegt selbst die
-Lesefrist spätestens bei +1.147.610 + 1.186 + 1.279 = +1.150.075.
+Lesefrist spätestens bei +1.147.610 + 1.187 + 1.279 = +1.150.076.
 X26 ist erst ab +1.153.249 möglich. Die kürzeste Periode bis
 einschließlich X25 beträgt 4.688 Takte ab dem maskierten Anker.
 
@@ -105,4 +106,4 @@ python3 -B joint/wait_rxfirstspan.py "$W/observe4" "$ENGAGE" "$FIRSTE" "$FIRSTFG
 ```
 
 SHA-256 der Ergebniszeile samt LF
-`cb88f04e95390cd9da7abf03526bd0ec28c2f977ec975b0035cb21367afca3b8`.
+`f4b38e09aef8541067feaf452932d8f403801bbeba75e7de17008ad9b9566c9c`.

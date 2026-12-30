@@ -5,7 +5,7 @@ from joint import wait_rxnextspan as n
 
 class NextSpan(TestCase):
     def test_calendar_overlap(self):
-        prior = dict(lastEnd=1174362,window=dict(compb=1186,overflow=1273))
+        prior = dict(lastEnd=1174362,window=dict(compb=1187,overflow=1273))
         self.assertEqual(n.schedule(prior),[1278682,1409754,1540826,1671898,1802970,1934042])
         self.assertRaises(AssertionError,n.schedule,prior|dict(lastEnd=n.BEGIN+n.prev.TAIL))
         prior['window']['compb'] = n.BEGIN-1159898

@@ -10,7 +10,7 @@ s,x,v = prev.s,prev.x,prev.v
 BEGIN,END = 1162000,grid.END
 B,O = prev.B,prev.O
 PINS = {
-    'FIRSTSPAN':'cb88f04e95390cd9da7abf03526bd0ec28c2f977ec975b0035cb21367afca3b8',
+    'FIRSTSPAN':'f4b38e09aef8541067feaf452932d8f403801bbeba75e7de17008ad9b9566c9c',
     'ENGAGE':prev.PINS['ENGAGE'],
     'FIRSTX':prev.PINS['FIRSTX'],
     'FIRSTSCALE':'bdb7dbb382844548713c85c0c95ae83ca5499334eeb78ee33303bcd9cb7b60c2',

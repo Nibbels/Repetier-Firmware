@@ -26,7 +26,7 @@ def costs(paths,curve,both=True):
 
 
 def raster(prices):
-    b = s.TX+prices[0]+B
+    b = max(s.TX,v.RX,O)+prices[0]+B
     o = s.TX+max(prices[0]+O,prices[1]+B+O)
     span = max(b,o)+TAIL-v.READ
     assert b<=s.cal.B_MAX and o<=s.cal.O_MAX

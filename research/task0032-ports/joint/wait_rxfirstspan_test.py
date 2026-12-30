@@ -10,7 +10,7 @@ class FirstSpan(TestCase):
         self.raster = p.raster(self.prices)
 
     def test_adc_needs_separation(self):
-        self.assertEqual(self.raster,dict(compb=1186,overflow=1273,span=3159))
+        self.assertEqual(self.raster,dict(compb=1187,overflow=1273,span=3159))
         self.assertEqual(p.deadlines(self.prices,self.single),[1221,1561,1700])
         self.assertRaises(AssertionError,p.deadlines,self.prices,self.prices)
         self.assertEqual(p.separation(4600,4688,1395,225,self.raster),4408)

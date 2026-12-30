@@ -49,7 +49,7 @@ ein COMPB und ein Überlauf vor der jeweiligen RX-Auswahl.
 1. **Mit Abstand zu den sechs ADC-Veröffentlichungen.** Für den
    [breiten Vordergrund](wait_rxnextfg.md) reicht es, wenn das erste
    Byte einer Folge mehr als 1.246 Takte vor dem ADC-Flag oder mehr
-   als 1.186 Takte danach endet. Dann ist entweder die späteste
+   als 1.187 Takte danach endet. Dann ist entweder die späteste
    zulässige RX-Auswahl bereits vorbei oder der Dienst abgeschlossen.
    Alle übrigen COMPB kosten höchstens 407 Takte. Für Folgelesungen
    bleibt der volle ADC-Preis erhalten. In den vier Sendefolgen ist
@@ -85,4 +85,4 @@ python3 -B joint/wait_rxnextspan.py "$W/observe4" "$FIRSTSPAN" "$ENGAGE" "$FIRST
 ```
 
 SHA-256 der Ergebniszeile samt LF
-`a08559a1ea19f97a92e9e50a637a5428a5d9c61055a94b96021361e42d1263ed`.
+`a5633b1b8ec8baac7847abadb9bfeb8dc9e83d2cc2624a508d881e1762a1f1cb`.
