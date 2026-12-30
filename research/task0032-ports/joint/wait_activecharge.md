@@ -12,7 +12,9 @@ die Eigenzeit einzelner Timer1-Aufrufe. Die vier
 Verknüpftes RF2000-X44-Bild #2995, normaler Druckpfad, gültige Objekte,
 Register, Stack, Queue und Uhren wie im [V2-Profil](wait_activedirect.md).
 Terminal null, keine direkte Bewegung, Pause, Abschaltung oder fällige
-Heizabschaltung. Bei aktiver Linie ist die Queue belegt und der aktive
+Heizabschaltung. Auch die Bremsphasen 7 und 8 bei `0x0a9d` sind
+ausgeschlossen. Terminal null allein würde den Vergleich bei
+`0x2eda4` nicht festlegen. Bei aktiver Linie ist die Queue belegt und der aktive
 Zeiger bleibt bis zum erneuten Laden gültig. Die geprüften Timer1-Aufrufe
 kehren über RETI zurück. Eine abgebrochene oder nie zurückkehrende
 Ausführung zählt nicht als bestanden.
@@ -90,7 +92,9 @@ Dies sind keine Fristen für die komplette UART-Übertragung.
 
 Damit greifen die [zwei Fenster vor der Watchdog-Prüfung](wait_activegap_tx.md)
 und die beiden [blockierenden Warteschleifen](wait_activeblock.md)
-auch unter den hier genannten Bedingungen. Für 700 und 1.800 Stellen
+auch unter den hier genannten Bedingungen für die Anzahl der
+Entnahmen. Die frühere 56.695-Takte-Frist setzt weiterhin das alte
+Budget voraus. Für 700 und 1.800 Stellen
 reichen schon die ersten oberen Anzahlen 498 und 814 zum Widerspruch.
 Die Aussage setzt sichtbare Bereitschaft voraus. Sie begrenzt weder
 die Zeit bis zum Eintritt in eine Funktion noch die gesamte
