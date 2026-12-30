@@ -94,8 +94,9 @@ bis N19, den [Eingangsbedingungen für N15](#vom-wecken-bis-zur-aktivierung-von-
 und der [Beschleunigung von N15](#beschleunigung-von-n15-und-empfang-bis-n44)
 sind die ersten 660 V2-Bytes bis N44 abgedeckt. Mit den
 [gebundenen Rückkehrpunkten bis N16](#gemeinsame-lesefrist-von-n45-bis-n61)
-reicht die Rechnung in allen vier Sendefolgen bis N61, also über
-1.034 V2-Bytes je Fahrt.
+und dem [Raster von N17 bis N19](#empfang-im-raster-von-n17-bis-n19)
+reicht die Rechnung in allen vier Sendefolgen bis Ende N65.
+Das sind 1.122 V2-Bytes je Fahrt.
 Der Nachweis für den gesamten Auftrag bleibt offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
@@ -499,14 +500,61 @@ Selbst mit vier Takten Abschlag kann damit kein neuer Timer1
 hinzukommen. Die [Leserechnung mit COMPA](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinrx.md)
 bleibt auch im möglichen Zusammentreffen bei N58 unter der Grenze.
 
-**Nächster offener Übergang.** N61 endet bei +4.611.529.
-Bis zum frühesten Flag von X1433 bei +4.618.865 verbleiben
-nach der Leseabfolge 5.417 Takte. Vor dem ersten Ende von N62
-bei +4.706.306 ist der Wechsel N16 auf N17 möglich. Zu prüfen
-sind die Rasterfortsetzung, der Vorhalt und die Abstände der
-neuen E-Freigaben. Die neu gebundenen Rückkehrpunkte sind
-Beobachtungen des festen Vorlaufs. Andere Dienstgeschichten,
-Programme und der reale Repetier-Server bleiben gesondert zu prüfen.
+N61 endet bei +4.611.529. Bis zum frühesten Flag von X1433
+bei +4.618.865 verbleiben nach der Leseabfolge 5.417 Takte.
+
+#### Empfang im Raster von N17 bis N19
+
+**N62 bis N65 halten unter den geprüften Voraussetzungen die
+Lesefrist ein.** Diese vier Pakete mit 88 Bytes treffen während
+der Ausführung von drei früher empfangenen Bewegungen ein. Die
+[gemeinsame Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrasterspan.md) bindet jeweils die
+[erste Rückkehr nach der E-Ausgabe](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrastercut.md). Die vier
+Spuren stimmen an den beobachtbaren Terminen überein. Das
+Speicherbild stammt aus dem festen Vorlauf von #2995.
+
+| Bewegung | Pakete | Erste Lesung spätestens | Höchstes gemessenes Einzelalter | Reserve bis zum nächsten Wechsel |
+|---|---|---:|---:|---:|
+| N17 | N62 | 1.258 | 344 | 63.450 |
+| N18 | N63 und N64 | 1.258 | 229 und 295 | 6.947 |
+| N19 | N65 | 1.258 | 378 | 51.047 |
+
+**Vier Segmentwechsel.** Beim [Übergang X1433](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrasterjoin.md)
+übernimmt N17 die erreichte Rate 3.037 trotz gespeichertem
+Startwert 3.036. Der Vorhalt steigt von sechs auf sieben.
+An X1494 steigt er auf acht. Beide Vorhaltspulse enden vor dem
+ersten Schritt der neuen Linie. Dessen Grundbuchung kann noch
+mit der Abschaltung zusammentreffen. Die Rechnung lässt dafür
+zwei verdrängte Öffnungen und zusammen 376 Takte zu. An X1463
+und X1524 bleibt der Vorhalt gleich. Die [inneren Schritte](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrasterx.md)
+liefern die weiteren E-Buchungen und die Timer1-Abstände.
+
+**Gemeinsamer Ausschluss.** Bei 39 Paaren aus COMPB und Überlauf
+schließt die [Rückrechnung vom jüngeren Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrastertail.md)
+für die geprüften inneren Schritte eine bestimmte Reihenfolge aus.
+Wenn RX beim Ende des alten Timer1 wartet, können die drei
+Timer0-Dienste nicht alle erst im neuen Timer1 vor der ersten
+Lesung zum Zug kommen. Dafür müsste der neue Timer1 spätestens
+4.051 Takte nach dem alten Anker ausgewählt werden. Sein Flag
+kommt frühestens nach 4.180 Takten. Die [vier Paketfenster](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrastergrid.md)
+enthalten ausschließlich solche Paare. Die beiden Folgelesungen
+brauchen höchstens 1.571 und 1.655 Takte ab dem ersten Byteende.
+Die letzte Tabellenspalte reserviert jeweils volle 1.919 Takte
+nach dem letzten Byteende.
+
+**Reichweite.** Die [Rückwärtsplanung](https://github.com/Nibbels/Repetier-Firmware/blob/e2b9970b739227bdfe1e1c170c9e6238a6c83a6c/research/task0032-ports/joint/wait_rxrasterz.md) kann die
+Rasterenergien bis N47 im geprüften Profil nicht mehr erhöhen.
+Geometrisch bleibt das Z-Ziel bei Y = 0 und Z = 256 bis X = 2.665
+ohne Korrektur. X = 2.666 in N102 ergibt erstmals −1. Für weitere
+Einträge sind die tatsächlichen Versätze und die Schichtkennung
+erneut zu binden.
+
+**Nächste Grenze.** N66 beginnt mit einem Byteende bei +5.178.333.
+O7667 bei +5.178.010 und der Temperaturtick B28152 bei +5.178.074
+liegen unmittelbar davor. Das Zeitraster, die Heizfristen und die
+Kosten der wieder möglichen Temperaturverwaltung sind gemeinsam
+fortzusetzen. Andere Vorgeschichten, Programme und der reale
+Repetier-Server bleiben gesondert zu prüfen.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
