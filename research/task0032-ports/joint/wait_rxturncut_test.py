@@ -1,0 +1,51 @@
+from unittest import TestCase
+
+from joint import wait_rxturncut as c
+
+
+class TurnCut(TestCase):
+    def test_calendar(self):
+        self.assertEqual(tuple(c.grid.TIMES),c.FIRST)
+        self.assertEqual(set(c.PINS),set(c.CUTS)|set(c.HEADS)|{c.EXTRA,c.INSIDE})
+        for i,at in enumerate(c.CUTS):
+            packet,step,t,b,o,*_ = c.CLOCKS[at]
+            self.assertEqual((packet,step),(107+i,c.STEPS[i]))
+            self.assertLess(at,min(c.FIRST[i],t,b,o))
+            self.assertGreater(c.FIRST[i]+c.TAIL,b)
+        self.assertEqual(c.CLOCKS[c.EXTRA][:2],(118,3526))
+        self.assertEqual(c.CLOCKS[c.INSIDE][:2],(107,3202))
+        self.assertRaises(ValueError,c.verify,{'at':c.INSIDE},{})
+        self.assertRaises(ValueError,c.table,bytes(8736))
+        self.assertRaises(ValueError,c.slot,72)
+        self.assertEqual(c.slot(74)-c.slot(75),39*65)
+
+    def test_timer(self):
+        row = dict(mask=519,flags=0,nextA=2560,counter0=8,ocrA=39,
+                   at=512,nextO=16384,nextB=4096,compa=[[-256,-255,-110],[0,1,232]])
+        c.timer(row)
+        c.timer(row|dict(nextB=440,flags=4))
+        for key,value in dict(mask=517,flags=4,nextA=2561,counter0=9,ocrA=40).items():
+            with self.subTest(key=key):
+                self.assertRaises(ValueError,c.timer,row|{key:value})
+        inactive = row|dict(mask=517,nextA=None,ocrA=255,compa=[[-2560,-2559,-2328],[0,1,169]])
+        c.timer(inactive)
+        self.assertRaises(ValueError,c.timer,inactive|dict(ocrA=39))
+
+    def test_depths(self):
+        windows = [[107,100,150],[108,240,290]]
+        events = [(120,28,27,0x28484),(270,27,28,0x1707a)]
+        args = (windows,75,28,[28,27])
+        self.assertEqual(c.queue(events,*args),
+                         dict(minimum=27,last=28,removed=1,published=1,windows=[27,27]))
+        self.assertRaises(ValueError,c.queue,events[::-1],*args)
+        self.assertRaises(ValueError,c.queue,[(100,28,27,0x1707a)],*args)
+        self.assertRaises(ValueError,c.queue,events,windows[:-1],*args[1:])
+        self.assertRaises(ValueError,c.queue,events,windows,75,28,[28,28])
+
+    def test_advance(self):
+        states = [c.motion.initial(k,x,c.CLOCKS[at][-1])
+                  for k,(at,x) in enumerate(zip(c.CUTS,c.STEPS,strict=True),107)]
+        self.assertEqual([r['packet'] for r in states if r['pending']],[111])
+        self.assertEqual([r['packet'] for r in states if r['mask']==519],[114,121])
+        self.assertEqual(states[4]['pending'],65535)
+        self.assertEqual(states[11]['step'],3525)
