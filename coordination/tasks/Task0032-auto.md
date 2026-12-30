@@ -88,9 +88,10 @@ Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware
 
 **30.12.2026 · H2.** In den vier vollständigen Druckfahrten lieferte
 die UART alle Bytes. Für den ersten möglichen Verlust im zweiten
-ASCII-Block sind im engeren Zeitmodell noch 14 Positionen beim
-ersten wartenden Byte und eine beim zweiten zu prüfen. Das sind
-offene Rechnungen, keine festgestellten Transportfehler.
+ASCII-Block bleiben im engeren Zeitmodell fünf Positionen beim
+ersten wartenden Byte. Ab dem zweiten ist eine erste Verspätung
+dort ausgeschlossen. Die fünf Positionen sind offene Rechnungen,
+keine festgestellten Transportfehler.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
 stimmen die [Hauptspuren beider Arduino-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxbuild.md)
@@ -170,21 +171,52 @@ So genügen bei drei verdrängten Öffnungen 925 statt 932 eigene
 Takte bis RETI. Der [gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxseal.md) bindet diese
 Bedingungen an die vorherige Rechnung für Leerlauf und Warmup.
 
+**Vom zweiten zum ersten wartenden Byte.** Nach der obigen
+Rechnung standen noch 14 Positionen beim ersten und eine beim
+zweiten wartenden Byte aus. Im [erneuten Kaltstart mit G28](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxstop.md)
+ist das Bit für den periodischen Funktionsaufruf bei der
+Blockfreigabe null. Der Zähler erreicht danach höchstens 58, der
+nächste Aufruf erfordert 196. Die [Vordergrundzeiten](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxfeed.md)
+für eine bis drei Öffnungen sinken damit und mit der Prüfung des
+DMS-Pfads auf 208, 210 und 212 Takte. Für die
+[ADC-Veröffentlichung](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxpublish.md) reichen 493 statt
+517 Takte. Der Zählerstand, PWM 254 und die Umschaltung auf den
+nächsten ADC-Kanal bestimmen den Weg.
+
+Für die erste [Timer1-Fortsetzung](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxorigin.md) ist
++34.835 der früheste Termin. Vorher ist der laufende Timer1 entweder
+weiterhin im Leerlauf oder prüft einen Warteeintrag. Der
+[gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxpair.md) deckt damit die ersten
+Bytes 31, 32, 37, 38, 43, 44, 45, 50 und 51 ab. Bei 58 als zweitem
+Byte bleibt in der bisherigen Rechnung nur eine Fortsetzung mit
+drei belegten Stellen und bestandener Zeitprüfung. Der Endschalter
+kann den Schritt noch verhindern. Dann wird die Stufe auf 15
+zurückgesetzt. Bei einer Flanke beginnt die Frist der nächsten
+Korrektur neu.
+
+| Herkunft der laufenden Fortsetzung bei Ende von 57 | Höchstens so viele Takte bis UDR0 ab Ende von 58 |
+|---|---:|
+| Ausgeschiedener Warteeintrag | 1.254 |
+| Geteilter Leerlauf mit regulärem Termin | 1.235 |
+| Geteilter Leerlauf mit angehobenem TOP | 1.242 |
+
+Die drei Grenzen gelten für den Fall mit drei belegten Stellen.
+Für weniger Belegungen bleibt die bisherige Grenze von 1.279
+bestehen. Beim geteilten Leerlauf zählt die Rechnung ältere RX
+und TX über beide Timer1-Aufrufe hinweg. Die simulierten
+Startverschiebungen liefern dafür keine allgemeine Zeitgarantie.
+
 | Erste möglicherweise verspätete Lesung | Offene Positionen ab dem M von M104, gezählt ab eins |
 |---|---|
-| Erstes wartendes Byte | 31, 32, 37, 38, 43, 44, 45, 50, 51, 56, 57, 58, 63, 64 |
-| Zweites wartendes Byte | 58 |
+| Erstes wartendes Byte | 56, 57, 58, 63, 64 |
+| Ab dem zweiten wartenden Byte | Keine im engeren Profil |
 
-Bleibt die Queue bei den Entscheidungen 6 bis 10 leer, entfallen
-zusätzlich 32, 37, 38, 43 und 51 in der ersten Zeile. Diese Bedingung
-ist gesondert zu prüfen. Bei der 58 in der zweiten Zeile müsste
-bereits am Ende von Zeichen 57 eine Timer1-Fortsetzung mit Restzeit
-laufen. Die Z-Korrektur müsste fällig sein und drei Öffnungen müssten
-durch Überlauf, COMPB und RX belegt werden. Eine fällige Korrektur
-kann noch am Endschalter scheitern. Die Aussagen zur Vorgeschichte
-gelten für die angegebenen Bedingungen und Programmstände. Ein echter
-Repetier-Server, andere Zeitlagen, weitere Aufrufer und die Freigabe
-am Gerät bleiben offen.
+Bei Zeichen 58 als erstem Byte wurde Zeichen 57 schon vorher
+gelesen. In diesem Fall gilt die Rechnung für zwei wartende Bytes
+nicht. Die fünf offenen Fälle betreffen die Veröffentlichung der
+ADC-Serie und den nächsten Heizrahmen. Ein echter Repetier-Server,
+andere Zeitlagen, weitere Aufrufer und die Freigabe am Gerät bleiben
+offen.
 
 #### Vom ASCII-Vorlauf zu N15
 

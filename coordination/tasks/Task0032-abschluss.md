@@ -20,14 +20,16 @@ von Z-Ziel und Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 Die [vier vollständigen Druckfahrten](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
 auf Arduino #2995 und #3000 zeigen keinen früheren Empfangsverlust.
 Auf #2995 bestanden auch alle 640 verschobenen Starts des zweiten
-ASCII-Blocks. Im engeren Modell mit fester Phase ist bei zwei
-wartenden Bytes **nur noch Position 58** offen. Für das erste
-wartende Byte bleiben 14 Positionen. Ein früherer Verlust bei
-anderen Interruptabläufen bleibt ungeklärt.
+ASCII-Blocks. Im engeren Modell mit fester Phase ist die
+[Zweierfolge](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxpair.md) jetzt abgedeckt. Eine erste
+verspätete Lesung im zweiten Block bleibt an **fünf Positionen**
+des ersten wartenden Bytes zu prüfen. Das sind 56, 57, 58, 63 und
+64, gezählt ab dem M von M104. Keine dieser Positionen zeigte im
+simulierten Vorlauf einen Empfangsverlust.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die erste mögliche verspätete UDR-Lesung bei der ADC-Veröffentlichung eingrenzen. Die Voraussetzungen für andere Abläufe und den realen Host prüfen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die erste UDR-Lesung bei der ADC-Veröffentlichung und am Beginn des nächsten Heizrahmens prüfen. Die Voraussetzungen für andere Abläufe und den realen Host prüfen. |
 | B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. | Dienstzeiten unter gemeinsamer Last, Richtungswechsel, Pause und Zeitpunkt der Entleerung belegen. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
@@ -35,17 +37,17 @@ anderen Interruptabläufen bleibt ungeklärt.
 
 ### Reihenfolge für H2
 
-1. Für [Zeichen 58 bei zwei wartenden Bytes](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxadc.md) die
-   Vorgeschichte ab der dritten Z-Korrektur und dem ersten Eintrag
-   in die Queue eingrenzen. Am Ende des 57. Zeichens müsste eine
-   Fortsetzung mit Restzeit laufen. Die Z-Zeitprüfung müsste den
-   Schritt zulassen und alle drei Öffnungen müssten belegt sein.
-   Den Endschalterfall und die tatsächliche Flanke getrennt verfolgen.
-   Die [Rechnung mit Temperaturdienst und Druckschutz](https://github.com/Nibbels/Repetier-Firmware/blob/febdf64916910c34ee080edc88f7d0d6cab60fad/research/task0032-ports/joint/wait_rxseal.md)
-   deckt die zweiten Bytes 57 und 59 im engeren Profil ab.
-2. Für die [14 Positionen am ersten wartenden Byte](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
-   den ersten Eintritt in die Queue bestimmen. Eine leere Queue bei den
-   Entscheidungen 6 bis 10 würde fünf davon ausschließen. Die vier
+1. Für die [ersten wartenden Bytes 56 bis 58](Task0032-auto.md#empfang-von-g28-bis-zum-letzten-v2-paket)
+   prüfen, wann der laufende Timer1 nach der letzten freien Stelle
+   zurückkehrt und ob ein weiterer Timer1 vor RX eintreten kann.
+   Die [Herkunft der Restzeit](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxorigin.md) trennt einen
+   geteilten Leerlauf von einem entnommenen Warteeintrag.
+   Bei 58 als zweitem wartenden Byte ist auch die bisher offene
+   Kombination aus fälliger Z-Korrektur und drei belegten Stellen
+   mit höchstens 1.254 Takten abgedeckt.
+2. Für 63 und 64 den Beginn des nächsten Heizrahmens bei
+   [B25473](https://github.com/Nibbels/Repetier-Firmware/blob/956dd616a2d2a081ccc2ab96fbd4980dbfdf080b/research/task0032-ports/joint/wait_rxpublish.md) mit der vierten Z-Flanke oder
+   ihrer Sperre am Endschalter verbinden. Die vier
    tatsächlich beobachteten Timer5-Verläufe sind geprüft. Für andere
    Vorgeschichten bleiben die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxreview.md)
    und die [direkte Rechnung mit TCNT1 und Z-Zeitbasis](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activepair.md)
@@ -67,7 +69,7 @@ zur Vorgeschichte. Der [Timer1-Nachweis](https://github.com/Nibbels/Repetier-Fir
 Z-Uhr, den Leerlauf und die ersten möglichen Warteeinträge auf
 Arduino #2995. Der neue Vergleich mit #3000 betrifft die vier
 vollständigen Druckfahrten. Im aktuellen Durchgang bestanden
-1.182 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
+1.200 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
 weiterhin 58 Tests in `solo_auto` und acht für die Advance-Rechnungen. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen
