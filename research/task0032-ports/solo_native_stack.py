@@ -227,7 +227,7 @@ def full_cost(peaks, sites):
     return peak, longest.cache_info().currsize, path
 
 
-def models(checkout):
+def models(checkout, *, integrated=False):
     sources = {
         "foreground-stack-depth": "840378a10c663cc01cf0c6dce1fba058b4cd0586ffebe140dbb2c22362fa29ef",
         "linked_stack": "24910c2e2ea0775067f0cc2a3cbe36cf3c84d3e836ee3dc1e0d9ca2cfc1854e1",
@@ -236,6 +236,10 @@ def models(checkout):
         "startup-stack": "0b760a1fcb483e0ac7f9da560f5cefd10363336a1f34b81be3f76915d5ed6090",
         "weak_serial_guard": "aa0e07625ea9a1fcc2dbfd43bae6a0af41132b84986c557258963941307c4a62",
         "system_register_sites": "a3c7a7696f2ca962a366f0849fa96efbf4b48f193bd21486aa1002e316ec502e"}
+    if integrated:
+        # c48c392c adds the four reviewed date identities, preserving all
+        # previous pairs and the complete verifier below the identity table.
+        sources["linked_structure"] = "b63177dfc19aa73ccf1d0b1082bb18438e4182950eb70196a690281ccde9128b"
     path = checkout/"tools/task0034"
     for name, digest in sources.items():
         assert sha256((path/(name+".py")).read_bytes()).hexdigest() == digest
@@ -302,8 +306,8 @@ def controls(code, baseline):
     return len(edits)
 
 
-def run(checkout, arduino, native):
-    tools = models(checkout)
+def run(checkout, arduino, native, *, integrated=False):
+    tools = models(checkout, integrated=integrated)
     a, n = [image(p, pins) for p, pins in zip((arduino, native), PINS, strict=True)]
     assert flash.compare(a, n) == [421, 1, 108]
     with ZipFile(arduino) as z:

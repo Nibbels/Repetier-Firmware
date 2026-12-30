@@ -277,7 +277,7 @@ def controls(code):
     return len(trials)
 
 
-def run(arduino, native):
+def run(arduino, native, *, replay=None):
     a, n = [image(p, pins) for p, pins in zip((arduino, native), PINS, strict=True)]
     assert sum(x != y for x, y in zip(a, n, strict=True)) == 530
     for code in (a, n):
@@ -306,6 +306,17 @@ def run(arduino, native):
         report = json.loads(z.read("a73-linked.json"))
     assert report["merge"] == REV
     row = report["boards"][BOARD]
+    if replay is not None:
+        # The archived #2995 report predates conservativeStack. Preserve
+        # all archived IRQ comparisons and require a bound strict replay.
+        assert replay["merge"] == REV and replay["archiveSha256"] == PINS[0][0]
+        assert replay["releaseProof"] is True and not replay["archiveFailures"]
+        fresh = replay["boards"][BOARD]
+        for field in ("crt", "interrupts", "foreground", "hashes"):
+            assert row[field] == fresh[field]
+        if "conservativeStack" in row:
+            assert row["conservativeStack"] == fresh["conservativeStack"]
+        row = fresh
     irq = row["interrupts"]
     assert irq["17"]["selfMask"] == {
         "statePairs": 38287, "writes": {"0xe618": [False, True], "0xe786": [False]}}
