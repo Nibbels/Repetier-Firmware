@@ -45,6 +45,19 @@ Nullwurzeln. Sie verwendet keine vorab garantierte Lesefrist von
 1.279 Takten. Beide betreffen das Alter der Probe. Ein früherer
 Hardwareüberlauf bleibt eine eigene Frage.
 
+## Vom Vorlauf zur ersten Eingabe
+
+Der [Referenzsender](wait_activeascii_host.md) setzt für N15 keine
+Bestätigung von N14 auf der Leitung voraus. Bei sieben regulären
+Befehlsaufrufen sind bis einschließlich M114 bereits alle Eingaben
+aus dem Ring entnommen. Ein eventuell verbliebener Rest von zwölf
+Bytes passt sogar zusammen mit allen fünf neuen Paketen in 122 Plätze.
+Die [Prüfung der ASCII-Zeilen](wait_activeascii.md) bindet den
+verfügbaren Leser zwischen den beiden Hostmarken an den N14-Abschluss.
+Die 1.536 vorbereiteten Eingaben und die Prüfungen mit N15 bis N19
+belegen die Übergänge unter den genannten Bedingungen. Den störungsfreien
+Empfang ab G28 setzen sie voraus.
+
 ## Grenzen des Schlusses
 
 * Die [direkten Fristen](wait_activeproof.md) und der Fall mit
@@ -83,7 +96,7 @@ Keine allgemeine Paarreduktion, keine Hardware- oder Releasefreigabe.
 ## Gemeinsame Nachprüfung
 
 Der [Prüfer](wait_activehistory.py) bindet das exakte Ergebnis der
-[18 bisherigen Berichte](wait_activeproof.md) und prüft 13 weitere
+[18 bisherigen Berichte](wait_activeproof.md) und prüft 15 weitere
 Ergebniszeilen samt Kennung und LF. Er vergleicht zusätzlich die
 gemeinsamen Größen und die Grenzen der Aussagen. Bei geänderten
 Eingaben sind die betroffenen Teilprüfungen einschließlich der
@@ -104,4 +117,4 @@ python3 -B joint/wait_activehistory.py "$SOURCE" "$W/2995.zip" "$RUN" "$W/proof.
 ```
 
 SHA-256 der sortierten Ergebniszeile samt LF
-`3f372b60bd8683b950bdde0044060779b6c0d076309093c267641c7089e5fbae`.
+`f4ce166f5825cc545ff3371a45bbc55c979df4ab31a9b54123c096999c5aa9b9`.

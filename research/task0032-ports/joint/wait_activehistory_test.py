@@ -38,8 +38,10 @@ class History(unittest.TestCase):
     def test_invocations(self):
         root,image,traces,sketch = map(Path,('src','2995.zip','obs','Repetier-parent'))
         args = h.inputs(root,image,traces,sketch)
-        self.assertEqual(len(args),13)
+        self.assertEqual(len(args),15)
         self.assertEqual(set(args),h.PINS.keys()-{'proof'})
+        self.assertEqual(args['ascii_host'],[traces])
+        self.assertEqual(args['ascii'],[root,image])
         self.assertEqual(args['sample'],['check',traces])
         self.assertEqual(args['budget'],[traces])
         for name in ('size','ring','amort','home','credit','ack'):

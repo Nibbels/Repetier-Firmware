@@ -8,8 +8,10 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-LABELED = {'home','parse','ack','credit','amort','size'}
+LABELED = {'ascii_host','home','parse','ack','credit','amort','size'}
 PINS = {
+    'ascii_host':'71c0c96995a9d76ed23ff2307471cfb2469f4d1a5048dc2df58b87f6b021388d',
+    'ascii':'f950fd60fe2864179d88f6d80debebb8eb8d5c8cbb9e6f166b3c94593416ede2',
     'proof':'524cedde5bc2e5c4330c974169d44e119a8df06e195241803c3123a97183da11',
     'budget':'f7e137519937164f53c6fc5f652bba197e11e0a5dade00c5f0e08c4ea6d4a10b',
     'home':'57b54be643e6c231a29e25f0b357dcfd133acdb328944b6a64a561254d1f2634',
@@ -36,7 +38,12 @@ def accept(name,line):
         if label!=('WAIT_ACTIVE'+name.upper()).encode():
             raise ValueError('Wrong label')
     row = json.loads(line)
-    if (row.get('runHistory') is not False or row.get('physicalAcceptance') is not False
+    if name=='ascii_host':
+        if row.get('serverProof') is not False or row.get('runs')!=4 or 'runHistory' in row:
+            raise ValueError('Different host scope')
+    elif row.get('runHistory') is not False:
+        raise ValueError('Different history scope')
+    if (row.get('physicalAcceptance') is not False
             or row.get('releaseProof',False) is not False or row.get('unconditionalPairReduction',0)!=0
             or (name not in ('sample','budget') and row.get('conditional') is not True)):
         raise ValueError('Different evidence scope')
@@ -56,7 +63,13 @@ def join(rows):
     assert ack['caller']=='0x711a' and ack['traffic']['otherBytes']==0
     assert parse['packets']==credit['host']['acks']==credit['host']['credits']+5==259
     assert parse['nonfinal']+parse['final']==19911 and parse['profileBytes']==5666
-    assert credit['rxPeak']==5*22 and credit['rxPeak']+68<255
+    host,pre = data['ascii_host']['host'],data['ascii']
+    assert host['ackRequired'] is False and host['firstGap']==250641
+    assert host['asciiBytes']==sum(pre['lengths'])==68 and host['n14']==pre['pending']==12
+    assert host['peak']==pre['pending']+pre['queued']==122
+    assert pre['queued']==credit['rxPeak']==host['granted']*22==110 and credit['rxPeak']+68<255
+    assert pre['x']=='0x41166667' and pre['samples']==1536 and pre['nonfinal']==60
+    assert pre['times']['ms']==[6,8]
     home,charge,quota = (data[k] for k in ('home','charge','quota'))
     assert home['fifo']['home']==1 and home['extraBeforeOpenZ']==0
     assert quota['base']==[1,2,2,4] and quota['period']==[2470,4096,16384,640]
@@ -72,6 +85,7 @@ def join(rows):
     assert max(ring['limits'])==294 and ring['fixed']==head['rows'][-1]['fixed']
     assert ring['timer']==6619*294+3780*80+781*81
     assert end['limit']['afterEnd']==ring['afterEnd']==47523
+    assert pre['times']['ticks']==[10000+640*(n-1)+ring['afterEnd'] for n in (4,64)]
     assert end['profile'][:2]==ring['profile'][:2]
     for row in ring['profile']+end['profile']:
         assert row['ageTicks']==row['firstBy']+21*640+ring['afterEnd']<194*16384
@@ -93,6 +107,7 @@ def join(rows):
     return dict(archive=prior['archive'],reports=prior['reports']+len(rows)-1,
                 digests=sha256(json.dumps(PINS,sort_keys=True).encode()).hexdigest(),
                 pair=ack['pair'],caller=ack['caller'],ageMs=ms,host='Stream',v2Peak=credit['rxPeak'],
+                asciiSlices=pre['samples'],n14AckRequired=host['ackRequired'],handoffPeak=host['peak'],
                 observed=obs,conditional=True,runHistory=False,unconditionalPairReduction=0,
                 earlierRxLossExcluded=False,realServer=False,physicalAcceptance=False,releaseProof=False)
 
@@ -100,7 +115,7 @@ def join(rows):
 def inputs(root,archive,traces,sketch):
     base = [root,archive]
     paths = {n:base for n in PINS if n!='proof'}
-    paths.update(budget=[traces],sample=['check',traces])
+    paths.update(ascii_host=[traces],budget=[traces],sample=['check',traces])
     for n in ('home','ack','credit','amort','size','ring'):
         paths[n] = base+[sketch]
     return paths
