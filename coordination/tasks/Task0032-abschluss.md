@@ -38,8 +38,8 @@ Timer1, noch ausstehender Z-Korrektur und möglichem Transportfehler.
 2. Wenn die Frist nicht belegt ist, die drei
    [Gründe für den Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann)
    ab Start verfolgen. Insbesondere die tatsächlichen Dienstzeiten
-   bei gemeinsamer Last, die Timer5-Erneuerungen, den Beginn von
-   Teilpaketen und die zusätzlichen Ausgaben bei ausstehendem ACK
+   bei gemeinsamer Last, die Timer5-Erneuerungen, die erfolgreiche
+   RX-Veröffentlichung und zusätzliche Ausgaben bei ausstehendem ACK
    prüfen. Ein zu kleiner rechnerischer Abstand allein belegt
    keinen Ausfall.
 3. Empfangsfenster über die Grenzen von Temperaturverwaltung, Anzeige
@@ -52,11 +52,11 @@ Timer1, noch ausstehender Z-Korrektur und möglichem Transportfehler.
 Die letzte gemeinsame CI für die Integration bleibt
 [`c48c392c`](Task0032-auto.md) mit Arduino #3000, Native #1436 und
 Simulation #1956. Seitdem haben sich auf dem Integrationszweig nur
-Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeproof.md)
-bindet 17 Berichte. Für die beiden direkten Sperren gilt der lokale
+Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/442beac7a2f78c4612f39d47396840a281d81deb/research/task0032-ports/joint/wait_activeproof.md)
+bindet 18 Berichte. Für die beiden direkten Sperren gilt der lokale
 Vergleich der vier Bilder bis zur ersten Empfangslücke. Die neue
 Prüfung der Vorgeschichte und Fortsetzung verwendet Arduino #2995.
-Im aktuellen Durchgang bestanden 1.025 Tests in `joint`. Aus dem
+Im aktuellen Durchgang bestanden 1.029 Tests in `joint`. Aus dem
 vorigen Durchgang gelten weiterhin 58 Tests in `solo_auto` und acht
 für die Advance-Rechnungen. Die Firmware blieb unverändert.
 

@@ -46,7 +46,7 @@ und die unabhängige Gegenrechnung bestanden.
 
 **Beide Kombinationen bei `0xe802` sind für den V2-Referenzauftrag
 bis zur ersten abgebauten Empfangslücke bedingt geklärt.** Die
-[gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeproof.md) verbindet 17 Berichte. Die
+[gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/442beac7a2f78c4612f39d47396840a281d81deb/research/task0032-ports/joint/wait_activeproof.md) verbindet 18 Berichte. Die
 [lokalen Aussagen für die direkten Sperren](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeimages.md) gelten auf
 Arduino #2995 und #3000 sowie Native #1431 und #1436. Die folgenden
 Untersuchungen zur Vorgeschichte und Fortsetzung bleiben an #2995 gebunden.
@@ -99,7 +99,14 @@ Nachweise belegt allein die gesamte Vorgeschichte.
    gemeinsamen Dienstzeiten nicht.
 3. Ohne Resend-Anforderung und bei eingehaltenen Sendefristen kann
    die [Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activereplay.md) nicht fatal werden. Für lückenlose
-   V2-Pakete zu 22 Byte genügt die [Grenze für Teilpakete](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepartial.md).
+   V2-Pakete bis 22 Byte gilt die [Grenze für Teilpakete](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepartial.md).
+   Auch [mit vollem Sendepuffer und einer wait-Ausgabe](https://github.com/Nibbels/Repetier-Firmware/blob/442beac7a2f78c4612f39d47396840a281d81deb/research/task0032-ports/joint/wait_activestamp.md)
+   bleibt das Alter eines Teilpakets unter den geprüften Dienstgrenzen
+   bei höchstens **52 ms** gegenüber 201 ms bis zur Wiederholung.
+   Dafür müssen die Bytes rechtzeitig gelesen, im Ring veröffentlicht
+   und korrekt verarbeitet werden. Bei Unterbrechungen innerhalb eines
+   Pakets genügen unter denselben Dienstgrenzen bis zu 2.403.054 Takte
+   vom ersten bis zum letzten Byteende für die Grenze von 200 ms.
    Bei durchgehend gültigem Timer5, den [Sendefenstern](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activegap_tx.md)
    und einer regulären [Erneuerung zwischen zwei Prüfungen](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepoll.md)
    erreicht derselbe Fortschrittsstand höchstens 804 ms. Für ein
