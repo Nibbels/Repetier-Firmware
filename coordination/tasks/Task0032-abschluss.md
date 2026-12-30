@@ -9,15 +9,16 @@ Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
 ## Nächste Entscheidungen
 
-**Der gemeinsame Zeitnachweis bleibt der Engpass.** An den beiden
-direkten Interruptsperren fehlen noch Aussagen über das gemeinsame
-Auftreten von Abschaltung, Z-Probe und Byteende. Für die beobachteten
-frühen Timer1-Aufrufe ist die Auswahl des Sendeinterrupts geklärt.
-Die Modellläufe ersetzen keine Abnahme am Drucker.
+**Der gemeinsame Zeitnachweis bleibt der Engpass.** Beide direkten
+Interruptsperren sind im V2-Referenzauftrag bis zur ersten abgebauten
+Empfangslücke unter den angegebenen Zeitgrenzen geklärt. Ist die
+Z-Korrektur bereits am Ziel, entfällt sogar die Mindestfrist für den
+folgenden Timer1. Offen bleibt vor allem die Kombination aus frühem
+Timer1, noch ausstehender Z-Korrektur und möglichem Transportfehler.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Die vier Fahrten](Task0032-auto.md#senderegister-und-bytephase) erklären alle 722 langen inneren X-Schritte mit aktiviertem TX. Bei den drei verbliebenen Kombinationen ist der Eintritt vor CLI unter den bisherigen Zeitgrenzen abgedeckt. | [Die zwei direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei `0x1168a` und `0x27812` mit wirklicher Paketphase, vorherigem COMPB und Z-Probe zusammenführen. Daraufhin die Folge bis zum erneuten Abbau des Rückstands prüfen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Der volle Transportstopp erlaubt die erste Lesung bis Takt 1.279 bei nächstem Timer1 ab 1.247. | Den noch offenen Z-Fall an die tatsächlichen Zähler und die Transportvorgeschichte binden. Die Empfangsfenster über die nächsten Aufrufe hinweg prüfen. |
 | B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. | Dienstzeiten unter gemeinsamer Last, Richtungswechsel, Pause und Zeitpunkt der Entleerung belegen. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
@@ -25,30 +26,39 @@ Die Modellläufe ersetzen keine Abnahme am Drucker.
 
 ### Reihenfolge für H2
 
-1. Für einen TX bei `0xe802` zuerst das Senderegister und die wirkliche
-   Zeitlage der Eingangsbytes prüfen. Bei gleicher Phase braucht ein
-   wiederholter TX mit Empfangsüberschneidung unter den nachgewiesenen
-   Bedingungen einen späten COMPB. Fehlt er, entfällt dieser Ablauf.
-2. Ersten und wiederholten TX getrennt untersuchen. Bei COMPB die Synchronisierung
-   der Heizprobe und den Zeitpunkt des letzten COMPA prüfen.
-   Für direkte Sperren die [Bytefristen](Task0032-auto.md#zwei-direkte-sperren)
-   je Aufrufer anwenden. Verschobene Bytephasen und Neufreigaben
-   erhalten eigene Grenzen. Bei nicht erfüllter Frist den Ablauf bis
-   zu einem erreichbaren Start zurückverfolgen.
-3. Die Abläufe ab Start und bei unterbrochenem Nachschub, die leere Queue
-   mit Z-Korrektur und die Prüfungen nach der ersten Empfangslücke
-   zusammenführen. Den Status von H2 erst anhand des gesamten
-   [Abnahmekriteriums](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
+1. Am langen inneren X-Schritt erst prüfen, ob der Sender bei Byteende
+   tatsächlich gewinnen kann und Z-Soll und Z-Ist verschieden sind.
+   Für den verbleibenden Fall die Z-Zeitbasis B und TCNT1 bei TX (C)
+   mit dem [konkreten Timer1-Rückweg](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activepair.md) verbinden. Bei
+   rechtzeitigem TOP und den dortigen Flagbedingungen genügen C bis
+   1.749 und B + C bis 4.751. Die 45 beobachteten frühen Wiedereintritte
+   mit noch belegtem Senderegister sind bereits in der
+   [Auswertung der vier Fahrten](Task0032-auto.md#senderegister-und-bytephase)
+   berücksichtigt.
+2. Wenn die Frist nicht belegt ist, die drei
+   [Gründe für den Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann)
+   ab Start verfolgen. Insbesondere die tatsächlichen Dienstzeiten
+   bei gemeinsamer Last, die Timer5-Erneuerungen, den Beginn von
+   Teilpaketen und die zusätzlichen Ausgaben bei ausstehendem ACK
+   prüfen. Ein zu kleiner rechnerischer Abstand allein belegt
+   keinen Ausfall.
+3. Empfangsfenster über die Grenzen von Temperaturverwaltung, Anzeige
+   und zurückkehrenden Aufrufern hinaus fortsetzen. Leere Queue mit
+   Z-Korrektur, unterbrochener Nachschub sowie andere Befehle und
+   Heizprofile bleiben eigene Fälle innerhalb von H2. Den Status
+   erst anhand des gesamten [Abnahmekriteriums](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
    ändern.
 
 Die letzte gemeinsame CI für die Integration bleibt
 [`c48c392c`](Task0032-auto.md) mit Arduino #3000, Native #1436 und
 Simulation #1956. Seitdem haben sich auf dem Integrationszweig nur
-Aufgabenprotokolle geändert. Die neuen Bewegungs- und UART-Befunde
-beziehen sich auf die gesicherte Arduino-Referenz #2995. Eine Übertragung
-auf #3000 erfordert jeweils einen eigenen Abgleich. Der ergänzende
-Prüflauf umfasst 954 Tests in `joint`, 58 in `solo_auto` und acht für
-die neuen Advance-Rechnungen. Die Firmware blieb unverändert.
+Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeproof.md)
+bindet 17 Berichte. Für die beiden direkten Sperren gilt der lokale
+Vergleich der vier Bilder bis zur ersten Empfangslücke. Die neue
+Prüfung der Vorgeschichte und Fortsetzung verwendet Arduino #2995.
+Im aktuellen Durchgang bestanden 1.025 Tests in `joint`. Aus dem
+vorigen Durchgang gelten weiterhin 58 Tests in `solo_auto` und acht
+für die Advance-Rechnungen. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen
 45, 25, 20 und 10 Prozent des Aufwands. Sobald ein Befund die nächste
