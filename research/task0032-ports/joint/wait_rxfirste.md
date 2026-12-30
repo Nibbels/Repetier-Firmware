@@ -49,24 +49,32 @@ jede Gegenprobe schon beim ersten Schritt `0x2ee72`.
 
 Ab dem zweiten Eintrag in den Saldo werden alle 256 Differenzen
 zwischen OCR0A und TCNT0 geprüft. Die Zählerprobe bei `0x2ee12`
-liege bei t relativ zu C. Für Gleichheitsabstand d erscheint das
+liege bei t relativ zu C. Im Interpreter ist t das Ende des
+eintaktigen IN. Das gilt auch bei Gleichstand mit einem Zählertick. Für Gleichheitsabstand d erscheint das
 Flag auf dem Raster C + 666 + 64 k beim ersten Tick nach t plus
 d weiteren Ticks. Ab t sind das 64 d + 1 bis 64 (d + 1) Takte.
 
 * Bei alter Differenz 0 oder 1 bleibt das Ziel erhalten. Bis zum
-  abgeschlossenen STS bei `0x2ee72` vergehen neun Takte ab Probe.
+  abgeschlossenen STS bei `0x2ee72` vergehen neun Takte ab IN-Beginn.
   Das Flag kann bereits warten. Der erste Start behält Rest 36.
 * Sonst programmiert der erste Start d = 37 und benötigt 47 Takte
-  einschließlich STS. Bei späterem Neustart mit Rest null gilt
+  ab IN-Beginn einschließlich STS. Bei späterem Neustart mit Rest null gilt
   d = 2 bei 27 Takten. Die alte und die neue Gleichheit sind in
   beiden Fällen frühestens 65 Takte nach der Probe möglich.
 
-| COMPA ab Auswahl | TCNT0-Probe | d | Bis einschließlich RETI |
+| COMPA ab Auswahl | Beginn des IN | d | Bis einschließlich RETI |
 |---|---:|---:|---:|
 | Rest 36 abwarten | 109 | 37 | 156 |
 | Richtung setzen | 132 | 41 | 180 |
 | Positiver Puls | 183 | 37 | 231 |
 | Sperren | entfällt | entfällt | 145 |
+
+Die Werte in `A` sind die Befehlsanfänge. Für das folgende Flag
+verwendet `next_flag` die tatsächliche Zählerprobe einen Takt später.
+Das ergibt bei einer Tickgrenze einen um 64 Takte späteren Termin.
+Der [Grenztest](wait_rxfirste_test.py) prüft beide Seiten für alle
+drei neu programmierenden Dienste. Die Flagzeiten der vier
+Referenzfahrten und die Obergrenze für die ganze Folge bleiben gleich.
 
 Für die vollständigen Folgen gelten zusätzlich die
 [Timer- und Antwortbedingungen](wait_activequota.md), insbesondere

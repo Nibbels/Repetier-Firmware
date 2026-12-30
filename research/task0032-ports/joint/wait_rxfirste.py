@@ -11,7 +11,7 @@ from joint import wait_rxwakesuccess as s, wait_rxwakez as z
 wake,job,batch = s.origin,z.job,z.batch
 E = bytes.fromhex('0000000046240000002400000000000104')
 START = 0x2ee72
-# TCNT0 sample from vector acceptance, new OCR0A distance, cycles through RETI.
+# Start of TCNT0 IN from vector acceptance, new OCR0A distance, cycles through RETI.
 A = {'wait':(109,37,156),'dir':(132,41,180),'pulse':(183,37,231),'off':(None,None,145)}
 
 
@@ -63,6 +63,13 @@ def profile(files):
 
 
 class CPU(batch.Piece):
+    def read(self,addr):
+        if addr==0x46:
+            # linked_motion advances PC and the first clock before read().
+            assert self.pc-2 in (0x2ee12,0xd990,0xdae8,0xda80)
+            assert self.cy==self.times[self.pc-2]+1
+        return super().read(addr)
+
     def boundary(self,pc):
         if pc in (0x2ee12,START,0xd990,0xdae8,0xda80):
             self.times[pc] = self.cy
@@ -109,6 +116,14 @@ def flag(sample,d):
     if type(sample) is not int or type(d) is not int or d not in (0,1,2,37,41):
         raise ValueError('Expected TCNT0 sample and a supported offset')
     return wake.v.OP+64*((sample-wake.v.OP)//64+1+d)
+
+
+def next_flag(start,kind):
+    """The timer advances through the last clock of IN, including tick ties."""
+    if type(start) is not int or kind not in ('wait','dir','pulse'):
+        raise ValueError('Expected COMPA selection and a rearming service')
+    offset,d,_ = A[kind]
+    return flag(start+offset+1,d)
 
 
 def chain(first,distance):
@@ -181,10 +196,10 @@ def observed(traces):
         for start,first in ((0,True),(4,False),(6,False)):
             for j,kind in enumerate(chain(first,2)[1],start):
                 f,t,end = rows[j]
-                q,d,cycles = A[kind]
+                _,_,cycles = A[kind]
                 assert f<=t and end-t==cycles
                 if kind!='off':
-                    assert rows[j+1][0]==flag(t+q,d)
+                    assert rows[j+1][0]==next_flag(t,kind)
         assert [t-C for t,_,rise,_ in data['extruder'] if rise and C<=t<C+xs[1401]]==[
             t+115 for _,t,e in rows if e-t==231]
     return len(actual.PINS)

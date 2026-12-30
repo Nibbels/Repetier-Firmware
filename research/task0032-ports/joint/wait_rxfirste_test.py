@@ -37,6 +37,16 @@ class FirstE(TestCase):
         self.assertRaises(ValueError,e.flag,666,40)
         self.assertEqual(e.flag(2039642+132,41),2042458)
 
+    def test_counter_tick_at_end_of_in(self):
+        for kind in ('wait','dir','pulse'):
+            q,d,_ = e.A[kind]
+            tick = 666+64*200
+            start = tick-q-1
+            self.assertEqual(e.next_flag(start-1,kind),tick+64*d)
+            self.assertEqual(e.next_flag(start,kind),tick+64*(d+1))
+            self.assertEqual(e.next_flag(start,kind)-e.flag(start+q,d),64)
+        self.assertRaises(ValueError,e.next_flag,0,'off')
+
     def test_service(self):
         for d,expected in ((0,1695),(2,1539)):
             jobs = e.chain(True,d)[1]+2*e.chain(False,d)[1]
