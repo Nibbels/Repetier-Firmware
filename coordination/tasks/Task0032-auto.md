@@ -92,7 +92,10 @@ die UDR-Fristen beider ASCII-Blöcke und der ersten fünf V2-Pakete
 unter den jeweiligen Eingangsbedingungen belegt. Mit dem Timer1-Verlauf
 bis N19, den [Eingangsbedingungen für N15](#vom-wecken-bis-zur-aktivierung-von-n15)
 und der [Beschleunigung von N15](#beschleunigung-von-n15-und-empfang-bis-n44)
-reicht die Rechnung in allen vier Sendefolgen bis zum Ende von N44.
+sind die ersten 660 V2-Bytes bis N44 abgedeckt. Mit den
+[gebundenen Rückkehrpunkten bis N16](#gemeinsame-lesefrist-von-n45-bis-n61)
+reicht die Rechnung in allen vier Sendefolgen bis N61, also über
+1.034 V2-Bytes je Fahrt.
 Der Nachweis für den gesamten Auftrag bleibt offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
@@ -423,10 +426,86 @@ Jeder Unterbrecher zählt über die gesamte Beschleunigung nur einmal.
 
 Für die [Untergrenze ab X488](https://github.com/Nibbels/Repetier-Firmware/blob/2db5264ff22d6470c64295b430cae60c9a672144/research/task0032-ports/joint/wait_rxthirdfloor.md) genügt jeder
 produktive X-Pfad mit mindestens 680 eigenen Takten im vollständigen
-Timer1-Graphen. Für die Lesefrist von N45 fehlen noch die oberen
-Grenzen am Geschwindigkeitsmaximum und der gemeinsame Ablauf mit
-Temperaturverwaltung, Vordergrund und ADC bei B27456. Das Ergebnis
-gilt für die gebundene Paketlage. Andere Ausgaben, Zeitlagen,
+Timer1-Graphen. Die stärkere [Rechnung zur Konstantfahrt](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisetimer.md)
+verschiebt das früheste X702 auf +2.573.249. Die dritte E-Buchung ist
+damit auch über den Empfang von N46 ausgeschlossen.
+
+#### Gemeinsame Lesefrist von N45 bis N61
+
+**Die 374 zusätzlichen V2-Bytes halten in allen vier Zeitfolgen
+die Lesefrist ein.** Der [gemeinsame Abgleich](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16review.md)
+verbindet sechs Prüfergebnisse und kontrolliert für jedes Byte
+Inhalt, Ankunft, Auswahl, Lesung und Rückkehr. Die statischen
+Grenzen gelten für Arduino #2995, C = 120.474.342, unter den
+bisherigen Betriebsbedingungen und den unten genannten
+Rückkehrzuständen. Die Zeiten der Lesungen zählen ab dem ersten
+Byteende einer zusammenhängenden Folge.
+
+| Pakete | Erste Lesung | Zweite | Dritte | Ausschlaggebender Fall |
+|---|---:|---:|---:|---|
+| N45–46 | 1.259 | 1.517 | 1.656 | [B27456 mit O7493](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisespan.md) |
+| N47–48 | 1.253 | 1.511 | 1.650 | [X705 bis vor X913](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakespan.md) |
+| N49 | 1.079 | 1.337 | 1.476 | [Bremsphase vor X1052](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakespan.md) |
+| N50–55 | 1.248 | 1.505 | 1.644 | [Laufende Temperaturverwaltung](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakehot.md) |
+| N56 | 1.253 | 1.511 | 1.650 | [B27936 mit O7613](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakeend.md) |
+| N57 | 1.025 | 1.283 | 1.422 | [Vor X1402](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakeend.md) |
+| N58–61 | 1.217 | 1.356 | 1.440 | [COMPA während N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16span.md) |
+| Grenze | 1.279 | 1.919 | 1.919 | UDR0 vor dem nächsten Überlauf der Empfangskapazität |
+
+**X488 und B27456.** [X488 erreicht die Zielenergie](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisex.md).
+X489 berechnet die 1.072 Takte nochmals. X490 bis X912 verwenden
+diesen gespeicherten Abstand ab dem Timeranker. Eine Anhebung
+von TOP kann den tatsächlichen Abstand verlängern. Beim [ADC-Termin B27456](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisegrid.md)
+kostet das gleichzeitige Zurücksetzen des 39er-Zählers sechs
+zusätzliche Takte. Für COMPB und Überlauf genügen zusammen 584.
+Am [Schleifenkopf nach X457](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisecut.md) ist die Verwaltung
+nach B27370 beendet. Die Isttemperatur von E0
+beträgt 190 °C bei 210 °C Soll. Der Druckzähler ist null und
+beide E-Impulse sind abgerechnet. Dieser Anschluss
+braucht die ältere Zusatzannahme von höchstens 512 TX-Diensten
+nicht. Mit dem [Vordergrund](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisefg.md) bleiben 20 Takte
+Reserve bis zur ersten Lesefrist (84 + 558 + 584 + 33 = 1.259).
+
+**Letzte zwei E-Buchungen von N15.** Die [COMPA-Folge an X702](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisea.md)
+endet vor X706. Der erste der [beiden weiteren Rückkehrpunkte](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxlatercuts.md)
+bestätigt die Abschaltung bereits nach X705. Der zweite bindet
+X986 in der [Bremsphase](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakex.md) mit reservierter Austrittsrate
+987. Für die [Buchung an X1052](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakelate.md) liefert die
+[gemeinsame Timerrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbraketimer.md) zwei getrennte Grenzen.
+Das Flag kommt frühestens bei +3.309.563. Mit der
+[Blockrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakegap.md) und höchstens
+[1.198 TX-Diensten mit 86.855 eigenen Takten](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbraketx.md)
+ist die E-Ausgabe spätestens bei +3.489.169 beendet.
+
+**Temperatur, ADC und Z.** Die [Heiz- und Fortschrittsfristen](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruiselease.md)
+decken beide [Kalender](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakegrid.md) unter ihren Schreiberbedingungen.
+Für N50 bis N55 darf die [Temperaturverwaltung](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakefg.md)
+noch laufen. Für N56 und N57 gilt nach [X1263](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxbrakecut.md)
+wieder die enge Kurve. In jeder Fahrt wartet bei N56 das achte
+Byte bereits zehn Takte auf die Lesung des siebten. Beide
+Lesungen enden nach zusammen 734 Takten. Die Z-Korrektur
+bleibt für alle 1.403 Positionen von N15 sowie die
+[32 Positionen von N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinz.md) ausgeglichen.
+
+**Richtungswechsel und Advance.** [X1402 aktiviert N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoin.md).
+Die zwei Vorhaltspulse und der [Sperrdienst](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md)
+enden mindestens 379 Takte vor dem nächsten X-Flag. Der
+[Schleifenkopf in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoincut.md) bindet das erste Flag
+bei +4.404.346. Drei Grundschritte und vier Erhöhungen des
+Vorhalts starten [sieben weitere Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md).
+Die kürzeste Periode beträgt 5.269 Takte. Bei wartendem RX genügen
+vom Anker des alten Timer1 höchstens 5.050 Takte bis zur Auswahl.
+Selbst mit vier Takten Abschlag kann damit kein neuer Timer1
+hinzukommen. Die [Leserechnung mit COMPA](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinrx.md)
+bleibt auch im möglichen Zusammentreffen bei N58 unter der Grenze.
+
+**Nächster offener Übergang.** N61 endet bei +4.611.529.
+Bis zum frühesten Flag von X1433 bei +4.618.865 verbleiben
+nach der Leseabfolge 5.417 Takte. Vor dem ersten Ende von N62
+bei +4.706.306 ist der Wechsel N16 auf N17 möglich. Zu prüfen
+sind die Rasterfortsetzung, der Vorhalt und die Abstände der
+neuen E-Freigaben. Die neu gebundenen Rückkehrpunkte sind
+Beobachtungen des festen Vorlaufs. Andere Dienstgeschichten,
 Programme und der reale Repetier-Server bleiben gesondert zu prüfen.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
