@@ -32,7 +32,7 @@ def quiet_stop(row,front):
     return end
 
 
-def motion(row,graph,front,calendar,model=x):
+def motion(row,graph,front,calendar,model=x,*,retiring=False):
     """Use one Timer1 interval per step, including changes in braking and rounding."""
     shape=model.bind(row)
     first,stop=shape['first'],shape['stop']
@@ -72,7 +72,10 @@ def motion(row,graph,front,calendar,model=x):
             raise ValueError('Different OFF carry-in')
         end=due+service['compa']+prev.pulse.OFF
         if end>=row['firstByte']:
-            end=quiet_stop(row,front)
+            if retiring:
+                result['off']=due
+            else:
+                end=quiet_stop(row,front)
         result['priorEnd']=end
     elif row['mask']!=517:
         raise ValueError('Unpriced pending A')

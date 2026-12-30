@@ -63,3 +63,18 @@ class TurnSpan(TestCase):
             self.assertRaises(ValueError,a.quiet_stop,row|{key:-1},self.front)
         for change in (dict(fifo=1),dict(nextA=-405),dict(irq=1),dict(flags=1)):
             self.assertRaises(ValueError,a.quiet_stop,row|change,self.front)
+
+    def test_retiring_off(self):
+        t=a.grid.TIMES[14]
+        entry=dict(firstByte=t,at=t-3282,nextT=t-1337,nextA=t+600,
+                   nextB=t-437,nextO=t+7691,skip=False,enabled=1,flags=0,
+                   mask=519,irq=0,pending=0,neutral=True,sticky=False,fifo=0)
+        calendar=a.grid.calendar(entry['at'],t+15359)
+        graph=dict(paths=dict(plain=self.plain|dict(full=1382,head=163)))
+        with patch.object(a.x,'bind',return_value=a.x.trajectory(121)):
+            self.assertRaises(ValueError,a.motion,entry,graph,self.front,calendar)
+            _,clock=a.motion(entry,graph,self.front,calendar,retiring=True)
+            self.assertEqual(clock['off'],t+600)
+            self.assertEqual(clock['priorEnd'],t+600+clock['service']['compa']+145)
+            self.assertRaises(ValueError,a.motion,entry|dict(pending=1),graph,self.front,
+                              calendar,retiring=True)
