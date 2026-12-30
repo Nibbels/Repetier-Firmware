@@ -28,15 +28,16 @@ als erstes wartendes Byte genügen höchstens 1.276 Takte.
 **Die erste V2-Sendefolge ist abgedeckt.** Unter den [Bedingungen
 der Übergabe](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxhandoff.md) und mit ausgeglichener Korrektur
 halten die [110 Bytes N15 bis N19](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxnext.md) die Lesefrist ein.
-Die [Fortsetzung](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxcredit.md) verwendet zusätzlich den
-Timer1-Verlauf bis zum Ende von N19. Sie reicht bis zum Byteende
-C + 228.826, in den vier Fahrten bis einschließlich Byte zehn von N24.
+Die [Fortsetzung](https://github.com/Nibbels/Repetier-Firmware/blob/a7cf9a321e9b412f3aa4c7d6a7e9ed47bdaea4da/research/task0032-ports/joint/wait_rxwaiting.md) verwendet zusätzlich
+den Timer1-Verlauf bis zum Ende von N19. Sie reicht einschließlich
+Temperaturtick bis zum Byteende C + 470.654, in den vier Fahrten bis
+einschließlich Byte sieben von N29.
 Ein vollständiger Ausschluss früherer Transportfehler über den
 gesamten Auftrag bleibt offen.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die Empfangsfolge über B26944 und die folgenden Warteeinträge bis zur aktiven Bewegung verfolgen. Die Voraussetzungen für andere Abläufe und den realen Host prüfen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die Empfangsfolge beim ersten regulären Bewegungsvergleich und danach prüfen. Die Voraussetzungen für andere Abläufe und den realen Host prüfen. |
 | B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. | Dienstzeiten unter gemeinsamer Last, Richtungswechsel, Pause und Zeitpunkt der Entleerung belegen. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
@@ -44,13 +45,14 @@ gesamten Auftrag bleibt offen.
 
 ### Reihenfolge für H2
 
-1. Mit der [nächsten ADC-Veröffentlichung](Task0032-auto.md#vom-ersten-v2-byte-bis-zur-zweiten-adc-veröffentlichung)
-   bei C + 230.106 fortfahren. Den Überlauf 64 Takte vorher, den
-   Rückstand aus früheren Bytes und die Fortsetzung von Timer1
-   einbeziehen. Die zusätzlichen Annahmen zu Timer1 bis Ende N19
-   getrennt von den freien Sendepausen danach behandeln.
-2. Die Folge über die nächsten Warteeinträge bis zur ersten Bewegung
-   und dem langen inneren X-Schritt verbinden. Für andere Zeitlagen
+1. Den [Übergang in die Bewegung](Task0032-auto.md#bis-zum-ersten-regulären-bewegungsvergleich)
+   bei C + 471.154 prüfen. Byte acht von N29 endet in den vier
+   Fahrten 140 Takte vorher. Die vorherige Lesung einschließlich
+   RX-Rückkehr ist bis C + 470.922 abgedeckt. Bei anderen Kreditzeiten
+   einen möglichen UART-Rest zulassen.
+2. Die erste Aktivierung von N15 mit der ADC-Veröffentlichung
+   B27008, dem nächsten Heizrahmen und den späteren produktiven
+   X-Schritten verbinden. Für andere Zeitlagen
    bleiben die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxreview.md)
    und die [direkte Rechnung mit TCNT1 und Z-Zeitbasis](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activepair.md)
    relevant. Die vollständige Dienstgeschichte, Statusausgaben und
@@ -71,7 +73,7 @@ stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
 Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
 Die statischen Grenzen bleiben bildgebunden. Im aktuellen Durchgang
-bestanden 1.277 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
+bestanden 1.285 lokale Tests in `joint`. Aus dem vorigen Durchgang gelten
 weiterhin 58 Tests in `solo_auto` und acht für die Advance-Rechnungen. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen

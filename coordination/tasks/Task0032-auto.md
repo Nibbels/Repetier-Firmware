@@ -91,7 +91,7 @@ die UART alle Bytes. Für den festen Start auf Arduino #2995 sind
 die UDR-Fristen beider ASCII-Blöcke und der ersten fünf V2-Pakete
 unter den jeweiligen Eingangsbedingungen belegt. Mit dem Timer1-Verlauf
 bis N19 reicht die Rechnung bei den vier beobachteten Sendefolgen bis
-zum zehnten Byte von N24. Der Nachweis für den gesamten Auftrag bleibt
+zum siebten Byte von N29. Der Nachweis für den gesamten Auftrag bleibt
 offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
@@ -295,6 +295,36 @@ Fahrten enthalten 208 V2-Bytes in diesem Fenster. Das elfte Byte
 von N24 endet bei C + 229.320. Seine Lesefrist reicht bereits über
 B26944 bei C + 230.106 hinaus. Bei anderen Kreditzeiten gilt der
 zeitliche Schnitt, die Paketposition kann sich verschieben.
+
+#### Bis zum ersten regulären Bewegungsvergleich
+
+Mit der ersten Entnahme sind alle vier Warteeinträge sichtbar.
+Die [Prüfung der Wartezeiten](https://github.com/Nibbels/Repetier-Firmware/blob/a7cf9a321e9b412f3aa4c7d6a7e9ed47bdaea4da/research/task0032-ports/joint/wait_rxperiods.md) deckt 6.160 Fälle
+aus Ringlage, Schwelle und Belegung ab. Die Entnahmevergleiche
+liegen bei C + 71.150, 171.151, 271.152 und 371.153. Zwischen diesen
+Aufrufen und ihren Fortsetzungen liegen die Empfangsfenster von
+B26912, B26944 und B26976. Auch beim vollen ADC-Preis von 517 Takten
+genügen bis zur ersten UDR-Lesung dort 1.020 Takte. Das deckt in
+den vier Fahrten N15 bis N27 ab.
+
+Der [Temperaturtick bei B26979](https://github.com/Nibbels/Repetier-Firmware/blob/a7cf9a321e9b412f3aa4c7d6a7e9ed47bdaea4da/research/task0032-ports/joint/wait_rxwaiting.md) kann bei C + 373.466
+die Temperaturverwaltung wieder freigeben. Die Rechnung mit der
+längeren Vordergrundsperre berücksichtigt den 85 Takte langen
+Überlauf und den Ausgleich bei B27000. Nach dem letzten COMPB
+im Fenster reichen zunächst 583 und dann 499 Takte bis UDR0.
+
+| Bezug zu C | Takte | Folgerung im geprüften Profil |
+|---|---:|---|
+| Letztes abgedecktes Byteende | +470.654 | Fristgerechte Lesung vor der Bewegung |
+| Byte sieben von N29 in allen vier Fahrten | +470.374 | Lesung bis +470.873 und RX-Rückkehr bis +470.922 |
+| Byte acht von N29 in allen vier Fahrten | +471.014 | Erster offener Übergang in die Bewegung |
+| Erster möglicher regulärer Vergleich | +471.154 | 140 Takte nach Byte acht |
+
+Der Stand umfasst 315 V2-Bytes in den vier Sendefolgen. Für andere
+Sendepausen gilt die Zeitgrenze bei gleicher Timer1-Vorgeschichte
+bis Ende N19. Die Rechnung braucht danach keine beobachteten
+RX-Dienstzeiten. Die übrigen Bedingungen für ungestörten Betrieb,
+ausgeglichene Z-Korrektur und die Eingaben bleiben bestehen.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
