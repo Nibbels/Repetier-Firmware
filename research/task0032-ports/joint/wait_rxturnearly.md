@@ -65,3 +65,16 @@ voraus. Sie erteilt keine Hardwarefreigabe.
 anderem die strikte Arbeitsgrenze, das vorherige B und die letzte
 zulässige OFF-Zeit. Der gemeinsame Paketprüfer ruft die Funktionen
 mit den gebundenen Daten auf.
+
+## Erweiterung ab N127
+
+Für ein späteres erstes Timer1-Flag oder ein älteres B bzw. O
+nimmt `prefix` den vollständigen Kalender ab dem leeren Eintritt
+und sämtliche RX-Ankünfte vom ersten Byteende bis zum Ende des
+Versuchshorizonts. B und O vor dem Timer1-Flag gehen damit sogar
+dann voll ein, wenn sie bis zum Flag erledigt sein könnten.
+Der UART-Rest bleibt zusätzlich erhalten. Auch wenn der gewählte
+Horizont über den frühesten OFF-Termin hinausreicht, endet die
+Rechnung bei der Auswahl des Pulses. Sein eigenes Abschalten kann
+diese Auswahl nicht verzögern. Für N118 und N119 bleiben die
+Ergebnisse unverändert.

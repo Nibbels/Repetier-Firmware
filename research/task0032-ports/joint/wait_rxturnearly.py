@@ -10,12 +10,17 @@ pulse=prev.pulse
 
 
 def prefix(first,calendar,paths,front,clock,cap=2250):
-    """Inactive A, no earlier RX duty, first step is the only pulse owner."""
+    """Inactive A and empty RX at the entry before both packet and Timer1.
+
+    Include *all* B and O from that entry, even flags before Timer1.
+    Charge all RX from byte one, including arrivals before Timer1.
+    The prefix ends at P, so OFF itself cannot displace P.
+    """
     start=clock['flags'][0]
     b,o=calendar
     owners=[q for q in paths.values() if 'arm' in q]
-    if (not owners or not start<first or cap<=0 or clock['flags'][1]<=start+cap
-            or not b or b[0][1]<start or o and o[0][1]<start
+    if (not owners or type(cap) is not int or cap<=0 or clock['flags'][1]<=start+cap
+            or not b or any(c<=0 for seq in (b,o) for _,_,c in seq)
             or clock['pulse']!=start+min(q['read'][0] for q in owners)):
         raise ValueError('Earlier interference or a different pulse owner')
     target=start+cap
@@ -34,7 +39,7 @@ def prefix(first,calendar,paths,front,clock,cap=2250):
     lo,hi=tail.off()
     earliest=clock['pulse']+lo
     latest=start+work+hi
-    if earliest>latest or earliest<=target or hi>=4096:
+    if earliest>latest or hi>=4096:
         raise ValueError('Inconsistent OFF interval')
     return dict(work=work,serial=serial,ready=ready,timer=timer,latestPulse=start+work,
                 earliest=earliest,latest=latest,done=latest+clock['service']['compa']+pulse.OFF)

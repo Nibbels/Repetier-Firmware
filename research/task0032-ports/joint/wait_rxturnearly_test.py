@@ -51,6 +51,19 @@ class Early(unittest.TestCase):
         last=stop|dict(latest=self.first+3133)
         self.assertEqual(e.reads(self.first,self.cal,self.clock,last)['byRun'][0],1279)
 
+    def test_b_before_timer(self):
+        self.cal[0].insert(0,(0,self.first-1760,339))
+        self.assertEqual(self.stop(2800)['timer'],678)
+        self.clock['flags'][0]=self.first+709
+        self.clock['flags'][1]=self.first+4161
+        self.clock['pulse']=self.first+1236
+        self.cal[0][:]=[(1,self.first-575,270),(2,self.first+3521,339)]
+        self.cal[1].clear()
+        result=self.stop(3350)
+        self.assertEqual(result['timer'],609)
+        self.assertEqual(result['serial'],1307)
+        self.assertEqual(result['work'],3111)
+
     def test_missing_owner(self):
         del self.owner['arm']
         with self.assertRaises(ValueError):
