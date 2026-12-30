@@ -29,16 +29,17 @@ Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 ### Reihenfolge für H2
 
 1. Eine **erste** Störung vor der Transportentscheidung bei `0x7110`
-   suchen. Dazu vom Start bis N14 die Zustände des Parsers und die
-   bereits anstehenden Bytes an den V2-Eintritt binden. Danach prüfen,
-   ob ein Byte bei gültigem Eingang vor der UDR-Lesung verloren gehen
-   kann. Die fünf ausstehenden Pakete des Referenzhosts begrenzen
-   den Software-Ring. Sie garantieren keine Bedienzeit des UART.
-2. Die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehistory.md) für die
+   suchen. Der [Wechsel von N14 auf N15](Task0032-auto.md#vom-ascii-vorlauf-zu-n15)
+   ist für reguläre Leserzustände geprüft. Als Nächstes den früheren
+   UART-Rückstand vom ersten G28 an über die Aufrufer hinweg verfolgen.
+   Für jede Lesung auch anstehende Bytes und die Zeit bis zur Entnahme
+   aus UDR0 mitführen. Die Rechnung für den Software-Ring allein reicht
+   dafür nicht.
+2. Die [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehistory.md) für die
    tatsächlich durchlaufenen Abschnitte belegen, besonders Timer5,
    die Timer0-Dienste und den regulären Bewegungszustand. Beim echten
    Repetier-Server das Sendefenster und die Pausen im Paket überprüfen.
-   Für abweichende Vorgeschichten bleibt die [direkte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activepair.md)
+   Für abweichende Vorgeschichten bleibt die [direkte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activepair.md)
    mit TCNT1 und Z-Zeitbasis relevant. Eine bereits überlaufene UART
    und ein erstmals auftretender Fehler sind getrennte Fälle.
 3. Empfangsfenster über die Grenzen von Temperaturverwaltung, Anzeige
@@ -51,11 +52,11 @@ Z-Ist gilt weiterhin die eigenständige Zeitrechnung.
 Die letzte gemeinsame CI für die Integration bleibt
 [`c48c392c`](Task0032-auto.md) mit Arduino #3000, Native #1436 und
 Simulation #1956. Seitdem haben sich auf dem Integrationszweig nur
-Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehistory.md)
-bindet 31 Berichte. Für die beiden direkten Sperren gilt der lokale
+Aufgabenprotokolle geändert. Die [gemeinsame Nachprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehistory.md)
+bindet 33 Berichte. Für die beiden direkten Sperren gilt der lokale
 Vergleich der vier Bilder bis zur ersten Empfangslücke. Die neue
 Prüfung der Vorgeschichte und Fortsetzung verwendet Arduino #2995.
-Im aktuellen Durchgang bestanden 1.083 Tests in `joint`. Aus dem
+Im aktuellen Durchgang bestanden 1.090 Tests in `joint`. Aus dem
 vorigen Durchgang gelten weiterhin 58 Tests in `solo_auto` und acht
 für die Advance-Rechnungen. Die Firmware blieb unverändert.
 

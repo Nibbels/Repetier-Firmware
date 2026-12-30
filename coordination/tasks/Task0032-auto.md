@@ -46,7 +46,7 @@ und die unabhängige Gegenrechnung bestanden.
 
 **Beide Kombinationen bei `0xe802` sind für den V2-Referenzauftrag
 bis zur ersten abgebauten Empfangslücke bedingt geklärt.** Die
-[gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehistory.md) verbindet 31 Berichte. Die
+[gemeinsame Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehistory.md) verbindet 33 Berichte. Die
 [lokalen Aussagen für die direkten Sperren](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activeimages.md) gelten auf
 Arduino #2995 und #3000 sowie Native #1431 und #1436. Die folgenden
 Untersuchungen zur Vorgeschichte und Fortsetzung bleiben an #2995 gebunden.
@@ -84,6 +84,27 @@ muss im selben Timer1 bereits vor den letzten beiden Öffnungen liegen,
 wenn UDRIE0 durchgehend aktiv ist und UDR binnen 640 Takten frei wird.
 Die [Variante mit vorherigem COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/8ecaa1ff08c9c161d727d969207d3a6d5a73aab5/research/task0032-ports/joint/wait_activegrid.md) hat eigene Fristen.
 
+#### Vom ASCII-Vorlauf zu N15
+
+Der [Referenzhost](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeascii_host.md) verlangt für N15 sieben
+Befehlsaufrufe und einen Mindestabstand. Er wartet nicht ausdrücklich
+auf das unnummerierte `ok` für N14 M110. Das erste Byte von N15 endet
+frühestens 250.641 Takte nach dem letzten ASCII-Byte. Bei regulärer
+Verarbeitung bis M114 passen selbst zwölf verbliebene ASCII-Bytes und
+fünf V2-Pakete mit **122 Bytes** in den Ring. In allen vier Fahrten
+endete das `ok` auf der Leitung vor der Freigabe von N15.
+
+Zwischen den beiden maßgeblichen Schleifenköpfen ruft jeder regulär
+zurückkehrende Weg die Eingabepumpe auf. Ist der Leser frei und der
+Empfang bisher fehlerfrei, kann er den vollständigen Rest von N14
+verarbeiten. Der [verknüpfte Parser](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeascii.md) bestand 1.536
+vorbereitete Ausschnitte der acht Zeilen sowie die Gegenproben mit
+voller Befehlsqueue. Unter den angegebenen Dienstbedingungen reichen
+für Teilzeilen sechs bzw. acht Millisekunden. Die [Bewegungsprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activesize.md)
+verwendet jetzt den vom AVR gelesenen Wert von `X9.4`. Der Unterschied
+von einer darstellbaren Stufe zur direkten Rundung ändert weder die
+1.432 Ausgangsschritte noch die Ergebnisse der 256 Bewegungsbefehle.
+
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
 **Bei noch offener Z-Korrektur und produktivem innerem X-Schritt
@@ -94,42 +115,42 @@ spielt es keine Rolle, wie früh der nächste Timer1 fällig wird.
 
 Das gilt für Arduino #2995, intakten Start mit nur einer Referenzfahrt,
 gesunden Zustand nach N14 M110 und den unveränderten V2-Auftrag des
-Referenzhosts. Erforderlich sind die [Dienstgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activequota.md)
+Referenzhosts. Erforderlich sind die [Dienstgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activequota.md)
 mit E-Intervall 36, gültige Timer5-Frist, reguläre Bewegung ohne Pause,
 Bremsanforderung, direkte Bewegung oder weiteren Fehler sowie die
-[Bedingungen für den jeweiligen Abschnitt](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehistory.md).
+[Bedingungen für den jeweiligen Abschnitt](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehistory.md).
 Die folgenden drei Auslöser decken die Entscheidung des Transportdienstes ab.
 
-1. **Empfang.** Der [Referenzhost Stream](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activecredit.md) erlaubt
+1. **Empfang.** Der [Referenzhost Stream](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activecredit.md) erlaubt
    fünf unbestätigte Pakete. Jede weitere Freigabe erfordert die
    Entnahme eines ganzen Pakets. 110 V2-Bytes passen selbst mit
    68 ASCII-Bytes in die 255 nutzbaren Plätze. Die unteren sieben
-   [Verlustbits](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activeloss.md) als erster Auslöser würden deshalb
+   [Verlustbits](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeloss.md) als erster Auslöser würden deshalb
    einen früheren UART-Fehler erfordern. Ein Überlauf vor der Lesung
    von UDR0 bleibt gesondert zu prüfen.
 2. **Blockierende Ausgabe.** In den vier Fahrten erreichte die
-   [Eigenzeit eines Timer1](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activebudget.md) 4.349 Takte. Das alte
+   [Eigenzeit eines Timer1](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activebudget.md) 4.349 Takte. Das alte
    Budget von 1.570 Takten je Aufruf plus einmalig 146 reicht als
-   allgemeine Annahme nicht. Die [Zählung offener Stellen](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activecharge.md)
+   allgemeine Annahme nicht. Die [Zählung offener Stellen](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activecharge.md)
    erfasst auch E- und Z-Wiederholungen. Bei sichtbarer Sendebereitschaft
    erzwingen 98 offene Stellen eine Entnahme. Das reicht für beide
    blockierenden Ausgaben und die beiden Fenster der Temperaturverwaltung.
-3. **Wiederholung und Sendefristen.** Die [259 Pakete](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activeparse.md)
+3. **Wiederholung und Sendefristen.** Die [259 Pakete](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeparse.md)
    lösen bei beliebiger Aufteilung auf Parserbesuche keine Wiederholung
    wegen Inhalt, Länge oder Reihenfolge aus. Bei 640 Takten je Byte im
-   Paket ergibt die [letzte Vollmeldung beim Senden von wait](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activering.md)
+   Paket ergibt die [letzte Vollmeldung beim Senden von wait](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activering.md)
    höchstens **198 ms** für ein Teilpaket gegenüber 201 ms.
-   Die [Rechnung mit positiven inneren Wurzeln](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activeend.md) liefert
-   mit den [Längen der X-Segmente](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activesize.md) höchstens 188 ms.
+   Die [Rechnung mit positiven inneren Wurzeln](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeend.md) liefert
+   mit den [Längen der X-Segmente](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activesize.md) höchstens 188 ms.
    Beide brauchen für diese Altersprüfung keine UDR-Frist von 1.279
-   Takten. Die [ausstehende Z-Korrektur](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activehome.md) schließt frühere
+   Takten. Die [ausstehende Z-Korrektur](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activehome.md) schließt frühere
    zusätzliche Timer5-Erneuerungen beim Rücknehmen der Korrektur aus.
    Der unveränderte Fortschrittszähler erreicht höchstens **804 ms**.
-   Bis zur abgewiesenen [vorgemerkten Antwort](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activeack.md) kann der
+   Bis zur abgewiesenen [vorgemerkten Antwort](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activeack.md) kann der
    Vordergrund hier nichts zusätzlich veröffentlichen. Das ACK wird
    höchstens **1.803 ms** alt. Beide Fristen betragen 2.000 ms.
 
-Die [vier instrumentierten Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/1d3d95ac87ae95fd8e7aa0fc5e2a7cf11ae84e36/research/task0032-ports/joint/wait_activesample.md) bestätigen an
+Die [vier instrumentierten Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activesample.md) bestätigen an
 allen 25.720 langen inneren X-Schritten gleiche Z-Werte, davon
 19.756-mal ungleich null. In 326 Fällen war der Vergleich vor
 Takt 1.247 fällig, davon 24 mit aktivem TX-Interrupt. Damit ist der
