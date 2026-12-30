@@ -69,7 +69,10 @@ höchstens ein Achtel ab. Für 1.402 greift sie gar nicht.
 Der Prüfer führt jedes Paket vom Leser bis nach der Veröffentlichung
 in der vorbereiteten Umgebung aus [wait_preheat](wait_preheat.md) aus.
 Zwischen Aufrufen übernimmt er Queue, Zielkoordinaten, Planerzustände
-und Nachschubfilter. Bei voller Queue entfernt er den ältesten Platz
+und Nachschubfilter. Beim ersten Aufruf übernimmt er den [AVR-Wert von X9.4](wait_activeascii.md)
+mit den Bits `0x41166667`. Der Vergleichslauf mit `0x41166666`
+liefert dieselben Schritte, Wiederholungen und dieselbe kleinste
+Höchstrate. Bei voller Queue entfernt er den ältesten Platz
 synthetisch. 252 neue Plätze und vier Wiederholungen bei N57, N141,
 N223 und N265 ergeben alle 256 erwarteten Längen. Die kleinste
 beobachtete Höchstrate von 1.383 gilt nur für diese vorbereitete Folge.

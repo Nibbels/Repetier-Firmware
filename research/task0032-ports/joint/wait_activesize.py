@@ -8,7 +8,7 @@ import sys
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import wait_preheat as pre, wait_activeack as ack
+from joint import wait_preheat as pre, wait_activeack as ack, wait_activeascii as ascii_input
 
 job = pre.job.job
 f32 = job.sense.f32
@@ -134,7 +134,7 @@ class Producer(pre.Probe):
             self.put(a,k+14,4)
         if prev is None:
             self.put(0x6c0,1432,4)
-            self.symput('Printer::moveTarget',int.from_bytes(struct.pack('<f',9.4),'little'),4)
+            self.symput('Printer::moveTarget',ascii_input.X_BITS,4)
             self.symput('Printer::moveTarget',0,4,12)
             self.symput('Printer::extrusionPlanner',0,4)
         else:
@@ -185,6 +185,8 @@ def run(root,archive,sketch=None):
         raise ValueError('Enable assertions')
     sources(job.sense.sources(sketch or root))
     xs = job.moves()
+    raw, = struct.unpack('<f',ascii_input.fields(4)[10])
+    assert int(job.scaled(raw)+.5)==xs[0]==1432
     sizes = lengths(xs)
     delta = max(f32(f32(i/80)-f32((i-1)/80)) for i in range(1,257))
     assert len(xs)==257 and f32(f32(delta*4)*280)<14.5
