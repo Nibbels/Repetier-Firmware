@@ -16,16 +16,16 @@ oder eine engere Rechnung den Empfang belegen.
 
 ## Was gemeinsam geprüft wird
 
-Der [Prüfer](wait_activeproof.py) vergleicht 17 vollständige Ergebniszeilen
+Der [Prüfer](wait_activeproof.py) vergleicht 18 vollständige Ergebniszeilen
 einschließlich Kennung, soweit vorhanden, und LF mit den hinterlegten
 SHA-256-Werten. Er prüft Archiv, Bildreihenfolge, Phasen, Bytezahl,
-Sendefenster, Rückweg und Geltungsbereich zusätzlich auf Übereinstimmung.
+Sendefenster, Zeitprobe, Rückweg und Geltungsbereich zusätzlich auf Übereinstimmung.
 
 | Teilfrage | Prüfungen |
 |---|---|
 | Welcher TX und welcher Rückweg? | [Erster TX](wait_activefirst.md), [COMPB](wait_activegrid.md), [ausgeglichenes Z](wait_activesettled.md) einschließlich [Timer1-Rückweg](wait_activereturn.md) |
 | Welche Sperre kann wie lange wirken? | [Einstellungen](wait_activesettings.md), [Aufrufer](wait_activedirect.md), [Heizuhr](wait_activelease.md), [gemeinsame Fristen](wait_activepair.md), [Übertragung auf vier Bilder](wait_activeimages.md) |
-| Welche vorausgehende Störung ist nötig? | [Verlustbits](wait_activeloss.md), [blockierende Ausgabe](wait_activeblock.md), [Wiederholung](wait_activereplay.md), [Teilpakete](wait_activepartial.md) |
+| Welche vorausgehende Störung ist nötig? | [Verlustbits](wait_activeloss.md), [blockierende Ausgabe](wait_activeblock.md), [Wiederholung](wait_activereplay.md), [Teilpakete](wait_activepartial.md), [Zeitprobe mit wait](wait_activestamp.md) |
 | Welche Senderfristen gelten? | [Abfragen](wait_activepoll.md), [Senderentnahmen](wait_activegap_tx.md), [Zeitgrenzen](wait_activeclock.md) |
 | Wie weit reicht die Fortsetzung? | [Wiederholte Empfangsfenster](wait_activeafter.md), [Rückkehr zu den Aufrufern](wait_activebridge.md) |
 
@@ -56,6 +56,6 @@ python3 -B joint/wait_activeproof.py "$SOURCE" "$TRACES" \
 ```
 
 SHA-256 der sortierten JSON-Zeile mit LF
-`2ab838eee72a9f38501497cffb080d14c0e067b401d28a94f69acbd73a0ebdbd`.
+`524cedde5bc2e5c4330c974169d44e119a8df06e195241803c3123a97183da11`.
 Die [Gegenproben](wait_activeproof_test.py) prüfen auch unvollständige
 Ausgaben, vertauschte Kennungen und unzulässige Freigabeaussagen.

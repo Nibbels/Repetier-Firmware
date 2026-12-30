@@ -25,6 +25,7 @@ PINS = {
     'poll':'f9798d9cad737dff228ceffe2161773c3f62a1d135be1d2d5a736fb6f0150a92',
     'gap_tx':'faed4fa9d9e1f04a14a10f2c99b352ba24f31293423a807642be8d175a9bfae8',
     'partial':'a18a7665398cd316ba05d005efad6f2ab98e390ada522f9dba2e480a84c312b5',
+    'stamp':'d3c331f64de8a7f5479c7a1581ea977023e8c3c2bdb8a3567ddc35633d7caf21',
     'clock':'7426749106bb4fadfce56e427e2c8d963a7387bf83fe4fe671832971f17de69e',
     'after':'34390dadd058fe82e0f98bd6ff78672404001f9b24b480c29fed0a2c06ee64f1',
     'grid':'e528bb3bebb78a2858228e8564db9e95ed356084825eda2f611dbc9ed06deb49',
@@ -75,7 +76,10 @@ def summarize(rows):
     assert data['poll']['noExtraIntervals']==2 and data['clock']['progress'][0]['ageMs']==804
     assert data['loss']['window']==5 and data['replay']['reference']['visits'][-1]==data['loss']['wire']
     assert data['after']['local']['extra']==data['bridge']['bridge']['extra']==114
-    return dict(reports=len(rows),digests=sha256(json.dumps(PINS,sort_keys=True).encode()).hexdigest(),
+    assert data['partial']['profile']==data['stamp']['reader']
+    wait = data['stamp']['rows']['wide'][-1]
+    assert wait['toHead']<=data['partial']['sizes']['22']['firstEnd'] and wait['ms']==52
+    return dict(partialMs=wait['ms'],reports=len(rows),digests=sha256(json.dumps(PINS,sort_keys=True).encode()).hexdigest(),
                 archive=joined['archive'],localImages=data['first']['images'],
                 settledReads={k:v['read'] for k,v in data['settled']['settled'].items()},
                 v2Direct={k:dict(timer=v['timer'],read=v['firstRead']) for k,v in joined['rows'].items()},
