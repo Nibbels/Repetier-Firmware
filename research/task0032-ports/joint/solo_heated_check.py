@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from joint import solo_bed_check as bed,solo_host_frames as frames
-from joint import solo_layers as layers,solo_credit as credit
+from joint import solo_layers as layers,solo_host_check as host
 
 PREFIX=['G28\n','M104 S210\nM140 S60\nG1 Z0.2 F300\nG1 X9.4 F5880\nM400\nM114\nN14 M110*22\n']
 # Independently encoded V1 N232 M140 S0. Only this extra shutdown
@@ -13,7 +13,7 @@ PREFIX=['G28\n','M104 S210\nM140 S60\nG1 Z0.2 F300\nG1 X9.4 F5880\nM400\nM114\nN
 SHUTDOWN=bytes.fromhex('8304e8008c00000000fcdc')
 
 
-def wire(d,start):
+def wire(d,start,*,delay=0,damaged=False):
     assert [s for _,s in d['sender']]==PREFIX
     assert [t for t,_ in d['sender']]==[s['at']+10000 for s in d['states'][:4:2]]
     data=[[t+640*i,v] for t,s in d['sender'] for i,v in enumerate(s.encode())]
@@ -21,22 +21,15 @@ def wire(d,start):
     limit,expected=frames.make('buffer')
     assert [n for n,p in enumerate(expected,15) if len(p)==7 and p[4]==105]==[58,109,160,211]
     expected.append(SHUTDOWN)
-    stats=credit.window(d['packets'],d['acks'])
+    job,stats=host.expand(start,limit,expected,d['packets'],d['acks'],d.get('retry'),
+                          91 if damaged else None,delay)
     assert stats==dict(maxBytes=95,maxFrames=5,frames=218,bytes=3980)
-    at=start+10000
-    for i,((n,begin,end),frame) in enumerate(zip(d['packets'],expected,strict=True)):
-        if i>=limit:
-            at=max(at,d['acks'][i-limit][1]+640)
-        assert n==i+15 and begin==at
-        for v in frame:
-            at+=640
-            data.append([at,v])
-        assert end==at
-    age=bed.audit_wire(d,data)
+    age=bed.audit_wire(d,data+job)
     reads=d['reads'][prefix:]
-    assert len(reads)==3980
-    peak=[u for u,t,_ in reads if t-u==age]
-    assert peak==[d['packets'][105-15][1]+640]  # N105 is a move, not M105
+    assert len(reads)==3980+159*damaged
+    if not delay and not damaged:
+        peak=[u for u,t,_ in reads if t-u==age]
+        assert peak==[d['packets'][105-15][1]+640]  # N105 is a move, not M105
     return reads,dict(**stats,wholeMaxRx=age,jobMaxRx=max(t-end for end,t,_ in reads))
 
 
@@ -85,7 +78,7 @@ def heating(d,reads,start):
                 jobEmptyWithTx=sum(tx>0 and depth==0 for _,tx,_,depth,_ in during))
 
 
-def check(d):
+def common(d):
     assert d['mode']=='heated-buffer' and d['bank']==bed.BANK
     assert d['adc13']==107 and not d['adcLost']
     bed.clocks(d)
@@ -96,6 +89,11 @@ def check(d):
     assert not last['e'] and last['tx']==len(d['tx']) and last['at']>=d['acks'][-1][1]
     assert [r[:2] for r in d['checkpoints']]==list(map(list,enumerate(d['commands'],1)))
     assert all(t<call for (_,_,t),call in zip(d['packets'],d['commands'][7:],strict=True))
+    return first
+
+
+def check(d):
+    first=common(d)
     start=first['at']
     reads,stats=wire(d,start)
     result=dict(**stats,**reports(d,first),**motion(d,start),**heating(d,reads,start))

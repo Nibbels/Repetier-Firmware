@@ -14,11 +14,20 @@ def arrivals(mode,packets,acks,retry):
     limit,expected=frames.make(mode)
     if (mode=='resend')!=bool(retry):
         raise ValueError('Missing or spurious retry')
+    return expand(START,limit,expected,packets,acks,retry,48 if retry else None)
+
+
+def expand(start,limit,expected,packets,acks,retry,bad,delay=0):
+    """Model the wire from the numbered ACKs. Only N58 can have an extra hold."""
+    if bool(retry)!=(bad is not None) or (retry and (limit!=5 or bad not in (48,91))):
+        raise ValueError('Wrong retry profile')
+    if delay<0:
+        raise ValueError('Negative hold')
     stats=credit.window(packets,acks)
     if stats['maxFrames']!=limit or stats['maxBytes']!=19*limit:
         raise ValueError('Different send window')
     wire=[]
-    at=START+10000
+    at=start+10000
     def add(data):
         nonlocal at
         for b in data:
@@ -27,20 +36,23 @@ def arrivals(mode,packets,acks,retry):
     for i,((n,begin,end),frame) in enumerate(zip(packets,expected,strict=True)):
         if i>=limit:
             at=max(at,acks[i-limit][1]+640)
+        if n==58:
+            at+=delay
         if begin!=at:
             raise ValueError('Frame started at wrong credit',n)
-        if n==48 and mode=='resend':
+        if n==bad:
             frame=frame[:-1]+bytes([frame[-1]^1])
         add(frame)
         if end!=at:
             raise ValueError('Frame length',n)
-        if n==52 and mode=='resend':
+        if bad is not None and n==bad+4:
+            first=bad-15
             ack,send,done=retry
-            if not acks[32][1]<ack<acks[33][1] or send!=max(at,ack+17*16000):
+            if not acks[first-1][1]<ack<acks[first][1] or send!=max(at,ack+17*16000):
                 raise ValueError('Unexpected recovery time')
             at=send
             add(bytes(64))
-            for j in range(33,38):
+            for j in range(first,first+5):
                 add(expected[j])
                 if at>=acks[j][1]:
                     raise ValueError('ACK before restored line',15+j)
