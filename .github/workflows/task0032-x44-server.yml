@@ -1,0 +1,74 @@
+name: Task0032 X44 isolated Repetier-Server contour
+on:
+  push:
+    branches: [task/Task0032-rf2000-single]
+    paths:
+      - '.github/workflows/task0032-x44-server.yml'
+      - 'research/task0032-ports/joint/solo_host_pty.py'
+permissions:
+  contents: read
+jobs:
+  host:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            research/task0032-ports/joint
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: 6f314737099d686e5d90033d2a92c1067188949a
+          path: reference
+          sparse-checkout: |
+            tests/task0032_server_probe.py
+          sparse-checkout-cone-mode: false
+      - name: Stage only the fixture and verified frame reader
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/probe"
+          cp research/task0032-ports/joint/solo_{host_pty,host_job,host_identity,contour_job}.py "$RUNNER_TEMP/probe/"
+          cp reference/tests/task0032_server_probe.py "$RUNNER_TEMP/probe/peer.py"
+          cd "$RUNNER_TEMP"
+          echo 'f856f42f784a1c84d3b5246cc2df8b57c6a6a982dffdff9dd65b682d9e8ba1c2  probe/peer.py' | sha256sum -c
+      - name: Fetch and verify the vendor's free Debian package without installing it
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --retry 2 -fsSL --proto '=https' --max-time 60 https://download3.repetier.com/files/server/debian-amd64/Repetier-Server-1.4.18-Linux.deb -o server.deb
+          echo '3fd242c33ca5a79b2b0f13f531f549806d0b976ff3cc9d4d9b39ea8d714cfb88  server.deb' | sha256sum -c
+          dpkg-deb -f server.deb Package Version Architecture
+          dpkg-deb -x server.deb unpacked
+      - name: Build a local Python root filesystem without a registry pull
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mkdir -p root/{tmp,etc,var/lib,usr/local}
+          py=$(readlink -f /usr/bin/python3)
+          lib=$("/usr/bin/python3" -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
+          cp -a --parents "$py" "$lib" root/
+          ln -s "$py" root/usr/bin/python3
+          ldd "$py" "$lib"/lib-dynload/*.so | awk '/=> \//{print $3} $1 ~ /^\// && $1 !~ /:$/ {print $1}' | sort -u > libraries
+          xargs -a libraries cp -L --parents -t root/
+          printf 'probe:x:1000:1000::/tmp:/bin/false\n' > root/etc/passwd
+          printf 'probe:x:1000:\n' > root/etc/group
+          tar -C root -cf - . | docker import - task0032-probe:local
+      - name: Observe the 16-layer contour on a disposable PTY with no network
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python3 -I -B probe/solo_host_pty.py prepare "$RUNNER_TEMP"
+          result=0
+          for mode in ping auto six resend; do
+            docker run --rm --network none --read-only --user 1000:1000 \
+              --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 \
+              --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 \
+              --tmpfs /var/lib/Repetier-Server:rw,noexec,nosuid,size=128m,uid=1000,gid=1000 \
+              --env HOME=/tmp --env LC_ALL=C --workdir /tmp \
+              --mount "type=bind,src=$RUNNER_TEMP/events,dst=/usr/local/Repetier-Server,readonly" \
+              --mount "type=bind,src=$RUNNER_TEMP/probe,dst=/probe,readonly" \
+              task0032-probe:local /usr/bin/python3 -I -B -u /probe/solo_host_pty.py "$mode" || result=1
+          done
+          exit "$result"
