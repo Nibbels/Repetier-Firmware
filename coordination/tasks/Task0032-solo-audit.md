@@ -7,6 +7,15 @@ wiederholt. Die exakten ZIPs sind für einen erneuten Lauf erforderlich. Der [Ve
 enthält fünf Markdown-Dateien in `coordination/tasks`. Der geprüfte
 Integrationsstand bleibt `c48c392c0f0d8cd2fa074e57079126c48d5ed70c`.
 
+Beide [Originalarchive des Abnahmekandidaten](Task0032-auto.md#eingaben-für-die-gemeinsame-abnahme-von-0032-und-0039)
+sind mit bestätigter Rücklesung gesichert. Die
+[Scanprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/dc02912cb1d398c47fb962415e4425497cfa8294/research/task0032-ports/solo_pair_audit_scan.md)
+auf beiden X44-Programmen ergibt dieselben Werte und Zeiten für
+65.540 Uhreingaben, 1.481 Einstellungen und 6.400 Positionsentscheidungen
+je Bild. Sie erkennt je 16 veränderte Operanden. Diese Prüfung betrifft
+die Auswahl der Messpunkte im Programm. Der mechanische Scan am Gerät
+bleibt zurückgestellt.
+
 ## H3 · Nachprüfung auf den geladenen Bildern
 
 Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/9b149d9c0b068ab3cba72b0aeb09f40888c6b964/research/task0032-ports/solo_auto_stack.py)
@@ -128,6 +137,17 @@ sind zwischen #2997 und #3000 bytegleich. Hier wurden die archivierten
 CI-Ausgaben verglichen. Alle 58 lokalen Tests der Automatisierung bestanden.
 Die Stackprüfung und ihre Eingabekontrollen bleiben bei einer Ablösung
 der Werkzeuge zusammen mit diesen Regressionen erforderlich.
+
+Der [direkte Abgleich auf diesem Paar](https://github.com/Nibbels/Repetier-Firmware/blob/32f169ba4a97957e7142a6ca7784c7771b1dedc4/research/task0032-ports/solo_pair_consumers_3000.md)
+bestätigt für alle 255 Python-Einstiege jeweils einen Aufruf und
+eine Protokolldatei. Alle fünf Einstiege von 0039 bleiben erhalten.
+Für die beiden ohne Textausgabe wurden 34 Prüfungen lokal wiederholt.
+In beiden X44-Linkläufen liefern vier Bibliotheken identische 75
+Mitglieder mit 4.123 Flashbytes und zwei statischen SRAM-Bytes.
+Vier Gegenproben scheitern wie erwartet. Die Herkunft der sieben
+abweichenden externen Header, des Startobjekts und der Bibliotheken
+ist [vor einer Verteilung](Task0039-distribution.md#vor-einer-verteilung)
+zu klären.
 
 **Offen** bleiben insbesondere die gemeinsame Zeitrechnung, der Abgleich
 an geänderten endgültigen Bildern und die gemeinsame Abnahme mit
