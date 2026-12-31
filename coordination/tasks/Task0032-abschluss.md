@@ -97,12 +97,33 @@ und USB-Laufzeiten dort tatsächlich gelten.
   oder ausgeschöpften Versuchen bleibt der [Transportstopp](../../docs/communication.md)
   erforderlich.
 
+### Gepufferte Kontur mit Hotend und Bett
+
+Der [gemeinsame Modelllauf](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/solo_heated.md)
+auf #2995 verwendet dieselben 209 G1 und vier M105 wie die
+gepufferte V1-Folge. Der Vorlauf fordert auch Bettheizung an.
+Zum Schluss werden beide Ziele zurückgenommen. Die Temperaturen
+sind feste Modelleingänge. Alle 3.980 Auftragsbytes kamen bei
+gemeinsamer Freigabe an, davon 3.918 bei beiden Ausgängen HIGH.
+Das größte Lesealter lag bei 719 Takten. Alle vier M105 erhielten
+Temperaturdaten. 16,83 mm/s im Mittel, alle 64 Ecken korrekt,
+keine Zwischenentleerung und keine offene Extrusion nach M400.
+
+**Was der Versuch für den kritischen Empfangsfall zeigt.** Beim
+Reglereintritt war einmal ein Byte im Software-Sendering, sonst
+keines. Bei allen 124 positiven Heizaufrufen war er leer. Viermal
+war dort der E-Interrupt freigegeben, jedes Mal bei voller
+Bewegungsqueue. Von 754 Sendeinterrupts in Timer1 traf keiner
+die vorbereitete Stelle. Damit fehlt in diesem Lauf schon die
+Voraussetzung für den [vorbereiteten Verlust](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_powered.md).
+Die Werte begrenzen andere Zeitlagen nicht.
+
 ### Abgleich mit dem früheren Serverprofil
 
 Der damalige Server lieferte G1 mit X, E und F als Binary V1.
 Im Versuchsprofil mit sechs offenen Befehlen passen 6 × 19 = 114
-Byte ins 127-Byte-Fenster. Die ursprüngliche Konturprüfung verwendet Binary V2 mit
-5 × 22 = 110 Byte je vollem Fenster aus Druckzügen. Die [lokale
+Byte ins 127-Byte-Fenster. Die ursprüngliche Konturprüfung verwendet
+Binary V2 mit 5 × 22 = 110 Byte je vollem Fenster aus Druckzügen. Die [lokale
 Erweiterung der Empfängerprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/b4c784df738ea967fb73cc3cd65e94ab0a2ade12/research/task0032-ports/joint/solo_server_window.md)
 bestätigt für sechs offene V1-Befehle den Rückstau bei voller Queue.
 Nach beschädigter N3 passten 64 Nullbytes und die sechs Originale
@@ -111,8 +132,8 @@ je einmal übergeben. Die Zeitwerte der V2-Fahrten gelten separat.
 
 Die [früheren acht AVR-Läufe unter Heizlast](Task0032-point5.md#fünf-offene-befehle-unter-heizlast)
 decken fünf offene V1-Befehle, Verlust, falsche Prüfsumme, falsche
-Wiederholungsnummern und verzögerte Antwort im Modell ab. Das neue Testprofil bestätigt das
-Format der G1. Nur abweichende oder bisher ungedeckte Fälle
+Wiederholungsnummern und verzögerte Antwort im Modell ab. Das neue
+Testprofil bestätigt das Format der G1. Nur abweichende oder bisher ungedeckte Fälle
 brauchen weitere Prüfung.
 
 Für die kürzesten Druckzüge der neuen Kontur mit 0,41 mm ergäben
@@ -264,12 +285,14 @@ bleibt offen.
 
 ### Nächste Entscheidungen
 
-1. **Empfang unter Heizlast.** Der [kurze Versuch mit Hotend und Bett](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/solo_bed.md)
-   belegt beide Ausgänge gleichzeitig, auch bei 15 UART-Lesungen
-   während der Extrusion. Bei allen 22 positiven Heizaufrufen war
-   der Software-Sendering leer. Den vorbereiteten Empfangsfehler
-   über gemeinsame Bedingungen für Ausgabe, Bewegung und Regler
-   im regulären Betrieb bewerten. Die [harten Zeitgrenzen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
+1. **Empfang unter Heizlast.** Im [kurzen Versuch](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/solo_bed.md)
+   gibt es zehn Heizaufrufe ohne Bewegung. Im [gepufferten Auftrag](#gepufferte-kontur-mit-hotend-und-bett)
+   bleibt der Bewegungszähler positiv. In beiden fehlt der kritische
+   Sendeinterrupt. Unter den [bestehenden Zeitbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_column.md)
+   können bis zu sieben ältere Sendebytes ohne Nachfüllen vor der
+   Heizfreigabe abgearbeitet werden. Für den nächsten Schritt
+   längere Antworten und spätere Ausgabe beim Auslaufen zusammen
+   mit E und Z bewerten. Die [harten Zeitgrenzen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
    auch über den Wiederanlauf prüfen.
 2. **Programmstand.** Die Ergebnisse für das endgültige Solo-Programm
    und die [offenen Nachweise zu Start, Ressourcen und Übergabe](Task0032-solo-audit.md)
@@ -322,10 +345,9 @@ bindet 14 Berichte. Im [Vergleich der Z-Eingänge](https://github.com/Nibbels/Re
 stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
 Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
-Die statischen Grenzen bleiben bildgebunden. Auf dem
-[Prüferstand 7a2203be](https://github.com/Nibbels/Repetier-Firmware/commit/7a2203be2344440b9e9826bc7437c4f49999cc0f)
-bestanden 2.093 lokale Tests in `joint`, 27 in `advance` und
-58 in `solo_auto`. Die Wiederholung der Auswertung über alle sieben
+Die statischen Grenzen bleiben bildgebunden. Mit den [Prüfungen zur V1-Folge](https://github.com/Nibbels/Repetier-Firmware/commit/de42bd6eb2abc4232cf2fac324de171d53304227)
+bestanden 2.102 lokale Tests in `joint`, 27 in `advance` und 58 in
+`solo_auto`. Die beiden Heizläufe wurden getrennt ausgewertet. Die Wiederholung der Auswertung über alle sieben
 Aufzeichnungen lieferte denselben Bericht. Den Vergleich der
 Integrationsdateien mit `c48c392c` am 31.12. erneut geprüft. Die
 Firmware und die gemeinsamen Prüfquellen sind unverändert.
