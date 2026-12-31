@@ -57,3 +57,19 @@ Netzverbindung im Servercontainer. Position, Temperatur und ACK-Zeiten
 werden vorgegeben. Die Messung belegt Hostverhalten bei diesem
 Verbindungsskript. Auswirkungen des Spoolers, reale USB-Laufzeiten
 und Einstellungen der konkreten Installation sind damit offen.
+
+## Wiederholung mit frühen Antworten aus dem AVR-Modell
+
+[Serverlauf 3](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52995167975/job/164087385229)
+übernahm zusätzlich das anfängliche Ausbleiben der Temperaturzeile
+und die Rückmeldungen zu M220 und M221 aus dem
+[Verbindungsversuch](solo_host_start.md). Der erste Befehl bildet
+im Serverversuch den Zeitnullpunkt für die Temperaturunterdrückung.
+Alle vier Profile erreichten M400, M114 und M104 S0. Das Format aller
+209 Bewegungen, die Größe der Fenster an N48 und die unveränderte
+Wiederholung der fünf offenen Zeilen blieben gleich. Bis zur ersten
+vollständigen Wiederholung vergingen hier 17,262 ms. Die vier M105
+lagen zum Teil an anderen Stellen. In beiden gepufferten Läufen ohne
+Fehler beantwortete die Gegenstelle nur zwei davon mit Temperaturdaten.
+Alle bekamen ihre nummerierte Quittung. Die folgenden AVR-Versuche
+verwenden die festgehaltenen Befehlsfolgen aus Lauf 2.
