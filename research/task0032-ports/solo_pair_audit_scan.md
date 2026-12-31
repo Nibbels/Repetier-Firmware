@@ -1,5 +1,32 @@
 # Solo X44 · Welche Messpunkte wählt der Z-Offset-Scan?
 
+## Vergleich auf Arduino #3000 und Native #1436
+
+Am 31.12.2026 bestätigten die beiden X44-Programme aus
+[`c48c392c`](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/ScanSettings.cpp)
+die unten aufgeführten Ergebnisse. Die [Wiederholung](solo_pair_audit_scan_3000.py)
+bindet den ursprünglichen Prüfer über SHA-256 und verwendet die
+[Archiv-, ELF- und HEX-Prüfsummen des Watchdog-Vergleichs](solo_pair_audit_watchdog_3000.py).
+Sie führt die AVR-Befehle beider Programme aus. Alle 65.540 Uhreingaben,
+1.481 Einstellungen und 6.400 Positionsentscheidungen je Bild stimmen
+in Ergebnis und Taktzahl zwischen den beiden Bauwegen überein. Je
+Bild wurden alle 16 geänderten Operanden erkannt. Vertauschte Archive,
+zweimal #3000 oder #2995 anstelle von #3000 wurden vor dem ersten
+Messlauf abgewiesen.
+
+Mit PyPy 3.11.13 und aktiven Assertions ab `research/task0032-ports`
+die [Originalarchive](https://github.com/Nibbels/Repetier-Firmware/blob/e69dfc13c2354570f3b2fe022f62970307a5a7b0/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
+in der Reihenfolge Arduino, Native übergeben.
+
+```sh
+python3 -B solo_pair_audit_scan_3000.py "$out/3000.zip" "$out/1436.zip"
+```
+
+Die unten genannten Grenzen gelten auch für diesen Vergleich. Die
+Prüfung endet vor dem Speichern der Einstellungen und der Achsfahrt.
+
+## Früherer Vergleich auf Arduino #2997 und Native #1433
+
 **Arduino #2997 und Native #1433 wählen auf allen 16 geprüften Geometrien dieselben Messpunkte oder denselben Abbruch.** In 2.304 Wiederholungen pro Bild bleibt der gewählte Stützpunkt trotz geändertem Uhrwert erhalten. Der [AVR-Prüfer](solo_pair_audit_scan.py) ergänzt den Hosttest `task0039-scan-random` um die tatsächlich gelinkten Aufrufer in beiden X44-Programmen von `22defc36`.
 
 | Prüfung je Bild | Ergebnis |
