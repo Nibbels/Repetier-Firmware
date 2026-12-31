@@ -25,7 +25,10 @@ im Modell. Die Druckbarkeit eines realen Bauteils ist damit offen.
   der Sender vor dem 105. Paket N119 zusätzlich 500 ms ab dem
   späteren Zeitpunkt von Leitungsende und Kreditfreigabe. Der zusätzliche Lauf
   `mesh-drain` wartet stattdessen 1.000 ms vor N39 auf der zweiten
-  Schicht, während die BedMesh-Korrektur noch wirksam ist. Erst
+  Schicht, während die BedMesh-Korrektur noch wirksam ist.
+  Bei `mesh-z` liegt die Sekunde vor N30, dem ersten XY-Zug nach
+  dem Anheben auf Z0,32. So lässt sich prüfen, ob eine offene
+  Z-Korrektur bei leerer Queue noch ausgegeben wird. Erst
   am Ende folgen M400, M114 und die Rücknahme des Heizziels.
 
 [Die Tests](solo_contour_job_test.py) prüfen alle Ecken und Höhen,

@@ -2,11 +2,11 @@
 
 [Das Profil](solo_contour_job.md) läuft ab Reset mit den gleichen
 [Startdaten und Prüfsummen](wait_rxwindow.py) wie die bisherigen
-V2-Fahrten. Die fünf Varianten lassen sich einzeln im Verzeichnis
+V2-Fahrten. Die sechs Varianten lassen sich einzeln im Verzeichnis
 `research/task0032-ports` mit aktiven Assertions wiederholen.
 
 ```sh
-for mode in steady pause mesh mesh-pause mesh-drain
+for mode in steady pause mesh mesh-pause mesh-drain mesh-z
 do
   python3 -B -m joint.solo_contour "$mode" "$out/$mode" \
     "$src2992" "$zip2992" "$boot" "$objdump" "$prepared2995" "$zip2995"
@@ -15,9 +15,12 @@ done
 
 Das Zielverzeichnis muss existieren und die Dateien müssen neu sein.
 `steady` und `pause` beginnen auf der ebenen Stelle, `mesh` sowie
-`mesh-pause` und `mesh-drain` weiter rechts auf demselben synthetischen BedMesh.
+`mesh-pause`, `mesh-drain` und `mesh-z` weiter rechts auf demselben
+synthetischen BedMesh.
 `pause` und `mesh-pause` verschieben den Beginn von N119 um
-8.000.000 Takte. `mesh-drain` verschiebt N39 um 16.000.000 Takte. Das ist eine Lücke auf der Leitung. Die Bewegung kann
+8.000.000 Takte. Die frühen Pausen verschieben N39 (`mesh-drain`)
+oder N30 (`mesh-z`) um 16.000.000 Takte. Das ist eine Lücke auf
+der Leitung. Die Bewegung kann
 währenddessen noch gepufferte Aufträge ausführen.
 
 [Die Aufzeichnung](solo_contour.py) übernimmt den virtuellen Sender
