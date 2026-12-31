@@ -140,12 +140,12 @@ beim Einplanen von N238 und N239.
 
 ### Kontur über 16 Schichten
 
-Der [Vergleich von sechs X44-Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/e47821156a31a497cf326a46157075408f148fa1/research/task0032-ports/joint/solo_layers.md)
-auf #2995 erfüllt das Teilziel für diese Kontur. An 384 Ecken passen
+Der [Vergleich von sieben X44-Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/7a2203be2344440b9e9826bc7437c4f49999cc0f/research/task0032-ports/joint/solo_layers.md)
+auf #2995 erfüllt das Teilziel für diese Kontur. An 448 Ecken passen
 X, Y, nominelle Z-Höhe, angewandte BedMesh-Korrektur und E-Buchung.
 Je Fahrt bleiben nach M400 840 E-Grundschritte und auf der geneigten
-Stelle zwei durch ECMP erklärte Zusatzschritte. In den sechs Fahrten
-wurden 27.348 V2-Bytes und 1.270 Quittungen korrekt zugeordnet.
+Stelle zwei durch ECMP erklärte Zusatzschritte. In den sieben Fahrten
+wurden 31.912 V2-Bytes und 1.482 Quittungen korrekt zugeordnet.
 
 * Die 89,28 mm XY-Weg mit 64 kurzen Seiten und 15 Schichtwechseln
   ergeben ohne Sendepause im Mittel 16,83 mm/s. Die Z-Fahrten
@@ -161,6 +161,16 @@ wurden 27.348 V2-Bytes und 1.270 Quittungen korrekt zugeordnet.
   Die drei offenen Z-Schritte folgten binnen 9,452 ms bei ruhendem
   X, Y und E. Bis zum Sendestart blieben danach 140,432 ms.
   Das ist ein belegter Wiederanlauf ab Reset für diesen Auftrag.
+* Bei 852 ms vor N30 wird die Queue am selben Punkt leer. Während
+  der offenen Korrektur werden 154 weitere Bytes gelesen. Beim
+  ersten X-Schritt fehlt noch ein Z-Schritt (0,781 µm). Er folgt
+  158,69 µs später, vor dem zweiten X-Schritt und der ersten neuen
+  E-Flanke. [ZMotion](../../Repetier/ZMotion.cpp) und
+  [StepExecutor](../../Repetier/StepExecutor.cpp) erlauben die
+  parallele Nachführung. Die anfängliche Annahme der Prüfung,
+  vor jeder XY-Fortsetzung müsse Z vollständig ausgeglichen sein,
+  war zu streng. Der Prüfer erfasst die Überlappung getrennt von
+  der Bilanz an der nächsten Ecke.
 
 ### Prüftiefe
 
@@ -281,9 +291,10 @@ andere Eingabe eine neue Fehlerklasse zeigt oder sich das Programm
    das Sendefenster des realen Repetier-Servers bleiben offen.
 3. Empfang über Temperaturverwaltung, Anzeige und Rückkehr in frühere
    Aufrufer hinweg prüfen. Für die leere Queue mit offener
-   Z-Korrektur ist der [feste Wiederanlauf](#kontur-über-16-schichten)
-   belegt. Den Empfang während der Korrektur, andere Zeitlagen und
-   Heizprofile weiterhin getrennt beurteilen. Den Status erst anhand des gesamten
+   Z-Korrektur sind [zwei Wiederanläufe](#kontur-über-16-schichten)
+   mit und ohne Empfang während der Korrektur belegt. Andere
+   Zeitlagen und Heizprofile weiterhin getrennt beurteilen. Den
+   Status erst anhand des gesamten
    [Abnahmekriteriums](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
    ändern.
 
@@ -296,9 +307,12 @@ stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
 Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
 Die statischen Grenzen bleiben bildgebunden. Auf dem
-[Prüferstand 10a51268](https://github.com/Nibbels/Repetier-Firmware/commit/10a5126835c2d792382c24f4e9667039332c440e)
-bestanden 2.057 lokale Tests in `joint`, 27 in `advance` und
-58 in `solo_auto`. Die Firmware blieb unverändert.
+[Prüferstand 7a2203be](https://github.com/Nibbels/Repetier-Firmware/commit/7a2203be2344440b9e9826bc7437c4f49999cc0f)
+bestanden 2.093 lokale Tests in `joint`, 27 in `advance` und
+58 in `solo_auto`. Die Wiederholung der Auswertung über alle sieben
+Aufzeichnungen lieferte denselben Bericht. Den Vergleich der
+Integrationsdateien mit `c48c392c` am 31.12. erneut geprüft. Die
+Firmware und die gemeinsamen Prüfquellen sind unverändert.
 
 Die Integration verantwortet weiterhin allein 0032/0039. Kleine zusammenhängende Commits sichern
 Zwischenergebnisse. Änderungen an der Firmware nur bei belegtem Bedarf,
