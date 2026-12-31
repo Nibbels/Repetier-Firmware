@@ -257,6 +257,18 @@ weiterzuprüfen ist.
 
 ## Stand der bisherigen Prüfungen
 
+**Entscheidung für den aktuellen Programmstand.** Die erreichbare
+Geschwindigkeit, die Ursachen der beobachteten Halte und die
+Schichtbilanz sind für die beschriebenen Fahrten geklärt. Die
+Wiederholung bei laufender Extrusion gelingt im Modell. Daraus
+folgt aktuell keine Firmwareänderung. Eine feste Bytezahl pro
+Sekunde, weitere Schichten derselben Kontur und ein gesonderter
+Soll-Ist-Vergleich jedes Motorpulses sind keine nächsten Aufgaben.
+Vor dem Abschluss bleiben vor allem die Bedingungen für dauerhaften
+E-Dienst sowie die Zeitgrenzen bei gleichzeitigem Senden, Empfangen
+und Heizen über den Wiederanlauf hinweg zu klären. Die gemeinsame
+Abnahme mit 0039 bleibt offen.
+
 **Gemeinsame Zeitgrenzen.** Beim langen
 inneren X-Schritt ist der volle Transportstopp auch mit sofort
 wieder fälligem Timer1 und offener Z-Korrektur als erster Fehler
@@ -315,8 +327,8 @@ bleibt offen.
 |---|---|---|
 | A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die Erreichbarkeit des [vorbereiteten Empfangsfehlers](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/wait_powered.md) im Druck prüfen. Die [128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) über gemeinsame Eingangsbedingungen abdecken. Nur entscheidende Lücken einzeln verfolgen. |
 | B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle sechs Referenzfahrten erfüllen die [Ratenbedingung am Linienende](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | [Schichtbilanzen und Halte](#bewegung-und-maßhaltigkeit) bei geänderten Eingaben erneut bewerten. Die Verzögerung bis zur E-Entleerung, den fortgesetzten E-Dienst und die zulässigen [Bewegungsgrenzen](Task0032-motion-domain.md) belegen. |
-| C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. Der [lokale Neubau](Task0032-solo-audit.md#h3--lokaler-neubau-zu-native-1436) über das native Skript und CMake reproduziert das X44-HEX aus #1436. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
-| C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
+| C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. Der [lokale Neubau](Task0032-solo-audit.md#h3--lokaler-neubau-zu-native-1436) über das native Skript und CMake reproduziert das X44-HEX aus #1436. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Die gesicherten Eingaben beibehalten und am Ende abgleichen, welche Aussagen das tatsächlich gewählte Bild tragen. |
+| C · H4 · Aufräumen und Übergabe | [Alle 255 Python-Einstiege, 512 Abhängigkeitslisten und 75 Bibliotheksmitglieder](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind geprüft. Beide Originalarchive sind gesichert. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
 | D · Kaltstart vorbereiten | [Start, Bedienung und Sicherungsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/a004b764656af50fcb8c1368e579310c5bfbe67a/research/task0032-ports/joint/wait_coldpair.md) im Modell geprüft. | T0 am konkreten Gerät und Entscheidung über T1 bleiben offen. |
 
 ### Nächste Entscheidungen
@@ -383,12 +395,19 @@ bindet 14 Berichte. Im [Vergleich der Z-Eingänge](https://github.com/Nibbels/Re
 stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
 Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
-Die statischen Grenzen bleiben bildgebunden. Mit den [Prüfungen zur V1-Folge](https://github.com/Nibbels/Repetier-Firmware/commit/de42bd6eb2abc4232cf2fac324de171d53304227)
-bestanden 2.102 lokale Tests in `joint`, 27 in `advance` und 58 in
-`solo_auto`. Die beiden Heizläufe wurden getrennt ausgewertet. Die Wiederholung der Auswertung über alle sieben
-Aufzeichnungen lieferte denselben Bericht. Den Vergleich der
-Integrationsdateien mit `c48c392c` am 31.12. erneut geprüft. Die
-Firmware und die gemeinsamen Prüfquellen sind unverändert.
+Die statischen Grenzen bleiben bildgebunden. Die [frühere Auswertung der sieben Fahrten](https://github.com/Nibbels/Repetier-Firmware/commit/de42bd6eb2abc4232cf2fac324de171d53304227)
+lieferte bei Wiederholung denselben Bericht.
+
+Am 31.12. bestanden 2.113 lokale Tests in `joint`, 27 in `advance`
+und 58 in `solo_auto`. Zusätzlich bestanden am Integrationsstand
+`afe146e4` die vier Quellenprüfungen [serieller Empfang](../../tests/serial-protocol.py),
+[Anschlussplanung](../../tests/task0032-queue-junction.py),
+[Queue-Beobachter](../../tests/task0032-g1-queue-witness.py) und
+[Grenzen der Scanprüfung](../../tests/recovery-scan-boundary.py).
+Darunter sind volle Bewegungs- und Befehlspuffer, geordnete
+Wiederholung, UART-Überlauf und 320 zeitliche Varianten der beiden
+Planerprüfungen. Firmware und gemeinsame Prüfquellen sind gegenüber
+`c48c392c` unverändert.
 
 Die Integration verantwortet weiterhin allein 0032/0039. Kleine zusammenhängende Commits sichern
 Zwischenergebnisse. Änderungen an der Firmware nur bei belegtem Bedarf,
