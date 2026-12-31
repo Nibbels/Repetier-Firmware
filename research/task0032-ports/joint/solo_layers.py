@@ -15,7 +15,7 @@ def supply(data):
     _,ms=job.MODES[name]
     rows=data['retired']
     empty=[r for r in rows[:-1] if r[1]==0]
-    if rows[-1][1] or len(empty)!=int(name=='mesh-z'):
+    if rows[-1][1] or len(empty)!=int(name in ('mesh-z','mesh-overlap')):
         raise ValueError('Unexpected drain history',name)
     if not ms:
         return dict(drains=0)
@@ -33,17 +33,33 @@ def supply(data):
     t=row[0]
     if not start<=t<resume or row[2:5]!=[5054,194,403] or row[8:]!=[403,410,0,-4,-7]:
         raise ValueError('Different Z transition at drain',row)
-    # No new V2 command is even on the wire. The idle service must finish
-    # precisely the outstanding correction, with XY and E already at rest.
-    settle=[(u,a,pos) for u,a,pos,high,_,_ in data['pulses'] if high and t<u<resume]
-    if ([(a,pos) for _,a,pos in settle]!=[(2,True)]*3 or row[5:8]!=[53,0,0]
-            or any(t<u<resume and high for u,_,high,_ in data['extruder'])):
-        raise ValueError('Unexpected idle movement',settle)
-    first=next(r for r in data['pulses'] if r[0]>=resume and r[3])
-    if first[1:3]!=[0,True] or first[0]<=data['packets'][job.pause_index(name)][2]:
+    # Match the correction to the restart, independently of the sender.
+    edges=[(u,a,pos) for u,a,pos,high,_,_ in data['pulses'] if high and u>t]
+    z=[u for u,a,_ in edges if a==2][:3]
+    xy=[u for u,a,_ in edges if a!=2]
+    if len(z)!=3 or not xy:
+        raise ValueError('Missing correction or XY restart')
+    settled=z[-1]
+    first_x=xy[0]
+    tail=data['packets'][job.pause_index(name)][2]
+    if (row[5:8]!=[53,0,0] or first_x<=tail
+            or any(t<u<=settled and high for u,_,high,_ in data['extruder'])
+            or any(a==1 or not pos for u,a,pos in edges if u<=max(settled,first_x))):
         raise ValueError('Different restart')
-    return dict(**result,emptyAt=t,settledAt=settle[-1][0],resumeAt=resume,
-                idleCorrection=3,firstX=first[0])
+    result['xBeforeSettled']=sum(u<settled for u in xy)
+    result['zOutstandingAtX']=sum(u>first_x for u in z)
+    if name=='mesh-z':
+        if settled>=resume:
+            raise ValueError('Not settled before the long pause ends')
+    else:
+        if not tail<z[0]:
+            raise ValueError('N30 did not complete before Z resumed')
+        result['linesAtZ']=[n for u in z for n,a,b in data['packets'] if a<=u<b]
+        result['readsOpen']=sum(resume<=u<settled for _,u,_ in data['reads'])
+        if not result['linesAtZ'] or not result['readsOpen']:
+            raise ValueError('No observed overlap with receive service')
+    return dict(**result,emptyAt=t,settledAt=settled,resumeAt=resume,
+                correctionSteps=3,firstX=first_x)
 
 
 def elapsed(rows,corners):
@@ -67,7 +83,7 @@ def check(data):
     e=flow.check(data,corners)
     supply_state=supply(data)
     net=842 if job.MODES[data['case']][0]==3317 else 840
-    if e['net']!=net or data['depth']!=40:
+    if e['net']!=net or data['states'][-1]['e'] or data['depth']!=40:
         raise ValueError('Different ECMP or queue peak')
     return dict(wire=credit,supply=supply_state,extrusion=e,
                 endXYZ=data['states'][-1]['xyz'],peakQueue=data['depth'],
