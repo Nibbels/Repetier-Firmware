@@ -2398,8 +2398,32 @@ Z-Varianten und die vollständige Liste der offenen Speicherstellen
 mit dem aktuellen Paar überein. Der Referenzbericht hat SHA-256
 `301a935e7dfdb7233d1ed3459ee311305cc3594c3ff791512fd388a6ccedfc2c`.
 Der gesonderte Abgleich der späteren
-Datumsvariante erfordert die tatsächlichen CI-Archive. Keine weitere
-Kopie der Zwischenergebnisse im externen Archiv.
+Datumsvariante erfordert die tatsächlichen CI-Archive.
+
+### Eingaben für die gemeinsame Abnahme von 0032 und 0039
+
+**31.12.2026.** Für RF2000-X44 verwenden wir das letzte gemeinsam
+geprüfte Programmpaar auf `c48c392c0f0d8cd2fa074e57079126c48d5ed70c`
+als Abnahmekandidaten. Bis `e69dfc13` änderten sich ausschließlich
+acht Aufgabenprotokolle. Die [unabhängige Prüfung](Task0032-solo-audit.md)
+der 417 Gegenproben, des Stacks, des neuen CMake-Baus und der
+verlinkten Scanentscheidungen benötigt diese beiden Originalarchive.
+Die dauerhafte Referenz #2995 und #1431 bleibt für ihre bisherigen
+Bewegungsverläufe erforderlich. Sie enthält eine andere P0-Prüfung.
+Diese Auswahl ist keine Freigabe und umfasst keine erzeugten Spuren.
+
+Im [Verzeichnisabgleich](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/53036586754/job/164225622329)
+war keines der beiden Archive bereits vorhanden. Die folgenden
+Einträge liegen unter `Repetier-Firmware-Archive/new-evidence/Task0032/`.
+Die Quelle ist jeweils `Nibbels/Repetier-Firmware`. Die vor dem
+Schreiben geprüften Größen und SHA-256 stimmen mit der
+[Rücklesung und den Originalen](#eingaben-und-abgleich) überein.
+
+| Quelle und Datei | Zurückgelesene Byte und SHA-256 | Übertragung |
+|---|---|---|
+| [#3000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395578140/artifacts/18094033428) · `arduino-3000-c48c392c-artifact-18094033428.zip` | 90.703.102 · `a8c159c328c84489b84590159efcedd30d77278b408c08a12cb7cafd3b853f6a` | [53036703957](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/53036703957/job/164226006140) |
+| [#1436](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577794/artifacts/18094805850) · `native-1436-c48c392c-artifact-18094805850.zip` | 31.460.900 · `3cdde602ca19e80e4f0a0ffdcacb7f1bbff32007813cf000102b2a58f042adbc` | [53036780970](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/53036780970/job/164226261399) |
+
 Die [statische RX-Übertragung](https://github.com/Nibbels/Repetier-Firmware/blob/b7ab2a0c86b96ca1af0c3cf70a25e9ccaed6078f/research/task0032-ports/solo_auto_transfer.md)
 prüft insbesondere das zusätzliche EEPROM-Inventar in #3000.
 Hostverläufe, physische Abnahme und Freigabe werden nicht übertragen.
