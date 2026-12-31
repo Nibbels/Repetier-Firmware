@@ -122,6 +122,8 @@ def respond(fd,proc,mode):
     hold_count=None
     replay_tail=b''
     previous=None
+    last_temperature=None
+    reports=[]
     while time.monotonic()<deadline:
         assert proc.poll() is None,proc.returncode
         if not started and time.monotonic()-idle>3:
@@ -140,6 +142,9 @@ def respond(fd,proc,mode):
         idle=time.monotonic()
         started=True
         frame,n,m=message
+        if last_temperature is None:
+            # Early AVR start. Anchor elapsed time on the first request.
+            last_temperature=idle
         buf=buf[len(frame):]
         if replay_tail:
             assert replay_tail.startswith(frame),('replay changed',n)
@@ -170,19 +175,25 @@ def respond(fd,proc,mode):
         if m==115:
             send(fd,job.M115)
             identified=True
+        elif m==220:
+            send(fd,b'SpeedMultiply:100\r\n')
+        elif m==221:
+            send(fd,b'FlowMultiply:100\r\n')
         elif m==360:
             send(fd,M360)
         elif m==355:
             send(fd,b'M355: light 1\r\n')
         elif m==114:
             send(fd,b'X:33.17 Y:1.27 Z:2.00 E:3.00\r\n' if packets else b'X:0.00 Y:0.00 Z:0.00 E:0.00\r\n')
-        elif m==105:
-            send(fd,b'T:190.0 /210 @:0 B:23.0 /0 B@:0 C:24.2 /0 C@:0  F:0 /20 @:0\r\n')
+        elif m==105 and idle-last_temperature>1:
+            last_temperature=idle
+            reports.append(n)
+            send(fd,b'T:23.0 /0 @:0 B:23.0 /0 B@:0 C:24.2 /0 C@:0  F:0 /20 @:0\r\n')
         if len(suffix)==3:
             send(fd,b'TargetExtr0:0\r\n')
             assert not replay_tail and hold_count
             raw=b''.join(packets)
-            print('STATUS',polls)
+            print('STATUS',polls,'temperature replies',reports)
             print('PASS',mode,len(packets),'G1',Counter(map(job.format_name,packets)),
                   'bytes',len(raw),'SHA256',hashlib.sha256(raw).hexdigest(),'held',hold_count)
             return
