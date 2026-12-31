@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import wait_rxwindow as win
+from joint import wait_actual as observed, wait_rxwindow as win
 
 MARK = 114628895
 LINE = b'M104 S210\nM105\nG1 Z0.2 F300\nG1 X9.4 F5880\nM400\nM114\nN14 M110*22\n'
@@ -77,7 +77,7 @@ def reference(folder):
     expected = None
     for ms in win.watch.DELAYS:
         raw = (folder/f'pause-{ms}.json').read_bytes()
-        assert sha256(raw).hexdigest()==win.actual.PINS[ms][0]
+        assert sha256(raw).hexdigest()==observed.PINS[ms][0]
         d = json.loads(raw)
         stop = d['rows']['25'][67][-1]
         rows = {int(n):[tuple(r) for r in group if MARK<=r[1]<stop]

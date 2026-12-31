@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import solo_endpoint_binary as binary
-from joint import wait_rxwindow as win, wait_rxshift as shift
+from joint import wait_actual as observed, wait_rxwindow as win, wait_rxshift as shift
 
 
 PINS = {
@@ -134,14 +134,14 @@ def run(traces,reference,current):
     if not __debug__:
         raise ValueError('Assertions required')
     for folder in (reference,current):
-        win.actual.load(folder/'pause-0.json',win.actual.PINS[0][0])
+        observed.load(folder/'pause-0.json',observed.PINS[0][0])
     d = []
     for ms in win.watch.DELAYS:
         name = f'rx-{ms}.json'
         raw = (reference/name).read_bytes()
         assert sha256(raw).hexdigest()==PINS[ms]
         assert raw==(current/name).read_bytes()
-        data = win.actual.load(traces/f'pause-{ms}.json',win.actual.PINS[ms][0])
+        data = observed.load(traces/f'pause-{ms}.json',observed.PINS[ms][0])
         assert data['ms']==ms
         result = evaluate(data,json.loads(raw))
         d.append(result|dict(windows=sha256(raw).hexdigest()))

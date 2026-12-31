@@ -8,7 +8,7 @@ import sys
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import wait_actual as actual, wait_observe as watch
+from joint import wait_observe as watch
 from joint_rx import snapshot
 
 
@@ -76,6 +76,7 @@ class Whole(Decisions):
     def record(self,bank):
         data = super().record(bank)
         raw = json.dumps(data,separators=(',',':'))+'\n'
+        from joint import wait_actual as actual
         assert sha256(raw.encode()).hexdigest()==actual.PINS[self.ms][0]
         assert len(self.reads)==len(self.rx_windows)==self.rx_status_count
         with (self.folder/f'rx-{self.ms}.json').open('x') as out:
