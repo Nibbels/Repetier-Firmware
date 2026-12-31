@@ -25,7 +25,8 @@ X-Bewegung und der [intakte Zeitanker](../solo_booking_scope.md).
 Zusätzlich gelten bei den letzten bis zu 513 X-Schritten die
 [gekoppelten Raten](../solo_block_service.md) mit Änderung der
 Energie um höchstens 480.000 pro X einschließlich jeder Übergabe.
-Diese Kopplung ist bei geänderten Fahrten gesondert nachzuweisen.
+Die [Rechnung für die Übergänge](#raten-an-den-linienwechseln)
+deckt die hier benutzten Linienlängen unter den dortigen Bedingungen ab.
 Am Ende sinkt die Energie im letzten Schritt um höchstens 457.140
 auf null. Es gelten die [Last- und Pfadgrenzen für die letzte
 innere Vorhaltänderung](../solo_block_terminal.md). Nach der
@@ -33,6 +34,53 @@ abschließenden Freigabe auf null folgen nur noch E-Dienst und
 Entleerung. Ausgeschlossen sind neue Aufträge, fremde Übernahme,
 Bedienpause, Abbruch und Störung. Eine Hostpause kann einen
 solchen Stillstand bewirken. Ein fließender Übergang genügt nicht.
+
+## Raten an den Linienwechseln
+
+Der [Prüfer](coupling.py) begrenzt die Energieänderung am Ende der
+drei Profile einschließlich der Übergabe auf **472.199**. Er setzt
+die regulären Ausführungswege voraus, mit höchstens 228.570 primären
+Schritten/s² und höchstens einer Projektion je Schritt. Ein innerer
+Schritt ändert die Energie damit um höchstens 457.140. Raster und
+Wiederholungen behalten die erreichte Energie. Ein regulärer Halt
+erreicht null. Bei einem nahtlosen Wechsel außerhalb des Rasters
+kommt die Umrechnung der erreichten Rate hinzu.
+
+1. Alle Linien umfassen 7, 8, 30, 31, 1.402, 1.524 oder 12.191 X.
+   Für zwei lange Nachbarn liegt der Wechsel mindestens 1.402 X
+   vor jedem stehenden Ende einer vollständigen Linie. Im benötigten
+   Fenster von 513 X hat daher jeder Wechsel eine Seite mit höchstens
+   31 X. Deren Nennrate am Übergang ist durch die Erreichbarkeit aus
+   Ruhe auf ⌊√(31 × 457.140)⌋ = 3.764 begrenzt.
+2. Für beide Berechnungen der Länge ruft der Prüfer die verknüpften
+   Rechenroutinen aus #2995 auf. Auch mit dem größten E-Weg jeder
+   Breite bestimmt X die Länge. Relativ zu Schrittzahl mal
+   X-Schrittweite liegen alle 14 Ergebnisse zwischen 0,999999 und
+   1,000244.
+3. Es gelten die [Bedingungen der Projektion](../solo_block_service.md#übergaben-zwischen-zwei-g1).
+   Beide Seiten verwenden dieselbe positive Übergangsgeschwindigkeit
+   bis zur kleineren Vollgeschwindigkeit. Für die Vollgeschwindigkeit
+   und die Projektion zählen je Seite zusammen fünf normale
+   binary32-Operationen mit relativem Fehler bis ε = 2⁻²³.
+   Das Verhältnis der noch ungekürzten Raten ist daher höchstens
+   R = (1,000244 / 0,999999) × ((1 + ε) / (1 − ε))⁵.
+   Die Kappung bei der jeweiligen Höchstrate überspringt wegen
+   (1 + ε)³ × 14.939 < 14.940 keinen ganzen Wert. Mit
+   3.765 × (R − 1) < 0,927 liegen die abgerundeten Nennraten
+   höchstens einen Schritt/s auseinander.
+4. Bei positiver alter Nennrate a, neuer Nennrate b und erreichter
+   Rate r ≤ a liefert `continuationRate` den Wert ⌊b r / a⌋.
+   Die [Hostprüfung](coupling.cpp) erfasst alle 11.292 möglichen
+   Zahlenpaare unter diesen Schranken und insgesamt 21.272.246
+   Kombinationen mit r. Für die alte Energie von r² bis (r + 1)² − 1
+   genügen beide Enden. Zum Quadrat der übertragenen Rate beträgt die
+   Differenz höchstens 15.059. Zusammen mit 457.140 reicht das für
+   die in den folgenden Abschnitten benutzte Grenze 480.000.
+
+Vorausgesetzt sind intakte Reservierungen und vollständig ausgeführte
+Linien. Weder ein abgebrochener langer G1 noch veränderte Achsen,
+Kalibrierungen oder eine andere Geschwindigkeitsprojektion sind
+durch die 513-Schritt-Rechnung abgedeckt.
 
 ## Vorwärts
 
@@ -86,8 +134,8 @@ den bisherigen Höchstwert des Profils aus der Buchungsrechnung.
   Rückschritte. Für längere Folgen decken bereits 899.538 Takte
   in den letzten 511 Abständen mindestens 128 Pulse ab. Das reicht
   auch für den gesamten früheren Vorhalt von höchstens 111.
-* Bei h = 0 an der Freigabe sinkt der Betrag bis zur Entleerung
-  nur noch oder bleibt gleich. Ab Eintritt kostet der erste Puls
+* Nach der Freigabe gilt h = 0. Bis zur Entleerung sinkt der Betrag
+  oder bleibt gleich. Ab Eintritt kostet der erste Puls
   höchstens 18.530 Takte, jeder weitere B. Damit gilt die Tabelle.
 
 ## Nachprüfung
@@ -102,6 +150,13 @@ mit 3.480 Pulsen. Die Aufrufe simulieren keine verstrichene
 Peripheriezeit zwischen den Diensten. SHA-256 der sortierten
 JSON-Zeile mit LF im verknüpften Lauf
 `a28144e80f12ec53ce73af1ba6c601d52b6142e413a3014aa499bea44396a331`.
+
+Mit denselben beiden Argumenten prüft `advance/coupling.py` die
+Übergänge. SHA-256 der sortierten JSON-Zeile mit LF
+`e1ac39f5da15e1728e54ae8e6693d7e8c6ddebcf1869bc5db7ad97bc4adbb6f0`.
+Die vier [Gegenproben](coupling_test.py) prüfen alle neun
+Profilkombinationen, das Ende des Fensters, die Rundungsgrenze und
+die größten Energiesprünge.
 
 Die fünf [Tests](terminal_test.py) prüfen unter anderem alle
 Linienwechsel mit einer unabhängigen Rekursion, die letzten sechs
