@@ -59,12 +59,22 @@ bleiben die eigenen Brems-, Zeit- und Schutzgrenzen maßgeblich.
 
 ### Repetier-Server und Empfang
 
-Für das vorgesehene X44-Profil Fenstergröße, offene Befehle und
-Übertragungsformat mit den vorhandenen Belegen abgleichen. Volle
-Queue, kurze und längere Sendepausen, beschädigte Zeile und
-Wiederaufnahme prüfen. Jede gültige Bewegung muss in der richtigen
-Reihenfolge genau einmal wirksam werden. Die Zustände auf der
-Leitung, im Befehlspuffer und in der Bewegungsqueue getrennt erfassen.
+Der [Abgleich mit Repetier-Server 1.4.18](Task0032-server-host.md#rf2000-x44-mit-einem-hotend-am-31122026)
+am virtuellen Anschluss ist für das X44-Testprofil erfolgt. Der Server
+sendete die 209 G1 der Kontur als Binary V1. Mit Ping-Pong blieb
+bei fehlender Quittung N48 ein Befehl offen, bei gepuffertem Senden
+fünf mit 95 Byte. Eine Meldung `busy: processing` gab dabei keinen
+zusätzlichen Platz frei. Nach Anforderung kamen 64 Nullbytes und
+N48 bis N52 bytegleich erneut. Einen zusätzlichen Mechanismus zur
+Meldung der freien Bewegungsplätze brauchen diese Fälle nicht.
+
+In den [drei AVR-Fahrten](Task0032-server-host.md#ausführung-der-drei-befehlsfolgen-auf-2995)
+blieb die Queue bis zum Ende belegt. Mit Einzelquittung, gepuffert
+und nach einem Fletcher-Fehler an N48 stimmten alle 192 Ecken und
+die E-Endbilanzen. Die Wiederholung endete noch während der Anfahrt.
+Die 16 Schichten ergaben jeweils rund 16,83 mm/s im Mittel.
+Erst die Installation am Gerät kann zeigen, welche Einstellungen
+und USB-Laufzeiten dort tatsächlich gelten.
 
 * Bei regulären G1 gibt das vollständige `ok` im Hostmodell
   Sendekredit zurück. Sind beide Befehlsplätze belegt, nimmt die
@@ -85,16 +95,13 @@ Leitung, im Befehlspuffer und in der Bewegungsqueue getrennt erfassen.
   Strom gibt es [höchstens drei Nachforderungen](../../Repetier/ResendPolicy.h).
   Bei UART-Überlauf, Verlust im Empfangsring, unklarer Zuordnung
   oder ausgeschöpften Versuchen bleibt der [Transportstopp](../../docs/communication.md)
-  erforderlich. Die [Serverprobe mit 1.4.18](Task0032-server-host.md)
-  zeigte die Wiederholung von N48 bis N52 an einer virtuellen
-  Gegenstelle mit Binary V1. Das Verhalten der konkreten X44-Verbindung
-  muss separat abgeglichen werden.
+  erforderlich.
 
 ### Abgleich mit dem früheren Serverprofil
 
 Der damalige Server lieferte G1 mit X, E und F als Binary V1.
 Im Versuchsprofil mit sechs offenen Befehlen passen 6 × 19 = 114
-Byte ins 127-Byte-Fenster. Die Konturprüfung verwendet Binary V2 mit
+Byte ins 127-Byte-Fenster. Die ursprüngliche Konturprüfung verwendet Binary V2 mit
 5 × 22 = 110 Byte je vollem Fenster aus Druckzügen. Die [lokale
 Erweiterung der Empfängerprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/b4c784df738ea967fb73cc3cd65e94ab0a2ade12/research/task0032-ports/joint/solo_server_window.md)
 bestätigt für sechs offene V1-Befehle den Rückstau bei voller Queue.
@@ -104,10 +111,9 @@ je einmal übergeben. Die Zeitwerte der V2-Fahrten gelten separat.
 
 Die [früheren acht AVR-Läufe unter Heizlast](Task0032-point5.md#fünf-offene-befehle-unter-heizlast)
 decken fünf offene V1-Befehle, Verlust, falsche Prüfsumme, falsche
-Wiederholungsnummern und verzögerte Antwort im Modell ab. Für das
-konkrete X44-Profil zuerst Protokoll und tatsächliches Sendefenster
-mit dem vorgesehenen Server abgleichen. Nur abweichende oder bisher
-ungedeckte Fälle brauchen weitere Prüfung.
+Wiederholungsnummern und verzögerte Antwort im Modell ab. Das neue Testprofil bestätigt das
+Format der G1. Nur abweichende oder bisher ungedeckte Fälle
+brauchen weitere Prüfung.
 
 Für die kürzesten Druckzüge der neuen Kontur mit 0,41 mm ergäben
 sich selbst bei konstant 98 mm/s rund 239 Befehle/s. Das wären
@@ -156,6 +162,14 @@ wurden 31.912 V2-Bytes und 1.482 Quittungen korrekt zugeordnet.
   Pause mindestens 25 Einträge übrig. Eine Sekunde vor N39 ließ
   noch einen Eintrag. Der Unterschied von einem E-Schritt an der
   siebten Ecke ist durch Vorhalt und offenen Saldo erklärt.
+  Der [Zeitvergleich über 79 Abschnitte](https://github.com/Nibbels/Repetier-Firmware/blob/8ef7dce4388f7ea3bbdef11595b373c31dcae5af/research/task0032-ports/joint/solo_host_sections.md)
+  erklärt auch das Abbremsen. Schon das erste Bit von N39 kam
+  34,167 ms nach dem Übergang auf zwei geschützte Einträge.
+  Am Ende von N38 waren wieder drei Folgeeinträge vorhanden.
+  Vor und nach dieser Ecke entstehen zusammen 33,505 der 34,051 ms
+  Mehrzeit. Ein früherer Blick in den UART hätte hier nicht geholfen.
+  In den drei V1-Fahrten dauerte kein einzelner Abschnitt mehr als
+  0,341 ms länger als in der ungestörten V2-Fahrt.
 * Eine Sekunde vor N30 ließ die Queue nach dem ersten Anheben
   tatsächlich leerlaufen. Motor-Z stand bei 403 statt 406.
   Die drei offenen Z-Schritte folgten binnen 9,452 ms bei ruhendem
@@ -242,27 +256,28 @@ bleibt offen.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Zuerst den [Host und den Rückstau](#repetier-server-und-empfang) abgleichen. Die [128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) über gemeinsame Eingangsbedingungen abdecken. Nur entscheidende Lücken einzeln verfolgen. |
-| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle vier Kurzfahrten erfüllen die [Endrate für 25.193 Takte ab Freigabe](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | [Schichtbilanzen und Halte](#bewegung-und-maßhaltigkeit) prüfen. Die Verzögerung bis zur E-Entleerung, den fortgesetzten E-Dienst und die zulässigen [Bewegungsgrenzen](Task0032-motion-domain.md) belegen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die Erreichbarkeit des [vorbereiteten Empfangsfehlers](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/wait_powered.md) im Druck prüfen. Die [128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) über gemeinsame Eingangsbedingungen abdecken. Nur entscheidende Lücken einzeln verfolgen. |
+| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle vier Kurzfahrten erfüllen die [Endrate für 25.193 Takte ab Freigabe](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | [Schichtbilanzen und Halte](#bewegung-und-maßhaltigkeit) bei geänderten Eingaben erneut bewerten. Die Verzögerung bis zur E-Entleerung, den fortgesetzten E-Dienst und die zulässigen [Bewegungsgrenzen](Task0032-motion-domain.md) belegen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
 | D · Kaltstart vorbereiten | [Start, Bedienung und Sicherungsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/a004b764656af50fcb8c1368e579310c5bfbe67a/research/task0032-ports/joint/wait_coldpair.md) im Modell geprüft. | T0 am konkreten Gerät und Entscheidung über T1 bleiben offen. |
 
 ### Nächste Entscheidungen
 
-1. **Serverprofil.** Für den RF2000-X44 das tatsächlich verwendete
-   Format, den eingestellten Puffer und die offenen Befehle an
-   einer virtuellen Gegenstelle abgleichen. Nur wenn das Verhalten
-   von den belegten Fällen abweicht, die betroffenen Verläufe neu
-   bewerten. Der spätere USB-Versuch am Gerät bleibt getrennt.
-2. **Harte Zeitgrenzen.** Bei vorbereiteten Gegenbeispielen zum
-   Empfang unter Heizlast ermitteln, ob der reguläre Betrieb den
-   kritischen Zustand erreichen kann. Die [gemeinsamen Bedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
-   auch über den Wiederanlauf prüfen. Die Detailfragen unten für
-   solche Entscheidungen heranziehen.
-3. **Programmstand.** Die Ergebnisse für das endgültige Solo-Programm
+1. **Empfang unter Heizlast.** Der [kurze Versuch mit Hotend und Bett](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/solo_bed.md)
+   belegt beide Ausgänge gleichzeitig, auch bei 15 UART-Lesungen
+   während der Extrusion. Bei allen 22 positiven Heizaufrufen war
+   der Software-Sendering leer. Den vorbereiteten Empfangsfehler
+   über gemeinsame Bedingungen für Ausgabe, Bewegung und Regler
+   im regulären Betrieb bewerten. Die [harten Zeitgrenzen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
+   auch über den Wiederanlauf prüfen.
+2. **Programmstand.** Die Ergebnisse für das endgültige Solo-Programm
    und die [offenen Nachweise zu Start, Ressourcen und Übergabe](Task0032-solo-audit.md)
    zusammenführen. Erst danach H1 bis H4 bewerten.
+3. **Gerät später.** Den [virtuellen Serverversuch](Task0032-server-host.md)
+   nur bei abweichenden Einstellungen oder neuem Befund ergänzen.
+   Bei der späteren Geräteprüfung Profil, tatsächlichen Druck über
+   USB und das Umschalten des X43-Lichts beim Verbinden beachten.
 
 Für die geprüfte Rechteckbahn ist keine weitere Schichtzahl oder
 Variation der Sendepause vorgegeben. Erneut aufrollen, wenn eine
@@ -287,8 +302,9 @@ andere Eingabe eine neue Fehlerklasse zeigt oder sich das Programm
    Für abweichende Abläufe bleiben die
    [Voraussetzungen des ersten Fehlers](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxreview.md)
    und die [direkte Rechnung mit TCNT1 und Z-Zeitbasis](https://github.com/Nibbels/Repetier-Firmware/blob/38e961aa4bf781154acafbf703b9b5ff0c88fe22/research/task0032-ports/joint/wait_activepair.md)
-   relevant. Die vollständige Dienstgeschichte, Statusausgaben und
-   das Sendefenster des realen Repetier-Servers bleiben offen.
+   relevant. Die vollständige Dienstgeschichte
+   und die tatsächlichen Sendezeiten der konkreten Installation
+   bleiben offen.
 3. Empfang über Temperaturverwaltung, Anzeige und Rückkehr in frühere
    Aufrufer hinweg prüfen. Für die leere Queue mit offener
    Z-Korrektur sind [zwei Wiederanläufe](#kontur-über-16-schichten)
