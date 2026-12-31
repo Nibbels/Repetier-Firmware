@@ -1052,8 +1052,16 @@ Takten für die verwendeten inneren Schritte voraus.
 
 Die X-Abstände aller vier Kurzprofilfahrten ergeben mindestens
 905 Schritte/s im engsten Fall bei 500 ms und zwei verbleibenden
-Schritten. Bei den anderen Profilen ist die Ratenbedingung noch
-gesondert zu prüfen. Vier vorbereitete Fälle knapp unter den
+Schritten. Der [Abgleich der beiden übrigen Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/6df33502bb806bc9cf31428878c4067919b7d939/research/task0032-ports/joint/solo_scope.md)
+ergibt aus den Flanken samt Zeitanker mindestens 909 X/s im
+Mischprofil und 1.367 X/s auf 80 mm. Die tatsächlichen Aufrufwerte
+betragen mindestens 956 und 1.511 X/s. Bei I = 36 erfolgen die
+letzten E-Flanken nach 2.988 und 415 Takten. Im ersten Fall beginnt
+`drain()` noch mit Saldo −1, im zweiten mit Saldo null. Bei M114
+sind jeweils Vorhalt und Saldo null. Damit ist diese Ratenfrage für
+alle sechs Fahrten erledigt.
+
+Vier vorbereitete Fälle knapp unter den
 Schwellen behalten einen Schritt bis zur Entleerung. Für andere
 Lasten und den tatsächlichen Beginn von `drain()` bleibt die
 allgemeine Zeitfrage offen.
