@@ -1,7 +1,6 @@
 """Offline RF2000-X44 fixture. Absolute dimensions and credited V2 packet data."""
 import struct
 
-from solo_endpoint_binary import encoded
 
 LAYERS=16
 # Travel to the origin of the contour, then three segments per side. One Z move
@@ -32,6 +31,7 @@ def path(x0):
 
 
 def packets(x0):
+    from solo_endpoint_binary import encoded
     out=[]
     for n,(axis,target,e) in enumerate(path(x0),15):
         flags=0x1185|(8<<'XYZ'.index(axis))
