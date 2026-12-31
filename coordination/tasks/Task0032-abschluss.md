@@ -90,6 +90,25 @@ Leitung, im Befehlspuffer und in der Bewegungsqueue getrennt erfassen.
   Gegenstelle mit Binary V1. Das Verhalten der konkreten X44-Verbindung
   muss separat abgeglichen werden.
 
+### Abgleich mit dem früheren Serverprofil
+
+Der damalige Server lieferte G1 mit X, E und F als Binary V1.
+Im Versuchsprofil mit sechs offenen Befehlen passen 6 × 19 = 114
+Byte ins 127-Byte-Fenster. Die Konturprüfung verwendet Binary V2 mit
+5 × 22 = 110 Byte je vollem Fenster aus Druckzügen. Die [lokale
+Erweiterung der Empfängerprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/b4c784df738ea967fb73cc3cd65e94ab0a2ade12/research/task0032-ports/joint/solo_server_window.md)
+bestätigt für sechs offene V1-Befehle den Rückstau bei voller Queue.
+Nach beschädigter N3 passten 64 Nullbytes und die sechs Originale
+gemeinsam in den Empfangsring. N1 bis N8 wurden in Reihenfolge
+je einmal übergeben. Die Zeitwerte der V2-Fahrten gelten separat.
+
+Die [früheren acht AVR-Läufe unter Heizlast](Task0032-point5.md#fünf-offene-befehle-unter-heizlast)
+decken fünf offene V1-Befehle, Verlust, falsche Prüfsumme, falsche
+Wiederholungsnummern und verzögerte Antwort im Modell ab. Für das
+konkrete X44-Profil zuerst Protokoll und tatsächliches Sendefenster
+mit dem vorgesehenen Server abgleichen. Nur abweichende oder bisher
+ungedeckte Fälle brauchen weitere Prüfung.
+
 ### Rückstau und Halte in der kurzen V2-Folge
 
 Die beiden [X44-Fahrten mit Pause vor N238](https://github.com/Nibbels/Repetier-Firmware/blob/691746940c2655e19ca0abe35d190f5ad00b71ee/research/task0032-ports/joint/solo_credit.md)

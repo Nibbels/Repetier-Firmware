@@ -1,5 +1,11 @@
 # Task0032 · Repetier-Server 1.4.18 am simulierten Drucker
 
+**Einordnung vom 31.12.2026.** Für RF2000 Solo gilt der
+[Abgleich von Sendefenster, Rückstau und Wiederholung](Task0032-abschluss.md#abgleich-mit-dem-früheren-serverprofil).
+Die folgenden Messungen mit RF2000v2-Kennung beschreiben den
+damaligen Versuch. Die Vergleiche bei 20.000 B/s sind Lastversuche.
+Für den Abschluss gibt es keine Mindestdatenrate.
+
 Die drei [Hostprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408) bestanden. [Messungen mit dem AVR-Druckkern](#durchsatz-auf-den-vier-avr-bildern) folgen unten. Der echte Linux-Server lief ohne externes Netz, reale Geräte oder Nutzerprofil. Sein Gegenstück war ein virtueller serieller Anschluss (PTY) mit modellierten Firmwareantworten und der RF2000v2-Kennung aus #2935. Die beobachteten Fehlerfenster wurden separat mit den Empfangsquellen aus [6c5ca6c2](https://github.com/Nibbels/Repetier-Firmware/commit/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880) geprüft. Jeweils 64 Nullbytes gingen der bytegleichen Wiederholung voraus. Die Zeiten reichen von der Resend-Anforderung bis zur ersten vollständigen Wiederholungszeile.
 
 | Versuch | Beobachtung | Dauer |
@@ -16,7 +22,7 @@ Im Ereignisskript nach dem Verbindungsaufbau entfiel die IP-Anzeige. Ping-Pong w
 
 **Grenze der Frischeprüfung.** Der Server lieferte im Zählerlauf 65.533 G1 und fünf eingestreute M105. In einer getrennten Gegenprobe erhielt der Empfänger absichtlich die alte, gültige N15 mit X0,25. Er nahm sie an. Im realen Serverlauf wurde diese alte Zeile nie gesendet. Eine passende Nummer und Prüfsumme können die Aktualität der Antwort daher nicht garantieren.
 
-Die G1 kamen als Binary V1 mit 19 Byte je Zeile, M355, M360 und M539 als nummeriertes ASCII. Der nominelle Bedarf für 0,25 mm bei 60 mm/s mit 1/64 mm E beträgt 4.560 B/s. Für 0,0625 mm bei 75 mm/s mit 1/256 mm E sind es 22.800 B/s. Am virtuellen Anschluss gilt keine physische Begrenzung auf 250.000 Baud. Dauerhafte Verarbeitung von 20.000 B/s durch den Druckkern, konkurrierende manuelle Befehle, USB-Puffer und Hardwareabnahme bleiben offen. FE, DOR, UPE und Ringverlust bleiben terminal.
+Die G1 kamen als Binary V1 mit 19 Byte je Zeile, M355, M360 und M539 als nummeriertes ASCII. Der nominelle Bedarf für 0,25 mm bei 60 mm/s mit 1/64 mm E beträgt 4.560 B/s. Für 0,0625 mm bei 75 mm/s mit 1/256 mm E sind es 22.800 B/s. Am virtuellen Anschluss gilt keine physische Begrenzung auf 250.000 Baud. Konkurrierende manuelle Befehle, USB-Puffer und Hardwareabnahme bleiben offen. FE, DOR, UPE und Ringverlust bleiben terminal.
 
 [Reproduktion](https://github.com/Nibbels/Repetier-Firmware/blob/6f314737099d686e5d90033d2a92c1067188949a/.github/workflows/task0032-server-probe.yml) mit der [freien Debian-amd64-Version](https://www.repetier-server.com/download-repetier-server/). SHA-256 des Pakets `3fd242c33ca5a79b2b0f13f531f549806d0b976ff3cc9d4d9b39ea8d714cfb88`, der unveränderten Serverdatei `2e0f5e39e2c2982f75a4c28bb3d8bd2c2dd86c8b63771e24490f3d4aa9649950`.
 
@@ -49,7 +55,7 @@ Die Raten verwenden jeweils 912 übertragene Bytes einschließlich Rahmung. ACK 
 | Kurz | [RF2000v2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997365) | 4.718,84 | 4.642,97 | 11,437 | 1.620.747 | 951.712 | 30 | 506 |
 | Kurz | [RF2000-X44](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302/job/153802997722) | 4.665,34 | 4.598,81 | 11,555 | 1.638.810 | 975.862 | 31 | 670 |
 
-**Entscheidung zum Durchsatz.** 912 Byte bei 20.000 B/s lassen 45,6 ms bzw. 729.600 CPU-Takte für sämtliche Arbeiten. Schon der Anteil der G1-Aufrufe im kurzen Fenster beträgt 1.620.747 bis 1.638.810 Takte. Auch die Interrupts allein verbrauchen in diesen konkreten Abläufen mehr als das Budget. Eine größere Queue oder schnellere ACK-Rückmeldung allein löst diese beobachtete Last nicht. Bei 20.000 B/s wären auf dem Draht für die kurze Geometrie rechnerisch 65,79 mm/s möglich. Die angeforderten 75 mm/s verlangen 1.200 Befehle/s. Die physische Leitung mit maximal 25.000 B/s lässt das rechnerisch zu. Die konkrete Verarbeitung verfehlt bereits das niedrigere Ziel. Auch beim Folgefenster bleibt die gemessene Rate unter dem Bedarf von 4.560 B/s.
+**Entscheidung zum Durchsatz.** 912 Byte bei 20.000 B/s lassen 45,6 ms bzw. 729.600 CPU-Takte für sämtliche Arbeiten. Schon der Anteil der G1-Aufrufe im kurzen Fenster beträgt 1.620.747 bis 1.638.810 Takte. Auch die Interrupts allein verbrauchen in diesen konkreten Abläufen mehr als das Budget. Eine größere Queue oder schnellere ACK-Rückmeldung allein löst diese beobachtete Last nicht. Bei 20.000 B/s wären auf dem Draht für die kurze Geometrie rechnerisch 65,79 mm/s möglich. Die angeforderten 75 mm/s verlangen 1.200 Befehle/s. Die physische Leitung mit maximal 25.000 B/s lässt das rechnerisch zu. Die gemessene Verarbeitung blieb unter der angebotenen Last. Auch beim Folgefenster bleibt die gemessene Rate unter dem Bedarf von 4.560 B/s.
 
 Die [zwölf Prüfjobs](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905210302) bestätigen vollständigen Empfang, Quittung, Ausführung und Bewegungsabschluss im jeweiligen Fenster. Der E-Saldo erreicht im Betrag höchstens zwei und endet jeweils mit Vorlauf null und Saldo null. Bei RF2000 im Folgefenster ergaben beide Reihenfolgen eines gleichzeitigen TX-Abschlusses und Registerzugriffs dieselbe Ergebniszeile. Die kleinste RX-Reserve beträgt 421 Takte. Diese Werte betreffen die endlichen Abläufe. Sie belegen weder ein universelles Maximum noch eine Messung mit einem per USB laufend rückgekoppelten Server. Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/29416ab659e4785ecbf4eb5e7d0ae326757bf8a0/tools/task0032-v1-bridge.py) führt die Messung vollständig aus und hält `releaseProof=false`. Der Ausgang des 20-kB/s-Vergleichs ist kein Erfolgskriterium des Messjobs.
 

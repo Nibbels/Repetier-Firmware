@@ -359,6 +359,10 @@ Der [separate Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/557e0d6
 
 ## Historische Prüfung vom 16. Dezember 2026 auf #2935
 
+Die Tabelle gibt die Bewertung vom 16. Dezember wieder. Seit dem
+20. Dezember entfällt die dort genannte Durchsatzvorgabe. Aktuell
+gilt der [Maßstab für den Solo-Abschluss](Task0032-abschluss.md#maßstab-für-den-solo-abschluss).
+
 **Keine Freigabe auf #2935.** Der Entwicklungsstand nach [#297](https://github.com/Nibbels/Repetier-Firmware/pull/297) bleibt erhalten. Der gemessene G1-Durchsatz verfehlt das Ziel und der berechnete P0-Nachweis bleibt negativ. Alle 36 ergänzenden Jobs in den sechs unten verlinkten Abschlussläufen bestanden. Dazu zählen Diagnosen, die ausdrücklich einen Gegenfall verlangen. Die Prüfer verändern weder Firmware noch Freigabekriterien. Die beiden gehaltenen Rückschritte sind reproduzierbare Gegenbeispiele zur Annahme, dass eine leere Bewegungswarteschlange bereits alle E-Pulse garantiert.
 
 | Teil von [Abschnitt H](Task0032.md#h-completion-gate--all-open-until-exact-image-closure) | Was jetzt belegt ist | Was den Abschluss verhindert |
