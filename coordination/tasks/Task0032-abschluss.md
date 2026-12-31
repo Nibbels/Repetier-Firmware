@@ -53,13 +53,16 @@ Damit sind **alle 5.666 V2-Bytes je Referenzfahrt** unter den
 erfasst. Im letzten Abschnitt ist N269 bei 200 ms mit vier
 Takten Reserve am engsten. Die alternative Rechnung mit früherem
 Temperaturdienst bei 275 ms erreicht die Grenze von 1.279 Takten.
+Bei [500 ms ab N238](Task0032-auto.md#wiederanlauf-aus-dem-zustand-vor-n238)
+genügt im geprüften Profil ein Eingang für alle 330 Bytes bis
+N252. Die neue Rechnung lässt 52 Takte bis zur ersten Lesefrist.
 Der Ausschluss früherer Transportfehler über den gesamten Auftrag
 bleibt offen.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
 | A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die [Eingangsbedingungen der 128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) aus den vorherigen Abschnitten herleiten. Andere Zeitlagen und den realen Host prüfen. |
-| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. | Für einen gehaltenen Gegenschritt die Zeit bis zur Entleerung und für andere Lasten den durchgehenden E-Dienst klären. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
+| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle vier Kurzfahrten erfüllen die [Endrate für 25.193 Takte ab Freigabe](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | Bei gemischten Linien und 80 mm die Raten prüfen. Für andere Lasten die Dauer bis zur Entleerung und den durchgehenden E-Dienst klären. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
 | D · Kaltstart vorbereiten | [Start, Bedienung und Sicherungsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/a004b764656af50fcb8c1368e579310c5bfbe67a/research/task0032-ports/joint/wait_coldpair.md) im Modell geprüft. | T0 am konkreten Gerät und Entscheidung über T1 bleiben offen. |
@@ -67,14 +70,16 @@ bleibt offen.
 ### Reihenfolge für H2
 
 1. Die [automatische Rechnung für N238 bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcheck.md)
-   umfasst alle vier Wiederanläufe. Bei 275 ms zuerst die Zeitgrenzen
-   für [X8093 bis X8108](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxfork33626.md) aus dem früheren
-   Zustand ableiten. Für N269 bei 275 ms reicht bereits der
-   [Eingang mit beiden Meldungen](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxfork269.md).
-   Bei 500 ms den Zustand vor [N245](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxfork252.md)
-   aus dem Leerlauf vor N238 herleiten. Für die späteren
-   Eingangszustände die Sendelücken einschließlich der Fälle
-   mit Z-Korrektur absichern.
+   umfasst alle vier Wiederanläufe. Die [neuen Zeitgrenzen](Task0032-auto.md#wiederanlauf-aus-dem-zustand-vor-n238)
+   bei 275 ms benötigen noch vier Annahmen zu X8093, X8103,
+   X8106 und X8108. Vorrang hat das frühe Flag von X8108.
+   In allen 640 simulierten Startlagen bleiben die beiden Meldungen
+   von B33626 bis nach N243 gesetzt. Für andere Vorgeschichten
+   den frühesten Zeitpunkt ihrer Bearbeitung herleiten.
+   Bei 500 ms als Nächstes den Übergang von der Aktivierung zur ersten X-Flanke und den Empfang ab N253
+   über den Feature-Termin B34604 hinweg prüfen. Die übrigen
+   Sendelücken einschließlich der Fälle mit offener Z-Korrektur
+   weiter absichern.
 2. Die Eingangsbedingungen für andere Zeitlagen prüfen. Für N45
    entfällt die frühere Zusatzannahme von höchstens 512 TX-Diensten
    durch die [beobachtete Rückkehr nach X457](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxcruisecut.md).
@@ -99,9 +104,9 @@ stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
 Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
 Die statischen Grenzen bleiben bildgebunden. Auf dem
-[Prüferstand 9e2f0b8f](https://github.com/Nibbels/Repetier-Firmware/commit/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531)
-bestanden 1.834 lokale Tests in `joint`. Aus früheren Durchgängen gelten
-weiterhin 58 Tests in `solo_auto` und acht für die Advance-Rechnungen. Die Firmware blieb unverändert.
+[Prüferstand b8581582](https://github.com/Nibbels/Repetier-Firmware/commit/b8581582c1e4922b08d8ba3429978f142b3f34c2)
+bestanden 2.035 lokale Tests in `joint`, 27 in `advance` und
+58 in `solo_auto`. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen
 45, 25, 20 und 10 Prozent des Aufwands. Sobald ein Befund die nächste

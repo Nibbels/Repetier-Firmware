@@ -737,11 +737,71 @@ von den Werten der Tabelle zu verwenden.
   keine Entleerung beginnen. Die RX-Rechnung verwendet weiter die
   gebundenen Einzeleingänge.
 
-Die Übergänge zwischen den Empfangsfolgen, andere Timerphasen,
-der reale Repetier-Server und die endgültigen Binärstände bleiben offen.
-In der lokalen Wiederholung bestanden 2.011 gemeinsame Tests,
-21 Advance-Tests und 58 Tests der automatischen Solo-Prüfung.
-Die Änderungen betreffen nur die Prüfungen und Aufgabenprotokolle.
+#### Wiederanlauf aus dem Zustand vor N238
+
+**500 ms.** Für [N238 bis N252](https://github.com/Nibbels/Repetier-Firmware/blob/f1d9cd2ab132991ede25a3f0268d59044e6f2dfa/research/task0032-ports/joint/wait_rxforkwarm.md) genügt auf #2995 der
+Eingang bei +31.146.026 ab C = 120.474.342. Der frühestmögliche
+Termin zur Aktivierung der ersten regulären Linie bei +31.563.412
+kann vor dem letzten Paket liegen. Die erste X-Fälligkeit aus
+Ruhe kommt frühestens bei +31.610.751. Die Rechnung umfasst deshalb
+auch die Aktivierung und einen blockierten Kopf. Beide Z-Termine
+B34500 und B34562 treffen weiter die ausgeführte Korrektur −5.
+
+Für 330 Byteenden im Fenster +31.147.317 bis +31.603.546 mit
+mindestens 640 Takten Abstand reichen unter den angegebenen
+Bedingungen höchstens **1.227, 1.512 und 1.595 Takte** bis zu
+den ersten drei Lesungen ab demselben Byteende. Bis zur ersten
+Lesefrist bleiben 52 Takte. Für diese Rechnung entfallen die
+acht späteren Eingangsbilder N245 bis N252. Die Rechnung
+mit dem isolierten N238-Eingang lief auch ohne Empfangsspur.
+Die Bedingungen an den regulären G1-Aufruf,
+die Kreditsteuerung und den Software-Ring bleiben erforderlich.
+
+**275 ms.** [Der zeitliche Zusammenhang bei X8100](https://github.com/Nibbels/Repetier-Firmware/blob/b8581582c1e4922b08d8ba3429978f142b3f34c2/research/task0032-ports/joint/wait_rxforkwide.md)
+macht sowohl die Zeitvorgabe für die Rückkehr von X8100
+als auch die Grenze von 51.840 Takten für den Haltedienst
+entbehrlich. Wäre B33626 vor der Auswahl von X8100 bereits
+beendet, könnte X8106 frühestens bei 75.559 Takten zurückkehren.
+Das widerspricht der hier vorausgesetzten Obergrenze von 75.520.
+Die Rechnung verwendet für RX auch den kurzen Fehlerpfad mit
+66 Takten. Für die Rückkehr des Haltedienstes genügen nun
+58.656 Takte als abgeleitete Obergrenze.
+
+Die Lesefristen bleiben 1.279, 1.779 und 1.863 Takte bei
+möglicher Verarbeitung beider Meldungen. Für diesen Nachweis
+bleiben die Abschaltung nach X8093 vor 26.240, das Flag X8103 ab
+59.240, die Rückkehr X8106 bis 75.520 und das Flag X8108 zwischen
+81.887 und 82.900 an die feste Referenzfahrt gebunden. Nullpunkt
+ist das erste Byteende bei +27.547.637. Für genau diesen Start
+liefert die folgende Simulation alle vier Zeiten aus dem Kaltstart.
+
+**Sendestart.** Der [Kaltstart mit verschobenem N238](https://github.com/Nibbels/Repetier-Firmware/blob/f1d9cd2ab132991ede25a3f0268d59044e6f2dfa/research/task0032-ports/joint/wait_rxforkforward.md)
+prüft auf #2995 alle ganzzahligen Änderungen der Hostpause von
+−320 bis +319 Takten. Jeder Folgestart berücksichtigt die neu
+berechneten Bestätigungen. Die späteren Zustände bei +27.636.184
+und +31.271.600 dienen bei unveränderter Pause nur zum Vergleich.
+
+| Pause | Pakete je Start | Größtes Lesealter bei Δ = 0 | Maximum über 640 Starts | Lage des Maximums |
+|---|---|---:|---:|---|
+| 275 ms | N238–N243 | 572 | 622 | −258 Takte, N243, Byte 11 |
+| 500 ms | N238–N252 | 340 | 766 | +37 Takte, N239, Byte 3 |
+
+Bei 275 ms bleiben beide Meldungen von B33626 in allen 640 Fällen
+über den Nachlauf von N243 hinaus gesetzt. Bezogen auf das jeweilige erste
+Byteende liegen 29 Rückkehren des Haltedienstes bei mindestens
+51.840 Takten. Die früheren Schwellen für X8103 und X8108 werden
+148 bzw. 95 Mal unterschritten. Auch die neue Untergrenze von
+81.887 Takten für X8108 wird bei diesen 95 Starts unterschritten.
+
+Bei 500 ms bleibt das Flag zur Aktivierung in allen 640 Fällen bei +31.605.426.
+Der Nachlauf endet mindestens 6.171 Takte davor. Die beiden
+Fenster umfassen zusammen 295.680 simulierte Lesungen.
+
+Die übrigen Übergänge zwischen den Empfangsfolgen, andere
+Vorgeschichten, der reale Repetier-Server und die endgültigen
+Binärstände bleiben offen. In der lokalen Wiederholung bestanden
+2.035 Tests in `joint`, 27 Advance-Tests und 58 Tests der
+automatischen Solo-Prüfung. Das Programm blieb unverändert.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
@@ -925,6 +985,30 @@ höchstens 91 Takte bei ausgeglichener Z-Korrektur, bis zu 150
 bei gesperrter Korrektur. Wann eine erfolgreiche Prüfung beginnt,
 bleibt offen. Die Zahlen begrenzen weder die physische Reaktion
 des Extruders noch die Bestätigungszeit von M400.
+
+### Letzter E-Schritt bei neutralem Fluss
+
+Mit ausreichender [Rate am Linienende](https://github.com/Nibbels/Repetier-Firmware/blob/3144432a6566cdfa240d6e817823a536c669bfda/research/task0032-ports/advance/tail.md) kann bei Freigabe
+kein einzelner Gegenschritt in unpassender Richtung stehen bleiben.
+Die Grenze gilt ab Veröffentlichung von Vorhalt null, selbst wenn
+die Wartefunktion noch auf Z wartet. Sie setzt auf #2995 unter anderem
+Advance 20 ms, neutralen Fluss, vollständige Schlusslinien,
+durchgehenden E-Dienst und die Veröffentlichungsgrenze von 19.551
+Takten für die verwendeten inneren Schritte voraus.
+
+| F5880-Profil | Verbleibende X-Schritte | Benötigte Rate in X/s | Bis zur letzten E-Flanke bei I = 40 |
+|---|---:|---:|---:|
+| Kurz | 5 bis 2 | 892 | 25.193 Takte |
+| Gemischt | 5 bis 2 | 874 | 25.193 Takte |
+| 80 mm | 10 bis 5 | 1.366 | 18.271 Takte |
+
+Die X-Abstände aller vier Kurzprofilfahrten ergeben mindestens
+905 Schritte/s im engsten Fall bei 500 ms und zwei verbleibenden
+Schritten. Bei den anderen Profilen ist die Ratenbedingung noch
+gesondert zu prüfen. Vier vorbereitete Fälle knapp unter den
+Schwellen behalten einen Schritt bis zur Entleerung. Für andere
+Lasten und den tatsächlichen Beginn von `drain()` bleibt die
+allgemeine Zeitfrage offen.
 
 ## Statusausgaben und ganze Pakete
 
