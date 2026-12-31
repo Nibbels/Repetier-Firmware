@@ -90,6 +90,26 @@ Leitung, im Befehlspuffer und in der Bewegungsqueue getrennt erfassen.
   Gegenstelle mit Binary V1. Das Verhalten der konkreten X44-Verbindung
   muss separat abgeglichen werden.
 
+### Rückstau und Halte in der kurzen V2-Folge
+
+Die beiden [X44-Fahrten mit Pause vor N238](https://github.com/Nibbels/Repetier-Firmware/blob/691746940c2655e19ca0abe35d190f5ad00b71ee/research/task0032-ports/joint/solo_credit.md)
+teilen sich die Vorgeschichte. Je Fahrt gab es 83 Zeitfenster mit
+voller Bewegungsqueue, darin 68 G1-Aufrufe. Die eigene Quittung war
+jeweils schon zur Ausgabe freigegeben. Die nächste folgte immer
+erst nach dem Freiwerden eines Bewegungsplatzes. In 47 der 68 Fälle
+waren bis dahin bereits fünf Folgepakete vollständig eingetroffen.
+Das erklärt den Platzbedarf für schon erteilten Sendekredit.
+
+Der [Ortsvergleich bei 275 und 500 ms](https://github.com/Nibbels/Repetier-Firmware/blob/907f2a478ebc996ed7826135d10b36d71e03bfee/research/task0032-ports/joint/solo_continuity.md)
+zeigt an allen 40 geprüften Zeilenenden das richtige X. An 23 Stellen
+unterscheidet sich die Nettoausgabe von E zwischen den Fahrten um bis
+zu sechs Schritte einschließlich Vorhalt. An vier Stellen unterscheidet
+sich Z um einen Schritt. Nach M400 bleibt in beiden Fällen X 7.802,
+Z 254 und E 896. Die zwei Halte bei 275 ms fallen an das Ende von
+N237 und N238. Bei der späteren Entnahme waren sechs bzw. zwölf
+Einträge belegt. Für den Anschluss zählt die frühere Entscheidung
+beim Einplanen von N238 und N239.
+
 ### Prüftiefe
 
 Vorhandene Belege bei gleichen Eingaben nutzen. Zuerst gemeinsame
