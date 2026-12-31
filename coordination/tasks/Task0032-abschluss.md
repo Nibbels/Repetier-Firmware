@@ -109,6 +109,15 @@ konkrete X44-Profil zuerst Protokoll und tatsächliches Sendefenster
 mit dem vorgesehenen Server abgleichen. Nur abweichende oder bisher
 ungedeckte Fälle brauchen weitere Prüfung.
 
+Für die kürzesten Druckzüge der neuen Kontur mit 0,41 mm ergäben
+sich selbst bei konstant 98 mm/s rund 239 Befehle/s. Das wären
+bei 22 Byte pro Befehl 5.259 B/s, bei 19 Byte 4.541 B/s.
+Die reine Leitung hat bei 250.000 Baud mit 8N1 Kapazität für
+25.000 B/s je Richtung. Der Vergleich erklärt, warum eine
+pauschale Datenrate wenig über die Druckgeschwindigkeit aussagt.
+Verarbeitung, ACK-Laufzeit und tatsächlich rechtzeitiger Nachschub
+sind getrennte Fragen.
+
 ### Rückstau und Halte in der kurzen V2-Folge
 
 Die beiden [X44-Fahrten mit Pause vor N238](https://github.com/Nibbels/Repetier-Firmware/blob/691746940c2655e19ca0abe35d190f5ad00b71ee/research/task0032-ports/joint/solo_credit.md)
@@ -228,6 +237,27 @@ bleibt offen.
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
 | D · Kaltstart vorbereiten | [Start, Bedienung und Sicherungsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/a004b764656af50fcb8c1368e579310c5bfbe67a/research/task0032-ports/joint/wait_coldpair.md) im Modell geprüft. | T0 am konkreten Gerät und Entscheidung über T1 bleiben offen. |
+
+### Nächste Entscheidungen
+
+1. **Serverprofil.** Für den RF2000-X44 das tatsächlich verwendete
+   Format, den eingestellten Puffer und die offenen Befehle an
+   einer virtuellen Gegenstelle abgleichen. Nur wenn das Verhalten
+   von den belegten Fällen abweicht, die betroffenen Verläufe neu
+   bewerten. Der spätere USB-Versuch am Gerät bleibt getrennt.
+2. **Harte Zeitgrenzen.** Bei vorbereiteten Gegenbeispielen zum
+   Empfang unter Heizlast ermitteln, ob der reguläre Betrieb den
+   kritischen Zustand erreichen kann. Die [gemeinsamen Bedingungen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
+   auch über den Wiederanlauf prüfen. Die Detailfragen unten für
+   solche Entscheidungen heranziehen.
+3. **Programmstand.** Die Ergebnisse für das endgültige Solo-Programm
+   und die [offenen Nachweise zu Start, Ressourcen und Übergabe](Task0032-solo-audit.md)
+   zusammenführen. Erst danach H1 bis H4 bewerten.
+
+Für die geprüfte Rechteckbahn ist keine weitere Schichtzahl oder
+Variation der Sendepause vorgegeben. Erneut aufrollen, wenn eine
+andere Eingabe eine neue Fehlerklasse zeigt oder sich das Programm
+ändert.
 
 ### Offene Detailfragen für H2
 
