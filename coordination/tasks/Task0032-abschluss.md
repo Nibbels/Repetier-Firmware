@@ -118,6 +118,39 @@ die vorbereitete Stelle. Damit fehlt in diesem Lauf schon die
 Voraussetzung für den [vorbereiteten Verlust](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_powered.md).
 Die Werte begrenzen andere Zeitlagen nicht.
 
+### Prüfsummenfehler während der Extrusion und echte Sendepause
+
+Die [vier Fahrten mit Heizlast](https://github.com/Nibbels/Repetier-Firmware/blob/eed23dd6bceca8ceb4a8e1ff927a1cea14de9f16/research/task0032-ports/joint/solo_focus.md)
+grenzen eine Wiederholung mitten im Druck vom fehlenden Nachschub ab.
+Das Hostmodell folgt dem am virtuellen Serveranschluss beobachteten
+Fenster. Es ist kein Test der eigenen USB-Strecke.
+
+* Nach dem beschädigten N91 fordert die Firmware N91 erneut an.
+  Während der 120,087 ms bis zum Ende des wiederholten N95 laufen
+  Bewegung und Extrusion weiter. Jede der fünf Entnahmen lässt 39
+  Plätze belegt. Von den 79 verglichenen Abschnitten dauert keiner
+  mehr als 0,108 ms länger als in der ungestörten Fahrt.
+* Bei zwei Sekunden Pause vor N58 kommt `wait` noch mit zwölf
+  Bewegungsplätzen. Beim Leerstand fehlen bis zum ersten Bit des
+  nächsten Pakets weitere 647,080 ms. Auch beim gezielten Wiederanlauf
+  nahe dem Regleraufruf fehlen dort noch 625,706 ms. Ein Blick in den
+  UART hätte in beiden Fällen nichts geändert. In allen vier Fahrten
+  stimmen die 64 Ecken, die E-Endbilanz und alle 218 Quittungen.
+* Bei 498 positiven Heizfreigaben im Auftrag ist UDRIE0 aus, darunter
+  28 bei leerer Bewegung. In 26 dieser Fälle reicht unter den
+  [Voraussetzungen für neun Plätze](https://github.com/Nibbels/Repetier-Firmware/blob/15887bbcb447e898caff0f58c2039c9333d0b0f3/research/task0032-ports/joint/solo_txturn.md)
+  schon der Weg ab der letzten Ausgabe. Zweimal gab es bei Leerstand
+  eine neue Ausgabe. Die Temperaturregelung begann mit 17 Bytes im
+  Ring. Der letzte Sendeinterrupt endete 1.617 Takte vor der ersten
+  Heizfreigabe. Andere Zeitlagen bleiben offen.
+
+Die [Zeitzerlegung](https://github.com/Nibbels/Repetier-Firmware/blob/eed23dd6bceca8ceb4a8e1ff927a1cea14de9f16/research/task0032-ports/joint/solo_focus_cpu.md)
+findet je 16.384 Takten mindestens 801 Takte außerhalb der Interrupts
+von N15 bis vor N230. Die längste Unterbrechung des Hauptprogramms
+umfasst 5.295 Takte, davon 903 verschachtelt. Der Timer0-Überlauf ist
+ab Start in höchstens 893 Takten quittiert. Diese Messung gilt für
+die vier Fahrten und begrenzt keine anderen Ankunftsfolgen.
+
 ### Abgleich mit dem früheren Serverprofil
 
 Der damalige Server lieferte G1 mit X, E und F als Binary V1.
