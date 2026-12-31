@@ -122,8 +122,11 @@ Die Werte begrenzen andere Zeitlagen nicht.
 
 Die [vier Fahrten mit Heizlast](https://github.com/Nibbels/Repetier-Firmware/blob/eed23dd6bceca8ceb4a8e1ff927a1cea14de9f16/research/task0032-ports/joint/solo_focus.md)
 grenzen eine Wiederholung mitten im Druck vom fehlenden Nachschub ab.
-Das Hostmodell folgt dem am virtuellen Serveranschluss beobachteten
-Fenster. Es ist kein Test der eigenen USB-Strecke.
+Der [direkte Vergleich auf Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/blob/0d5d078fa4ece4b4f5ac43b280c34d5fa8879577/research/task0032-ports/joint/solo_focus_pair.md)
+liefert für alle vier Fahrten bytegleiche Rohdaten zu #2995, vom
+Start bis nach der letzten Antwort. Das Hostmodell folgt dem am
+virtuellen Serveranschluss beobachteten Fenster. Die eigene
+USB-Strecke und Native #1436 sind von dieser Aussage ausgenommen.
 
 * Nach dem beschädigten N91 fordert die Firmware N91 erneut an.
   Während der 120,087 ms bis zum Ende des wiederholten N95 laufen
@@ -318,18 +321,20 @@ bleibt offen.
 
 ### Nächste Entscheidungen
 
-1. **Empfang unter Heizlast.** Im [kurzen Versuch](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/solo_bed.md)
-   gibt es zehn Heizaufrufe ohne Bewegung. Im [gepufferten Auftrag](#gepufferte-kontur-mit-hotend-und-bett)
-   bleibt der Bewegungszähler positiv. In beiden fehlt der kritische
-   Sendeinterrupt. Unter den [bestehenden Zeitbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_column.md)
-   können bis zu sieben ältere Sendebytes ohne Nachfüllen vor der
-   Heizfreigabe abgearbeitet werden. Für den nächsten Schritt
-   längere Antworten und spätere Ausgabe beim Auslaufen zusammen
-   mit E und Z bewerten. Die [harten Zeitgrenzen](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
-   auch über den Wiederanlauf prüfen.
-2. **Programmstand.** Die Ergebnisse für das endgültige Solo-Programm
-   und die [offenen Nachweise zu Start, Ressourcen und Übergabe](Task0032-solo-audit.md)
-   zusammenführen. Erst danach H1 bis H4 bewerten.
+1. **Empfang unter Heizlast.** Bei neuer Statusausgabe kurz vor
+   oder nach dem Leerstand zuerst klären, wann Sendeinterrupt und
+   neuer Empfang noch mit einem Heizabschnitt zusammenfallen können.
+   Für bis zu sieben ältere Bytes gelten die [bestehenden Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_column.md).
+   Die [17 Bytes im konkreten Wiederanlauf](#prüfsummenfehler-während-der-extrusion-und-echte-sendepause)
+   sind abgearbeitet. Offen bleibt die gemeinsame Grenze für andere
+   Zeitlagen mit E-Dienst oder ausstehender Z-Korrektur. Den ersten
+   abweichenden Empfang und seine Folge bis zur Erholung trennen.
+2. **Programmstand.** [Arduino #3000 und Native #1436](Task0032-auto.md#eingaben-für-die-gemeinsame-abnahme-von-0032-und-0039)
+   sind als Kandidaten gesichert. Die belegten [Bau-, Start- und
+   Ressourcenprüfungen](Task0032-solo-audit.md) bei unveränderten
+   Eingaben wiederverwenden. Vor dem gemeinsamen Abschluss benennen,
+   welche H1/H2-Grenzen tatsächlich für das gewählte Bild gelten.
+   Die ältere Datumsvariante und die native Ausgabe getrennt halten.
 3. **Gerät später.** Den [virtuellen Serverversuch](Task0032-server-host.md)
    nur bei abweichenden Einstellungen oder neuem Befund ergänzen.
    Bei der späteren Geräteprüfung Profil, tatsächlichen Druck über
