@@ -1,10 +1,63 @@
 # Task0032 · Repetier-Server 1.4.18 am simulierten Drucker
 
-**Einordnung vom 31.12.2026.** Für RF2000 Solo gilt der
-[Abgleich von Sendefenster, Rückstau und Wiederholung](Task0032-abschluss.md#abgleich-mit-dem-früheren-serverprofil).
-Die folgenden Messungen mit RF2000v2-Kennung beschreiben den
-damaligen Versuch. Die Vergleiche bei 20.000 B/s sind Lastversuche.
-Für den Abschluss gibt es keine Mindestdatenrate.
+## RF2000-X44 mit einem Hotend am 31.12.2026
+
+**Ergebnis für das Testprofil.** Repetier-Server 1.4.18 wartet
+auf Quittungen, wenn sein Fenster erschöpft ist. Die Firmware
+kann bei belegten Befehlsplätzen mit der nächsten Annahme auch
+die nächste Quittung zurückhalten. Noch offene Zeilen brauchen
+weiterhin Platz. Eine zusätzliche Rückmeldung über die Zahl der
+freien Bewegungsplätze ist für diese Abläufe entbehrlich.
+
+Im [ersten vollständigen Durchlauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52994522534/job/164085186262)
+und in der [Wiederholung mit den frühen Antworten aus #2995](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52995167975/job/164087385229)
+sah der Linux-Server die RF2000-Solo-Kennung am virtuellen
+Anschluss. Er übertrug jeweils alle 209 G1 der 16 Schichten
+als Binary V1 mit insgesamt 3.903 Byte. Das Verbindungsskript
+enthielt die Kontur. Vier M105 wurden währenddessen eingefügt.
+M400 kam als nummeriertes ASCII. Der [Messaufbau](https://github.com/Nibbels/Repetier-Firmware/blob/2054cef8386cb0219b5964b617736eb7f7011904/research/task0032-ports/joint/solo_host_pty.md)
+nutzte das mitgelieferte Projektprofil mit 127 Byte Puffer.
+
+* Ohne Quittung für N48 blieb mit Ping-Pong ein Befehl offen.
+  Bei deaktiviertem Ping-Pong und Parallelgrenze 0 oder 6 waren
+  es hier fünf Befehle mit 95 Byte. In den je 120 ms vor und nach
+  `busy: processing` wuchs das Fenster nicht. Aus diesem Versuch
+  folgt keine allgemeine Grenze von fünf Befehlen.
+* Die Gegenstelle forderte nach gemeldetem Prüfsummenfehler N48
+  erneut an. Nach 64 Nullbytes lieferte der Server N48 bis N52
+  bytegleich. Die erste vollständige Wiederholungszeile kam
+  17,160 bzw. 17,262 ms nach Beginn der Anforderung an.
+* Im [separaten AVR-Verbindungsversuch](https://github.com/Nibbels/Repetier-Firmware/blob/3a7574145e568bc1bc9062b3f26ddd0295e55cd0/research/task0032-ports/joint/solo_host_start.md)
+  quittierte #2995 alle 18 Startbefehle. Die zwei frühen M105
+  blieben ohne Temperaturzeile. N6 M355 ohne S **schaltet das
+  Licht an X43 um**. Beim späteren Verbindungsversuch am Gerät
+  das Licht vor und nach der Verbindung beobachten. Das Verhalten
+  der Firmware blieb unverändert. Ohne Referenzfahrt bleibt die
+  Bewegung im Modell gesperrt.
+
+### Ausführung der drei Befehlsfolgen auf #2995
+
+Die [AVR-Auswertung](https://github.com/Nibbels/Repetier-Firmware/blob/de42bd6eb2abc4232cf2fac324de171d53304227/research/task0032-ports/joint/solo_host_check.md)
+verwendet den Vorlauf mit Referenzfahrt und Hotend sowie die drei
+unterschiedlichen Befehlsfolgen ab N15 aus dem ersten vollständigen
+Serverlauf. Der virtuelle Sender reagiert nach 40 µs auf ein
+nummeriertes `ok`. Im Fehlerlauf kippt ein Bit der Fletcher-Summe
+von N48. Erst auf die tatsächliche Nachforderung des AVR-Programms
+folgt nach 17 ms Modellpause die Wiederholung. Der echte Server
+und das AVR-Modell liefen getrennt.
+
+In allen drei Fahrten erreichte die Queue 40 Zeilen und blieb bis
+zur letzten Entnahme belegt. Von N15 bis N231 kamen jeweils 217
+nummerierte Quittungen in Reihenfolge, darunter alle vier M105
+mit insgesamt drei Temperaturzeilen. Bei 12.066 gelesenen Bytes
+über alle Fahrten gab es keinen Verlust. Alle 192 Ecken und die
+drei E-Endbilanzen stimmen. Die XY-Mittelwerte mit Schichtwechseln
+liegen zwischen 16,8279 und 16,8295 mm/s. Das konkrete Pi-Profil,
+Druckaufträge aus der Warteschlange des Servers und die USB-Strecke
+bleiben offen. Die [Prioritäten für Solo](Task0032-abschluss.md#repetier-server-und-empfang)
+sehen keine Mindestdatenrate vor.
+
+## Früherer Versuch mit RF2000v2-Kennung aus #2935
 
 Die drei [Hostprüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49905193408) bestanden. [Messungen mit dem AVR-Druckkern](#durchsatz-auf-den-vier-avr-bildern) folgen unten. Der echte Linux-Server lief ohne externes Netz, reale Geräte oder Nutzerprofil. Sein Gegenstück war ein virtueller serieller Anschluss (PTY) mit modellierten Firmwareantworten und der RF2000v2-Kennung aus #2935. Die beobachteten Fehlerfenster wurden separat mit den Empfangsquellen aus [6c5ca6c2](https://github.com/Nibbels/Repetier-Firmware/commit/6c5ca6c2ed42ebc1ce3c8b2361e6947076a3a880) geprüft. Jeweils 64 Nullbytes gingen der bytegleichen Wiederholung voraus. Die Zeiten reichen von der Resend-Anforderung bis zur ersten vollständigen Wiederholungszeile.
 
