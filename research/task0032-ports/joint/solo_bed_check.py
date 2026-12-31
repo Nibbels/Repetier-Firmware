@@ -55,7 +55,7 @@ def serial(d,state):
                 highReads=len(active),maxHigh=max(active,default=None))
 
 
-def overlap(d,state):
+def overlap(d,state,*,shutdown=(1,0)):
     # Reconstruct nesting independently of the interrupted PC observation.
     rows=d['rows']
     starts=[start for _,start,_ in rows['17']]
@@ -76,7 +76,8 @@ def overlap(d,state):
     # entries, two compare writes and the ensuing TIMSK3 renewals.
     controls=d['controllers']
     offers=d['offers']
-    assert [row[2:] for row in offers]==[[0,250],[1,255]]*len(controls)+[[1,0],[0,0]]
+    assert shutdown in ((1,0),(0,1))
+    assert [row[2:] for row in offers]==[[0,250],[1,255]]*len(controls)+[[ch,0] for ch in shutdown]
     times=[t for t,_ in d['leaseMask']]
     counts=[0,0]
     temps=d['temperatures']
