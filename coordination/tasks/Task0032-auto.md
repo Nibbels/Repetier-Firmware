@@ -1,6 +1,6 @@
 # Task0032/0039 · Automatische Nachprüfung für RF2000-X44
 
-**Nachprüfung vom 29. und 30.12.2026 für die Builds vom 28.12.2026.** Die Softwareprüfungen
+**Nachprüfung vom 29. bis 31.12.2026 für die Builds vom 28.12.2026.** Die Softwareprüfungen
 [Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395578140/job/162070784726),
 [Native #1436](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577794/job/162070784690) und
 [Simulation #1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929) auf
@@ -98,10 +98,11 @@ und dem [Raster von N17 bis N19](#empfang-im-raster-von-n17-bis-n19)
 reicht die Rechnung in allen vier Sendefolgen bis Ende N65.
 Die [Fortsetzung ab N66](#temperaturdienst-und-empfang-von-n66-bis-n106)
 reicht bis Ende N106. Der [gemeinsame Abschnitt bis N237](#gemeinsamer-empfang-von-n107-bis-n237)
-umfasst damit unter den jeweiligen Annahmen **4.906 von 5.666
-V2-Bytes je Referenzfahrt**. Ab N238 unterscheiden sich die
-[vier Eingänge nach der Pause](#vier-eingänge-ab-n238).
-Der Nachweis für den gesamten Auftrag bleibt offen.
+umfasst 4.906 Bytes. Die [vier Eingänge nach der Pause](#vier-eingänge-ab-n238)
+führen zu weiteren 760 Bytes je Fahrt. Damit sind für Arduino #2995
+**alle 5.666 V2-Bytes je Referenzfahrt bedingt abgedeckt**.
+Die Eintrittszustände sind teilweise an spätere Beobachtungen gebunden.
+Der durchgehende Nachweis für andere Zeitlagen bleibt offen.
 
 **Vollständige Fahrten.** Für 0, 200, 275 und 500 ms Pause vor N238
 stimmen die [Hauptspuren beider Arduino-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/928d2f3b610aca589d5f5f0e5727ab9db1d80895/research/task0032-ports/joint/wait_rxbuild.md)
@@ -662,21 +663,21 @@ Eingänge und die Lücken zwischen Paketen bleiben separat zu prüfen.
 
 #### Vier Eingänge ab N238
 
-**Je Fahrt bleiben 760 Bytes von N238 bis N273.** Der [Kalender](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkgrid.md)
+**Je Fahrt entfallen 760 Bytes auf N238 bis N273.** Der [Kalender](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkgrid.md)
 und die [Belegungsfolgen](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkx.md) reichen bis zum letzten
 Paket. Die [vier Eingänge](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkcut.md) haben einen leeren
 Empfangspuffer. Die Pause gilt ab dem späteren Zeitpunkt von
 Leitungsende und Kreditfreigabe. Bei direkt aufeinanderfolgenden
 Paketen darf ein wartendes Byte über die Grenze hinweg bestehen.
 
-| Pause | Erste ununterbrochene Folge | Bytes | Queue am Eintritt | Nächste Prüfung |
+| Pause | Erste ununterbrochene Folge | Bytes | Queue am Eintritt | Besonderheit |
 |---:|---|---:|---:|---|
-| 0 ms | N238 | 22 | 40 | O8763 ist erledigt. Segmentende X6797 gegen den Nachlauf prüfen. |
+| 0 ms | N238 | 22 | 40 | O8763 ist erledigt. X6797 ist im Nachlauf berücksichtigt. |
 | 200 ms | N238–243 | 132 | 15 | Zweite Nutzung von Eintrag 221, Timer1 bereits 584 Takte vor dem ersten Byteende fällig. |
-| 275 ms | N238–243 | 132 | 3 | Ab X8107 nur zwei Plätze belegt. Bei N243 die Kosten des langen Timer1 prüfen. |
-| 500 ms | N238–244 | 154 | 0 | Leerlauf, Veröffentlichung und erster Warteeintrag. Der zweite liegt unter den Startbedingungen mindestens 928 Takte hinter dem Nachlauf. |
+| 275 ms | N238–243 | 132 | 3 | Ab X8107 nur zwei Plätze belegt. N243 enthält den langen Timer1. |
+| 500 ms | N238–244 | 154 | 0 | Leerlauf, Veröffentlichung und erster Warteeintrag. Für den zweiten bleiben in der [genaueren Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkspan.md) 15.933 Takte Abstand zum Nachlauf. |
 
-Die [Rechnung über alle 128 Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkrank.md) prüft
+Die frühere [Rechnung über alle 128 Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkrank.md) prüft
 3.040 mögliche Anfänge. Gelten die engen Kosten aus N219–234
 sowie die A-Abstände und Timer0-Fristen auch für den jeweiligen
 Pfad, sind zweite und dritte Lesung mit 1.799 und 1.883 Takten
@@ -684,18 +685,63 @@ abgedeckt. Für die erste Lesung bleiben dann 558 Positionen
 mit zusätzlichem Prüfbedarf bei COMPA. Bei durchgehendem
 Vorrang von B und O entfallen über die [Vorgängerlesung und
 die bereits verstrichene Wartezeit](https://github.com/Nibbels/Repetier-Firmware/blob/9e2f0b8f64f4eabef1b2a635e8c1bdc379744531/research/task0032-ports/joint/wait_rxforkearly.md) weitere
-333 Positionen. Von den verbleibenden **225 Positionen**
-haben 23 eine beobachtete A-Auswahl im Suchfenster. Alle
-225 brauchen einen Nachweis. Die engste der 333 neuen
-Schranken liegt bei 1.278 Takten in N245, Byte 12, bei 0 ms.
+333 Positionen. Unter den übrigen 225 Positionen haben 23 eine
+beobachtete A-Auswahl im Suchfenster. Diese Vorauswahl lieferte
+noch keine vollständige Leserechnung. Die folgende Prüfung
+rechnet auch die ausgeschiedenen Positionen mit den tatsächlich
+zutreffenden Pfaden neu.
 
-Bei 275 ms, N243, Byte 13 können die alten Dienste B33632 und
-O9037 für Rang null entfallen. Sie hätten sonst schon die
-Lesung des Vorgängers verhindert. Es genügen bedingt 905
-Takte. Zuerst müssen die Kosten je Pfad nachgewiesen oder
-ersetzt werden, auch ab dem Beginn der früheren Wartezeit.
-Diese Rechnung erweitert den gesicherten Präfix noch nicht.
-Der reale Host und der endgültige Binärstand bleiben offen.
+**31.12.2026 · [Gesamtrechnung bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcomplete.md).**
+Die kombinierten Obergrenzen gelten ab demselben ersten Byteende
+einer Wartezeit. Alle Werte sind CPU-Takte. Die letzte Spalte ist
+das größte beobachtete Einzelalter ab N238.
+
+| Pause | Folgen | Start und Rang | Erste ≤ 1.279 | Zweite ≤ 1.919 | Dritte ≤ 1.919 | Gemessen |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 ms | 36 | 2.172 | 1.253 | 1.511 | 1.650 | 712 |
+| 200 ms | 31 | 2.187 | 1.275 | 1.713 | 1.797 | 690 |
+| 275 ms | 31 | 2.187 | 1.250 | 1.796 | 1.880 | 572 |
+| 500 ms | 30 | 2.190 | 1.268 | 1.710 | 1.792 | 555 |
+
+Die [128 Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcomplete.py) umfassen 3.040
+mögliche Anfänge und 8.736 Kombinationen aus Anfang und Rang.
+Von den [letzten 44 Fenstern](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforklater.md)
+liegt N269 bei 200 ms am nächsten an der ersten Frist. Die vier
+Takte entsprechen 0,25 µs bei 16 MHz. Bei N259 und 275 ms sind die
+[zwölf Takte](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkriserx.md) dagegen eine
+Abgrenzung von Timer1. In allen vier Aufzeichnungen ist das
+größte Einzelalter über alle V2-Bytes 918 Takte, mit ASCII 948.
+
+Der [Wiederholungslauf](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcheck.md) erzeugt aus
+fünf geprüften Eingaben 29 Zwischenberichte. Alle 29 stimmten
+bytegenau mit den Einzelprüfungen überein. Die vier Fahrten wurden
+vom Start neu ausgeführt. Die älteren Teilnachweise bis N218 und
+die Bremsbedingung nach 986 Schritten blieben bei dieser
+Wiederholung Voraussetzungen. Die Zusatzrechnungen sind getrennt
+von den Werten der Tabelle zu verwenden.
+
+- Bei 275 ms erlaubt die [erste Folge](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxfork33626.md)
+  schon die Bedienung von B33626. Mit vier Zeitbedingungen an
+  X8100 bis X8108 reichen 1.279, 1.779 und 1.863 Takte.
+  Für die erste Lesung bleibt keine Reserve. Die frühere
+  Abschaltung nach X8093 und das Flag von X8103 bleiben gebunden.
+- Bei [N269 und 275 ms](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxfork269.md) darf der
+  Vordergrund B34017 bereits verarbeiten. Es genügen 1.201,
+  1.683 und 1.767 Takte ohne den späteren Tick-Befund.
+- Bei 500 ms decken die [drei übrigen Warteeinträge vor N245](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxfork252.md)
+  den Nachlauf bis N252 mit 6.171 Takten Abstand ab. Die erste
+  Veröffentlichung benötigt damit keine eigene Zeitvorgabe.
+- [Vor N271](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkm400.md) reicht die vorhandene
+  Bewegung bis hinter den Nachlauf von N273. Es bleiben mindestens
+  31, 13, 16 und 15 Plätze belegt. Ein früheres M400 kann bis dahin
+  keine Entleerung beginnen. Die RX-Rechnung verwendet weiter die
+  gebundenen Einzeleingänge.
+
+Die Übergänge zwischen den Empfangsfolgen, andere Timerphasen,
+der reale Repetier-Server und die endgültigen Binärstände bleiben offen.
+In der lokalen Wiederholung bestanden 2.011 gemeinsame Tests,
+21 Advance-Tests und 58 Tests der automatischen Solo-Prüfung.
+Die Änderungen betreffen nur die Prüfungen und Aufgabenprotokolle.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 
@@ -854,6 +900,31 @@ den Einzelschritt mit 1.040 COMPA-Aufrufen. Die Zeitgrenzen stammen aus
 der Dienstrechnung. Nachschub, Bremsung, Richtungszeiten, gemeinsame
 Interruptlast und der vollständige Eingangsbereich bleiben in
 [H1 und H2](Task0032-abschluss.md) zu prüfen.
+
+### E-Pulse am stehenden X-Ende
+
+Unter den zusätzlichen [Endbedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/advance/terminal.md)
+bleiben nach Veröffentlichung von Vorhalt null höchstens sieben
+Rückschritte oder ein Vorwärtsschritt offen. Die letzte steigende
+Flanke liegt spätestens 60.062 Takte nach Eintritt in `drain()`.
+Das setzt unter anderem vollständige G1, den ununterbrochenen
+E-Dienst, den letzten X-Abstand von mindestens 47.338 Takten
+und höchstens 19.551 Takte bis zur letzten inneren Änderung
+des Vorhalts voraus. Die [Ratenübergabe](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/advance/terminal.md#raten-an-den-linienwechseln)
+begrenzt die Energieänderung für die letzten 513 X-Schritte auf
+472.199 bei 11.292 Ratenpaaren und 21.272.246 Kombinationen mit der erreichten Rate.
+
+Die [Frist ab Freigabe](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/advance/release.md) beträgt für den
+ausführbaren Saldo höchstens **52.881 Takte**. Ein zunächst
+gehaltener einzelner Gegenschritt kann auf die Entleerung warten.
+Mit δ Takten bis zum Eintritt in `drain()` genügen über alle
+Fälle max(52.881, δ + 18.530). Nach einem vorangehenden E-Puls
+ohne Reset reichen max(52.881, δ + 11.672). Die erfolgreiche
+AllOutputs-Prüfung ab CLI bei `0x9fe0` benötigt bis zum Aufruf
+höchstens 91 Takte bei ausgeglichener Z-Korrektur, bis zu 150
+bei gesperrter Korrektur. Wann eine erfolgreiche Prüfung beginnt,
+bleibt offen. Die Zahlen begrenzen weder die physische Reaktion
+des Extruders noch die Bestätigungszeit von M400.
 
 ## Statusausgaben und ganze Pakete
 
