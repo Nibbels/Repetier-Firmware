@@ -66,7 +66,7 @@ class Measure(pair.focus.Focused):
     def record(self,bank):
         data=super().record(bank)
         report=dict(globalIrq=vars(self.global_irq),rxIrq=vars(self.rx_irq),status=self.rx_status)
-        (self.out/(self.profile+'.gaps')).write_text(json.dumps(report)+'\n')
+        (pair.Branch.out/(self.profile+'.gaps')).write_text(json.dumps(report)+'\n')
         return data
 
 
