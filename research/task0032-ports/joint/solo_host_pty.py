@@ -100,6 +100,16 @@ def hold(fd,frame,n,buf,mode):
     return copy[len(frame):],len(pending),after
 
 
+def is_move(frame):
+    # The connection sequence also contains G92 E0 and modal commands.
+    if not frame[0]&128:
+        return b'G1' in frame.split()
+    flags=int.from_bytes(frame[:2],'little')
+    if not flags&4 or not flags&1 or flags&2:
+        return False
+    return frame[6:8]==b'\x01\0' if flags&4096 else frame[4]==1
+
+
 def respond(fd,proc,mode):
     from peer import decode,read
     buf=b''
@@ -134,7 +144,7 @@ def respond(fd,proc,mode):
         if replay_tail:
             assert replay_tail.startswith(frame),('replay changed',n)
             replay_tail=replay_tail[len(frame):]
-        if not packets and (not identified or m is not None):
+        if not packets and (not identified or not is_move(frame)):
             print('INIT',n,m,frame.hex())
         else:
             assert n is not None and (previous is None or n==previous+1),(n,previous,frame.hex())
