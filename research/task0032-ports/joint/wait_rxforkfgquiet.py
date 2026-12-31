@@ -53,6 +53,9 @@ def routes(ins,irq,g,r,c,code):
     # and is otherwise agnostic to the current queue size.
     assert {0x22b16,0x1707a,front.WAIT}<=quiet
     assert {0x32bb4,feed.MOTOR,feed.FEATURE,feed.FEED,front.HEAT}.isdisjoint(quiet)
+    # TOV3 may still be set at the loop head before N247. No masked
+    # foreground caller can carry its synchronization across the clear.
+    assert {0xe478,0x1f46a,0xde4e,0xd13e}.isdisjoint(quiet)
     # A post cannot be serviced without clearing the corresponding byte.
     assert r[tick.poll.MANAGE]=={tick.CLEAR+4} and r[0x3338e]=={stop.CLEAR+4}
     return dict(quiet=len(quiet),withM400=len(normal),withoutM400=len(without),
