@@ -42,3 +42,14 @@ class ForkFlat(TestCase):
         motion=dict(period=[2632,2640],nextA=None)
         flags=([(1,900,339),(2,4996,270)],[(6,4932,80)])
         self.assertRaises(ValueError,f.pair,motion,{},[],{},flags,[(2,270),(6,80)])
+
+
+    def test_charge_pair_from_later_flag(self):
+        dates=([(34688,31949530,493)],[(9301,31949466,80)])
+        fees=[(34688,493),(9301,80)]
+        wide=[555,557,558,734,791,793]
+        self.assertEqual(f.carried(31949838,14,dates,fees,wide),1261)
+        self.assertRaises(ValueError,f.carried,31949530,14,dates,fees,wide)
+        self.assertRaises(ValueError,f.carried,31949838,0,dates,fees,wide)
+        dates[0].append((34689,31949900,270))
+        self.assertRaises(ValueError,f.carried,31949838,14,dates,fees,wide)

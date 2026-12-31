@@ -87,7 +87,7 @@ def pair(motion,paths,front,clock,calendar,extra):
     b,o=calendar
     f=next(t for k,t,p in b if k==i)
     prior=next((p for k,t,p in b if k==i-1 and t==f-4096),None)
-    if ((j,f-64,ofee) not in o or (bfee,ofee)!=(270,80) or not prior
+    if ((j,f-64,ofee) not in o or (bfee,ofee) not in ((270,80),(276,80)) or not prior
             or motion['nextA'] is not None or len(set(motion['period']))!=1):
         raise ValueError('Unverified paired flags or period')
     x=motion['booking']['x']
@@ -109,6 +109,18 @@ def flags(t,k,i,calendar,service):
         # Earlier higher-priority requests are gone. Keep equality.
         calendar=tuple([r for r in group if r[1]>=t-v.FRAME] for group in calendar)
     return tr.eligible(t,t+LIMITS[k]-v.READ,calendar,service)
+
+
+def carried(t,i,calendar,extra,wide):
+    """Price a pending pair back to its later flag, with one OFF in the RX run."""
+    (j,b),(l,o)=extra
+    f=next(time for idx,time,fee in calendar[0] if j==idx and b==fee)
+    flags=sorted(s for group in calendar for _,s,_ in group if t-v.FRAME<=s<=t+LIMITS[0]-v.READ)
+    if (i<=0 or (l,f-64,o) not in calendar[1] or flags!=[f-64,f] or not t-v.FRAME<=f-64<f<t
+            or t+LIMITS[0]-v.READ-(f-231)>=rx.GAP):
+        raise ValueError('Pair cannot be charged back to the later flag')
+    base=tr.s.TX+145+v.READ
+    return max(base+wide[1],base+wide[3]+b+o-(t-f))
 
 
 def packet(row,motion,curves,front,count):
@@ -135,11 +147,26 @@ def packet(row,motion,curves,front,count):
                 m=k+len(extra)+bool(cost)
                 price=tr.s.TX+v.READ+k*v.RX+cost+sum(p for _,p in extra)
                 if cost==145 and k==0 and len(extra)==2 and motion['booking']:
-                    idx=extra[0][0]
-                    if idx not in proofs:
-                        proofs[idx]=pair(motion,paths,front,clock,calendar,extra)
-                    curve=proofs[idx]['curve']
-                    critical.append(i)
+                    first=motion['first']
+                    if (motion['booking']['x']==first and
+                            t+LIMITS[k]-v.READ<row['nextT']+motion['times'][str(first)]['low']):
+                        curve=rx.costs(paths,front,False)
+                        clock.setdefault('singleStarts',[]).append(i)
+                    elif extra[0][1]>276:
+                        # Both flags precede t. If either still matters, count from
+                        # the later flag. The only possible A in this class is OFF.
+                        bound=carried(t,i,calendar,extra,clock['wide'])
+                        if bound>LIMITS[k]:
+                            raise ValueError('Paired carry not bounded')
+                        clock.setdefault('carried',[]).append([i,bound])
+                        peak[cost][k]=max(peak[cost][k],bound)
+                        continue
+                    else:
+                        idx=extra[0][0]
+                        if idx not in proofs:
+                            proofs[idx]=pair(motion,paths,front,clock,calendar,extra)
+                        curve=proofs[idx]['curve']
+                        critical.append(i)
                 if len(curve)!=6 or min(curve)<=0 or curve!=sorted(curve) or price+curve[m]>LIMITS[k]:
                     raise ValueError('Unproved read',i,k,cost,price+curve[m],extra)
                 peak[cost][k]=max(peak[cost][k],price+curve[m])

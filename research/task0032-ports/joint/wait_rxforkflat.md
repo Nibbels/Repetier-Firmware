@@ -80,3 +80,23 @@ python3 -B -m joint.wait_rxforkflat observe4 span30.out cal28-forkgrid.out fg30-
 
 SHA-256 von `WAIT_RXFORKFLAT` einschließlich LF
 `bc18c544dd550197ce8a08614c1fa03fe1c1c3dfc7861beb73fb8ccdbc4228ff`.
+
+## Erweiterungen für spätere Fenster
+
+Für B mit 276 statt 270 Takten verwendet die Paarrechnung den
+tatsächlichen Preis. Ist der Pulsbesitzer der erste Timer1 ab
+dem Schnitt und liegt bereits die späteste Auswahl strikt vor
+dem nächsten möglichen Flag, genügt wieder ein Timer1.
+
+Bei 500 ms und N258 liegt das Byteende an Position 14 bei
++31.949.838. B34688 und O9301 kosten 493 und 80 Takte.
+Beide Flags liegen vor dem Byteende. Falls eines noch stört,
+läuft die [Rechnung ab dem späteren Flag](wait_rxforkearly.md)
+bereits ab +31.949.530. Vom frühesten berücksichtigten A-Start
+bis zur letzten Auswahl sind es weniger als 2.470 Takte.
+Im Fall einer überlappenden Abschaltung ist deshalb für A
+nur diese Abschaltung anzusetzen. Damit bleiben höchstens
+84 + 145 + 33 + 734 + 573 − 308 = 1.261 Takte. Für den
+Puls selbst gilt weiterhin die eigene Rechnung im Timer1.
+Der Prüfer verlangt für die Kürzung eine vorherige RX-Lesung
+und schließt weitere Flags im relevanten Bereich aus.
