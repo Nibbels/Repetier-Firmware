@@ -6,9 +6,14 @@ from solo_endpoint_binary import encoded
 LAYERS=16
 # Travel to the origin of the contour, then three segments per side. One Z move
 # between layers. The E coordinate and XYZ destinations are absolute.
-MODES={'steady':(940,0),'pause':(940,500),'mesh':(3317,0),'mesh-pause':(3317,500)}
+MODES={'steady':(940,0),'pause':(940,500),'mesh':(3317,0),'mesh-pause':(3317,500),
+       'mesh-drain':(3317,1000)}
 PAUSE_INDEX=104
 FRAME=640
+
+
+def pause_index(name):
+    return 24 if name=='mesh-drain' else PAUSE_INDEX
 
 
 def path(x0):

@@ -21,9 +21,11 @@ im Modell. Die Druckbarkeit eines realen Bauteils ist damit offen.
   zwischen aufeinanderfolgenden Schichten um einen Schritt wechseln.
 * Das [V2-Fenster](../solo_endpoint_binary.py) erlaubt fünf offene Pakete.
   Hier belegen sie höchstens 110 von 127 Bytes. Für jede Lage
-  bleiben die Pakete unverändert. Im unterbrochenen Lauf wartet
+  bleiben die Pakete unverändert. Bei der Pause in der Mitte wartet
   der Sender vor dem 105. Paket N119 zusätzlich 500 ms ab dem
-  späteren Zeitpunkt von Leitungsende und Kreditfreigabe. Erst
+  späteren Zeitpunkt von Leitungsende und Kreditfreigabe. Der zusätzliche Lauf
+  `mesh-drain` wartet stattdessen 1.000 ms vor N39 auf der zweiten
+  Schicht, während die BedMesh-Korrektur noch wirksam ist. Erst
   am Ende folgen M400, M114 und die Rücknahme des Heizziels.
 
 [Die Tests](solo_contour_job_test.py) prüfen alle Ecken und Höhen,
