@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from joint import solo_contour as contour
-from joint import solo_host_frames as frames
+from joint import solo_host_frames as frames,solo_retry
 
 
 class Run(contour.Run):
@@ -49,23 +49,10 @@ class Run(contour.Run):
 
     def write(self,a,v):
         if a==0xc6 and v==10 and self.sent and self.case=='resend':
-            line=self.output.split(b'\n')[-1].strip(b'\r')
-            if line in (b'Error:Wrong checksum',b'Resend:48'):
-                # Preserve the UART model. Only replace Stream's fail-on-error
-                # observer for the deliberately damaged packet.
-                contour.Print.write(self,a,v)
-                return
-            if line==b'ok':
-                assert not self.retry and len(self.acked)==33 and len(self.sent)==38
-                assert self.output.endswith(b'Resend:48\r\nok\r')
-                contour.Print.write(self,a,v)
-                # The sync bytes do not release new credit. Replay the five
-                # saved originals, then wait for the numbered ACKs as usual.
-                start=max(self.ready_next,self.tx_end+17*16000)
-                data=bytes(64)+b''.join(self.packets[33:38])
-                self.host.extend((start+j*640,b) for j,b in enumerate(data,1))
-                self.ready_next=start+len(data)*640
-                self.retry=[self.tx_end,start,self.ready_next]
+            info=solo_retry.response(self,a,v,48)
+            if info is not None:
+                assert not self.retry
+                self.retry=info
                 return
         super().write(a,v)
 

@@ -4,10 +4,10 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from joint import solo_heated as warm
+from joint import solo_heated as warm,solo_retry
 
 # Extra hold before the first M105 of the buffered contour. CPU clocks at 16 MHz.
-HOLDS={'steady':0, 'pause':32000000}
+HOLDS={'steady':0, 'pause':32000000, 'fault':0, 'aligned':156068019-124379000-31000}
 
 
 class Focused(warm.Heated):
@@ -17,6 +17,7 @@ class Focused(warm.Heated):
 
     def setup_focus(self,profile):
         self.profile=profile
+        self.late_retry=[]
         self.txevents=[]
         self.hold=None
 
@@ -31,7 +32,12 @@ class Focused(warm.Heated):
             assert self.hold is None and self.packets[43][4]==105
             self.hold=max(earliest,self.ready_next)
             earliest=self.hold+HOLDS[self.profile]
+        before=len(self.sent)
         super().queue(earliest)
+        if self.profile=='fault' and before==91-15:
+            n,_,end=self.sent[-1]
+            assert n==91 and self.host[-1][0]==end
+            self.host[-1]=(end,self.host[-1][1]^1)
 
     def observe(self,tag,v):
         self.txevents.append([self.cy,self.pc,tag,v,self.mem[0x66a],self.mem[0x66b],
@@ -40,6 +46,12 @@ class Focused(warm.Heated):
     def write(self,a,v):
         if a in (0x66a,0x66b,0xc1,0xc6) and self.idx==3:
             self.observe(a,v)
+        if self.idx==3 and self.profile=='fault':
+            info=solo_retry.response(self,a,v,91)
+            if info is not None:
+                assert not self.late_retry
+                self.late_retry=info
+                return
         super().write(a,v)
 
     def boundary(self,pc):
@@ -51,6 +63,9 @@ class Focused(warm.Heated):
     def record(self,ee):
         trace=super().record(ee)
         trace.update(focus=self.profile,hold=self.hold,txevents=self.txevents)
+        assert bool(self.late_retry)==(self.profile=='fault')
+        if self.late_retry:
+            trace['retry']=self.late_retry
         return trace
 
 
