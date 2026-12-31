@@ -12,7 +12,7 @@ def trace(case):
     for i,buf in enumerate(w.job.packets(x)):
         if i>=5:
             t=max(t,acks[i-5][1]+640)
-        if i=={'mesh-drain':24,'mesh-z':15}.get(case,104) and ms:
+        if i=={'mesh-drain':24,'mesh-z':15,'mesh-overlap':15}.get(case,104) and ms:
             gap=t
             t+=ms*16000
         start=t

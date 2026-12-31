@@ -28,7 +28,9 @@ im Modell. Die Druckbarkeit eines realen Bauteils ist damit offen.
   Schicht, während die BedMesh-Korrektur noch wirksam ist.
   Bei `mesh-z` liegt die Sekunde vor N30, dem ersten XY-Zug nach
   dem Anheben auf Z0,32. So lässt sich prüfen, ob eine offene
-  Z-Korrektur bei leerer Queue noch ausgegeben wird. Erst
+  Z-Korrektur bei leerer Queue noch ausgegeben wird. Der Vergleich
+  `mesh-overlap` verkürzt diese Pause auf 852 ms. Das erste neue
+  Paket soll noch während der offenen Nachführung eintreffen. Erst
   am Ende folgen M400, M114 und die Rücknahme des Heizziels.
 
 [Die Tests](solo_contour_job_test.py) prüfen alle Ecken und Höhen,

@@ -7,13 +7,13 @@ LAYERS=16
 # Travel to the origin of the contour, then three segments per side. One Z move
 # between layers. The E coordinate and XYZ destinations are absolute.
 MODES={'steady':(940,0),'pause':(940,500),'mesh':(3317,0),'mesh-pause':(3317,500),
-       'mesh-drain':(3317,1000),'mesh-z':(3317,1000)}
+       'mesh-drain':(3317,1000),'mesh-z':(3317,1000),'mesh-overlap':(3317,852)}
 PAUSE_INDEX=104
 FRAME=640
 
 
 def pause_index(name):
-    return {'mesh-drain':24,'mesh-z':15}.get(name,PAUSE_INDEX)
+    return {'mesh-drain':24,'mesh-z':15,'mesh-overlap':15}.get(name,PAUSE_INDEX)
 
 
 def path(x0):

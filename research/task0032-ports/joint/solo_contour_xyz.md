@@ -6,7 +6,7 @@ Das sind 256 Vergleiche. Auch die 500-ms-Pause vor N119 ändert die
 Eckkoordinaten nicht. Für die Z-Korrektur gilt an den Ecken folgendes
 Ergebnis in Schritten.
 
-| Schicht | Soll-Z | Korrektur links | Korrektur rechts | Motor-Z rechts |
+| Schicht | Soll-Z | Korrektur ab X9,40 | Korrektur ab X33,17 | Motor-Z ab X33,17 |
 |---|---:|---:|---:|---:|
 | 1 | 256 | 0 | −7 | 249 |
 | 2 | 410 | 0 | −4 | 406 |
