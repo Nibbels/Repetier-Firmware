@@ -69,6 +69,25 @@ keine Daten geliefert. Auf die erste Seite der vierten Schicht
 entfallen 704,382 der 705,052 ms bzw. 683,874 der 684,310 ms Mehrzeit.
 Kein anderer Abschnitt dauert mehr als 0,535 ms länger als in steady.
 
+## Bleibt pro Lage etwas zurück?
+
+Der [Vergleich](solo_focus_sections.py) zählt Vor- und Rückschritte
+getrennt bis zum Ende jedes Z-Wechsels und nach der letzten Lage
+bis M114. Die Strecke zwischen zwei solchen Messpunkten deckt
+jeweils eine vollständige Lage ab. An den 64 Lagenenden aller vier
+Fahrten ist beim Abschluss der vierten Seite noch ein E-Rückschritt
+offen. Er erfolgt nach höchstens 355 Takten. Die Nettoposition
+stimmt danach jedes Mal mit der bis dahin gebuchten Menge überein.
+
+In steady und fault ergeben sich auch getrennt nach Richtung in
+jeder Lage identische Zahlen. Bei beiden Pausen entstehen nur in
+Lage vier vier zusätzliche Vor- und vier zusätzliche Rückschritte.
+Damit stehen dort 68 vorwärts und 15 rückwärts statt 64 und 11,
+jeweils netto 53. Ab Lage fünf stimmen beide Richtungen wieder
+einzeln überein. Das schließt einen wachsenden Buchungsfehler
+in diesen Läufen aus. Ob am Wiederanlauf eine sichtbare Naht durch
+Druckänderung oder Materialaustritt entsteht, misst das Modell nicht.
+
 ## Wann die Heizregelung noch sendet
 
 Der [UART-Abgleich](solo_focus_tx.py) rekonstruiert aus den Schreibzugriffen
