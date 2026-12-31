@@ -110,6 +110,30 @@ N237 und N238. Bei der späteren Entnahme waren sechs bzw. zwölf
 Einträge belegt. Für den Anschluss zählt die frühere Entscheidung
 beim Einplanen von N238 und N239.
 
+### Kontur über 16 Schichten
+
+Der [Vergleich von sechs X44-Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/e47821156a31a497cf326a46157075408f148fa1/research/task0032-ports/joint/solo_layers.md)
+auf #2995 erfüllt das Teilziel für diese Kontur. An 384 Ecken passen
+X, Y, nominelle Z-Höhe, angewandte BedMesh-Korrektur und E-Buchung.
+Je Fahrt bleiben nach M400 840 E-Grundschritte und auf der geneigten
+Stelle zwei durch ECMP erklärte Zusatzschritte. In den sechs Fahrten
+wurden 27.348 V2-Bytes und 1.270 Quittungen korrekt zugeordnet.
+
+* Die 89,28 mm XY-Weg mit 64 kurzen Seiten und 15 Schichtwechseln
+  ergeben ohne Sendepause im Mittel 16,83 mm/s. Die Z-Fahrten
+  belegen 1,14 von 5,30 s. Ohne diese Abschnitte ergibt sich auf
+  der ebenen Stelle ein Mittel von 21,45 mm/s für XY. Für lange
+  Geraden gilt die getrennte Messung der Konstantfahrt.
+* Bei 500 ms Pause vor N119 blieben bei den Freigaben während der
+  Pause mindestens 25 Einträge übrig. Eine Sekunde vor N39 ließ
+  noch einen Eintrag. Der Unterschied von einem E-Schritt an der
+  siebten Ecke ist durch Vorhalt und offenen Saldo erklärt.
+* Eine Sekunde vor N30 ließ die Queue nach dem ersten Anheben
+  tatsächlich leerlaufen. Motor-Z stand bei 403 statt 406.
+  Die drei offenen Z-Schritte folgten binnen 9,452 ms bei ruhendem
+  X, Y und E. Bis zum Sendestart blieben danach 140,432 ms.
+  Das ist ein belegter Wiederanlauf ab Reset für diesen Auftrag.
+
 ### Prüftiefe
 
 Vorhandene Belege bei gleichen Eingaben nutzen. Zuerst gemeinsame
@@ -207,9 +231,10 @@ bleibt offen.
    relevant. Die vollständige Dienstgeschichte, Statusausgaben und
    das Sendefenster des realen Repetier-Servers bleiben offen.
 3. Empfang über Temperaturverwaltung, Anzeige und Rückkehr in frühere
-   Aufrufer hinweg prüfen. Leere Queue mit offener Z-Korrektur,
-   unterbrochener Nachschub sowie andere Befehle und Heizprofile
-   bleiben eigene Fälle in H2. Den Status erst anhand des gesamten
+   Aufrufer hinweg prüfen. Für die leere Queue mit offener
+   Z-Korrektur ist der [feste Wiederanlauf](#kontur-über-16-schichten)
+   belegt. Den Empfang während der Korrektur, andere Zeitlagen und
+   Heizprofile weiterhin getrennt beurteilen. Den Status erst anhand des gesamten
    [Abnahmekriteriums](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
    ändern.
 
