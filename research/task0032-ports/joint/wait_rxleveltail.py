@@ -86,7 +86,7 @@ def exclude(window,after,front,lag):
     return dict(lag=lag,tested=upper-lower+1,fixed=fixed,closest=minimum)
 
 
-def bound(paths,owners,front,previous=339,pair=(270,80),heavy=339,overflow=85):
+def bound(paths,owners,front,previous=339,pair=(270,80),heavy=339,overflow=85,*,period=None):
     """One positive booking, initially inactive A, one OFF and no competing booking."""
     if not owners or not set(owners)<=paths.keys() or tuple(front[:6])!=FRONT:
         raise ValueError('Missing pulse owners or unsupported foreground')
@@ -123,6 +123,13 @@ def bound(paths,owners,front,previous=339,pair=(270,80),heavy=339,overflow=85):
     window = geometry(third,service,heavy,previous,pair)
     # A previous non-booking Timer1 with the long TOP branch cannot fit.
     long_min = pulse.PULSE+remaining+LONG-4
+    if period is not None:
+        # Only when every step uses this same verified timer period.
+        # The intervening flag cannot predate the pulse owner's RETI.
+        positive(period)
+        anchor = min(q["anchor"][0] for q in paths.values())
+        positive(anchor)
+        long_min = max(long_min,pulse.PULSE+remaining+anchor+period-4)
     if long_min<=window['last']:
         raise ValueError('A long intervening Timer1 might fit')
     short = max(q['shortRet'] for q in paths.values())

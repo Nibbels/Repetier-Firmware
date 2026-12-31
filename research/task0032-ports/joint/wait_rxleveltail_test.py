@@ -75,3 +75,15 @@ class LevelTail(TestCase):
         self.assertRaises(ValueError,t.bound,paths(),('levelOld','levelNew'),[171]*6)
         for key,pin in t.PINS.items():
             self.assertRaises(ValueError,t.s.load,key,b'{}\n',pin)
+
+    def test_constant_period_with_longer_adc_predecessor(self):
+        q = paths()
+        for row in q.values():
+            row.update(anchor=[572,622])
+        args = (q,('levelOld','levelNew'),t.FRONT,407,(270,80),407,85)
+        proof = t.bound(*args,period=2632)
+        self.assertEqual(proof['first'],1238)
+        self.assertEqual(proof['geometry']['last'],3578)
+        self.assertEqual(proof['longMin'],proof['remaining']+231+3200)
+        self.assertRaises(ValueError,t.bound,*args,period=True)
+        self.assertRaises(ValueError,t.bound,*args,period=0)

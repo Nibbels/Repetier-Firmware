@@ -119,3 +119,18 @@ Aktive Assertions sind erforderlich.
 
 SHA-256 von `WAIT_RXLEVELTAIL` einschließlich LF
 `a3ffb9b2c990ca83d30057bf810cdc676e8593fc16e592e1d074d8c0ed882b15`.
+
+## Feste Periode als zusätzliche Untergrenze
+
+Wenn alle betrachteten Schritte dieselbe geprüfte Periode haben,
+kann der Aufrufer sie über `period` mitgeben. Dann gilt für den
+dazwischenliegenden Timer1 zusätzlich die
+[Untergrenze aus Anker und Periode](wait_rxcruisetimer.md).
+Bei 2.632 und einem kleinsten Anker von 572 sind es 3.200 Takte.
+Der lange Zweig kann die Untergrenze der TOP-Aktualisierung
+von 2.996 Takten ebenfalls nicht unterschreiten. Daher zählt das Maximum aus 2.996 und
+3.200 Takten. Die Dauer ab P enthält davor weiterhin den Puls
+und die minimale restliche Laufzeit seines Timer1. Die Anwendung
+setzt die geprüfte TOP-Aktualisierung für sämtliche beteiligten
+Schritte voraus. Die ursprüngliche Rechnung ohne diese Angabe
+bleibt unverändert.
