@@ -1,6 +1,6 @@
 # RF2000 Solo · Start, Stack und Testabdeckung
 
-**30.12.2026 · H3/H4.** Die unabhängige Stackrechnung für beide Bauwege
+**31.12.2026 · H3/H4.** Die unabhängige Stackrechnung für beide Bauwege
 wurde auf [#3000 und #1436](Task0032-auto.md#eingaben-und-abgleich) sowie
 der [archivierten Referenz #2995 und #1431](Task0032-m400.md#task0039-und-reproduzierbare-eingaben)
 wiederholt. Die exakten ZIPs sind für einen erneuten Lauf erforderlich. Der [Vergleich bis 6ae070f5](https://github.com/Nibbels/Repetier-Firmware/compare/c48c392c0f0d8cd2fa074e57079126c48d5ed70c...6ae070f514367c531948d0ae09c7aa77f0c7cd68)
@@ -71,6 +71,26 @@ Damit ist der Link ohne Arduino-Core auf diesen Bildern direkt geprüft.
 Der im CI-ZIP enthaltene CMake-Bericht wurde mit dem nativen Bericht
 verglichen. Die lokale Prüfung hat die archivierten Objekte neu verknüpft.
 
+## H3 · Lokaler Neubau zu Native #1436
+
+Am 31.12. entstanden aus dem sauberen Quellstand `c48c392c` über
+das native Skript und das CMake-Ziel jeweils neue X44-Builds.
+Der [Vergleich mit dem Originalarchiv](https://github.com/Nibbels/Repetier-Firmware/blob/d8a081c34e17f1f2f5c8ae9e12ccc56fce4897ec/research/task0032-ports/solo_cmake_repeat.md)
+bestand. Beide Einstiege verwenden denselben AVR-GCC und das native
+Buildskript. Auf beiden Wegen sind Anwendungs-HEX, ELF ohne Debugdaten,
+Symbole, Recovery-Text und Verifikation bytegleich mit Native #1436.
+Die ELF-Dateien mit Debugdaten stimmen untereinander überein und
+weichen von der ELF aus CI ab. Alle 51 Übersetzungsbefehle und
+74 Linkeingänge passen nach Pfadbereinigung. Die Inhalte der 220
+Abhängigkeiten und der fünf Bibliotheks- und Startdateien stimmen.
+CMake wies vier ungültige Konfigurationen ab. Ein zweiter Aufruf
+ohne Änderungen ließ HEX und Bericht samt Änderungszeiten unverändert.
+
+Der [frühere Vergleich](Task0032-solo-groups.md#unabhängiger-cmake-build-und-scanpunkte)
+gilt für #2997 und #1433. Das neue Ergebnis ergänzt ihn für den
+nativen Bauweg auf `c48c392c`. Der Arduino-Bauweg hat einen eigenen
+[Bildvergleich](Task0032-auto.md#eingaben-und-abgleich).
+
 ## H3 · Watchdog-Neustart mit frühem Empfang
 
 [Reset, Marker und sechs Läufe auf #3000 und #1436](https://github.com/Nibbels/Repetier-Firmware/blob/44a8f07ee45a92ff349767edc655899874a53110/research/task0032-ports/solo_pair_audit_watchdog_3000.md)
@@ -111,7 +131,6 @@ der Werkzeuge zusammen mit diesen Regressionen erforderlich.
 
 **Offen** bleiben insbesondere die gemeinsame Zeitrechnung, der Abgleich
 an geänderten endgültigen Bildern und die gemeinsame Abnahme mit
-[0039](Task0039.md#contract-and-remaining-acceptance). Die früheren
-[unabhängigen lokalen CMake-Läufe](Task0032-solo-groups.md#unabhängiger-cmake-build-und-scanpunkte)
-beziehen sich weiter auf #2997 und #1433. Keine Aussage über den
-installierten Bootloader, die Wiederherstellung am Gerät oder eine Freigabe.
+[0039](Task0039.md#contract-and-remaining-acceptance). Der lokale Neubau
+trifft keine Aussage über den installierten Bootloader, die Wiederherstellung
+am Gerät oder eine Freigabe.
