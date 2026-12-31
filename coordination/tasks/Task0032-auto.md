@@ -797,11 +797,59 @@ Bei 500 ms bleibt das Flag zur Aktivierung in allen 640 Fällen bei +31.605.426.
 Der Nachlauf endet mindestens 6.171 Takte davor. Die beiden
 Fenster umfassen zusammen 295.680 simulierte Lesungen.
 
-Die übrigen Übergänge zwischen den Empfangsfolgen, andere
-Vorgeschichten, der reale Repetier-Server und die endgültigen
-Binärstände bleiben offen. In der lokalen Wiederholung bestanden
-2.035 Tests in `joint`, 27 Advance-Tests und 58 Tests der
-automatischen Solo-Prüfung. Das Programm blieb unverändert.
+#### Verschobene Starts bis N243 und erster X-Puls nach N253
+
+**275 ms.** Für alle 640 Startlagen gilt jetzt dieselbe
+[bedingte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/10a5126835c2d792382c24f4e9667039332c440e/research/task0032-ports/joint/wait_rxforkphase.md)
+für die 132 Bytes von N238 bis N243. Die 95 frühen X8108-Fälle
+sind darin enthalten. Der Nullpunkt T bleibt bei +27.547.637.
+Um Δ von −320 bis +319 verschieben sich nur die Byteenden.
+Die Wiederholung auf Arduino #2995 bestätigt die vier
+Zeitbedingungen im simulierten Profil.
+
+| Ereignis | Voraussetzung ab T | Bereich im Modell ab T |
+|---|---:|---:|
+| Ende des Abschaltens nach X8093 | vor 26.055 | 25.014 bis 25.540 |
+| Flag X8103 | ab 59.495 | 59.519 bis 59.938 |
+| RETI X8106 | bis 75.260 | 73.681 bis 74.450 |
+| Flag X8108 | max(81.498, 81.261 + Δ) bis 83.463 | 81.498 bis 82.676 |
+
+Bei B33626 kann die frühere Bearbeitung beider Meldungen weiter
+zugelassen werden. Eine Rückkehr von B33626 vor der Auswahl von
+X8100 würde RETI X8106 mindestens bis 75.261 verschieben.
+Bei [B33632 und O9037](https://github.com/Nibbels/Repetier-Firmware/blob/c86419194f6babbb3c58ea16615fb1a1d94a6b84/research/task0032-ports/joint/wait_rxforkpair32.md)
+ist der Folgedienst nach der Richtungswahl im engsten Fall
+einen Takt zu spät, um RX zu verzögern. Für die
+[letzten acht Warteanfänge](https://github.com/Nibbels/Repetier-Firmware/blob/d9b24086d5a81c436defc8c75aa187d6296b0b7e/research/task0032-ports/joint/wait_rxforklate8.md)
+liegt das Flag X8109 mindestens zwei Takte hinter dem letzten
+möglichen Eingriff. Alle 251.520 Fälle zusammen ergeben
+**1.279, 1.779 und 1.863 Takte**. Für die erste Lesung bleibt
+in der Rechnung keine Reserve. Das simulierte Maximum von 622
+Takten gehört zum konkreten Ablauf.
+
+**500 ms.** [Der Übergang über B34604](https://github.com/Nibbels/Repetier-Firmware/blob/6e7ab26b87298d814d331bdc7225c8d7bb138a82/research/task0032-ports/joint/wait_rxfork253.md)
+verbindet die 330 Bytes bis N252 mit N253 und dem ersten X-Puls.
+Die drei späteren Zustandsbilder entfallen. Bei erfolgreicher
+geordneter Verarbeitung belegt ACK240 vor N245, dass der Planer
+die erste X-Bewegung aus N238 bereits in die Queue gestellt hat.
+Für das erste Entnahmeflag gilt zusätzlich das Zeitfenster
++31.203.000 bis +31.215.500. Die Aktivierung folgt 400.004
+Takte später.
+
+Für jeden der 12.501 möglichen Zeitpunkte bleiben zwischen der
+Aktivierung und dem nächsten Vergleich 18.340 Startlagen für N253.
+Der gemeinsame Bereich für das erste Byteende reicht von
++31.629.144 bis +31.634.983. Die Lesungen brauchen höchstens
+**696, 780 und 864 Takte**. Im Referenzlauf bleiben nach dem
+Nachlauf 6.359 Takte bis zum nächsten Vergleich. Der erste
+X-Puls liegt dort bei +31.653.469, die Obergrenze für das
+gesamte Zeitfenster bei +31.669.451.
+
+Offen bleiben die Herleitung der Zeitbedingungen für andere
+Vorgeschichten, die übrigen Übergänge zwischen den Empfangsfolgen,
+der reale Repetier-Server und die endgültigen Binärstände. Lokal
+bestanden 2.057 Tests in `joint`, 27 Advance-Tests und 58 Tests
+der automatischen Solo-Prüfung. Die Firmware blieb unverändert.
 
 #### Wann ein Transportstopp den ersten Fehler erklären kann
 

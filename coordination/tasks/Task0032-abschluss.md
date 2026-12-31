@@ -55,7 +55,11 @@ Takten Reserve am engsten. Die alternative Rechnung mit früherem
 Temperaturdienst bei 275 ms erreicht die Grenze von 1.279 Takten.
 Bei [500 ms ab N238](Task0032-auto.md#wiederanlauf-aus-dem-zustand-vor-n238)
 genügt im geprüften Profil ein Eingang für alle 330 Bytes bis
-N252. Die neue Rechnung lässt 52 Takte bis zur ersten Lesefrist.
+N252. Die Rechnung lässt dort 52 Takte bis zur ersten Lesefrist.
+Der [Übergang über B34604](Task0032-auto.md#verschobene-starts-bis-n243-und-erster-x-puls-nach-n253)
+deckt unter einer weiteren Zeitbedingung auch N253 und die erste
+steigende X-Flanke ab. Bei 275 ms sind alle 640 Startlagen
+einschließlich der 95 frühen X8108-Fälle bedingt abgedeckt.
 Der Ausschluss früherer Transportfehler über den gesamten Auftrag
 bleibt offen.
 
@@ -70,14 +74,13 @@ bleibt offen.
 ### Reihenfolge für H2
 
 1. Die [automatische Rechnung für N238 bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcheck.md)
-   umfasst alle vier Wiederanläufe. Die [neuen Zeitgrenzen](Task0032-auto.md#wiederanlauf-aus-dem-zustand-vor-n238)
-   bei 275 ms benötigen noch vier Annahmen zu X8093, X8103,
-   X8106 und X8108. Vorrang hat das frühe Flag von X8108.
-   In allen 640 simulierten Startlagen bleiben die beiden Meldungen
-   von B33626 bis nach N243 gesetzt. Für andere Vorgeschichten
-   den frühesten Zeitpunkt ihrer Bearbeitung herleiten.
-   Bei 500 ms als Nächstes den Übergang von der Aktivierung zur ersten X-Flanke und den Empfang ab N253
-   über den Feature-Termin B34604 hinweg prüfen. Die übrigen
+   umfasst alle vier Wiederanläufe. Die [Zeitgrenzen](Task0032-auto.md#verschobene-starts-bis-n243-und-erster-x-puls-nach-n253)
+   bei 275 ms für X8093, X8103, X8106 und X8108 aus dem früheren
+   Verlauf herleiten. Bei X8108 zuerst die untere Grenze relativ
+   zum verschobenen Byteende prüfen. Bei 500 ms den Zeitpunkt der
+   ersten Warteentnahme begrenzen und von der ersten X-Flanke bis
+   zum [Eingang vor X8171 bei N254](https://github.com/Nibbels/Repetier-Firmware/blob/10a5126835c2d792382c24f4e9667039332c440e/research/task0032-ports/joint/wait_rxforkidleup.md)
+   insbesondere E-Vorhalt und Abschalten herleiten. Die übrigen
    Sendelücken einschließlich der Fälle mit offener Z-Korrektur
    weiter absichern.
 2. Die Eingangsbedingungen für andere Zeitlagen prüfen. Für N45
@@ -104,8 +107,8 @@ stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
 Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
 Die statischen Grenzen bleiben bildgebunden. Auf dem
-[Prüferstand b8581582](https://github.com/Nibbels/Repetier-Firmware/commit/b8581582c1e4922b08d8ba3429978f142b3f34c2)
-bestanden 2.035 lokale Tests in `joint`, 27 in `advance` und
+[Prüferstand 10a51268](https://github.com/Nibbels/Repetier-Firmware/commit/10a5126835c2d792382c24f4e9667039332c440e)
+bestanden 2.057 lokale Tests in `joint`, 27 in `advance` und
 58 in `solo_auto`. Die Firmware blieb unverändert.
 
 A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen
