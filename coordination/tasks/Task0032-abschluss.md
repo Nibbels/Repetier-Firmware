@@ -7,9 +7,104 @@ desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gat
 bleiben verbindlich. Die Varianten RF1000 und Dual folgen getrennt.
 Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
-## Nächste Entscheidungen
+## Maßstab für den Solo-Abschluss
 
-**Der gemeinsame Zeitnachweis bleibt der Engpass.** Beim langen
+**Vorgabe vom 31.12.2026.** Entscheidend ist, ob der RF2000 mit
+einem Hotend am Repetier-Server unter realistischen Bedingungen
+zuverlässig druckt. Es gibt **keine Mindestdatenrate**. 20.000 B/s
+war eine diagnostische Last und ist kein Abnahmewert. Die bisherige
+Community-Firmware dient als Praxisvergleich. Für den neuen Stand
+bleiben die eigenen Brems-, Zeit- und Schutzgrenzen maßgeblich.
+
+### Bewegung und Maßhaltigkeit
+
+* **Geschwindigkeit erklären, Optimierung zurückstellen.** Je Profil
+  Soll, erreichte Geschwindigkeit und Ursache der Begrenzung angeben.
+  Bei 98 mm/s Soll erreicht #2995 mit Extrusion im mittleren Teil der
+  [80-mm-Fahrt](Task0032-solo-groups.md) 58,46 mm/s im AVR-Modell.
+  Bei der [20-mm-Fahrt](Task0032-solo-profile.md#vollständige-beschleunigung-und-bremsung)
+  sind es 58,45 mm/s. Bereits Timer1 allein braucht dort in der
+  Konstantfahrt 2.565.477 Takte bei 2.219.040 verfügbaren Solltakten.
+  Daraus folgt keine allgemeine Höchstgeschwindigkeit des Druckers.
+  Die bestehende Schrittausführung bleibt für den Abschluss die Referenz.
+* **Bei einem Halt zählt die letzte sichere Planungsentscheidung.**
+  Ohne rechtzeitig nutzbare Fortsetzung darf die Bewegung bis zum
+  Stillstand abbremsen. Für Durchfahrt braucht der Planer einen
+  geprüften Folgeauftrag, solange er den Anschluss noch ändern darf.
+  UART-Bytes oder ein quittierter, noch ungeplanter G1 reichen dafür
+  nicht. Der [Planer](../../Repetier/MotionPlanner.cpp) prüft den
+  Anschluss vor Veröffentlichung des neuen Eintrags zweimal. Eine
+  zusätzliche Vorhersage aus dem UART-Füllstand ist nicht beauftragt.
+* **Die beiden Halte bei 275 ms getrennt vom Leerlauf bewerten.**
+  Bei N238 und N239 fiel die Belegung von drei auf zwei. Damit
+  gehörte der Vorgänger bereits zum geschützten Teil der Queue.
+  [Bis zur ersten Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/10a5126835c2d792382c24f4e9667039332c440e/research/task0032-ports/solo_dual_cost.md)
+  fehlten 6.430 bzw. 6.489 Takte des Hauptprogramms. Das erklärt den
+  Halt im aktuellen Verfahren. Ob ein anderes Verfahren durchfahren
+  könnte, bleibt offen. Bei 500 ms war die [Queue leer](Task0032-auto.md#vier-eingänge-ab-n238).
+  Untersuchen, wenn trotz rechtzeitig planbarer Fortsetzung ein
+  unerklärter Halt auftritt, die Bremsreserve fehlt oder der
+  Wiederanlauf die Bahn oder Extrusion verändert.
+* **Über viele Schichten vergleichen.** Eine wiederholte geschlossene
+  Kontur mit kurzen Segmenten und Richtungswechseln bei stetigem und
+  unterbrochenem Nachschub prüfen. An denselben Ecken je Schicht
+  Sollposition und ausgegebene, vorzeichenrichtige X/Y/Z-Schritte
+  vergleichen. Z-Schichthöhe und BedMesh getrennt bilanzieren.
+  Für E Grundmenge, Vorhalt und Rest nach Entleerung trennen.
+  Auf wachsenden Versatz und wiederkehrende lokale Verformung prüfen.
+  Ein korrekter Endpunkt allein kann gegenläufige Fehler verdecken.
+  [32 Modellfahrten mit korrekten Summen](Task0032-solo-groups.md#beide-übergänge-bis-zum-druckende)
+  sind ein Ausgangspunkt. Mechanische Schrittverluste und reale
+  Bauteilmaße bleiben der späteren Geräteprüfung vorbehalten.
+
+### Repetier-Server und Empfang
+
+Für das vorgesehene X44-Profil Fenstergröße, offene Befehle und
+Übertragungsformat mit den vorhandenen Belegen abgleichen. Volle
+Queue, kurze und längere Sendepausen, beschädigte Zeile und
+Wiederaufnahme prüfen. Jede gültige Bewegung muss in der richtigen
+Reihenfolge genau einmal wirksam werden. Die Zustände auf der
+Leitung, im Befehlspuffer und in der Bewegungsqueue getrennt erfassen.
+
+* Bei regulären G1 gibt das vollständige `ok` im Hostmodell
+  Sendekredit zurück. Sind beide Befehlsplätze belegt, nimmt die
+  Firmware keinen weiteren regulären G1 an. Bereits freigegebene
+  Bytes können noch eintreffen. Das [V2-Modell](Task0032-ack-phase.md#640-verschiedene-empfangsverzögerungen)
+  erlaubt bei 127 Byte fünf offene Pakete zu 22 Byte.
+  [`busy: processing` und `wait`](../../Repetier/GCodeInput.cpp)
+  melden laufende Arbeit bzw. helfen nach Empfangsruhe bei leerem
+  Befehlspuffer. Die [Prüfung mit voller Queue](Task0032-print-flow.md#volle-queue-empfang-und-wiederholung)
+  deckt Rückstau und die Reihenfolge der Antworten bereits ab.
+  Am 31.12. bestand der [lokale Protokolltest](../../tests/serial-protocol.py)
+  auf `47d49798` erneut. Bei belegten Puffern und beschädigter N3
+  verlangte die Firmware die Wiederholung. N1 bis N7 wurden jeweils
+  einmal übergeben. Im getrennten Überlauffall stoppte sie.
+* [Binär](../../Repetier/BinaryFrame.h) gilt Fletcher-16, für
+  [ASCII mit Prüfsumme](../../Repetier/ResendEnvelope.h) XOR.
+  Bei eindeutig zuordenbaren Fehlern im etablierten nummerierten
+  Strom gibt es [höchstens drei Nachforderungen](../../Repetier/ResendPolicy.h).
+  Bei UART-Überlauf, Verlust im Empfangsring, unklarer Zuordnung
+  oder ausgeschöpften Versuchen bleibt der [Transportstopp](../../docs/communication.md)
+  erforderlich. Die [Serverprobe mit 1.4.18](Task0032-server-host.md)
+  zeigte die Wiederholung von N48 bis N52 an einer virtuellen
+  Gegenstelle mit Binary V1. Das Verhalten der konkreten X44-Verbindung
+  muss separat abgeglichen werden.
+
+### Prüftiefe
+
+Vorhandene Belege bei gleichen Eingaben nutzen. Zuerst gemeinsame
+Zeitgrenzen, Bahnverlauf und Schichtbilanzen auswerten. Einzelne
+Schritte oder Paketpositionen nur weiter auflösen, wenn ein konkreter
+Fehler, eine auflaufende Abweichung oder eine offene harte Frist
+davon abhängt. Keine vollständige Aufzählung aller Einzelschritte
+als eigenes Abnahmeziel. Schutzfunktionen, zulässige Pulsabstände,
+Datenintegrität und korrekte Bremsung gelten auch beim einmaligen
+Ereignis. Die folgenden Einzelbefunde zeigen, wo bei Bedarf
+weiterzuprüfen ist.
+
+## Stand der bisherigen Prüfungen
+
+**Gemeinsame Zeitgrenzen.** Beim langen
 inneren X-Schritt ist der volle Transportstopp auch mit sofort
 wieder fälligem Timer1 und offener Z-Korrektur als erster Fehler
 im geprüften V2-Profil ausgeschlossen. Das gilt ab intaktem N14,
@@ -65,13 +160,13 @@ bleibt offen.
 
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
-| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die [Eingangsbedingungen der 128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) aus den vorherigen Abschnitten herleiten. Andere Zeitlagen und den realen Host prüfen. |
-| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle vier Kurzfahrten erfüllen die [Endrate für 25.193 Takte ab Freigabe](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | Bei gemischten Linien und 80 mm die Raten prüfen. Für andere Lasten die Dauer bis zur Entleerung und den durchgehenden E-Dienst klären. [Bremsung, Nachschub, Gruppierung und Zahlenbereiche](Task0032-solo-groups.md#folgerung-für-den-abschluss) mit den zulässigen Abweichungen abgleichen. |
+| A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Zuerst den [Host und den Rückstau](#repetier-server-und-empfang) abgleichen. Die [128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) über gemeinsame Eingangsbedingungen abdecken. Nur entscheidende Lücken einzeln verfolgen. |
+| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle vier Kurzfahrten erfüllen die [Endrate für 25.193 Takte ab Freigabe](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | [Schichtbilanzen und Halte](#bewegung-und-maßhaltigkeit) prüfen. Die Verzögerung bis zur E-Entleerung, den fortgesetzten E-Dienst und die zulässigen [Bewegungsgrenzen](Task0032-motion-domain.md) belegen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Den unabhängigen lokalen CMake-Neubau vom älteren Vergleich trennen. Alle Nachweise an die endgültig gewählten Bilder und Eingaben binden. |
 | C · H4 · Aufräumen und Übergabe | [Die Testnutzer und 512 Abhängigkeitslisten](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind verglichen. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
 | D · Kaltstart vorbereiten | [Start, Bedienung und Sicherungsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/a004b764656af50fcb8c1368e579310c5bfbe67a/research/task0032-ports/joint/wait_coldpair.md) im Modell geprüft. | T0 am konkreten Gerät und Entscheidung über T1 bleiben offen. |
 
-### Reihenfolge für H2
+### Offene Detailfragen für H2
 
 1. Die [automatische Rechnung für N238 bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcheck.md)
    umfasst alle vier Wiederanläufe. Die [Zeitgrenzen](Task0032-auto.md#verschobene-starts-bis-n243-und-erster-x-puls-nach-n253)
@@ -111,10 +206,7 @@ Die statischen Grenzen bleiben bildgebunden. Auf dem
 bestanden 2.057 lokale Tests in `joint`, 27 in `advance` und
 58 in `solo_auto`. Die Firmware blieb unverändert.
 
-A bis D können parallel geprüft werden. Als anfängliche Orientierung dienen
-45, 25, 20 und 10 Prozent des Aufwands. Sobald ein Befund die nächste
-Entscheidung ändert, hat dieser Vorrang. Die Integration verantwortet
-weiterhin allein 0032/0039. Kleine zusammenhängende Commits sichern
+Die Integration verantwortet weiterhin allein 0032/0039. Kleine zusammenhängende Commits sichern
 Zwischenergebnisse. Änderungen an der Firmware nur bei belegtem Bedarf,
 dann die vorgeschriebene CI am genauen Integrationsstand auswerten.
 Neue Funktionen, allgemeine Aufräumarbeiten und weitere reine
