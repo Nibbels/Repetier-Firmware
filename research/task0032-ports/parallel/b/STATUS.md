@@ -169,3 +169,16 @@ gehaltener Gegenschritt deshalb höchstens zwei zulässige Zugänge
 bis DIR und höchstens vier Aufrufe mit offenem Saldo bis STEP.
 Die Zeit zwischen zwei zulässigen Zugängen bleibt gesondert zu
 begrenzen. [Prüfer](drain_rounds.py) auf beiden Bildern.
+
+## Für D · Altes E vor dem Neustart
+
+**Bei der Freigabe sind ein Rückschritt mit passender Richtung
+oder zwei mit vorwärts gesetzter Richtung möglich.** Beide Fälle
+aus den drei Vorgängergeometrien auf beiden Originalprogrammen
+erzeugt. [Schlussrampe](restart_tail.md) und [Prüfer](restart_tail.py).
+Unter den Raten- und Dienstbedingungen sind auch ohne die zusätzliche
+Frist zur vorletzten Veröffentlichung höchstens drei Rückpulse offen.
+Bis einschließlich Abschaltung reichen 40.351 Takte. Bis zum ersten
+neuen Auftrag aus Ruhe sind es mindestens 47.338. Das trennt die
+E-Aufträge bei weiterhin stehendem Ende, lässt den RX-Fall während
+des alten Nachlaufs und den fließenden Übergang getrennt.
