@@ -83,6 +83,12 @@ Umordnung und Ablehnung von geänderten Masken, Zeiten, Befehlen
 und Rückkehrstellen. Eine gleiche Struktur allein genügt weder
 für die SRAM-Zuordnung noch für neue Laufzeitwerte.
 
+**Kontrolllauf.** [Der gemeinsame Prüfer](x_pair.md) ist auf
+#3005 und #1441 gelaufen. Die zusätzlichen Speicherprüfungen
+erfassen 8.032 Befehlsadressen einschließlich der Heizfunktion.
+Das zugehörige RX-Paar verwendet das vollständige Heizmaximum
+und neu ermittelte Vektorpreise.
+
 ## Vollständiger Heizweg und erste RX-Lücke auf 25b4c05f
 
 [Alle untersuchten Zweige](x_heater.md) einschließlich dreier
