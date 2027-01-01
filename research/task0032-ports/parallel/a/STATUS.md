@@ -9,6 +9,15 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Reguläre COMPB-Kosten an jedem vierten Aufruf
+
+[Beide Originalprogramme](reloc_light.md) liefern für
+durch vier teilbare Aufrufnummern bei höchstens einer
+TOV3-Quittierung die Grenzen 390 bzw. 776 mit Veröffentlichung.
+Außerhalb der beiden WDI-Phasen sind es 322 bzw. 708.
+Damit lassen sich die fünf offenen Wartezeiten ab N238 und
+gleiche Konstellationen vor der Sendepause enger begrenzen.
+
 ## H2 · Gemeinsame Vorgeschichte N15 bis N46
 
 [Neuer Schnitt nach X458](reloc_cruise.md) in fünf Abläufen je
