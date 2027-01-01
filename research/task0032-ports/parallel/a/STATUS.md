@@ -9,6 +9,19 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Der Regler kann keinen neuen X-Auftrag veröffentlichen
+
+[Beide Programme und alle sieben IRQs](reloc_reg_queue.md).
+Zwischen R und dem Watchdog-Aufruf nach den Heizentscheidungen
+kann sich die Bewegungsqueue nur leeren. Cs fünf Fälle mit bis
+zu 20 Restenden nach Leerstand können dort den produktiven
+X-Weg nicht erreichen. Bei vollständig fehlender nächster
+Quittung frühestens 5.760 Takte bis zum ersten Ende aus neuem
+Kredit. Für einen produktiven X-Weg zuerst eine bei R bereits
+verfügbare Bewegung und die genaue TX-Reihenfolge nachweisen.
+B d9390045, C 8602cc7f, D cba02d1b abgeglichen. Derzeit keine
+weitere Aufnahme beauftragt.
+
 ## H1/H2 · Stabile Z-Korrektur und die zehn Enden bei M400
 
 [Ab regulärer Leerlaufepoche](reloc_idle_z.md) genügen für ein
