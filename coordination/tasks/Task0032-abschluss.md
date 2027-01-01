@@ -7,6 +7,10 @@ desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gat
 bleiben verbindlich. Die Varianten RF1000 und Dual folgen getrennt.
 Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
+Die [Übergabe an vier Chats](Task0032-parallel.md) trennt die Prüfaufträge
+für Bewegung, Transport und Interrupts. Chat A führt die Ergebnisse
+zusammen und übernimmt die alleinige Integration von 0032/0039.
+
 ## Ergebnis für den Solo-Referenzdruck
 
 Für die sechs geprüften V1-Fahrten ist die Auswertung abgeschlossen.

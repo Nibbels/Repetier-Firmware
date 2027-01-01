@@ -1,0 +1,151 @@
+# Task0032 und Task0039 · Übergabe an vier Chats
+
+Stand 01.01.2027. Vier neue Chats arbeiten an einem gemeinsamen
+Solo-Abschluss. Der bisherige Chat endet mit dieser Übergabe.
+**A übernimmt die einzige Integrationsrolle.** B, C und D sind
+Teilaufträge innerhalb von 0032. Die Buchstaben bezeichnen Chats.
+Die älteren Tabellen im Abschlussplan gliedern die Arbeit anders.
+
+## Gemeinsamer Start
+
+1. Im Repository `Nibbels/Repetier-Firmware` den aktuellen Stand von
+   `ai-firmware-review` prüfen. Dort [AGENTS.md](../../AGENTS.md),
+   [TASKS.md](../TASKS.md), [Übergabe](../MANAGER_HANDOVER.md),
+   [Modulreferenz](../../docs/firmware-worker-reference.md),
+   [0032 einschließlich Abschnitt H](Task0032.md), [0039](Task0039.md),
+   [Bewegungsgrenzen](Task0032-motion-domain.md) und den
+   [aktuellen Abschlussplan](Task0032-abschluss.md) lesen. Relevante
+   Mechanismusdokumente, offene PRs, Branches und Zuständigkeit abgleichen.
+2. Ausgangsstand der Dokumentation vor der Aufteilung ist
+   [a46790cf](https://github.com/Nibbels/Repetier-Firmware/commit/a46790cf2e1fd6a7b05d51d588e8bf1712cac7a4).
+   Getestete Firmware ist [c48c392c](https://github.com/Nibbels/Repetier-Firmware/commit/c48c392c0f0d8cd2fa074e57079126c48d5ed70c).
+   [Eingaben](Task0032-auto.md#eingaben-für-die-gemeinsame-abnahme-von-0032-und-0039)
+   für Arduino #3000, Native #1436 und Simulation #1956 verwenden.
+   Originalarchive und Prüfsummen abgleichen. Der Forschungsbranch
+   liefert die Prüfer. Seine Firmwarequellen sind kein Ersatz für die
+   getestete Version. Keine lokalen Dateien eines früheren Chats voraussetzen.
+3. [Gemeinsame Forschungsbasis](https://github.com/Nibbels/Repetier-Firmware/tree/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports)
+   ist `da1be9862c0d32691a700fae8f18ca82482cea24`. B, C und D prüfen zuerst ihren Branch aus der Tabelle.
+   Fehlt er, beim Start genau dort von diesem Commit abzweigen. Existiert
+   er, Herkunft und letzten Stand prüfen und den eigenen Auftrag fortsetzen.
+   Bei fremdem Inhalt keine Referenz überschreiben. Unabhängige Analyse
+   parallel fortsetzen. Alle Chats können ohne Vorleistung der anderen beginnen.
+
+| Chat | Forschungsbranch | Eigene Dateien unter `research/task0032-ports/` |
+|---|---|---|
+| A | `task/Task0032-rf2000-single` | `parallel/a/` |
+| B | `task/Task0032-b-motion` | `parallel/b/` |
+| C | `task/Task0032-c-transport` | `parallel/c/` |
+| D | `task/Task0032-d-timing` | `parallel/d/` |
+
+## Zusammenarbeit
+
+* Jeder Chat arbeitet autonom und darf unabhängige Teile an Unteragenten
+  verteilen. Pro Chat koordiniert genau eine Instanz die Commits. Kleine
+  überprüfbare Zwischenstände zeitnah per Fast-Forward sichern, vor jedem
+  Schreiben den erwarteten Branchkopf abgleichen und danach zurücklesen.
+  Kein Force-Push. Keine Rohspuren, CI-Archive oder Binärdateien in Git.
+* Je Chat eine `STATUS.md` im eigenen Verzeichnis führen. Beim Start dort
+  den übernommenen Umfang festhalten. Je Befund Programm und Eingaben,
+  Zeitnull und Einheiten, Voraussetzungen, Ergebnis, Gegenprobe,
+  reproduzierbaren Prüfer und offene Abhängigkeit nennen. Messung,
+  bedingte Grenze und Gegenbeispiel trennen. Die Commit-ID ergibt sich
+  aus Git. Bei Übernahme fremder Ergebnisse immer die gelesene SHA nennen.
+* Andere Branches nur lesen. Bei Bedarf die Statusdateien auf GitHub
+  prüfen. Sie ersetzen eine direkte Verbindung der Chats. Bei einem
+  reproduzierbaren Defekt den kleinsten Auslöser, die Auswirkung und
+  einen Regressionstest sofort im eigenen Branch sichern und im Status
+  hervorheben. A prüft und integriert. B, C und D ändern weder Firmware
+  noch gemeinsame Tests, Workflows oder Integrationsdokumente. Keine
+  Forschungsbranches als Ganzes in die Integration übernehmen.
+* Ziel ist RF2000-X44 mit einem Hotend, Volcano und Repetier-Server.
+  Keine Geschwindigkeitsoptimierung und keine Mindestdatenrate.
+  Bei 98 mm/s Soll sind im Modell 58,46 mm/s auf der Geraden mit E
+  erklärt. Die [sechs V1-Konturen](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/solo_native_contours.md)
+  sind ausgewertet. Wiederholen bei neuen Eingaben, konkreten
+  Widersprüchen oder geändertem Programm. Einzelne Schritte nur verfolgen,
+  wenn davon eine Grenze, ein Fehler oder eine kumulative Abweichung abhängt.
+  RF1000 und Dual folgen später. Pflicht-CI bleibt bestehen.
+  Kein Flashen, Hardwareversuch oder Release.
+
+## Chat A · Integration und Gesamtabschluss
+
+Du übernimmst 0032/0039 einschließlich der integrierten 0044-Anteile.
+Nur du schreibst auf `ai-firmware-review`. Starte mit einem Abgleich
+der offenen H1–H4-Kriterien, dem [Solo-Audit](Task0032-solo-audit.md)
+und den noch ausstehenden Belegen für 0039. Kläre zuerst, welche
+Annahmen B, C und D jeweils liefern müssen. Nutze die Wartezeit für
+H3/H4, Herkunft, Ressourcen, Prüfabhängigkeiten und Aufbewahrung.
+
+Führe die Beiträge auf derselben Zeitachse zusammen. Prüfe, ob
+die von C erreichbaren Ankünfte mit den von B erreichbaren
+E-Zuständen und den von D vorausgesetzten Timerständen **im selben
+Ablauf** vereinbar sind. Löse zirkuläre Annahmen auf. Prüfe den ersten
+möglichen Fehler ab Start und seine Folgen. H1–H4 bleiben bis zum
+jeweils vollständigen Nachweis offen.
+
+Übernimm belastbare Befunde mit stabilen Commitlinks in die
+Aufgabenprotokolle. Repariere belegte Firmwarefehler gezielt, prüfe
+die betroffenen Belege neu und beachte die vorgeschriebene CI auf dem
+exakten neuen Stand. Eine geänderte Basis den anderen über den
+A-Status mitteilen. Abschlussbericht mit Entscheidung je Kriterium,
+Restbedingungen und getrennter Geräteabnahme.
+
+## Chat B · Bewegung und Extrusion
+
+Du bearbeitest H1. Lies [Betriebsgrenzen](Task0032-motion-domain-working.md),
+[Bewegungsprofile](Task0032-solo-groups.md), [E-Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/advance/solo_finish.md)
+und [Intervallgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/advance/interval.md).
+Beginne mit den offenen Mischfahrten. Bestimme, wann nach einer
+Unterbrechung erstmals ein neuer Vorhalt oder eine Grundbuchung
+entsteht. Nimm die frühere der beiden Möglichkeiten. Prüfe
+Richtungswechsel, fortgesetzte Anforderung, gehaltene Einzelschritte,
+Flussänderungen und den Übergang in die Entleerung bis M400.
+Begründe, wann eine endliche Frist überhaupt gilt.
+
+Liefere je Bewegungsklasse Grenzen für E-Saldo, Vorhalt, nächste
+zulässige Bedienung und Entleerung samt benötigter Timerleistung.
+Prüfe Schicht- und Konturbilanzen auf Drift. Übergib D die erreichbaren
+E-Zustände beim Wiederanfahren und A die Bedingungen für H1.
+Die Berechnung der tatsächlichen Interruptlatenz gehört D.
+
+## Chat C · Transport und Nachschub
+
+Du bearbeitest den Host- und Empfangsteil von H2. Lies den
+[Serverversuch](Task0032-server-host.md), die [Wiederanläufe](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/solo_restart_six.md)
+und die [offenen Übergänge](Task0032-auto.md#vier-eingänge-ab-n238).
+Beginne mit Nachschub, der noch bei laufender Bewegung einsetzt.
+Trenne das beobachtete Binary V1 des Servers von den bedingten
+V2-Rechnungen. Im Versuch waren einschließlich M105 bis zu sechs
+Befehle offen. Prüfe die Fälle mit Statusausgabe und Restbytes beim
+Übergang zum Leerstand. Unterscheide verlorene Antworten,
+fehlende Befehle, Prüfsummenfehler und echten UART-Überlauf.
+
+Liefere für A und D zulässige Zeitfenster für RX und TX, Belegung,
+Quittungen, Wiederholung und erstes abweichendes Byte. Gib die
+Zeitpunkte von Empfang, Annahme und nutzbarer Bewegungsfortsetzung
+getrennt an. Bei einem Halt zählt die letzte sichere Entscheidung
+des Planers. Begründe, ob ein geprüfter Nachfolger noch anschließbar
+war. Verfolge den Fehlerfall bis zur Erholung oder zum definierten
+Stopp. Die Berechnung der Interruptkosten gehört D.
+
+## Chat D · Interrupts und Heizfreigabe
+
+Du bearbeitest die Zeitgrenzen von H2. Lies [automatische Nachweise](Task0032-auto.md),
+[Wiederanlauf](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/solo_restart_idle.md), [leere Queue mit offenem Z](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/wait_vacant.md)
+und [vorbereiteten Byteverlust](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/wait_powered.md).
+Beginne mit der ersten neuen E-Anforderung bei ausstehender
+Z-Korrektur und gleichzeitiger Heizfreigabe. Prüfe auch das
+Zeitfenster unmittelbar vor dem Leerstand. Bisher sind 1.251 Takte
+bis RX1 nur unter den dokumentierten Bedingungen für den Leerlauf
+belegt. Ein neuer Vorhalt kann diese Voraussetzung aufheben.
+
+Leite die erreichbaren Timerstände, ausstehenden Flags und
+Unterbrechungszeiten für Timer1, COMPA, COMPB, Überlauf, RX/TX,
+ADC/PWM und Heizüberwachung her. Prüfe eigene und verschachtelte
+Laufzeiten, Folgedienste und den Übergang nach der ersten
+Empfangslücke. Timer0-Überlauf bis Quittung muss unter 16.384
+CPU-Takten bleiben. Liefere A die benötigten Bedingungen an B und C,
+die gedeckten Klassen und gegebenenfalls den kleinsten erreichbaren
+Gegenfall. Ein vorbereiteter Zustand allein belegt keinen Fehler
+im Druck.
