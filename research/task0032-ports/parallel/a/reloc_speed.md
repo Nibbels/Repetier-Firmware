@@ -8,15 +8,18 @@ zwischen X-Anstieg 1.001 und 11.191. Am Anfang und Ende entfallen jeweils
 1.000 Abstände. Alle Takte beziehen sich auf das Modell bei 16 MHz mit
 synthetischem Bettgitter. Die Werte gelten für diesen Startzustand.
 
-## Ergebnis im lokalen Pilotlauf
+## Vergleich von Arduino #3006 und Native #1442
 
-Das lokale ELF
-`9c95d83b6f60111159ab09180e8d5e2f6fdc7f74720c48c096e717f2be4af375`
-erreicht im Messfenster **58,379 mm/s**. Die 18.327.822 Takte entsprechen
+Beide Bauwege erreichen **58,379 mm/s**. Die Rohspuren stimmen
+bytegenau überein. Für die Arduino-Seite wurde die schon vorliegende
+Pilotspur erst nach dem unten beschriebenen Abgleich mit #3006
+zugeordnet. Die native Spur wurde direkt aus #1442 mit dem
+[zusätzlichen Rechenbeobachter](reloc_math.md) erzeugt.
+Die 18.327.822 Takte entsprechen
 1.145,49 ms. Gegenüber #3000/#1436 sind das 24.554 Takte oder 1,53 ms
 mehr. Die Referenz aus dem isolierten Planertest bleibt gleich.
 
-| Zeit bis zur nächsten steigenden X-Flanke | #3000 und #1436 | Lokaler Pilot |
+| Zeit bis zur nächsten steigenden X-Flanke | #3000 und #1436 | #3006 und #1442 |
 |---|---:|---:|
 | Referenz mit 1.072 Takten je Abstand | 10.923.680 | 10.923.680 |
 | Darüber hinaus bis zur Fälligkeit | 400.480 | 391.100 |
@@ -66,6 +69,16 @@ X-Flanke und die nach CPU-Besitzer beschreiben dieselbe Zeit.
 
 ## Originalarchive und Wiederholung
 
+Beide Archive gehören zu `f37aed6bc53913fe7100cc0869e352e302e53b6a`.
+
+| Eingabe | SHA-256 |
+|---|---|
+| Arduino #3006 | `5c63b1ab2d6d10b99a39122e63323c592317d1f545710575fd069aeb44bb58bb` |
+| Arduino X44-ELF | `b324bad2661b31782bf024d73192efb81e17c0f8624a6db87d28c78119c7ffcb` |
+| Native #1442 | `ac7baf6c9d77d18abad124a93729c54c1a6356860be0fe0f2673af9587809c73` |
+| Native X44-ELF | `5c704fa8b53112f81477370478699d13b00dca715f2a490010f562a0a8ae2297` |
+| Lokales X44-ELF der Arduino-Pilotspur | `9c95d83b6f60111159ab09180e8d5e2f6fdc7f74720c48c096e717f2be4af375` |
+
 Für die eigenständige Pilotdiagnose verwendet die Fahrt anstelle beider
 aktueller Archive #3000 und das lokale X44-Verzeichnis sowie `--pilot`
 anstelle der Pins. Der Prüfer erhält nur die Pilotspur und `--pilot --controls`.
@@ -77,12 +90,13 @@ Größen und SRAM-Startwerte sowie die tatsächlichen IRQ-Einstiege des
 neuen Arduino-Archivs. Die native Spur muss aus dem nativen Archiv stammen.
 Beim Neulauf mit den Originalarchiven entfällt diese Option.
 
-| Pilotausgabe mit LF | SHA-256 |
+| Ausgabe mit LF | SHA-256 |
 |---|---|
 | Planer | `449f02bb9eef399361cd10814ca7c55fe71889d3a4aedec227cd159272c216fa` |
 | Hostgrenzen | `555dc9b2f47d11bdf94ec250dbcfee7a4f10652095cd84e162e2d47a534346f1` |
 | Rohspur | `2084365754923ae8bbd433e489792fd8d12c82ec4084ada346b1be9aaf0802dc` |
-| Auswertung | `48fe46e6693ecf6f5ad21bd83810a3e808a31f52646ce2d08b09a42063034ed3` |
+| Paarprüfung einschließlich der ersten Zeile `SERIAL_CANDIDATE` | `b589348dfb842d299da9654288388c007911bad3f1cf6c59e2c6b78b5789e643` |
+| JSON-Zeile der Paarprüfung und der Pilotprüfung | `48fe46e6693ecf6f5ad21bd83810a3e808a31f52646ce2d08b09a42063034ed3` |
 
 
 Ab `research/task0032-ports`, Linux, aktive Assertions, CPython 3.12.16,
@@ -108,6 +122,15 @@ pypy3 -B parallel/a/reloc_speed.py "$FW" "$BASE" "$ORIGINAL" "$OBJDUMP" "$A" "$A
 pypy3 -B parallel/a/reloc_speed.py "$FW" "$BASE" "$ORIGINAL" "$OBJDUMP" "$A" "$N" "$out/native" --pins "$BUILD" "$ASHA" "$NSHA"
 python3 -B parallel/a/reloc_speed_check.py "$out/arduino" "$out/native" --archives "$BASE" "$A" "$N" --pins "$BUILD" "$ASHA" "$NSHA" --controls > "$out/result"
 sha256sum "$out/limits-a" "$out/host" "$out/arduino" "$out/result"
+```
+
+Der [ergänzende Lauf](reloc_math.md) ersetzt den hier gezeigten nativen
+Fahrtaufruf und fügt die Registerspur für C27 und C28 hinzu.
+Für die hier verwendete Zuordnung der vorhandenen Pilotspur bezeichnet
+`PILOT` deren Pfad und `X44_DIR` das lokale X44-Verzeichnis.
+
+```sh
+python3 -B parallel/a/reloc_speed_check.py "$PILOT" "$out/native" --archives "$BASE" "$A" "$N" --pins "$BUILD" "$ASHA" "$NSHA" --local "$X44_DIR" "$OBJDUMP" --controls > "$out/result"
 ```
 
 Die Rohdaten und zugehörigen JSON-Dateien bleiben außerhalb von Git.

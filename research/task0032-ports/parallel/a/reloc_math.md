@@ -1,9 +1,8 @@
 # RF2000-X44 Solo, C27 und C28 im aktuellen Link
 
-**Die exakte Perioden- und Wurzelrechnung bleibt erhalten.** Für das
-lokale X44-ELF
-`9c95d83b6f60111159ab09180e8d5e2f6fdc7f74720c48c096e717f2be4af375`
-genügt der Abgleich der verketteten Rechenwege mit
+**Die exakte Perioden- und Wurzelrechnung bleibt erhalten.**
+Beide X44-Programme aus [#3006 und #1442](reloc_speed.md) verwenden
+dieselben Rechenwege wie die geprüften Programme aus
 [Arduino #2995 und Native #1431](../../solo_math_pair.md).
 Dort wurden alle 65.536 Teiler und alle 2.147.483.648 nichtnegativen
 int32-Wurzeleingaben geprüft. Der neue Lauf prüft die Übertragbarkeit
@@ -20,7 +19,7 @@ und ELF-Prüfsumme sowie den Hash der zusammenhängend gelesenen fünf
 Routinen und drei Tabellen gebunden. Von deren 2.768 Bytes ändern sich
 genau zwölf. Die 450 Befehle behalten ihre Breite und Reihenfolge.
 
-| Adresse im Pilot | Zweck der Änderung |
+| Adresse in beiden Bildern | Zweck der Änderung |
 |---|---|
 | `0x365d0` | C27 springt zum Dividierer bei `0xbad6` |
 | `0xbafa` | Dieser ruft `__udivmodsi4` bei `0xcad4` auf |
@@ -79,8 +78,10 @@ einschließlich RET. Endraten sind vorgegeben.
 
 [Der Zusatzbeobachter](reloc_profile.py) erfasst auf der
 [80-mm-Fahrt](reloc_speed.md) 17.081 Registerbeobachtungen vor und nach
-den Aufrufen und bei der Periodenübernahme. Die ursprüngliche Rohspur
-bleibt bytegleich. [Die Prüfung](reloc_profile_check.py) rekonstruiert
+den Aufrufen und bei der Periodenübernahme. Die Rohspur von Native #1442
+stimmt bytegenau mit der zu #3006 geprüften Pilotspur überein.
+Auch alle 17.081 Registerbeobachtungen stimmen mit dem gesonderten
+Pilotlauf überein. [Die Prüfung](reloc_profile_check.py) rekonstruiert
 für k = 0 bis 12.191 die Randraten aus der ganzzahligen Wurzel von
 457.140 × min(k, 12.191 − k), begrenzt auf 14.939. Der Periodenteiler
 ist die Summe zweier benachbarter Randraten. Die 12.191 Sollperioden
@@ -90,7 +91,7 @@ Timer1-Aufruf geprüft. Die 11.212 Wiederverwendungen liegen ausschließlich
 im konstanten Teil. Die fünf Gegenproben mit verfälschten Argumenten,
 Ergebnissen und übernommener Periode wurden verworfen.
 
-| Eigene Takte im Pilot | Anzahl | Min. | Max. | Summe |
+| Eigene Takte in Native #1442 | Anzahl | Min. | Max. | Summe |
 |---|---:|---:|---:|---:|
 | C27 mit CALL | 979 | 65 | 120 | 70.265 |
 | C28 mit CALL | 976 | 176 | 324 | 189.612 |
@@ -113,12 +114,13 @@ Für die Geschwindigkeit im konstanten Teil gilt weiterhin der getrennte
 Vergleich zwischen den mittleren X-Flanken. Die vorliegende Rechnung
 ist keine allgemeine Laufzeitgrenze für einen Bewegungsauftrag.
 
-| Lokale Kontrolle | SHA-256 |
+| Kontrolle | SHA-256 |
 |---|---|
-| Fünf Routinen und drei Tabellen im Pilot | `8a6e13e91b627d7c98b3ba54b766e0bec47e59a5a1170e3b3b1fc2cc1b083838` |
-| Ausgabe von reloc_math.py mit LF | `be49b50b5d76df8469d8f87e56adc14b046c23c3c7084889a8c8c05a1b39388f` |
+| Fünf Routinen und drei Tabellen je Bauweg | `8a6e13e91b627d7c98b3ba54b766e0bec47e59a5a1170e3b3b1fc2cc1b083838` |
+| Ausgabe von reloc_math.py mit LF | `cc1ab8e19de0b36bd4f30306c4c9d082475b70631c95190749ca8a7e9abbb064` |
+| Native Registerspur einschließlich ELF und Rohspurbezug | `335aa01b2c73502ee736f6db5360506a91d746cfbcff088266b28516326db8e6` |
 | Registerereignisse als kompaktes JSON ohne LF | `0ab29484547ce7d3e2aa96379720a28c6ac54a2b8558f2a4a226d25db7ddfe9a` |
-| Ausgabe von reloc_profile_check.py mit LF | `e51176645f0808b679cecb5a54e5e96d39143025af427e8bad112837cb2dc8e1` |
+| Ausgabe von reloc_profile_check.py mit LF | `d2140c51ac7e36d0ce395ffa846d002d77fecd830f11aecca31713e3d0fd2058` |
 
 ## Wiederholung
 

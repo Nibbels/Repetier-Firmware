@@ -9,6 +9,28 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Bewegung auf beiden Programmen f37aed6b
+
+[Arduino #3006 und Native #1442](reloc_native_pair.md) bestehen
+jeweils die folgenden Prüfungen auf dem X44-Bild.
+
+* [Versatz mit je zwei Richtungen](reloc_retract.py) ergibt bei
+  0,4 und 1 mm 112 und 280 Flanken je Richtung. Der E-Saldo ist
+  ausgeglichen. Die Distanz bestimmt der G-Code.
+* [Drei Z-Hub-Folgen, M400 und Wiederanläufe](reloc_ewait.md)
+  sowie [frühe und späte Folgeplanung](verify-crossing.md)
+  stimmen überein. Nach dem Hub jeweils 36, auf der 20-mm-Bahn
+  293 E-Flanken. Diese Versuche steuern die Neuberechnung gezielt.
+* [E-Rampen](reloc_debt.md), [reines E](reloc_capacity.md) und
+  [Arbeitsgrenzen](reloc_credit.md) stimmen auf den beiden
+  Programmen unter den dort genannten Voraussetzungen überein.
+  In den zwei reinen E-Fahrten mit beiden Timern liegt die Spitze
+  bei zwei Schritten. Die bedingte Grenze bei I = 36 beträgt vier.
+* [80-mm-Profil](reloc_speed.md) und [C27/C28](reloc_math.md)
+  ergeben 58,379 mm/s bei 98 mm/s Vorgabe in der Mitte, mit
+  gleichen 17.081 Beobachtungen. Die Rechenwege und der
+  Einzelbetrieb bleiben erhalten.
+
 ## E, Z, Empfang und Heizung aus demselben Lauf
 
 [Die erneuten Freigaben](reloc_arms.md) in steady und ack auf #1442
