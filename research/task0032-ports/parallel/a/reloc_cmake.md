@@ -41,3 +41,18 @@ python3 -B reloc_cmake.py "$CHECKOUT" "$AVR_BIN" "$BOOT_HEX" "$CMAKE" \
 
 Der Befund ersetzt weder die Paarprüfung für geänderte Programme
 noch eine Ausführung der Drucktests. `releaseProof=False`.
+
+## Schichtstand f37aed6b
+
+Wiederholung mit den [Eingaben für #3006 und #1442](reloc_native_pair.md)
+in gleicher Reihenfolge. CMake 3.31.6, vier ungültige Konfigurationen
+verworfen. Je 51 Aufrufe, 220 Abhängigkeiten, fünf Bibliotheken und
+Startobjekte zusammen, 74 Eingaben. Zweiter Bau unverändert.
+CLI und CMake reproduzieren das X44-Anwendungs-HEX aus #1442 sowie
+das von Debug-Informationen befreite Programm.
+
+| Vergleich | SHA-256 |
+|---|---|
+| Anwendungs-HEX | `29edb6ecd394d81ed64cf595401eda3211c029630eba67da44236d56fe3102ae` |
+| ELF ohne Debug-Informationen | `263bb6b48219508e154ac4139bfdc88a6a7db2c8173e8dd907d28d66d79926ae` |
+| Vollständiges ELF der beiden lokalen Bauten | `cec653da2d91abd10499464478297a790ba15307ed2533d7e2d57055e54217fa` |

@@ -9,6 +9,23 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## X44 auf f37aed6b · P0, Start und Timer
+
+[Strenge Prüfung und Gegenlinks](reloc_native_pair.md) auf #3006
+und #1442 bestanden. 48 von 48 sowie 470 Gegenproben mit 64cd6eef.
+Die eingebettete alte Prüfung bleibt getrennt. X44 hat in beiden
+Bauwegen 712 Byte konservative SRAM-Reserve.
+[CLI und CMake](reloc_cmake.md#schichtstand-f37aed6b) reproduzieren
+das native Programm. Die [Auswahl der Messpunkte](reloc_scan.md)
+stimmt auf beiden Wegen mit #3000 überein.
+
+Die [Zeitrechnung ab 16](reloc_17.md#erweiterung-ab-16-im-selben-lauf)
+ergibt auf beiden X44-Programmen 3.946 und 3.453 bis OCR0B sowie
+15.851 bis zur Überlaufquittung. Es gelten die dort angegebenen
+Voraussetzungen für den Vorlauf, TOV3 und jedes positive autonome
+Reststück. [Uhren und weitere Klassen](reloc_timer.md) wiederholt.
+Für das Folgepaar bleiben Bindung und eigene Prüfung erforderlich.
+
 ## P0-Prüfwerkzeuge 64cd6eef
 
 [64cd6eef](https://github.com/Nibbels/Repetier-Firmware/commit/64cd6eefc3847c3d96bcda732c37d0db136f45ec)

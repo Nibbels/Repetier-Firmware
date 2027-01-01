@@ -35,5 +35,8 @@ und #1436, avr-objdump mit den benachbarten Werkzeugen und #3000
 RF2000-X44. Für den Paarlauf folgen `--pair`, getesteter Commit,
 beide ZIP-Prüfsummen und beide ZIPs, jeweils Arduino vor Native.
 Der Paarmodus prüft die Archive und die ELF-Segmente mit den neuen
-Größen vor der Ausführung. Er ist für das offizielle Paar noch offen.
+Größen vor der Ausführung. Im Vergleich mit #3000 liefern #3006 und #1442 zu
+[f37aed6b](reloc_native_pair.md) dieselben Antworten und Taktzahlen.
+65.540 Uhreingaben, 1.481 Einstellungen, 6.400 Positionsentscheidungen
+einschließlich 1.792 Abbrüchen und 16 Gegenproben je Bild.
 Keine Messung am Gerät.
