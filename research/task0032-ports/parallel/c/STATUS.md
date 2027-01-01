@@ -35,6 +35,16 @@ des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
   wurden repariert. Ausnahmen nur bei N15 und um den Formatwechsel.
   Alle 218 unmittelbar wiederholten Duplikate blieben ohne Zweitannahme.
   Mit hypothetischem V2-M400 gelangen die sechs Gegenproben bei N228–230.
+* [Früher COMPB ohne TX](early_b.md) für
+  [D auf e0847c53](https://github.com/Nibbels/Repetier-Firmware/commit/e0847c53e78f56ddedaf64a05ec986cbd7581c59).
+  Bei den letzten 16 Byteenden von aligned, 6.698 Vordergrundtakten
+  und gesunder RX-Vorgeschichte reichen zusätzlich 494 eigene Takte
+  bis zur Sperre gegen das dritte Ende. Ohne diesen Zusatz bleibt
+  der vierte Start ausgeschlossen. Für frühere Reglerlagen ist das offen.
+* [Draht vor Schutz](planner_cut.md) bei regelmäßiger Fünferfolge.
+  Bis zu 49 TX-Softwarebytes bei den Anker-ACKs genügen bedingt für
+  alle 176 inneren XY-Übergänge. Bei 50 bleiben 175 nachgewiesen.
+  Es folgt keine feste Zeit für den Vordergrund.
 * [Früheste Aufnahme im verlinkten V1-Programm](binary.md). Ab
   erstem Startbit N58 liegen die Untergrenzen für M105 bei +4.480
   Drahtende, +5.474 FIFO und +10.016 Ende LF. Für N59 sind es
