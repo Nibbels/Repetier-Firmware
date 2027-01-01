@@ -86,3 +86,26 @@ Hostaufruf, einen ADC-Fall, einen Wurzelheader, die beiden
 Pulssummen bei gleichem Netto, die Boardkennung der Diagonale,
 die Zahl der Ringprüfungen und den Flashbeitrag einer Bibliothek.
 Alle wurden am Referenzpaar abgelehnt. `releaseProof=False`.
+
+## Vollständiger Vergleich zu 137bd167
+
+Eingaben für den Lauf mit Paketprüfung und `--candidate` sind
+[137bd167](https://github.com/Nibbels/Repetier-Firmware/commit/137bd1678cc3a74fe0a9a078c19d10f6c8c6aee3)
+und die beiden folgenden Originale. Die Prüfsummen wurden beim
+Abruf zusätzlich gegen GitHub kontrolliert.
+
+| Archiv | ID | SHA-256 |
+|---|---:|---|
+| [Arduino #3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604) | 18411340317 | `3dac854bfd8642159b767793d1b2a0063f144e2d002dfe22d7842721815db69a` |
+| [Native #1439](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083509) | 18411415141 | `28df25934b4a5a5eb49fd27f35fb826e6ca476f13048c106884ff6849bc6439a` |
+
+Alle 512 Abhängigkeitslisten stimmen mit der Referenz überein.
+Geändert sind im erzeugten Sketch nur ExtrusionCompensation.h
+und StepExecutor.cpp. 19 Hostprotokolle unterscheiden sich vor der
+Auswertung einzelner Felder. Auf beiden Generationen bestätigen
+sich je 24 Header, 75 Bibliotheksmitglieder, alle 1.464 direkten
+Stellen nach Aufrufer, Ziel und Art sowie der X44-Umfang der
+0044-Berichte. Sieben Gegenproben pro Generation abgewiesen.
+#1439 ist grün. #3003 bricht erst nach dem hier verwendeten
+Teil der Ausführung ab. Die Prüfung deckt keine später fehlenden
+Berichte ab.

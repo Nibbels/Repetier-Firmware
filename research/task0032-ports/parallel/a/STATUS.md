@@ -392,3 +392,21 @@ Beim lokalen Pilot mit Z-Hub trifft die B-Phase einmal zu. Timer1
 kommt dort 32 Takte zu früh. Das schließt diese zeitliche Verschiebung
 des vorbereiteten Verlaufs aus. Für andere Präfixe und andere
 Reglerwege bleibt die gemeinsame Vorgeschichte zu prüfen.
+
+## RF2000-X44 · 137bd167 im Test
+
+[Archivpaar und Abhängigkeitsprüfung](link_consumers.md#vollständiger-vergleich-zu-137bd167)
+auf #3003 und #1439. [Vier G1 und M400](retract.py) mit
+[B 60c16d1e](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/mesh_pair.py),
+dem sauberen Quellbaum von 137bd167 und je einem der beiden Archive,
+Modus `after`. Gleiche Bilanz auf beiden Bildern. 3.048 X-Pulse
+je Richtung, 280 E zurück und 280 vor, Rest null statt fast eines
+ganzen Schritts. Die alte ortsabhängige Nettozugabe von 13 entfällt.
+Die übrigen Prüfungen von #3003 bleiben davon unabhängig.
+
+[B](https://github.com/Nibbels/Repetier-Firmware/blob/2ff0f93e59b25cef3fe4a19fbdefe489e14b47d8/research/task0032-ports/parallel/b/equivalent.md)
+und [D](https://github.com/Nibbels/Repetier-Firmware/blob/4e2ac152105b7817fac6f7b65d67e753ab3566cf/research/task0032-ports/parallel/d/recheck.md)
+bestätigen die Überschneidung bei +119. A prüft für den betroffenen
+Planeraufruf beide Statusbitwerte separat je Protokoll und alter
+E-Gleichheitsordnung einschließlich der jeweiligen TX-Fälle.
+Weitere Nachstellungen des alten Abbruchs sind entbehrlich.
