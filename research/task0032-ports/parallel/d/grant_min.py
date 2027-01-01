@@ -19,7 +19,7 @@ def graph(path,irq):
         root = next(iter(g))
         i, = (v for v in irq['VECTORS'] if irq['target'](ins[v*4][2])==root[0])
         assert ins[i*4][1]=='jmp'
-        if i not in (17,22):
+        if i not in (17,22,25):
             return saved(g,ins)
         def price(u,v,_):
             w,op,arg = ins[u[0]]
@@ -30,7 +30,28 @@ def graph(path,irq):
             return nx.shortest_path_length(g,u,v,weight=price)
         end, = (u for u in g if not g[u])
         assert ins[end[0]][1]=='reti'
-        if i==17:
+        if i==25:
+            # Successful RX must write the byte and advance the ring head.
+            # Short error paths cannot be charged at the normal price.
+            assert ins[0x29f80][1]=='lds' and '0x00C6' in ins[0x29f80][2]
+            assert ins[0x29fca][1]=='st' and 'Z, r18' in ins[0x29fca][2]
+            assert ins[0x29fcc][1]=='sts' and '0x0626' in ins[0x29fcc][2]
+            assert nx.is_directed_acyclic_graph(g)
+            paths = {}
+            for path_nodes in nx.all_simple_paths(g,root,end):
+                sites = [u[0] for u in path_nodes]
+                assert (0x29fca in sites)==(0x29fcc in sites)
+                t = 8
+                for u,v in zip(path_nodes,path_nodes[1:]):
+                    t += price(u,v,None)
+                    if u[0]==0x29f80:
+                        assert t==33
+                assert sites.count(0x29f80)==1
+                paths.setdefault(0x29fcc in sites,[]).append(t+5)
+            assert paths[True]==[82] and min(paths[False])<82
+            result['rx'] = paths[True][0]
+            result['otherRx'] = sorted(paths[False])
+        elif i==17:
             gate, = (u for u in g if u[0]==0xe7a8)
             cut, = (u for u in g if u[0]==0xec26)
             assert cut not in saved(g,ins)
@@ -56,6 +77,8 @@ def check(source,old,oldnative,*archives):
     irq = runpy.run_path(str(tools/'irq-mask-cfg.py'))
     rows = [graph(p,irq) for p in (old,oldnative,*archives)]
     assert rows==[rows[0]]*4
+    from parallel.d.grant_wire import MIN
+    assert {k:rows[0][k] for k in MIN}==MIN
     return rows[0]
 
 

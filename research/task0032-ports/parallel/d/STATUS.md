@@ -62,6 +62,15 @@ Bei 17 Restenden reicht die Rechnung bis 251. Die 70 lokalen
 D-Tests bestehen. Andere Reglerwege und eine bereits gestörte
 Vorgeschichte sind damit nicht abgedeckt.
 
+### RX-Preis für die gemeinsame Uhr
+
+Der [Vektorvergleich](grant_min.md#gemeinsame-rechnung) auf vier
+Bildern bestätigt exakt 82 Takte bei erfolgreicher Aufnahme.
+Die drei Wege mit 66, 66 und 79 Takten veröffentlichen kein Byte
+im Ring. UDR0 wird auf allen Wegen nach 33 Takten gelesen.
+Für die obigen Ausschlüsse zählt jede erfolgreiche Veröffentlichung
+bis RETI. Ein bloßer Zugriff auf UDR0 genügt dafür nicht.
+
 ## Basiswechsel · 01.01.2027
 
 [A am Stand a325ddc7](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md)

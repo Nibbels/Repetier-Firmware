@@ -43,6 +43,18 @@ Eintritt und bei fertigen Diensten RETI ergeben sich 219 bis zur
 Auswahl bei 0xec26, 285 für einen regulären früheren Timer1,
 397 für einen früheren Leerlauf-Timer1 und 232 für B.
 
+**RX bis RETI kostet bei erfolgreicher Aufnahme exakt 82 Takte.**
+Der Prüfer verfolgt alle vier Wege durch Vektor 25 bis zur Rückkehr.
+Auf jedem Weg endet das Lesen von UDR0 nach 33. Genau ein Weg
+schreibt bei 0x29fca das Zeichen und bei 0x29fcc den neuen
+Schreibindex. Nur er benötigt die 82 Takte. Zwei Fehlerwege
+mit 66 und die abgewiesene Aufnahme bei vollem Ring mit 79
+liefern keinen Eintrag. Vorausgesetzt sind also gültige Statusbits,
+freier Platz und die tatsächliche Veröffentlichung aller k Zeichen.
+Der Preis stammt aus der gemeinsamen Uhr im wachen Ausführungsmodell,
+einschließlich der acht Eintrittstakte. Eine kürzere Fehlerbehandlung
+darf die 82 nicht als Untergrenze nutzen.
+
 Bei n Enden, r früheren regulären und i früheren Leerlaufdiensten gilt
 
 `s ≥ 6698 + 285r + 397i + 219 + 82k + 232 · [k ≥ 8]`.
@@ -105,7 +117,7 @@ python3 -B -m unittest parallel.d.grant_wire_test
 ```
 
 SHA-256 der sortierten ersten Ergebniszeile mit LF
-`428c58e19147317b1747021055b7c1656a0c46e4ce2ce0fc8a6311075edd07ba`.
+`7b8fa210e2af40fd3f6ccf15cfbed94daa97edf6bb2d18343cfbb4e7a3f141fb`.
 
 ## Schärfere Grenze mit dem gesamten COMPB-Raster
 
