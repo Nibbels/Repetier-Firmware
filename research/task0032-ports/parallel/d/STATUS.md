@@ -76,6 +76,29 @@ mit passender Richtung, Rest und Vorhalt null und unverändertem
 Vergleich belegen. C muss das Startfenster, den vorher freien RX
 und den unveränderten Vorlauf bis zur Abweichung belegen.
 
+### Erste E-Anforderung auf 1f6acee1
+
+[Neuberechnung und Gegenproben](arm_current.md). Zwischen Grund-
+und Zusatzbuchung kann kein A eintreten. Eine gehaltene +1 kann
+mit ECMP als +2 erstmals freigegeben werden. Hat die Grundbuchung
+schon freigegeben, überspringt der zweite TIMSK0-Test den Aufruf.
+Ab der letzten TCNT0-Probe bis zur TX-Auswahl an `0xe802` mindestens
+337 / 335 / 235 eigene Takte für Grundbuchung / ECMP / Vorhalt.
+Bei Rest null ist der erste A schon vor TX durch. Profil I = 36.
+
+* Innerer X-Schritt, Z-Frist, TCNT1 ≤ 1.803 und Z-Basis + TCNT1
+  ≤ 4.805, Heizweg G ≤ 537, B und Überlauf spät. Ab TX bis RX1
+  höchstens 1.141, bis RX2-RETI 1.274 Takte. G ≤ 392 ermöglicht
+  mit TCNT1 ≤ 1.650 sogar einen sofortigen regulären Folge-Timer1.
+  Dann RX1 bis 1.212 und RX3-RETI bis 1.429. Erster Abschluss in TX
+  ab eins, keine ältere Last, Abstand mindestens 640. Die Tabelle
+  enthält auch Rest 36/40 und frühes B.
+* Direkte Übernahme an `0xec26` nach stehendem Austritt, Z im
+  angegebenen Bereich, alter A aus oder leer, warme PWM-Bedingungen.
+  Für alle Timer0-Phasen RX1 bis 1.272 und RX3-RETI bis 1.490.
+  Hier folgt die Heizsperre erst später. Für den bisherigen Beleg
+  zählt jeweils der erste durchgehende Rückstand.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
