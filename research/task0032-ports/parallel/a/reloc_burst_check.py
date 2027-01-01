@@ -38,7 +38,25 @@ def check(d,ref,placed):
     assert x['event']=='fifo' and x['n']==61 and x['fifo']==0 and x['ring']==95
     assert x['hardware']==0
     assert d['retired'][-1][11:13]==[-4,-4] and x['xyz'][2]==406
-    return dict(busy=busy,first=new[0][1]-wire,second=new[1][1]-new[1][0],
+    # Reconstruct the physical byte count independently of the pre-boundary
+    # UART snapshot. Exactly four STS callbacks land on these edges.
+    edges = [(s['event'],s['pc'],s['t']-end) for s in d['samples']
+             for end,read in new if s['t']-2 < end <= s['t'] < read
+             and s['event'] in ('arm','off','fifo','motion')]
+    # N58 starts well after the 77th regular controller, all 159 bytes
+    # and all three planning decisions finish before tick 78.
+    b = d['rows']['22']
+    assert 77*391 <= len(b) < 78*391
+    prior = b[77*391-1][0]
+    assert prior == 133643776 and b[-1][0] == prior+4096*(len(b)-77*391)
+    assert d['controllers'] == [r for r in ref['controllers'] if r[0] < start]
+    assert d['temperatures'] == [r for r in ref['temperatures'] if r[0] < start]
+    assert prior < d['controllers'][-1][0] < d['temperatures'][-1][0] < start
+    assert start < new[-1][1] <= d['stop'] < prior+391*4096
+    tx = next(s for _,s,_ in d['rows']['26'] if s>start)
+    e58 = d['packets'][43][-1]
+    assert tx > e58 and d['acks'][43][0] == 58
+    return edges, dict(toTick=prior+391*4096-d['stop'],txAfter58=tx-e58,busy=busy,first=new[0][1]-wire,second=new[1][1]-new[1][0],
         allRx=result['rxMax'],ring=result['peakRing'],join1=result['checks'][0][0],
         join2=result['checks'][2][0],published=result['published'][0],
         stop=d['stop'],q=x['q'],x=x['xyz'][0],net=x['net'],balance=x['net']+x['e']-x['lead'])
@@ -48,7 +66,7 @@ def controls(d,ref,placed):
     arm=next(s for s in d['samples'] if s['event']=='arm')
     packet=next(r for r in d['reads'] if r[0]>=d['start']+2*640)
     guard=next(r for r in d['guards'] if r[1]==59)
-    for row,k in ((arm,'e'),(arm,'hardware'),(arm,'lead'),(arm['zstate'],4),
+    for row,k in ((d['controllers'][-1],0),(d['temperatures'][-1],0),(arm,'e'),(arm,'hardware'),(arm,'lead'),(arm['zstate'],4),
                   (packet,1),(packet,2),(guard,3),(d['retired'][-1],11)):
         row[k]^=1
         try:check(d,ref,placed)
@@ -67,12 +85,22 @@ def run(app,dump,aligned,out,count):
     placed=chk.machine(img)
     total=sha256()
     rows=[]
+    edges=[]
     for start in burst.STARTS[:count]:
         data=(out/str(start)).read_bytes()
         total.update(str(start).encode()+b'\0'+sha256(data).digest())
         d=json.loads(data)
         assert d['start']==start
-        row=check(d,ref,placed)
+        corners,row=check(d,ref,placed)
+        for tag,pc,age in corners:
+            edges.append((start,tag,pc,age))
+            sample,=[s for s in d['samples'] if s['event']==tag and s['pc']==pc and
+                     any(s['t']-t==age for t,_,_ in d['reads'])]
+            sample['hardware']^=1
+            try: check(d,ref,placed)
+            except AssertionError: pass
+            else: raise AssertionError('accepted wrong STS occupancy')
+            finally: sample['hardware']^=1
         rows.append(row)
         if start==burst.FIRST-640:controls(d,ref,placed)
         if len(rows)%16==0:print('checked',len(rows),flush=True)
@@ -82,7 +110,10 @@ def run(app,dump,aligned,out,count):
     print({k:(min(r[k] for r in accepted),max(r[k] for r in accepted)) for k in accepted[0]})
     if count==len(burst.STARTS):
         assert len(rows)==129 and len(accepted)==127
-        print('PASS 127 starts, adjacent controls and 8 mutations, pilot only')
+        assert sorted((event,pc,age) for _,event,pc,age in edges) == [
+            (event,pc,age) for event,pc in [('fifo',0x2cc5c),('off',0x2b374)] for age in (0,1)]
+        print(edges)
+        print('PASS 127 starts, adjacent controls and 14 mutations, pilot only')
 
 
 if __name__=='__main__':

@@ -75,9 +75,14 @@ Die weiterführenden Übergänge an N55 und N57 untersucht
 ausstehender Z-Korrektur und neuer E-Anforderung. Ein Takt
 verschiebt die Lesung vom alten Auswahlpunkt hinter die
 Freigabe. Die ersten beiden Lesealter steigen dabei auf 766 und
-210 Takte. Die Anschlüsse von N59 bis N61 gelingen. Acht negative
-Kontrollen sowie die beiden bisherigen Nachschubversuche bestanden.
-Die gesamte Reihe läuft.
+210 Takte. Die Anschlüsse von N59 bis N61 gelingen. [Alle 127 Lagen und zwei Nachbarfälle](reloc_burst.md#anschluss-bis-zur-entnahme-von-n61)
+mit 14 Gegenproben und die beiden bisherigen Nachschubversuche
+bestanden. Die Heizprüfungen liegen außerhalb des betrachteten
+Empfangs. Ds [Verknüpfung von C und X](https://github.com/Nibbels/Repetier-Firmware/blob/c2775f75e1cf1b2a59b3c581f9e7024d47234277/research/task0032-ports/parallel/d/credit_x.md)
+auf c2775f75 mit Cs 6572c9a9, #3006 und #1442 erneut ausgeführt.
+Ergebnis `791f269d5693204eb49de99a77a977d39c1f588263c94ff4fb0114a7abb0f987`
+und vier Tests bestätigt. Eine Übertragung auf andere Reglerlagen
+erfordert deren eigene Zeitrechnung.
 
 ## H1 · Bewegung auf beiden Programmen f37aed6b
 

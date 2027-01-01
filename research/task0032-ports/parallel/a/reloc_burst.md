@@ -41,3 +41,57 @@ bei Belegung 26 beide Anschlüsse, N60 und N61 folgen. Die Messung
 endet mit der Entnahme von N61 aus der Befehls-FIFO, vor Beendigung
 der Bewegungen. Die Prüfung dieses Übergangs setzt die vollständige
 Prüfung der übrigen Ankünfte nicht voraus.
+
+## Anschluss bis zur Entnahme von N61
+
+**Alle 127 Starts und die Nachbarlagen bestehen.** Bis zur
+Entnahme von N61 werden je 159 weitere Zeichen fehlerfrei gelesen.
+N59, N60 und N61 schließen bei beiden Planerprüfungen an. Der
+Bewegungsvorrat läuft nicht leer. Innerhalb der 127 Lagen gelten
+folgende zusammengehörige Bereiche in Takten ab Reset.
+
+| Beobachtung | Kleinster Wert | Größter Wert |
+|---|---:|---:|
+| Erstes Byteende bis UDR | 640 | 766 |
+| Zweites Byteende bis UDR | 84 | 210 |
+| Erstes TX ab letztem Ende N58 | 9.853 | 9.979 |
+| Erste Anschlussprüfung N59 | 134.900.834 | 134.901.120 |
+| Zweite Anschlussprüfung N59 | 134.919.023 | 134.921.141 |
+| Veröffentlichung N59 | 134.921.414 | 134.921.700 |
+| Entnahme N61 | 135.145.019 | 135.154.451 |
+
+Dann stehen 28 Bewegungen aus, 95 Bytes liegen im Empfangsring.
+Die E-Pulse abzüglich Vorhalt zuzüglich offenem Saldo ergeben
+jeweils 58. Der vorherige Reglerdurchgang gehört zu Tick 77
+mit Flag 133.643.776. Die beiden Heizprüfungen und alle früheren
+Eintritte stimmen mit dem unveränderten Vorlauf überein. Bis zum
+nächsten Flag bei 135.245.312 verbleiben bei Messende mindestens
+90.861 Takte. Folglich ist in diesen Lagen die fragliche Heiz-CLI
+nicht zugleich mit der N58–N63-Folge erreichbar.
+
+Die [Zeitlagen von D](https://github.com/Nibbels/Repetier-Firmware/blob/c2775f75e1cf1b2a59b3c581f9e7024d47234277/research/task0032-ports/parallel/d/burst_edges.md)
+unterscheiden weitere 49 zweite Enden zwischen UDR-Lesung und
+RX-Rückkehr. Dazu kommen zwei zwischen Rückkehr und Auswahl.
+Alle 178 Lagen stimmen bis zur zweiten Lesung überein. Diese
+Gleichheit erfasst nicht den späteren Verlauf aller 178. Für
+die weiteren Enden bei früherem Regler ist die [gemeinsame
+Schranke von C und D](https://github.com/Nibbels/Repetier-Firmware/blob/c2775f75e1cf1b2a59b3c581f9e7024d47234277/research/task0032-ports/parallel/d/credit_x.md)
+an eigene Voraussetzungen gebunden.
+
+## Vier Grenzen innerhalb eines Schreibbefehls
+
+In zwei Takten schreibt STS nach TIMSK0 (0x2b370) oder in den
+FIFO-Zähler (0x2cc58). Der Beobachter sieht den Schreibzeitpunkt
+t noch vor dem Aufruf der nächsten Instruktionsgrenze. Ein Byteende
+bei t oder t−1 steht schon auf der Leitung fest. Das Modell
+übernimmt es erst nach dem Schreibaufruf. Der Prüfer fordert für
+die beobachtete UART die Belegung vom Eintritt t−2 und zusätzlich
+die physikalische Belegung bis t, jeweils unter Beachtung aller
+UDR-Lesungen. Beide Werte sind an vier Stellen verschieden, bei
+Sendestarts 134.769.511/512 und 134.769.612/613. Alle vier gezielt
+vertauschten Belegungen werden abgelehnt. Die [alte Paarprüfung](reloc_refill.md)
+behält ihre Ausgabesumme.
+
+14 Gegenproben. SHA-256 über die 129 aufsteigenden dezimalen Starts
+mit je Nullbyte und binärem SHA-256 der Rohdatei
+`e3a41aad0f03d1d32b77f3db84f6b7626110aad1c2770735410f1a81b70b3c59`.

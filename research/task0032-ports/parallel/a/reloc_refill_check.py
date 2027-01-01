@@ -48,6 +48,8 @@ def machine(img):
     def raw(pc,hexdata):
         data=bytes.fromhex(hexdata)
         assert img.flash[pc:pc+len(data)]==data
+    raw(0x18308,'30936e00')  # TIMSK0 arm, STS
+    raw(0x2b370,'80936e00')  # TIMSK0 off, STS
     raw(guards[0]-2,'f894 80919716 8330 08f4 7ec0')
     raw(guards[2]-2,'f894 80919716 8330 50f0 d101 d996 3c93 2e93 d897 8c91 8260 8c93 9fbf')
     raw(guards[5],'17aa 16aa fbcf')
@@ -170,6 +172,17 @@ def reconcile(d,ref,placed,*,active=False):
     assert all(a[0]<b[0] for a,b in zip(pulses,pulses[1:]))
     for r in d['samples']:
         actual=snapshot(r['t'])
+        if r['event'] in ('arm','off','fifo','motion'):
+            # joint_start moves newly finished characters into the simulated
+            # FIFO on instruction entry. A two-cycle STS callback runs before
+            # the next boundary. Keep wire occupancy and CPU view distinct.
+            sites={'arm':(0x1830c,), 'off':(0x2b374,), 'fifo':{pc for pc in store if pc in (0x2cc5c,0x2db18)}, 'motion':depthmap}
+            assert r['pc'] in sites[r['event']]
+            t=r['t']
+            assert bisect_right(udr,t-2)==bisect_right(udr,t)
+            observed=bisect_right(wire,t-2)-bisect_right(udr,t-2)
+            assert 0<=observed<=actual['hardwareRx']<=2
+            actual=dict(actual,hardwareRx=observed)
         assert r['net']==start_net+sum(k for t,k,hi,_ in rising if t<=r['t'])
         assert r['net']+r['e']-r['lead']==bisect_right(base,r['t'])+bisect_right(extra,r['t'])
         assert r['en'] in (5,7)
