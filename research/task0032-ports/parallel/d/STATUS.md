@@ -4,6 +4,24 @@
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
+## 137bd167 · Neuer Abbruch im Sensormodell
+
+**Für A** – [Arduino #3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604/job/164615294004)
+stoppt im gemeinsamen Planerfall mit E an `AdsStatusOverlap`.
+Bei 2.080.000 liegt die Fertigstellung des externen ADS1100
+119 CPU-Takte im ersten Statusbit. [Kleinster Modelltest und
+Gegenproben](recheck.md#abbruch-im-twi-modell) bestätigen den
+Abbruch und beide alternativen Werte am selben Zeitpunkt.
+Die Sensitivitätsprüfung für Dauer-RX greift bei dieser Eingabe
+nicht. Kein Nachweis einer Störung im Druck.
+
+[Alle vier Archivbindungen und der Vergleich](recheck.md) bestanden.
+Beide X44-Programme gegenüber #3002 bzw. #1438 bytegleich,
+auch die ausgewerteten Arduino-Berichte unverändert. Damit gelten
+die lokalen Grenzen zu 1f6acee1 auch für 137bd167. Native #1439
+und Simulation #1959 erfolgreich. Pflicht-CI als Ganzes offen.
+Kein Übertrag auf weitere Programmänderungen.
+
 ## Basiswechsel · 01.01.2027
 
 [A am Stand a325ddc7](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md)
