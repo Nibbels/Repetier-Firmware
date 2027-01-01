@@ -19,19 +19,20 @@ FIRST, LATER, AFTER = 1126,1200,977
 PRIOR, WRAP = 8063,15263
 
 
-def check_stores(code,listing):
+def check_stores(code,listing,*,loc=lambda x:x,wait=0xa3e):
     """Check all four bytes of cooldownRemaining_ in both pinned images."""
     groups = {0xd980:24,0xd9e2:24,0xda6e:1,0xdaa4:20,0xdad8:1,
               0x1ec72:24,0x2edf0:20}
+    groups = {loc(pc):reg for pc,reg in groups.items()}
     pattern = r'^\s*([0-9a-fA-F]+):[^\n]*?\bsts\s+(0x[0-9a-fA-F]+),'
     stores = {int(m[1],16) for m in re.finditer(pattern,listing,re.M)
-              if 0xa3e<=int(m[2],16)<=0xa41}
+              if wait<=int(m[2],16)<=wait+3}
     assert stores=={pc+4*i for pc in groups for i in range(4)}
     for pc,reg in groups.items():
         for i in range(4):
             value = reg if reg==1 else reg+i
             assert raw.word(code,pc+4*i)==0x9200+(value<<4)
-            assert raw.word(code,pc+4*i+2)==0xa3e+i
+            assert raw.word(code,pc+4*i+2)==wait+i
     # TIMSK0 &= ~OCIE0A precedes each full reset. The old-target
     # branch jumps over consumption. Positive waits <=254 use SUB/SBC
     # with a copy of the complete amount at all three subtraction sites.
@@ -43,6 +44,7 @@ def check_stores(code,listing):
                     0xd978:'841b950ba60bb70b',0xda86:compare,0xda9c:sub,
                     0x2edd2:compare,0x2ede8:sub,0xda4a:'28e02a95f1f7',
                     0xda64:'411551056105710561f4',0xdae8:'86b5875d54cf'}.items():
+        pc=loc(pc)
         assert code[pc:pc+len(text)//2].hex()==text
 
 
