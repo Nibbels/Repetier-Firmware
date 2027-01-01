@@ -117,6 +117,21 @@ A muss die P0- und Ressourcenbedingungen getrennt schließen.
 Sieben P0-Punkte im Bericht offen. Mechanische Sperren außerhalb
 dieser neuen Rechnung.
 
+### Zweite Empfangslücke vor Leerstand auf 1f6acee1
+
+[Fortsetzung nach verschobenem Puls oder verschobener Entnahme](follow_before.md).
+Zusätzlich ursprüngliche A-Auswahl zwischen 0 und +401, TX
+überdeckt das zweite Byteende, bis dahin kein neuer Timer1.
+Der alte Puls ist vor diesem TX erledigt. Bei I = 36, G ≤ 392,
+B ≤ 333 und höchstens 591 zusätzlichen Drahttakten zwischen den
+Bytes ergibt sich ab diesem TX RX2 bis 1.244 und RX4-RETI bis
+1.461. Der nächste Timer1 bleibt bis einschließlich +1.379 aus.
+Mit sofortigem regulärem Timer1 und spätem B reichen 1.113 und
+1.246 bis RX2 bzw. RX3-RETI, Zusatzpause höchstens 806.
+Das ist ein weiterer Rückstand mit gesicherter Lücke unter den
+genannten Bedingungen. C muss insbesondere das überdeckende TX
+zeigen. B muss eine Neubuchung bis dahin ausschließen.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
