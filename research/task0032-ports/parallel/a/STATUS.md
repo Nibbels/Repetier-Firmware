@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Aktive Bewegung mit auslaufender Bestätigung
+
+[TX und Kredit](reloc_tx_credit.md) auf sechs V1-Paaren. Von 402
+Reglereintritten haben drei TX-Restbytes. Bei aktiver X- bzw.
+Z-Fahrt bleiben in beiden Fällen mindestens 1219 Takte zwischen
+letzter TX-Rückkehr und frühestem RX-Ende mit fünf Plätzen
+ab demselben Präfix. Beim dritten Eintritt läuft RX bereits,
+die Bewegungsqueue ist leer. Keine Übertragung auf andere
+Statusantworten und Vorgeschichten.
+
 ## H2 · Sieben RX-Randbytes tatsächlich abgeschlossen
 
 [Nachlauf](reloc_reg_tail.md) auf beiden Bildern, sieben
