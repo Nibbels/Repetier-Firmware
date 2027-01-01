@@ -1,17 +1,57 @@
 # 0032-D · Zeitgrenzen für RF2000-X44 Solo
 
-Übernommen am 01.01.2027 gemäß [Aufteilung](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-parallel.md).
+Übernommen am 01.01.2027 gemäß [Aufteilung](https://github.com/Nibbels/Repetier-Firmware/blob/64cd6eefc3847c3d96bcda732c37d0db136f45ec/coordination/tasks/Task0032-parallel.md).
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
 ## Übergabe an A · H2 bleibt offen
 
-**Aktiver Auftrag ab f37aed6b.** A prüft Timer0 ab 17. D prüft
-den produktiven X-Weg auf #3006 und #1442. Das bisherige [grüne
-Kontrollpaar](revisions.md#25b4c05f) belegt die Rechenmethode. Die
-Simulation #1962 ist grün. Die Programmbilder der neuen Paarung
-werden gesondert abgeglichen. Der [16er-Pilot](pilot16.md)
-ist eine Folgerung aus veröffentlichten Prüfwerten.
+### Produktiver X-Weg auf f37aed6b abgeschlossen
+
+[Auftrag von A](https://github.com/Nibbels/Repetier-Firmware/blob/fb7d15d81f09d7dcf3bfaae0f1b4ca9e015e5db9/research/task0032-ports/parallel/a/STATUS.md)
+und [Paarprüfung von D mit Archiven und Prüfsummen](x_pair.md#abschluss-auf-f37aed6b).
+Arduino #3006, Native #1442 und Simulation #1962 sind grün.
+Die folgenden Zahlen wurden für die beiden X44-Programme auf
+`f37aed6bc53913fe7100cc0869e352e302e53b6a` neu bestimmt.
+A prüft Timer0 ab 17 sowie die Übereinstimmung mit dem P0-Prüfstand.
+
+**Zuerst die Stelle zuordnen.** Der produktive X-Schritt führt
+über 0x37022 zur TX-Auswahl vor 0x2c07a und anschließend zur
+Heiz-CLI 0x2bcb0. As Leerlaufstelle 0x2c49e ist davon getrennt.
+Bei der [Pilotfahrt von A](x_prior.md#eingänge-und-abgrenzung)
+lagen vier Byteenden vor, das letzte 4.745 Takte vor Erreichen
+der 6.704 eigenen Reglertakte. Die Pausenfahrt hatte dort keinen
+Regleraufruf. Daraus ergibt sich kein Eintritt mit 16 Restenden.
+
+| Was A an derselben Spur prüfen kann | Grenze in CPU-Takten bei 16 MHz |
+|---|---|
+| Erste E-Freigabe mit X, ab Timer1-Eintritt bis TX | Mindestens 932 für Grundbuchung, 1.008 für ECMP-Zusatzbuchung oder 901 für Vorhalt. |
+| [Restzahl](x_required.md#restzahl-auf-f37aed6b) bei erster Phase samt Pausen bis 640 | Für höchstens zwei verbleibende Enden aus 16 reichen 6.529 eigene Reglertakte bis zur Heiz-CLI. Aus 17 braucht die Rechnung 7.087. |
+| [Frühere Aufrufe](x_prior.md#frühere-timer1-aufrufe-auf-f37aed6b) bei P0 und P1 bis 3.001 | Erst Queue-X ab 680, dann regulärer Timer1 ab 285. Unter den dortigen Uhrbedingungen und derselben Drahtannahme reichen 6.680 Reglertakte, damit alle 16 bei TX bereits bedient sind. |
+| [Erster durchgehender RX-Rückstand](x_pair.md#abschluss-auf-f37aed6b) ab TX bis zur ersten Lücke | Höchstens 4.084 mit weiterer X-Flanke, 3.876 auf regulärer aktiver E-Linie oder zugehörigem Warteweg, davon 3.846 ohne fälligen nominalen Z-Schritt. |
+| [Gleichzeitiges Löschen und Setzen von OCF0A](flag_pair.md) | Je 3.064 Paare pro Bild mit gleichem lokalem Folgezustand nach der zweiten Löschung. Die Fortsetzung ab Druckbeginn bleibt gesondert zu prüfen. |
+
+Für die RX-Zeile gelten insbesondere Intervall 36 mit Rest 0, 36
+oder 40, keine erneute Aktivierung, anfangs freie Hardware, zwei
+freie Ringplätze, kein älteres B- oder Überlaufflag und erstes Ende
+während TX ab +1. Maximal zwei Enden bis einschließlich der Grenze,
+auch bei neuer Freigabe. Die [Heizrechnung](x_heater.md) deckt
+alle 16.384 Timer0-Phasen ab. Im breiten Fall verbleiben bis zur
+zweiten A-Auswahl mindestens 26 Takte bei der letzten benötigten
+RX-Auswahl. Nach der ersten Empfangslücke beginnt eine neue Frist.
+
+**Nachschub vor Leerstand.** In [As V2-Pilot bei 275 ms](v2_cut.md)
+lag die letzte Lesung von N238 mindestens 107.242 Takte vor der
+ersten Prüfung mit zwei Einträgen. Der Zeitpunkt der nutzbaren
+Planerfreigabe bleibt entscheidend. Bei mindestens 305 ganzen
+Millisekunden Zusatzpause und gleichem Vorlauf beginnt der Rahmen
+erst nach der Entnahme. Die Pilotdaten wurden rechnerisch geprüft.
+Die Zuordnung zum Programm und ein Lauf ab Start bleiben bei A.
+
+Die [gemeinsamen Eingaben](#noch-benötigte-gemeinsame-eingaben)
+von B, C und A sind für die Erreichbarkeit erforderlich. Die alte
+15er-Grenze, spätere RX-Lücken und Abschaltfristen unten sind
+standgebunden. Sie werden hier nicht auf f37aed6b übertragen.
 
 ### Schnellzugriff zum Kontrollpaar #3005 und #1441
 
@@ -87,7 +127,7 @@ UART-Fehler im Druck folgt daraus nicht.
   den Zeitpunkt der nutzbaren Freigabe des Nachfolgers und die
   letzte sichere Planerentscheidung angeben. Ein G1 im Empfangsring
   allein belegt keinen möglichen Anschluss.
-* [A auf 72041683](https://github.com/Nibbels/Repetier-Firmware/blob/7204168310b3f5bd14f24242541a90a071e8dbdf/research/task0032-ports/parallel/a/STATUS.md)
+* [A auf fb7d15d8](https://github.com/Nibbels/Repetier-Firmware/blob/fb7d15d81f09d7dcf3bfaae0f1b4ca9e015e5db9/research/task0032-ports/parallel/a/STATUS.md)
   verknüpft die Eingaben mit Timer1, Flaglage, PWM-Nummer,
   ADC-Veröffentlichung und Heizweg an derselben Stelle ab Start.
   [Paarprüfung für den X-Schritt](x_pair.md). Den ersten unerklärten
@@ -95,7 +135,7 @@ UART-Fehler im Druck folgt daraus nicht.
   oder geänderte SRAM-Adressen erfordern eine neue Zuordnung.
   P0, Ressourcen, Gesamt-CI und Geräteabnahme bleiben getrennt.
 
-Die 168 lokalen D-Tests bestehen. Aus dem Forschungsordner mit
+Die 169 lokalen D-Tests bestehen. Aus dem Forschungsordner mit
 Python 3.12, Assertions aktiv und NetworkX 3.4.2.
 
 ```sh
@@ -106,7 +146,7 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
-## f37aed6b · Produktive X-Wege in erneuter Prüfung
+## Verlauf der Prüfung ab f37aed6b
 
 Gemäß [Aufteilung auf 11cc5bcb](https://github.com/Nibbels/Repetier-Firmware/blob/11cc5bcbee5cdbaa47b29ec8a2131639c218b9d0/coordination/tasks/Task0032-parallel.md)
 und [A auf 3fe8a44c](https://github.com/Nibbels/Repetier-Firmware/blob/3fe8a44cfb75a1355407110eebe61667f2c02a96/research/task0032-ports/parallel/a/STATUS.md)
