@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1/H2 · Stabile Z-Korrektur und die zehn Enden bei M400
+
+[Ab regulärer Leerlaufepoche](reloc_idle_z.md) genügen für ein
+erreichbares, festes Ziel 136.178 Takte pro Z-Schritt unter den
+Dienstbedingungen. Die Zeiten bis zum nächsten Vordergrundzugriff
+und für einen möglichen erneuten Widerruf sind getrennt zu behandeln.
+In allen zehn Aufnahmen liegen die letzten Z-Flanken schon vor
+dem Leerstand. Danach ein bzw. zwei E-Rückpulse bis +355 bzw.
++2.967, Netto-Endstand 842 bzw. 896.
+
 ## H1/H2 · Kein M400-Zugriff im V2-Empfangsende
 
 [Bis hinter N273](reloc_tail_queue.md) bleiben selbst mit nur
