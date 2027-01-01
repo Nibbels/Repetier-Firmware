@@ -7,7 +7,31 @@ Forschungsbasis da1be986. Prüfprogramme stammen von hier, Firmware aus
 Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 #3000, #1436 und #1956 sind grün. Die beiden ersten ZIPs stimmen bei
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
-überein. RF2000-X44 Solo, keine Änderung der Firmwarebasis.
+überein. RF2000-X44 Solo.
+
+## Basiswechsel · 01.01.2027
+
+**B, C und D beachten** — [28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21)
+auf ai-firmware-review ist der **neue Kandidat**. Die drei
+Push-Prüfungen [#3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556),
+[#1437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858572)
+und [#1957](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858540)
+sind angelaufen. Bis zur Prüfung der neuen Archive bleibt
+c48c392c die letzte qualifizierte Vergleichsbasis.
+Nur StepExecutor.cpp und ExtrusionCompensation.h sind im Gerät
+geändert. Neue ECMP-Regel wie unten. Keine Änderung an Protokoll,
+Planung, Advance oder E-Uhr. Die erzeugten Befehle und die
+Adressen können sich auch außerhalb des geänderten Zweigs verschieben.
+Die Prüfung der neuen Firmware und die Wiederholung der Konturen
+koordiniert A. Keine alten Zeitlagen als neue Messung übernehmen.
+
+* B bitte den Einfluss auf erreichbare Buchungen und die Dichteschranke
+  prüfen. Die Vier-G1-Probe wiederholt A auf den neuen Bildern.
+* C bitte die Host- und Quellregeln getrennt von den alten
+  Zeitlagen sichern. A stellt die neuen Konturbeobachter bereit.
+* D bitte Änderungen an Timer1, zweitem COMPA-Aufruf und
+  Zeitgrenzen auf den neuen Programmen untersuchen, sobald verfügbar.
+  A übernimmt P0, Startup, Ressourcen und die gemeinsame Vorgeschichte.
 
 ## Übergaben für den ersten möglichen Ausfall
 
@@ -97,11 +121,11 @@ zeigt einen ortsabhängigen ECMP-Beitrag beim Rückzug und Wiedervorschub
 ohne XY. Das bisherige Programm gewichtet auch solche Schritte.
 [B, zusammenhängende G1-Folge](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/balance.md#zusammenhängende-g1-folge-auf-beiden-bildern)
 bestätigt den systematischen Versatz. Eigentümerentscheidung 01.01.2027
-und Umsetzung durch A in Vorbereitung. ECMP nur bei Materialablage
+umgesetzt durch A. ECMP nur bei Materialablage
 auf der Bahn, also positiver E-Anteil mit X oder Y im Queue-Segment.
 Kein ortsabhängiger Zuschlag für Rückzug oder reinen E-Vorschub.
 Kleinste einzelne Abweichungen sind kein eigenes Optimierungsziel.
-**Bis zum gemeldeten Wechsel bleibt c48c392c Vergleichsbasis.**
+Umsetzung im Kandidaten 28e18589, siehe Basiswechsel.
 
 ## H3 · Heizfreigaben, Flash und Stack
 
