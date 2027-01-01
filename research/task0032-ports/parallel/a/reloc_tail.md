@@ -59,7 +59,10 @@ Beim verlorenen Antwortfenster `ack` steht Z an der Entnahme
 143.189.764 noch zwei Schritte auseinander. Verfügbare Zeit ab
 vorigem RETI 46.664. COMPA ab +237, Flanke bei +352, RETI bei +468,
 leer bei +2.959. Dieselbe Rechnung liefert 400 Takte Lesealter und
-191 Takte Abstand. Sechs Veränderungen pro Fahrt an E-Zustand,
+191 Takte Abstand. Auch bei `gap` ist Z um zwei Schritte versetzt.
+T = 141.615.779, verfügbare Zeit 46.940, Flag +93, Auswahl +240,
+Puls +355, RETI +471, leer +2.990. Für diesen Verlauf gilt ebenfalls
+403 und 188. Sechs Veränderungen pro Fahrt an E-Zustand,
 Flagzeit, Auswahlzeit, Verluststatus und altem Empfang werden erkannt.
 
 ## Wiederholung

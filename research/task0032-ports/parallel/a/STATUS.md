@@ -33,6 +33,17 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H1/H2 · Schichtwechsel mit laufender periodischer Neuberechnung
+
+[Zwei Aufnahmen](periodic_crossing.md) mit 9c95d83b ab G28 bestätigen
+293 E netto auf 20 mm. Früh geplant mit Hotend, verzögert mit Hotend
+und Bett ohne M400 im Messabschnitt. Die Firmware setzt die Quote beim
+Z-Hub nach 11 bzw. 2 von 320 Schritten zurück. Bis zur ersten E-Buchung
+auf der Folgebahn bleiben 1.693.308 bzw. 1.817.891 Takte. Je sechs
+Buchungen mit Quote null und gleichem Rest geprüft, je zwölf Gegenproben
+abgewiesen. Die unveränderte früheste Eingabe trifft im Vorlauf einen
+Gleichstand beim Flaglöschen. Dieser Modellabbruch bleibt separat offen.
+
 ## H2 · Erste Lücke bei verändertem letztem E-Dienst
 
 [Graph und gemeinsame Zeitrechnung](reloc_tail.md) im Modell
@@ -41,7 +52,8 @@ der einzelne Rückpuls mit passender Richtung belegt. Bei Beginn
 des Nachschubs ab −771 bezogen auf diese Entnahme und veränderter
 Pulsbedienung beträgt das Lesealter des ersten Bytes höchstens 403,
 danach bis zum zweiten Abschluss mindestens 188 Takte. Für ack mit
-noch offener Z-Korrektur sind es 400 und 191. Je sechs Änderungen
+noch offener Z-Korrektur sind es 400 und 191. Für gap bei T = 141.615.779 mit zwei offenen Z-Schritten
+sind es ebenfalls 403 und 188. Je sechs Änderungen
 an den Voraussetzungen abgewiesen. Der frühere Beginn mit bereits
 gefülltem RX-Ring im nächsten Abschnitt liegt außerhalb dieser
 Rechnung. Keine allgemeine Aussage über die weiteren Byteenden.
