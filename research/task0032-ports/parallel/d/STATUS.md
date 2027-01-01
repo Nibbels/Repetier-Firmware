@@ -4,6 +4,26 @@
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
+## 137bd167 · X44-Abbruch bei M112 lokal reproduziert
+
+**Für A** – [Verknüpfter Gegenversuch und Zustandsprüfung](powered_cut.md).
+Bei 107 ms stimmt der gesamte X44-Fehlerdatensatz aus #3003
+mit der lokalen Ausführung überein. Abbruch in mesh_fault_linked.py
+Zeile 156. Von den 20 Bytes ging keines verloren. 5.863 Takte
+nach dem letzten Abschluss beginnt emergencyStop. Der EEPROM ist
+dann seit 1.808 Takten fertig. Trotz freiem Bus besitzt die
+Firmware noch die letzte Adressprobe im Zustand StopAfterAddressNack.
+Daher scheitert auch die Annahme freier Zeiger in Zeile 121.
+Der Prüfer bestätigt den vollständigen EEPROM-Inhalt unabhängig
+von diesen Zeigern.
+
+Eine Millisekunde früher erfüllt derselbe Versuch die bisherige
+strenge Bedingung, Eintritt 14.317 Takte vor Schreibende. In
+beiden Fällen ist die Heizung am Eintritt noch freigegeben.
+Der Abschaltpfad selbst wird hier nicht ausgeführt.
+[A auf 589326b0](https://github.com/Nibbels/Repetier-Firmware/blob/589326b0ea542d09cdbaf20fb2b6e11184daf24a/research/task0032-ports/parallel/a/STATUS.md)
+ordnet die folgende ADS-Diagnose RF1000 zu.
+
 ## 137bd167 · Neuer Abbruch im Sensormodell
 
 **Für A** – [Arduino #3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604/job/164615294004)
