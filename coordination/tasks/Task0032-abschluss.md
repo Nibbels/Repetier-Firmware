@@ -13,7 +13,7 @@ zusammen und übernimmt die alleinige Integration von 0032/0039.
 
 ## Entscheidung zum Materialauftrag am 01.01.2027
 
-**H1 verlangt eine Korrektur vor der Abnahme.** Im
+**Die Korrektur ist im [Kandidaten 28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21) enthalten.** Im
 [G1-Versuch auf beiden Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/balance.md)
 folgen auf 280 Schritte Rückzug an einer hohen Stelle nach einem
 E-freien Versatz 293 Schritte Vorschub im Tal. Nach M400 bleiben
@@ -31,6 +31,42 @@ ihre eigenen Regeln. Bei der [einzelnen Abweichung am Ausblendende](https://gith
 erklärt der Vorlauf der Schichtplanung die 35 statt 36 Flanken
 der kurzen Testkontur. Alle Buchungen wurden bedient. Für diesen
 kleinen Einzelunterschied bleibt das Schichtmodell unverändert.
+
+### Nachprüfung des Kandidaten
+
+Im [Vergleich derselben vier G1](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/retract.py)
+liefert das lokale X44-Diagnoseprogramm 280 Schritte in jeder
+Richtung bei erneutem M400 und unveränderten 3.048 X-Pulsen je
+Richtung. Am Ende sind ECMP-Rest, Vorhalt und Saldo null.
+Der [Hosttest](../../tests/task0043-positive-demand.cpp) prüft
+auch 20 Paare mit 0,4 und 1 mm in beiden Ortsrichtungen. Ein fast
+voller Rest bleibt während der Paare erhalten und liefert erst auf
+der nächsten Bahn wieder einen Zusatzschritt. Beide Zeitpläne des
+gemischten Tests ergeben bei konstant 5 % ECMP und 1.750
+ablagernden Grundschritten 87 Zusatzschritte, die 70 Schritte
+Rückzug bleiben unverändert. Die beobachteten Flanken im Druckbild
+sind unabhängig von der Prüfung der Buchungen zu bewerten.
+
+**Nachweisstand.** Die [Push-Simulation #1957](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858540)
+ist grün. Die [lokale Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/simulation.py)
+stimmt mit beiden Berichten byteweise überein. Für [Arduino #3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556)
+und [Native #1437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858572) ist die gemeinsame
+Abnahme offen. Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
+verschiebt den zweiten E-Beobachter im lokalen X44-Programm um
+vier Bytes. Hinter der Normalisierung steht eine andere Verzweigung
+am Timer0-Aufruf. Die alten Schranken und Messungen sind nur Vergleiche.
+
+### Einordnung der 0044-Diagonale
+
+Auf den [beiden X44-Vergleichsprogrammen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/diagonal.md)
+von c48c392c liefern 1.000 Befehle mit den historischen 256
+E-Schritten/mm bei L0, L20 und L30 je 512 E-Schritte netto.
+Die 17 Rückpulse bei L30 stammen aus Änderungen des Vorhalts.
+Die zwölf inneren Rückpulse verteilen sich auf sechs Segmentpaare,
+fünf entstehen am Ende. Bei L20 entstehen nur drei am Ende.
+Die modellierten Fahrten enden ohne offene Buchung. Das sind keine
+Rückzugsbefehle des Slicers und kein Grund zur Änderung des
+Advance-Werts. Das Modell hat keinen Draht oder Heizbetrieb.
 
 ## Gemeinsame Zeitachse auf c48c392c
 
