@@ -77,3 +77,12 @@ jeweils den Gleichstand sowie einen Takt davor. Die [Paarprüfung](current_check
 vergleicht in jeder Spur die tatsächlich benötigte TX-Auswahl,
 die letzte RX-Auswahl und das Ergebnis der Paarentscheidung.
 Keine Garantie für USB-Timing oder die Ausführung auf Hardware.
+
+## Schärfere Aussage bei regulärem Planereintritt
+
+Mit aktiviertem I-Bit, regulärem Kontrollfluss und den zusätzlichen
+RX-Voraussetzungen der [ersten Auswahl vor CLI2](current_cli.md)
+lässt sich der Ausschluss bei 84 Zwischenbytes auf S ≥ 144.083.724
+vorziehen. Die 66er-Grenze erfordert Platz beim ersten Versuch
+der ACK59. Für die beobachtete Vorabquittung von N59 ohne
+Zwischenbytes gilt diese Tabelle mit 66 bzw. 84 nicht.
