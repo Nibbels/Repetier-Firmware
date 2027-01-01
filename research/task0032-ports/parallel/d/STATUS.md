@@ -66,6 +66,17 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## Aktive X-Fahrt vor der Heiz-CLI
+
+[Anzahl restlicher Byteenden](x_wire.md) auf 1f6acee1. Für die
+drei Aktivierungswege genügen mindestens 932, 1.008 bzw. 901 eigene
+Takte bis TX einschließlich X-Flanke. Bei 16 Enden ab Reglereintritt
+und der dort definierten früheren Mindestarbeit bleiben mit erster
+Phase plus Zusatzpausen bis 809 höchstens zwei Abschlüsse nach TX,
+bis 251 höchstens einer. Bei einem früheren vollständigen X-Aufruf
+und höchstens 373 bleibt kein Abschluss übrig. Wiederaufnahme und
+weitere Hostfreigaben gesondert beurteilen.
+
 ## Gleichstand bei der ersten E-Freigabe
 
 Für [As ursprüngliches Paket auf bdf566d7](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
@@ -76,6 +87,13 @@ Zustand. In 3.064 Paaren bestätigt, einschließlich früherer A-Flags,
 gleichzeitigem B und Überlauf. Die Diagnosen bleiben verschieden.
 A benötigt noch den Vergleich des Pilotbilds und die unveränderte
 Fortsetzung ab diesem Punkt.
+
+**Lokaler Adapter für A.** [flag_replay](flag_replay.md) behält den
+ursprünglichen Paketbeginn bei 114.637.764. Nur der konkrete Treffer
+bei 117.625.600 wird in beiden Reihenfolgen nachgerechnet. Auf #3000
+bestehen zehn lokale Paarläufe. Zehn spätere Kollisionen und sieben
+abweichende Eingangslagen bleiben gesperrt. Der Nachweis ab Boot mit
+As Pilot-ELF und der anschließenden Bewegungsprüfung steht aus.
 
 ## Später N58 mit belegtem Ring
 
@@ -88,13 +106,6 @@ Für die dokumentierte Klasse auf #3002 mit q ≤ 252 genügt ein Alter
 bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
 durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
 spätestens nach RX3. Die Planungsentscheidung fällt separat.
-
-**Lokaler Adapter für A.** [flag_replay](flag_replay.md) behält den
-ursprünglichen Paketbeginn bei 114.637.764. Nur der konkrete Treffer
-bei 117.625.600 wird in beiden Reihenfolgen nachgerechnet. Auf #3000
-bestehen zehn lokale Paarläufe. Zehn spätere Kollisionen und sieben
-abweichende Eingangslagen bleiben gesperrt. Der Nachweis ab Boot mit
-As Pilot-ELF und der anschließenden Bewegungsprüfung steht aus.
 
 ## Kurze E-Abstände auf 1f6acee1
 
