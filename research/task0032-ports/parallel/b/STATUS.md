@@ -45,6 +45,16 @@ fällig. Bei −1 und DIR rückwärts genügt ein Puls. Bei −2 und DIR
 vorwärts folgen nach der Richtungswahl noch zwei Pulse. Der
 Einpulsbeleg gilt dort nicht.
 
+## Für A · Gehaltener Schritt mit echtem Vorlauf · Diagnose 28e18589
+
+[16 G1 mit Flusswechsel](held.md). Bei getrennten Abschnitten bleibt
+die 49. Buchung über 375 Primärschritte ohne DIR-Wechsel stehen.
+Nach 2.658.573 Takten wird sie ausgegeben. Bei Planung aller 16
+G1 vor dem Start bleibt die 50. Buchung bis M400 stehen. In beiden
+Fällen endet die Entleerung bei genau 50 Nettoflanken. Allgemein
+für die V1-Geometrie mit variablen Faktoren unter den angegebenen
+Bedingungen jetzt −46 ≤ q ≤ 6 und h ≤ 46.
+
 ## Dienst und Richtungswechsel · Diagnose 28e18589
 
 Der [siebenteilige G1-Block](revised_mix.md) bestätigt mit beiden
