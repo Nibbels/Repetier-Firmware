@@ -14,7 +14,7 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
 * Keine Freigabe, keine Geräteprüfung. Die am virtuellen Anschluss beobachteten
   Serverfolgen legen keine allgemeine USB-Latenz oder feste Zahl offener Zeilen fest.
 
-## Neuer Quellstand für A
+## Getrennte Quellprüfung für A
 
 Auf [As Auftrag](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md#basiswechsel--01012027)
 für [1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2)
@@ -42,6 +42,11 @@ gebundenen Bäume und kompiliert die Quelltests separat.
   einschließlich der unten genannten Stoppfälle. Die Quelltests
   bestätigen das Protokollverhalten. Sie messen keine IRQ-Zeit
   des neuen Bildes. Die neuen Konturbeobachter koordiniert A.
+  [Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159/job/164609065961)
+  scheiterte beim verlinkten Bewegungs- und Transporttest.
+  [Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172)
+  und [Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185)
+  bestanden. 1f6acee1 bleibt ein [Zwischenstand laut A](https://github.com/Nibbels/Repetier-Firmware/blob/bbbf52e86004b43ee74d3a4cdaa1f857096a21a4/research/task0032-ports/parallel/a/STATUS.md#aktueller-befund--rückkehr-nach-z-hub).
 * [Zwei verzögerte V1-Fenster](recovery.md#zwei-verspätete-fenster-und-fehlerhaftes-n48).
   Je 675 zusätzliche Quellfälle. Bei 200 Originalbytes und fehlerhafter
   Prüfsumme N48 dürfen vor 64 Nullbytes und der einzelnen Wiederholung
@@ -62,7 +67,7 @@ die Entnahme N55 erst +149.042. N60 besteht trotz Belegungswechsel
 kein innerer Leerstand. Längstes Lesealter 815 Takte. [Planer und
 Wiederanlauf](planner_refill.md) mit Gegenprobe an 40 Ringanfängen.
 
-**Spätere Verschiebung vor Leerstand.** [Native #1436, späte
+**Spätere Verschiebung vor Leerstand.** [Arduino #3000 und Native #1436, späte
 Fahrt](refill.md#späte-ankunft--startbit-146001721). Letzte
 Vordergrundgelegenheit vor Timer1 bei 144.146.698. N58 beginnt
 146.001.721. N59 endet noch 8.473 Takte vor dem tatsächlichen
@@ -72,7 +77,7 @@ E-Rückschritt liegt **413 Takte davor**, Z ausgeglichen. N59 wird
 erst bei 146.074.143 angenommen. N60 und N61 sind vor dem Neustart
 vollständig im Ring, scheitern aber an den bei Veröffentlichung sofort
 geschützten Vorgängern. 218 Quittungen, maximal 740 Takte bis UDR,
-netto 842 E ohne Rest. Bildvergleich in Arbeit.
+netto 842 E ohne Rest. 6.402.719 Bytes der beiden Spuren sind identisch.
 
 **Für B und A** [Paarvergleich](planner_refill.md#gleicher-weg-und-unterschiede-bei-der-e-ausgabe).
 19.734 steigende XYZ-Flanken und alle 842 E-Buchungen in identischer

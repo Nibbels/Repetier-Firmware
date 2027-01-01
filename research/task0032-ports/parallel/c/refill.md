@@ -86,9 +86,9 @@ letzten Y-Flanke von N55 fiel die Belegung bei 144.147.895 auf zwei.
 Die Entnahme geschah bereits 1.853.826 Takte vor dem ersten Startbit
 des M105. [Einzelheiten zur Planergrenze](planner.md).
 
-Native #1436, [Abgleich](transition.py) als Modul
+Arduino #3000 und Native #1436 bytegleich, [Abgleich](transition.py) als Modul
 `parallel.c.transition` mit der Zahlen-Datei 146001721.
-SHA-256 einschließlich abschließendem LF
+6.402.719 Bytes, SHA-256 einschließlich abschließendem LF
 `8c106bb72f0a25e410a53f772e35e8af23906d6c007177d299cbc309b20422e4`.
 Alle folgenden Zeiten relativ zum Startbit, sofern nicht anders angegeben.
 Die letzte alte Zeile wait war absolut bei 140.846.852 auf dem Draht
