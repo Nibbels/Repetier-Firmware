@@ -74,6 +74,14 @@ vollständig im Ring, scheitern aber an den bei Veröffentlichung sofort
 geschützten Vorgängern. 218 Quittungen, maximal 740 Takte bis UDR,
 netto 842 E ohne Rest. Bildvergleich in Arbeit.
 
+**Für B und A** [Paarvergleich](planner_refill.md#gleicher-weg-und-unterschiede-bei-der-e-ausgabe).
+19.734 steigende XYZ-Flanken und alle 842 E-Buchungen in identischer
+Reihenfolge. Sieben zusätzliche E-Paare bis zur Entnahme N63 im
+späten Lauf. An 455 von 17.416 XY-Flanken unterscheiden sich die
+ausgegebenen E-Zähler, lokal bis zu sieben Schritte nahe N59/N60.
+Ab Entnahme N63 stimmen die E-Zustände an jeder Entnahme überein.
+Keine kumulative Zähldifferenz. Materialauftrag nicht gemessen.
+
 **Grenze am Formatwechsel N229 M400.** [Quelltest](recovery_fault.py)
 und [Fälle](recovery_fault.inc) mit Nummern und Bytes der
 [gepufferten Folge](../../joint/solo_host_pty.md) auf da1be986.
