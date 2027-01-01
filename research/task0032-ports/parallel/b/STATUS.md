@@ -19,7 +19,9 @@ Keine Firmwareänderung durch B, kein Hardwareversuch.
 2. **Wiedervorschub oben beim Z-Hub.** [Auslöser](hop.md) und
    [erneute Prüfung](revised_check.md) in der Planung. [A hat die
    bleibende Verschiebung des Ausblendfensters bestätigt](https://github.com/Nibbels/Repetier-Firmware/blob/b79f89ffa76799fa9b202b190acc60ce8564efbb/research/task0032-ports/parallel/a/STATUS.md#falsche-erste-schicht-nach-z-hub--1f6acee1).
-   Sie betrifft auch die Z-Korrektur und die Freigabe von Digit Flow.
+   Fünf [G1-Gegenproben](onlyxy.md) trennen E und ZE von echter
+   XY- oder XYZ-Ablage. Die Verschiebung betrifft auch die
+   Z-Korrektur und die Freigabe von Digit Flow.
 3. **Echte positive XY-Folgeschicht.** Die zeitliche Lage der
    Schichtbestätigung ändert den Zuschlag auf der laufenden Bahn.
    [35 statt 36](revised_period.md) im kleinen Fall, [280 statt
