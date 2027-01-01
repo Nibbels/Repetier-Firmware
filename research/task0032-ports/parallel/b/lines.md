@@ -37,6 +37,11 @@ Die [lange Fahrt](../../joint/solo_speed_pair.md) ist eine einzige Linie.
 | 256 kurz | 9.174 | 458 | 219 | 7 | 1.463 |
 | 256 gemischt | 6.392 | 491 | 235 | 8 | 151 |
 
+Die Tabelle betrachtet jede Familie bis zum Ende eines einzelnen
+Blocks. Bei Wiederholung der kurzen Folge sind bis zur nächsten
+Buchung bis zu 1.464 Slots anzusetzen. Bei beliebigem Familienwechsel
+zählen die gemeinsamen Grenzen acht für q und 1.572 Slots.
+
 Die Zahlen verwenden die [allgemeine Geschwindigkeitsgrenze](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/Repetier/StepExecutor.cpp#L642-L667)
 31.250 und aufgerundetes Produkt auch beim Abbau. Bei einer
 bestätigten niedrigeren Geschwindigkeitsgrenze V genügt für h
@@ -110,10 +115,13 @@ der ganzen Linie begrenzt, ein negativer durch Weglassen. Die
 so ausgewählten Linien bleiben zusammenhängend. Zum vollständigen
 Fenster kommen höchstens A + H für das Präfix, c für die letzte
 Buchung sowie H + c für den ersten nur teilweise nutzbaren Slot.
+Für das erste Suffix wird der Endabzug 54 nochmals als Randreserve
+gezählt. Sein Überschuss beträgt höchstens k(A − H N/e) + 54,
+also höchstens max(0, e A − H N + 54) + 54.
 Mit der [gerichteten Dienstrechnung](density.md#schranken-über-alle-buchungsfenster)
 ergibt sich einschließlich Rundung und ECMP-Rest
 
-    q ≤ 1 + ⌈(Dmax + 2 A + 2 H + 2 c + F) / B⌉.
+    q ≤ 1 + ⌈(Dmax + 2 A + 2 H + 2 c + 54 + F) / B⌉.
 
 Die Anwendung ist induktiv. Sie reicht bis zu einer angenommenen
 ersten abgewiesenen Buchung. Die angegebene Bilanz lässt die zwei
@@ -137,7 +145,9 @@ mit höchstens ⌈N/max(1,⌊w⁻ − 2⁻²¹⌋)⌉ Slots. Der Prüfer summier
 die anschließenden ganzen Linien nur solange deren angeforderte
 Mindestmenge zusammen unter einem Schritt bleibt. Spätestens die
 nächste Linie mit Buchungen bucht im ersten Slot. An Übergängen
-zwischen den drei Familien genügen insgesamt **1.572 Slots**,
+zwischen den drei Familien genügt die Prüfung aller neun Paare,
+da jede einzelne vollständige Familie schon mehr als 72 ungerundete
+Schritte anfordert. Damit genügen insgesamt **1.572 Slots**,
 einschließlich der langen ersten X-Rückfahrt im kurzen Profil.
 Für eine feste Frist sind wie bei [V1](v1_flow.md) zusätzlich
 die Zeiten je Slot, Nachschub und Neubeginn zu begrenzen. Ein

@@ -118,7 +118,8 @@ def credit(rows,I):
     assert peak==cross
     # Include the partial-line geometric edge losses, the fractional carry
     # for the chosen full lines, and the one cut slot.
-    U=1+ceil(peak+2*A*UNIT+(2*H+2*c+F)*UNIT**2,B*UNIT**2)
+    # A partial suffix can still contain the last slot of the line.
+    U=1+ceil(peak+2*A*UNIT+(2*H+2*c+L+F)*UNIT**2,B*UNIT**2)
     assert peak<=719*UNIT**2
     return U,ceil(peak,UNIT**2),ceil(run,UNIT**2),ceil(sum(values),UNIT**2)
 
@@ -158,7 +159,7 @@ def proof():
             NAMES,SIZES,(139,1463,151),(7,7,8),(0,195,719),strict=True):
         rows=list(geometry(name))
         assert sum(r[0] for r in rows)==count and max(r[2] for r in rows)==gain
-        assert waiting(rows)==gap
+        assert waiting(rows)==gap and sum(lower(row) for row in rows)>72*UNIT
         # Always use the price for I=40 even when the real I is smaller.
         result=credit(rows,40)
         assert result[:2]==(upper,peak)
