@@ -154,6 +154,35 @@ Eine andere Folge kann ebenfalls rechtzeitig bedient werden.
 Ab der ersten Änderung müssen die übrige Arbeit und die neuen
 Timerlagen für die weiteren Bytes begrenzt werden.
 
+### Ende der Bewegung und M400
+
+Beim [V2-Empfang N271 bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/reloc_tail_queue.md)
+ist die Queue über beide Sendelücken bis 1.919 Takte nach dem
+letzten Byteende belegt. Schon aus den vorher veröffentlichten
+Wegen bleiben mindestens 23 / 7 / 10 / 9 Plätze bei 0 / 200 /
+275 / 500 ms. Dafür genügen je 512 Takte zwischen den inneren
+Schritten. Der Kopf darf sofort entnommen werden. Damit kann
+M400 hier noch keine Entleerung freigeben. In den Aufzeichnungen
+erreicht der Befehl auch erst danach die Befehlswarteschlange.
+
+Am [tatsächlichen Ende aller zehn Fahrten](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/reloc_idle_z.md)
+läuft M400 bereits, wenn die Bewegungsqueue leer wird. Die
+letzte Z-Flanke liegt vorher. In V1 folgt ein E-Rückpuls bis
++355, in V2 folgen zwei bis +2.967. M114 beginnt spätestens
+nach 38.320 bzw. 23.795 Takten mit dem korrekten E-Endstand.
+
+Wenn im Leerlauf noch Z-Korrekturschritte erforderlich sind,
+genügen ab einer sauberen Timer1-Rückkehr mit bereitem Motor
+unter den verlinkten Dienstbedingungen 136.178 Takte pro Schritt.
+Ein unbekanntes Anfangsalter kann einmalig weitere 108.196 kosten.
+Das Ziel muss erreichbar und stabil sein. Bis zur E-Entleerung
+zählt zusätzlich die Zeit bis zur nächsten erfolgreichen
+Vordergrundprüfung. Bei Vorhalt null und fortgesetzter Freigabe
+genügen ab `drain()` für n ≥ 1 offene E-Pulse 18.530 + (n − 1) ×
+6.922 Takte. Solländerungen vor der Richtungswahl können eine
+erneute Freigabe erfordern. Die Zeit bis zur Rückkehr des
+Befehls hängt auch dann vom Vordergrund ab.
+
 ### Nachschub bis zur letzten Planerentscheidung
 
 [Die 16 zusätzlichen Folgen von C](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current.md)
