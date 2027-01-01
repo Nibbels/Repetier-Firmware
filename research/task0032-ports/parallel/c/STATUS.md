@@ -16,7 +16,7 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
 * Keine Freigabe, keine Geräteprüfung. Die am virtuellen Anschluss beobachteten
   Serverfolgen legen keine allgemeine USB-Latenz oder feste Zahl offener Zeilen fest.
 
-## Für A und D · erster gesicherter Stand
+## Für A und D
 
 **Grenze am Formatwechsel N229 M400.** [Quelltest](recovery_fault.py)
 und [Fälle](recovery_fault.inc) mit Nummern und Bytes der
@@ -29,6 +29,23 @@ Das erfüllt die bisherige Modusbindung. A muss den Geltungsbereich der
 gewünschten Reparatur am Formatwechsel beurteilen. Ein solches Verhalten
 des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
 
+* [Restbytes und vierter Start](windows_tail.md). Exakt der vorbereitete
+  Heizpfad mit zwei TX vor dem ersten RX scheidet für innere Bytes einer
+  lückenlosen Folge aus. Das vorhergehende Byte wäre bereits +33 bis +139
+  nach Timer1 fällig und hätte bei +165 Vorrang. Bei TX74, Bett, Rest −15
+  und x = 1 muss nach einem gesunden RX mindestens eine Lücke von 115
+  Takten vorliegen. Drei Restbytes von N63 ohne neue Freigabe reichen im
+  vorbereiteten Fall für eine Verletzung der strikten Frist, aber noch
+  nicht für einen Verlust. Bei LF59 = TX2 + 640 kommt es auf den Beginn
+  von N64 an. 2.368 USART-Vergleiche mit vorgegebener UDR-Zeit. Die
+  Variante mit vorgezogenem RX und die erste Ankunft nach einer Pause
+  bleiben offen.
+* [Letzter Vordergrund vor N55-Entnahme](planner.md). Ab erstem
+  N58-Startbit I − 639 oder später ist der Anschluss von N59 bei den
+  genannten Voraussetzungen verpasst. I bezeichnet die Auswahl des
+  letzten Timer1 von N55 ohne vorherigen Nachschub. Ab W − 639 bleibt
+  sogar die Freigabe des Platzes bei W unverändert.
+  [Zwei neue Modellzeiten](refill.py) für N58 vor dem Leerstand in Prüfung.
 * [Regelmäßiger Nachschub](windows.md) auf beiden Bildern. Unter den
   genannten Zeitbedingungen und 640 Takten Modellreaktion endet der nächste
   G1 oder M400 mindestens 6.688 Takte vor der letzten XY-Flanke, bei
