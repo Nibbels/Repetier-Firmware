@@ -7,6 +7,33 @@ desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gat
 bleiben verbindlich. Die Varianten RF1000 und Dual folgen getrennt.
 Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
+## Ergebnis für den Solo-Referenzdruck
+
+Für die sechs geprüften V1-Fahrten ist die Auswertung abgeschlossen.
+[Arduino #3000 und Native #1436](Task0032-solo-audit.md#h3--sechs-druckverläufe-auf-beiden-bauwegen)
+liefern im AVR-Modell je Fahrt dieselbe Rohspur. Über 16 Schichten
+stimmen die 64 Ecken und die [E-Bilanz](#e-dienst-bis-m400-in-allen-sechs-fahrten)
+je Fahrt. Die Wiederholung nach Prüfsummenfehler gelingt während der
+Extrusion. Bei beiden Pausen vor N58 und in den [zwei Verlustfällen](#verlust-eines-ganzen-sendefensters)
+war die Bewegung schon leer, bevor das erste neue Bit eintraf.
+Für diese Befunde ist keine Firmwareänderung erforderlich.
+
+Von N15 bis vor N230 bleiben dem Hauptprogramm in jedem gleitenden
+Fenster von 16.384 Takten mindestens 801 Takte. Seine längste
+Unterbrechung dauert 5.298 Takte, einschließlich verschachtelter
+Interrupts. Zwischen globalen Interrupt-Auswahlmöglichkeiten liegen
+höchstens 674 Takte. Ab Start dauert es vom Byteende bis zum Lesen
+höchstens 820 Takte und vom Timer0-Überlauf bis zur Quittung höchstens
+896 Takte. Die jeweiligen Grenzen sind 1.280 und 16.384 Takte.
+Die [Rechnung für einen veränderten Empfangsbeginn](https://github.com/Nibbels/Repetier-Firmware/blob/082b2cca541ef3ad2134d46c874d6a28b3bd31d8/research/task0032-ports/joint/solo_native_contours.md)
+gilt für das erste neue Byte bei freiem Empfänger.
+
+Für die gemeinsame Abnahme fehlen vor allem Grenzen für andere
+Mischfahrten und für gleichzeitigen Empfang, Heizfreigabe und
+E-Dienst bei ausstehender Z-Korrektur. Die [nächsten Entscheidungen](#nächste-entscheidungen)
+richten sich nach diesen Lücken. Zusätzliche Wiederholungen derselben
+Kontur sind erst bei geändertem Programm oder neuem Befund sinnvoll.
+
 ## Maßstab für den Solo-Abschluss
 
 **Vorgabe vom 31.12.2026.** Entscheidend ist, ob der RF2000 mit
@@ -165,8 +192,9 @@ grenzen eine Wiederholung mitten im Druck vom fehlenden Nachschub ab.
 Der [direkte Vergleich auf Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/blob/0d5d078fa4ece4b4f5ac43b280c34d5fa8879577/research/task0032-ports/joint/solo_focus_pair.md)
 liefert für alle vier Fahrten bytegleiche Rohdaten zu #2995, vom
 Start bis nach der letzten Antwort. Das Hostmodell folgt dem am
-virtuellen Serveranschluss beobachteten Fenster. Die eigene
-USB-Strecke und Native #1436 sind von dieser Aussage ausgenommen.
+virtuellen Serveranschluss beobachteten Fenster. Der [gesonderte
+native Lauf](Task0032-solo-audit.md#h3--sechs-druckverläufe-auf-beiden-bauwegen)
+bestätigt die vier Verläufe. Die eigene USB-Strecke bleibt offen.
 
 * Nach dem beschädigten N91 fordert die Firmware N91 erneut an.
   Während der 120,087 ms bis zum Ende des wiederholten N95 laufen
@@ -405,7 +433,8 @@ bleibt offen.
    Ressourcenprüfungen](Task0032-solo-audit.md) bei unveränderten
    Eingaben wiederverwenden. Vor dem gemeinsamen Abschluss benennen,
    welche H1/H2-Grenzen tatsächlich für das gewählte Bild gelten.
-   Die ältere Datumsvariante und die native Ausgabe getrennt halten.
+   Den [direkten Vergleich beider Bauwege](#ergebnis-für-den-solo-referenzdruck)
+   nur für die nachgeprüften Eingaben verwenden.
 3. **Gerät später.** Den [virtuellen Serverversuch](Task0032-server-host.md)
    nur bei abweichenden Einstellungen oder neuem Befund ergänzen.
    Bei der späteren Geräteprüfung Profil, tatsächlichen Druck über
@@ -457,9 +486,10 @@ Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
 Die statischen Grenzen bleiben bildgebunden. Die [frühere Auswertung der sieben Fahrten](https://github.com/Nibbels/Repetier-Firmware/commit/de42bd6eb2abc4232cf2fac324de171d53304227)
 lieferte bei Wiederholung denselben Bericht.
 
-Am 31.12. bestanden 2.113 lokale Tests in `joint`, 27 in `advance`
-und 58 in `solo_auto`. Zusätzlich bestanden am Integrationsstand
-`afe146e4` die vier Quellenprüfungen [serieller Empfang](../../tests/serial-protocol.py),
+Am 01.01. bestanden 2.125 lokale Tests in `joint`, 27 in `advance`
+und 58 in `solo_auto`. Auf der Integration bestand der Quellentest
+[serieller Empfang](../../tests/serial-protocol.py) bei `c56201a0`.
+Bei `3a0e3b63` bestanden die drei Prüfungen
 [Anschlussplanung](../../tests/task0032-queue-junction.py),
 [Queue-Beobachter](../../tests/task0032-g1-queue-witness.py) und
 [Grenzen der Scanprüfung](../../tests/recovery-scan-boundary.py).

@@ -1,10 +1,10 @@
 # RF2000 Solo · Start, Stack und Testabdeckung
 
-**31.12.2026 · H3/H4.** Die unabhängige Stackrechnung für beide Bauwege
+**01.01.2027 · H3/H4.** Die unabhängige Stackrechnung für beide Bauwege
 wurde auf [#3000 und #1436](Task0032-auto.md#eingaben-und-abgleich) sowie
 der [archivierten Referenz #2995 und #1431](Task0032-m400.md#task0039-und-reproduzierbare-eingaben)
-wiederholt. Die exakten ZIPs sind für einen erneuten Lauf erforderlich. Der [Vergleich bis 6ae070f5](https://github.com/Nibbels/Repetier-Firmware/compare/c48c392c0f0d8cd2fa074e57079126c48d5ed70c...6ae070f514367c531948d0ae09c7aa77f0c7cd68)
-enthält fünf Markdown-Dateien in `coordination/tasks`. Der geprüfte
+wiederholt. Die exakten ZIPs sind für einen erneuten Lauf erforderlich. Der [Vergleich bis 3a0e3b63](https://github.com/Nibbels/Repetier-Firmware/compare/c48c392c0f0d8cd2fa074e57079126c48d5ed70c...3a0e3b63fb0ca739d9f5bd82365b98317dac04fd)
+enthält zehn Markdown-Dateien in `coordination/tasks`. Der geprüfte
 Integrationsstand bleibt `c48c392c0f0d8cd2fa074e57079126c48d5ed70c`.
 
 Beide [Originalarchive des Abnahmekandidaten](Task0032-auto.md#eingaben-für-die-gemeinsame-abnahme-von-0032-und-0039)
@@ -15,6 +15,22 @@ auf beiden X44-Programmen ergibt dieselben Werte und Zeiten für
 je Bild. Sie erkennt je 16 veränderte Operanden. Diese Prüfung betrifft
 die Auswahl der Messpunkte im Programm. Der mechanische Scan am Gerät
 bleibt zurückgestellt.
+
+## H3 · Sechs Druckverläufe auf beiden Bauwegen
+
+Die [sechs Fahrten auf Native #1436](https://github.com/Nibbels/Repetier-Firmware/blob/082b2cca541ef3ad2134d46c874d6a28b3bd31d8/research/task0032-ports/joint/solo_native_contours.md)
+ergeben von Programmstart bis nach dem Abschalten je eine bytegleiche
+Rohspur zu Arduino #3000. Beide Programme stammen aus `c48c392c`.
+Verglichen wurden eine ungestörte Kontur, zwei Pausen vor N58, ein
+Prüfsummenfehler an N91 sowie der Verlust von Antworten oder Befehlen
+ab N48. Auch die [gesonderte Gerade mit Extrusion](https://github.com/Nibbels/Repetier-Firmware/blob/1d46370b13dab51454a8eb7fe5d01e128ef60f9d/research/task0032-ports/joint/solo_speed_pair.md)
+stimmt überein. Das gilt trotz abweichender Zeiger im nativen Programm.
+
+Der erneute Lauf der Zeitprüfungen auf den nativen Daten bestätigt
+die [Ergebnisse der Referenzfahrten](Task0032-abschluss.md#ergebnis-für-den-solo-referenzdruck).
+Für die internen Wartebedingungen von M400 gibt es zusätzliche
+Beobachtungen auf #3000. Die anderen Ankunftsfolgen, die bedingten
+V2-Rechnungen und die USB-Verbindung zum Drucker bleiben getrennt.
 
 ## H3 · Nachprüfung auf den geladenen Bildern
 
