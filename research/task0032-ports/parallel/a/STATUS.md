@@ -235,6 +235,16 @@ werden getrennt geprüft. Mindestens 801 je produktivem E-Slot.
 Für die Entleerung bleiben die Bedingungen zur Auswahlzeit
 und zum letzten offenen Puls maßgebend.
 
+## H1 · Anschluss und E-Entleerung auf f37aed6b
+
+[474 M400-Folgen, 48 Neustartfälle, 512 Varianten der letzten
+Aktivierung und Z-Hub](reloc_ewait.md) aus B neu gebunden.
+Alle drei Planungsvarianten liefern auf dem ersten X-Zug 36
+E-Flanken und denselben Rest. Die XY-Ablage auf der oberen
+Höhe bestätigt diese Schicht. Die stehende E-Bewegung lässt
+die Höhe vorgemerkt. Der Vorhalt kann bei laufendem Anschluss
+auch vor der nächsten Grundbuchung einen Puls auslösen.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
