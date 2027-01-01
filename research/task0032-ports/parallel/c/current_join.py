@@ -71,7 +71,7 @@ def plan(d,pubs,marks):
     elif verdict=='second':
         assert first<i<w<second and g[0][3]==3 and g[2][3]==2
     else:
-        assert w<first and g[0][3]<=2
+        assert w<first and (g[0][3]<=2 if verdict=='first' else warm and g[0][3]>=3)
     # Foreground work to the observed decision. No extrapolation across branch changes.
     cut=second or first
     work=cost(d,*sorted((i,cut)))

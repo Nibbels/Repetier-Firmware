@@ -22,6 +22,23 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 #3006, #1442 und #1962 erfolgreich, Originalarchive geprüft. C
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
+
+* [Planer auf beiden Bildern](current_guard.md). Für den positiven
+  N57→59-Anschluss muss die zweite CLI spätestens bei I−20 beginnen,
+  die zweite LDS bei I−19. I ist die Auswahl für die Entnahme von
+  N55 im selben Ablauf. Mindestabstand bei [gesunder ACK](current_floor.md)
+  und Platz beim ersten Versuch von N59 ist I−S ≥ 19.390.
+* [Sendefenster am Regler](credit_reg.md). Mit 67 übertragenen
+  Antwortbytes hinter LF58 erlaubt der freie Start von M105 zunächst
+  21 Restenden. [Mit vorangehenden RX](credit_bound.md) bleiben
+  höchstens 18, für 16 genügen 930 weitere belegte Takte vor der
+  ersten TX-Auswahl für ok 58 oder 1.012 Takte zusätzliche Drahtzeit
+  danach. Voraussetzung ist der dort geprüfte gesunde Fünferfall.
+  Für die drei späteren M105 reichen bei g = 67 die Drahtzeiten.
+* [Stand 90826b4d](https://github.com/Nibbels/Repetier-Firmware/blob/90826b4d3dcf898eb095367e968201fe09729d12/coordination/tasks/Task0032-abschluss.md#abgleich-der-drei-übergaben)
+  berücksichtigt die ältere Übergabe auf 0aaa5d15. A übernimmt
+  die Übertragung auf die neuen Prüfwerkzeuge.
+
 Die [Formatbindung bei der Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/9e4bb9a5ca01bc742790c1b2c7d678f237537b6b/coordination/tasks/Task0032-abschluss.md#L487-L499)
 bleibt bestehen. Die frühere Frage zum fehlenden ASCII-M400 ist damit
 für den vereinbarten Umfang beantwortet. Bei nicht auflösbarem
