@@ -229,6 +229,17 @@ Die Alternative von [A auf b714b0ed](https://github.com/Nibbels/Repetier-Firmwar
 zählt TX. Dort im neuen Pilot nur zehn Restenden. Keine allgemeine
 Aussage für früheren Reglereintritt oder längere Restfolge.
 
+### Direkte Auswertung für A
+
+[Einzelschnitt mit gemeinsamen Eingaben](cut.md) einschließlich
+[aufrufbarem Prüfer](cut.py). Bei der TX-Auswahl im inneren
+X-Schritt dieselbe Zeitlage für TCNT1, Z-Basis, Freigabeursache,
+E-Rest, Timer0-Phase und B-Nummer verwenden. Optional die
+ADC- und Heizbedingungen für den kürzeren B angeben. Der Prüfer
+verwirft widersprüchliche Timer0-Reste und unterscheidet die
+strikte Frist vom Startmodell. Bei fehlender Deckung folgt keine
+Fehlermeldung für den Druck.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
