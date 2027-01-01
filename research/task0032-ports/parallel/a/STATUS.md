@@ -9,6 +9,17 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Zeit bis zum nächsten E-Schritt bei wechselndem Fluss
+
+[Veröffentlichte Folgeaufträge](reloc_held.md) bei höchstens
+375 Primärintervallen und einer offenen positiven Buchung.
+Unter den Bedingungen für die Timer1-Vergleiche genügt die
+Summe der verlangten Perioden plus 32.215.277 Takte. Für
+die sechs gemessenen Konturen ist die zusätzliche Bedingung
+bei kurzen Zielen mit mindestens 528 Takten Abstand eingehalten.
+Ohne Nachschub bleibt der Zeitpunkt des Entleerungsaufrufs
+maßgeblich.
+
 ## H2 · Bis zu 20 ausstehende Byteenden
 
 [Zusätzliche Klasse nach M105](reloc_twenty.md) zu den
