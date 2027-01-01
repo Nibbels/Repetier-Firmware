@@ -25,7 +25,7 @@ Checkout und SHA-256 wie bei
   Läufe auf 28e18589 waren nicht erfolgreich. Der zweite Zugriff auf
   das E-Interruptregister wandert von `0x2d4f4` auf `0x2d4f8`.
   Der alte Abstand ab der zweiten TCNT0-Probe ist neu zu bestimmen.
-  Die Uhr- und Heiztests laufen getrennt an #3002 und #1438.
+  Die folgenden Nachprüfungen verwenden #3002 und #1438.
 * [B](https://github.com/Nibbels/Repetier-Firmware/blob/7817afc89ce3b4987ccb510b3173ec7c7145f716/research/task0032-ports/parallel/b/STATUS.md)
   unterscheidet den Vorhalt beim fortgesetzten Übergang vom
   Start aus Ruhe. Die positive Buchung auf der Bahn kann schon
@@ -36,6 +36,29 @@ Checkout und SHA-256 wie bei
   den alten E-Rückschritt bereits vor Leerstand. Ein RX-Puffer mit
   32 Bytes und Rest-TX schließt die hier vorbereitete leere
   Anfangslage an diesem Schnitt aus. Neue Konturzeiten kommen von A.
+
+### Diagnosestand 1f6acee1 · H2 offen
+
+* **Für A** – [Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159/job/164609065961)
+  scheitert nach den Builds im verknüpften Z-Test. Das
+  [Soll in der Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/tools/task0032/current-z-compare-linked.py#L236-L246)
+  zählt bei negativer Richtung mit ECMP noch aufgerundete Zusatzschritte.
+  Für 23 Rückzugsschritte erwartet die Formel 29. Der
+  [neue Executor](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/Repetier/StepExecutor.cpp#L1009-L1020)
+  bucht dafür 23. Im Log bricht Zeile 241 beim E0-Vergleich ab.
+  Der konkrete Fallname ist dort nicht ausgegeben. Ein leeres
+  `failures` im Buildbericht ersetzt das Ergebnis des Gesamtjobs nicht.
+  [Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172)
+  und Simulation #1958 erfolgreich.
+* Die beiden [Archivbindungen](current.py) sind nach Größe,
+  ZIP-Integrität, Checkout und SHA-256 geprüft. In Reihenfolge
+  Arduino 18407884894
+  `8b47f4e8edbf6537ed2f4f62ae912f1e442f9608bc302323a9fb4c83cab755c4`
+  und Native 18408974721
+  `bae30778c3fdd80fc294535cbef207846070944f1fc9b962dad0a75951904ee9`.
+  [A auf bbbf52e8](https://github.com/Nibbels/Repetier-Firmware/blob/bbbf52e86004b43ee74d3a4cdaa1f857096a21a4/research/task0032-ports/parallel/a/STATUS.md)
+  kündigt einen weiteren Wechsel wegen der Schichtbestätigung an.
+  Keine neue Kontur oder Gerätefreigabe aus diesen Teilprüfungen.
 
 ## c48c392c · Eingänge und Arbeitsgrenze
 
