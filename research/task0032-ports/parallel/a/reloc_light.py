@@ -95,6 +95,12 @@ def graph(tree,arduino,native):
         assert result['ownCpuBodyCycles']==ci['ownCpuBodyCycles']==1557
         assert not result['interruptOpenSites']
         assert json.loads(json.dumps(result['eventCostDiagnostic']))==ci['eventCostDiagnostic']
+    # Away from the start of the heater frame, fastAction may
+    # still run. Bound both cases for a non-publishing service.
+    keys={w:t for w,t in paths.items()
+          if not set(w)&set('FHP') and w.count('A')<=1}
+    assert max(keys.values())==keys['WK']==604
+    assert max(t for w,t in keys.items() if 'W' not in w)==keys['K']==536
     ok={w:t for w,t in paths.items() if not set(w)&set('FHK')}
     prices=tuple(max(t for w,t in ok.items() if ('P' in w)==pub and w.count('A')<=1)
                  for pub in (False,True))
@@ -119,6 +125,8 @@ def calendar(d,prices,ok):
     strong=[]
     for i,(f,s,_,r) in enumerate(rows,1):
         assert f==rows[0][0]+4096*(i-1) and 0<=s-f<=3834 and 0<r-s<=1567
+        if i%128!=1 and i not in pub:
+            assert r-s<=(604 if i%125 in (0,62) else 536)
         if i%4:continue
         assert 2*(i-1)%256 and (i-1)%256 and not (2*i&4)
         k=int(i in pub)

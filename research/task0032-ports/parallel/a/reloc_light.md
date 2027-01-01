@@ -52,6 +52,13 @@ Ohne A **und** R kostet P allein 553. Nur A auszuschließen ließe
 im Graphen noch RP zu 568 zu. Zwei A erlauben etwa ARAP zu 848.
 Sonstige Zweige einschließlich Lüfter und fallender Flanken bleiben frei.
 
+Auch außerhalb der Vierergruppe ist eine Einschränkung möglich.
+Bei i modulo 128 ungleich 1 beginnt kein Heizrahmen. **Ohne**
+Veröffentlichung entfallen F, H und P unter denselben Bedingungen.
+Mit erlaubter Tastenabfrage kosten dann WK höchstens 604 und
+ohne WDI K höchstens 536. Das entlastet insbesondere die
+Einrichtung vor N15. Der Prüfer kontrolliert beide Maxima am Graphen.
+
 ## Kontrolle an den vier V2-Verläufen
 
 Für die [Sendefolgen](reloc_resume_bound.md) prüft das Skript 35.082

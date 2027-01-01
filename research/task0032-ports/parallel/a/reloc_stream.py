@@ -15,6 +15,8 @@ def timer_cost(v,n,published):
     if v!=22:
         return {21:231,23:85}[v]
     if n%4:
+        if n%128!=1 and not published:
+            return 604 if n%125 in (0,62) else 536
         return 992 if published else 632
     assert (2*n)&4==0 and 2*(n-1)%256!=0
     return ((390,776) if n%125 in (0,62) else (322,708))[published]
@@ -87,13 +89,17 @@ def audit(d,start,end):
         # Charge even the 12 short RX entries in gap at full 82 in the bound.
         u=t-x-sum(e-s for _,s,e in r['25'][i:j])-sum(min(e,t-x)-max(s,0) for v,n,f,s,e,c,z in hits if s<t-x)
         assert u>=0
-        # Include every B and OVF due in the window. A late COMPA
-        # can only delay RX if it becomes due before this upper bound.
-        partial=u+2*rx+sum(c+min(0,s) for v,n,f,s,e,c,z in hits if v!=21)
-        gross=partial+sum(c+min(0,s) for v,n,f,s,e,c,z in hits if v==21)
-        bound=partial+sum(c+min(0,s) for v,n,f,s,e,c,z in hits if v==21 and f<partial)
-        if gross>=1280:
-            early.append((i,x,partial,gross,next(f for v,n,f,*_ in hits if v==21)))
+        # Pay two RX even if only one is required. A timer cannot
+        # delay the gap when its first flag is no earlier than the
+        # sum of work due strictly before it. No nesting within a
+        # Timer0 duty, so subtract work already performed before x.
+        bound=u+2*rx
+        gross=bound+sum(c+min(0,s) for v,n,f,s,e,c,z in hits)
+        for v,n,f,s,e,c,z in sorted(hits,key=lambda row:row[2]):
+            if f>=bound:
+                if gross>=1280:early.append((i,x,bound,gross,f))
+                break
+            bound+=c+min(0,s)
         assert t-x<=bound<1280, (i,t-x,u,hits,bound)
         totals.append((u,t-x,gross,bound))
         i=j
@@ -112,6 +118,22 @@ def run(a,b,c,d,board,native,pilot,other):
     resume.verify_pair(z)
     history=None
     parts=[]
+    setup={}
+    def boot(tag,trace,count):
+        rx=trace['rows']['25']
+        through=rx[count-1][0]+1280
+        assert trace['rows']['22'][0][0]<rx[0][0] and through<rx[count][0]
+        record={k:[v for v in rows if v[0]<through] for k,rows in trace['rows'].items()}
+        if tag in setup:
+            assert setup[tag]==record
+            return
+        setup[tag]=record
+        result=audit(trace,0,count)
+        expected={'V1':((69,3,583,945,1223,1223),[]),
+                  'V2':((67,1,533,1030,1285,1233),[(61,114674177,492,1285,959)])}
+        assert result==expected[tag]
+        print(tag,'startup',result,flush=True)
+
     for ms,pin in resume.PINS.items():
         name=str(ms)+'.json'
         raw=((a if ms<275 else b)/name).read_bytes()
@@ -121,6 +143,7 @@ def run(a,b,c,d,board,native,pilot,other):
         resume.check(trace)
         rx=trace['rows']['25']
         assert len(rx)==5734 and all(k[0]-h[0]>=640 for h,k in zip(rx,rx[1:]))
+        boot("V2",trace,68)
         for lo,hi in ((68,4974),(4974,len(rx))):
             stats,exceptions=audit(trace,lo,hi)
             # Verify equality through the entire last 1,280-clock
@@ -149,12 +172,13 @@ def run(a,b,c,d,board,native,pilot,other):
         rx=trace['rows']['25']
         assert trace['focus']==name and all(k[0]-h[0]>=640 for h,k in zip(rx,rx[1:]))
         assert rx[71][0]<trace['packets'][0][1] and rx[72][0]==trace['packets'][0][1]+640
+        boot("V1",trace,72)
         stats,exceptions=audit(trace,72,len(rx))
         print('V1',name,stats,exceptions,flush=True)
         assert exceptions==([(1241,156863820,1053,1284,1204)] if name=='aligned' else [])
         parts.append(stats)
-    for p,expected in ((parts[:5],(7926,20,355,968,1268,1268)),
-                       (parts[5:],(24179,22,364,1014,1284,1271))):
+    for p,expected in ((parts[:5],(7926,20,355,968,1237,1196)),
+                       (parts[5:],(24179,22,364,1014,1284,1239))):
         result=tuple(fn(col) for fn,col in
                      zip((sum,sum,max,max,max,max),zip(*p),strict=True))
         assert result==expected
