@@ -135,3 +135,9 @@ berücksichtigen. Insbesondere wäre die Annahme, alle Byteenden
 seien mit N63 erschöpft, hier unzulässig. Der Prüfer fordert die
 zweite Befehlsaufnahme vor M105 bei fehlenden Zwischenbytes und
 prüft die vollständige Ausgabe bis zum LF von ok 60.
+
+[Gebundener Kreditwechsel](credit_pre.md) bei der Befehlsaufnahme
+von N60 mit 15 TX-Ringbytes. Sieben Enden von N64 stehen dort noch
+aus. Mit denselben Zeiten für LF59 und Ende N63 und einem angenommenen
+R nach 67 weiteren Zeichendauern erlauben 6.199 Takte zusätzliche
+Sendepause vor N64 höchstens 16 Enden. Bei 6.200 sind 17 möglich.
