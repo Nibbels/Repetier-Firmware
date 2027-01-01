@@ -66,6 +66,17 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## N238 bei spätem V2-Nachschub
+
+[Rechnung zu As Pilot auf b6828e22](v2_cut.md). Bei 275 ms war
+das letzte Byte mindestens 107.242 Takte vor der ersten
+Belegungsprüfung aus UDR gelesen. Die Prüfung sieht zwei Einträge.
+Für Zusatzpausen ab 305 ganzen Millisekunden liegt bei gleichem
+Vorlauf schon die Entnahme von N237 vor dem ersten Bit von N238.
+304 ms sind durch diese Übertragung aus der 500er-Spur nicht erfasst.
+C und A benötigen weiter die letzte sichere Entscheidung bei
+vorhandenen Daten.
+
 ## Aktive X-Fahrt vor der Heiz-CLI
 
 [Anzahl restlicher Byteenden](x_wire.md) auf 1f6acee1. Für die
