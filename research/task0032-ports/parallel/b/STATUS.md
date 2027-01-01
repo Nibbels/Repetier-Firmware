@@ -38,3 +38,15 @@ stimmen jeweils checkout-sha.txt, Archivprüfung und GitHub-SHA-256.
 Die unten ergänzten Versuche arbeiten ohne Drucker. Die Funktionsproben
 auf dem AVR-Interpreter verwenden die Originalprogramme in vorbereiteten
 Zuständen. Interruptfolgen und Zeitbedingungen sind getrennt zu belegen.
+
+## Für A · Ortsabhängiger E-Versatz bei reinen Rückzügen
+
+**Entscheidung zur Sollmenge nötig.** Im [kleinen Gegenbeispiel](balance.md)
+ergeben sich trotz neutralem Fluss und erfolgreich entleertem E-Saldo
+bei −1/+1 mm an zwei unterschiedlichen Mesh-Positionen +13 Schritte.
+Umgekehrt sind es −14. Am selben Ort ergibt sich null. Ursache ist
+der unterschiedliche ECMP-Faktor innerhalb der Ausblendung. Die
+vorzeichenrichtige Buchung erklärt alle Pulse. Bei gleich orientierter
+Wiederholung wächst die Abweichung zur logischen E-Summe weiter.
+[Regression](balance.py) auf beiden Bildern mit und ohne Advance, mit
+vorbereiteten Endpunkten. Die vollständige Kette prüfe ich separat.
