@@ -160,6 +160,18 @@ die Zeit nach RETI. Der Beleg erfordert die untere Grenze auch für
 positive Reststücke. Für lange geteilte Wartezeiten bleibt der
 [gesonderte Nachweis](wrap_early.md).
 
+## Für A · Erweiterung auf 15 im Diagnosepaar
+
+[Mit einem möglichen A, B, A am ersten Timer1-Tor](floor15.md)
+genügen auf #3002 und #1438 bei höchstens einer TOV3-Quittierung
+je B die belegten 992 und 632 Takte, auch ohne zusätzliche warme
+Preisannahme. Für alle positiven Intervalle und Reste von 15 bis 254
+gelten **3.946 / 3.935 / 15.063**. Der vierte freie A bleibt vor
+dem direkten B ausgeschlossen. Bei laufendem B ist das Hilfsfenster
+bis 8.063 nur um 32 Takte unterschritten. A bitte bei jeder
+Programmänderung insbesondere die Endstück- und Präfixkurven
+sowie die Freigabewege neu prüfen.
+
 ## COMPB nach ADC-Weg getrennt
 
 [Über alle 61.243 Zustände des verfeinerten B-Graphen](b_once.md)
