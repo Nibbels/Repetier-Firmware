@@ -9,6 +9,18 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Bis zu 20 ausstehende Byteenden
+
+[Zusätzliche Klasse nach M105](reloc_twenty.md) zu den
+[fünf Verläufen von C](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current_reg.md).
+Auch bei 20 Restenden können in dieser Klasse höchstens zwei
+beim betrachteten Timer1 übrig sein. Die zulässige erste Phase
+einschließlich Zusatzpausen beträgt 164 Takte bei X bzw. 298
+im Leerlauf. Bei C sind es 137. Verlangt werden unter anderem
+die übertragbaren Vordergrundöffnungen und bei 19 oder 20
+Enden ein dritter Timer1-Vergleich bis +9.015. Die konkreten
+Folgen von C haben bereits vor der CLI keinen Rest mehr.
+
 ## H2 · Vier V2-Wiederanläufe
 
 [129 Sendefolgen ab N238](reloc_resume.md) auf den beiden aktuellen
