@@ -170,3 +170,44 @@ an geänderten endgültigen Bildern und die gemeinsame Abnahme mit
 [0039](Task0039.md#contract-and-remaining-acceptance). Der lokale Neubau
 trifft keine Aussage über den installierten Bootloader, die Wiederherstellung
 am Gerät oder eine Freigabe.
+
+## Eingaben und Aussagekraft der CI
+
+A hat die vier ausgeführten Jobs der drei Push-Läufe auf
+`c48c392c0f0d8cd2fa074e57079126c48d5ed70c` und die
+[Originalarchive für Arduino und Native](Task0032-auto.md#eingaben-und-abgleich)
+erneut abgeglichen. Der [Quellenvergleich](https://github.com/Nibbels/Repetier-Firmware/blob/f5d64c05c7dfbb52b8b696f52bbb42670a70457c/research/task0032-ports/parallel/a/simulation.py)
+über alle 72 Commits bis einschließlich Übergabe `971deb03` findet
+nur elf Aufgabenprotokolle. Das belegt unveränderte Prüfeingaben.
+Für die Übergabe gibt es damit keinen neuen Build.
+
+| Erfolgreicher Job | Artefakt | Bedeutung für Solo |
+|---|---:|---|
+| [Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395578140/job/162070784726) | 18094033428 | Vier Firmwarebilder, Hosttests, kanonischer P0-Bericht |
+| [Native #1436](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577794/job/162070784690) | 18094805850 | Vier Bilder, CMake und Paarvergleich |
+| [Phasen #1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929/job/162070787725) | 18090354435 | 3.200.000 Modelloperationen ohne verfrühte Freigabe |
+| [Kosten #1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929/job/162070787191) | 18090253761 | 1.440 Modellfälle mit historischen Einzelkosten |
+
+Die [lokale Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/f5d64c05c7dfbb52b8b696f52bbb42670a70457c/research/task0032-ports/parallel/a/STATUS.md)
+beider Simulationen bestätigt die zwei ZIP-Prüfsummen, 14 Werkzeuge,
+drei Git-Eingaben und die bytegleichen Ergebnisse. Beide Ausgaben
+sind aus Git reproduzierbar. Dafür ist kein weiteres Dauerarchiv nötig.
+Für die tatsächliche Latenz am X44 zählt der gemeinsame AVR-Ablauf.
+
+Von [14 nativen 0044-Läufen](https://github.com/Nibbels/Repetier-Firmware/blob/4756fdd0a31156320cf9f5fe7792d0326001f46e/research/task0032-ports/parallel/a/consumers.md)
+prüft einer den isolierten X44-Lookahead. Die lange CI-Diagonale mit
+529 Vorwärts- und 17 Rückpulsen gehört zu RF1000. Die getrennten
+Hostkontrollen für 24, 32, 40 und 48 Plätze sowie die Regressionen aus
+den sechs früheren Entwürfen bleiben erhalten. Vier gezielte Änderungen
+an den Berichten wurden unabhängig von den ZIP-Prüfsummen erkannt.
+
+## Timer0 und Überläufe
+
+Die [Uhrenprüfung auf beiden X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/76fc02d83623efe8ac3ce768e6f352eeacc8cbd5/research/task0032-ports/parallel/a/clock_pair.py)
+deckt je Bild 32.748 Eintrittsphasen, alle 125 Bruchteile im Überlaufdienst,
+beide 32-Bit-Übergänge und sechs erkannte Gegenproben ab. Ab Eintritt in
+`micros` liegen die erste Zählerlesung bei +13, die Flagprobe bei +14 und
+die bedingte Nachlesung bei +20 CPU-Takten ohne Unterbrechung.
+Bei einem ausstehenden Überlauf stimmt die Rechnung. Bei zwei künstlich
+zusammengefallenen Überläufen fehlen 1.024 µs. Die strikte Frist von
+weniger als 16.384 Takten bis zur Quittung bleibt eine H2-Bedingung.
