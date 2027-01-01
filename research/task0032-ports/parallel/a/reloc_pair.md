@@ -65,3 +65,43 @@ mit 470 Gegenproben. Kopplung des Berichts an beide Bauwege,
 strenge Auswertung, Bau der nativen Anwendung und Erhalt der
 Originale separat prüfen. Es gibt keine Übertragung auf andere
 Firmwarebilder oder Geräte.
+
+## Strenger Vergleich am Original
+
+[Der unabhängige Lauf](reloc_strict.py) verwendet die unveränderten
+Archive und den Checkout von 64cd6eef. Die Prüfer für #3007 sind
+dieselben, die zuvor auf dem Archiv #3006 die unabhängige Rechnung
+bestanden haben. Die SHA-256 der Ausgabedatei beträgt
+`514ce9ff2f060f3976c4362d73e7e78fdef64ce402e837ba976384fe3c7d3231`.
+Der eingebettete Bericht hat seinen eigenen Eingabewert von vor
+dem Packen des ZIP. Nach Prüfung beider Werte stimmt jedes weitere
+Feld mit dem unabhängigen Lauf überein. Alle 28 erwähnten
+Bilddateien werden gegen ihre eigene Prüfsumme geprüft.
+
+Beim Abgleich der beiden strengen Auswertungen von #3006 und #3007
+unterscheiden sich zusätzlich zu Revision und ZIP genau acht Werte.
+Je Board sind dies die Prüfsummen von Listing und Linker-Map. Im
+Listing ändert sich nur das temporäre Bauverzeichnis. In der Map
+ändert sich auch der temporäre Dateiname vor den LTO-Partitionen.
+Nach Ersetzung dieser beiden Namensbestandteile stimmt jedes Byte
+überein. Vergleichswert über die Gesamtdaten
+`7456349a1b22603a52e56686509005e0e1d483e17395f6e5513c0a5161c2b3b9`.
+
+Mit Python 3.12 und aktiven Assertions. Für die aktuelle Prüfung
+reichen das [gesicherte Original](https://github.com/Nibbels/Repetier-Firmware/blob/e79b66ee4483fa6b14a9860da6cffc5121c2d849/coordination/tasks/Task0032-auto.md#dauerhafte-eingaben-für-den-schichtstand),
+die Werkzeuge und der Checkout. Das ursprüngliche #3006-Paar
+ist nur für den zusätzlichen historischen Vergleich erforderlich.
+
+```sh
+REV=64cd6eefc3847c3d96bcda732c37d0db136f45ec
+SHA=78a96fe7ba4edc5f2908aedf3a4604f1ad2c786110e41f0b335129613b82c16c
+python3 -B "$FW/tools/task0034/global-a73-evidence.py" "$ZIP" "$SHA" "$REV" \
+  --linked --require-p0-proof > "$OUT/strict.json"
+python3 -B "$A/reloc_strict.py" "$ZIP" "$OUT/strict.json"
+python3 -B "$FW/tools/task0034/review-lto-stores.py" "$ZIP" "$SHA" "$AVR_BIN"
+```
+
+Der letzte Aufruf reproduziert alle vier Ladebilder und prüft
+4.780, 4.906, 4.906 und 4.794 Speicherzugriffe. SHA-256 der vier
+Ausgabezeilen mit LF
+`ab5ba7b7f0f04a80962c1ce57b43676e594dee45bb3f36248bcc1cd0f08cfb75`.

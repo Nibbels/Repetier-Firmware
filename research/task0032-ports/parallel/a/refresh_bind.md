@@ -68,3 +68,18 @@ Nur der letzte Aufruf prüft das vollständige Paar. `--inspect` und
 das Ausführungsprotokoll des jeweiligen `--capture`-Aufrufs deren
 Herkunft. Der Endvergleich prüft den Inhalt der gespeicherten Dateien.
 Er trifft keine Aussage über andere Eingangsphasen oder reale Hardware.
+
+## Ergebnis auf #3006 und #1442
+
+Der [periodische Verlauf](periodic_crossing.md) mit früher und
+später Folgeplanung ist auf dem Arduino-Bild zugeordnet und auf
+dem nativen Programm je einmal vom Start aus wiederholt. Beide
+neuen Aufnahmen stimmen nach Zuordnung der eigenen Bildkennung
+byteweise mit den Pilotverläufen überein. Eingaben und Übertragung
+auf #3007 und #1443 wie im [Paarvergleich](reloc_pair.md).
+
+| Nachprüfung | SHA-256 |
+|---|---|
+| Native frühe Planung | `9ef5c731c4dbfab8ed0b65cbf9b28a54284fbca9510b4942a691d39cb0e0ccad` |
+| Native späte Planung | `eb5fe7c4fa1058b4f1d1c9dc9dcf132c89ea8211d4f4bcbdce4698253ff8c22e` |
+| Ausgabe des vollständigen Vergleichs mit LF | `ec3e4bbbc8307687a43455f1a3d97289ef9dd8bdfa9ee1a0b811f7b0913701b8` |

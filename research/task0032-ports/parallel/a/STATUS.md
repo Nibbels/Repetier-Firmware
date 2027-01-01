@@ -9,6 +9,17 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## P0, V2 und periodischer Ausblendwechsel auf dem gewählten Paar
+
+[Strenge Prüfung](reloc_pair.md#strenger-vergleich-am-original)
+mit 48 erfüllten Bedingungen und 470 Gegenproben auf dem
+Originalarchiv #3007 abgeschlossen. Gegenüber der separaten
+Prüfung von #3006 sind ausschließlich Verweise auf temporäre
+Dateipfade zusätzlich zur Eingabezuordnung verschieden. Der
+LTO-Neubau reproduziert alle vier Ladebilder. [Kurze V2-Fahrten](reloc_v2_bind.md#vergleich-auf-f37aed6b)
+und [beide periodischen Verläufe](refresh_bind.md#ergebnis-auf-3006-und-1442)
+auf dem nativen Gegenbild wiederholt und zugeordnet.
+
 ## 0039 und gemeinsame Zeitrechnung
 
 [Wiederholung der vier Gegenlinks und des Starts](reloc_native_pair.md)

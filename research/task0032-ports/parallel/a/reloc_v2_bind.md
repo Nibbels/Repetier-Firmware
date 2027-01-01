@@ -75,3 +75,15 @@ Ohne `--pair` prüft das Programm nur den Piloten. Als Gegenprobe weisen
 CPython und PyPy das alte Paar #3000/#1436 bereits an den abweichenden
 Gate-Adressen zurück. Alle Aussagen beziehen sich auf die drei festen
 Eingaben im Modell. Es gab keine Hardwareversuche.
+
+## Vergleich auf f37aed6b
+
+Arduino #3006 stimmt im interpretierten Bild mit dem Piloten überein.
+Die drei mit #1442 erneut ausgeführten Verläufe stimmen bis auf die
+jeweils geprüfte Bildkennung byteweise überein. Endzeiten 153.830.920
+und 157.063.985 für 275 und 500 ms, 153.838.890 für die Kontrolle
+mit ASCII-M400. SHA-256 des abschließenden Vergleichs mit LF
+`510a9e299458c184aeb11d3988868a577bee2755f92c9223eee75f7e6d918437`.
+[Die beiden zusätzlichen Pausen](reloc_short.md) verwenden denselben
+Prüfweg. Übertragung auf die [unveränderten Programme](reloc_pair.md)
+in #3007 und #1443.
