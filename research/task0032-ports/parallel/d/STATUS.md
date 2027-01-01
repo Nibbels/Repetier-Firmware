@@ -6,6 +6,44 @@ Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
 ## Übergabe an A · H2 bleibt offen
 
+### Für A · N58 mit offenem Z und neuem E auf f37aed6b
+
+**[Bis zu 18 Byteenden am Reglereintritt](credit_x.md).** Bei
+lückenloser N59–63-Folge im gesunden V1-Fünferfenster und mindestens
+67 verstrichenen Zeichenzeiten nach LF58 liegt das letzte Ende
+höchstens 11.252 CPU-Takte hinter dem Reglereintritt. Bei 18 Enden
+kommt das erste binnen 372. Für höchstens zwei verbleibende Enden
+bei der produktiven TX-Auswahl vor 0x2c07a genügen daher 7.377 Takte
+aus reiner Reglerarbeit und getrennt belegter Zusatzarbeit. Ein
+früherer vollständiger Queue-X-Aufruf ab 680 senkt die Anforderung
+an den Regler auf 6.697. Die 6.704 des Leerlaufpiloten ergeben
+nur bei nachgewiesener Übertragbarkeit sieben Takte Reserve.
+Die RX- und B-Bedingungen des X-Weges und die N64-Freigabe
+sind zusätzlich zu prüfen.
+
+**[Erreichbarkeit in den sechs V1-Fahrten](burst_edges.md).**
+Von 6.180 E-Freigaben fallen 24 auf offenes Z, vier davon mit
+RX oder TX. Keine der 60 TX-Auswahlen nach einer E-Freigabe im
+selben Timer1 trifft die produktive Stelle. Für den verschobenen
+N58-Piloten ergeben 176 Anfangslagen einen durchgehenden Rückstand
+bis RX2. Zwei weitere erreichen dieselbe Auswahl nach einer Lücke.
+Nach RX2-RETI bleiben mindestens 381 Takte bis zum dritten Ende.
+Das erweitert die Rechnung, ohne weitere Druckfahrten zu unterstellen.
+
+**[Nach der ersten RX-Lücke](tail_shared.md)** zählen die Takte
+ab Sichtbarkeit des letzten Bytes. Bei Intervallen und positiven
+Resten von 16 bis 254, höchstens einer TOV3-Quittierung je COMPB,
+zwei freien Ringplätzen und ohne weitere Enden genügen unter den
+verlinkten Bedingungen 12.314 bis RX-RETI auch mit einem älteren
+wartenden Byte. [Ab 15](tail_rx15.md) gelten für ein einzelnes Byte
+12.353. Die Frist zur Planerentscheidung bleibt separat.
+
+**[Erste noch wirksame Timer3-Fälligkeit](heat_age_cut.md).**
+Ab Vergleichsgleichheit bis PB4 und PE2 low reichen 7.963 Takte
+bei fortbestehender Fälligkeit, gültiger Vorgeschichte und nächstem
+B-Flag binnen 4.096 nach Sichtbarkeit. Das umfasst auch die erste
+widerrufende COMPA. Die Rechnung endet an den Softwareausgängen.
+
 ### Für A · Timer0, letzte Bytes und Temperaturtick auf f37aed6b
 
 [Anschluss an A, ab23e7fe](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/STATUS.md).
@@ -149,8 +187,11 @@ UART-Fehler im Druck folgt daraus nicht.
   das erste Byteende und die aufsummierten Pausen ab Reglereintritt,
   den Zeitpunkt der nutzbaren Freigabe des Nachfolgers und die
   letzte sichere Planerentscheidung angeben. Ein G1 im Empfangsring
-  allein belegt keinen möglichen Anschluss.
-* [A auf fb7d15d8](https://github.com/Nibbels/Repetier-Firmware/blob/fb7d15d81f09d7dcf3bfaae0f1b4ca9e015e5db9/research/task0032-ports/parallel/a/STATUS.md)
+  allein belegt keinen möglichen Anschluss. Für
+  [Cs Fünferfall auf 6572c9a9](https://github.com/Nibbels/Repetier-Firmware/blob/6572c9a95fcb93bba5cb89c29f26a87e9952becd/research/task0032-ports/parallel/c/STATUS.md)
+  insbesondere die 67 Zeichenzeiten nach LF58, die Restbelegung
+  bei Reglereintritt und den Schreibzeitpunkt von LF59 für N64 prüfen.
+* [A auf 369b9577](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/STATUS.md)
   verknüpft die Eingaben mit Timer1, Flaglage, PWM-Nummer,
   ADC-Veröffentlichung und Heizweg an derselben Stelle ab Start.
   [Paarprüfung für den X-Schritt](x_pair.md). Den ersten unerklärten
@@ -158,7 +199,7 @@ UART-Fehler im Druck folgt daraus nicht.
   oder geänderte SRAM-Adressen erfordern eine neue Zuordnung.
   P0, Ressourcen, Gesamt-CI und Geräteabnahme bleiben getrennt.
 
-Lokaler Testlauf für D aus dem Forschungsordner mit
+Alle 215 lokalen D-Tests bestehen. Wiederholung aus dem Forschungsordner mit
 Python 3.12, Assertions aktiv und NetworkX 3.4.2.
 
 ```sh
