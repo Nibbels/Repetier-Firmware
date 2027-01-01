@@ -55,6 +55,17 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H2 · E mit 17 Timer0-Ticks auf dem Pilotprogramm
+
+[Die bedingte Rechnung](reloc_17.md) erweitert den Bereich auf
+17 bis 254 Ticks, sofern jeder betrachtete COMPB höchstens einmal
+TOV3 quittiert. In den sechs Profilen reicht die nachgewiesene
+Probenfolge dafür aus. Höchstens 3.967 Takte bis OCR0B und
+15.851 bis zur Überlaufquittung. Die X44-Vorgabe liegt bei 36 Ticks.
+Mit anderen einzeln gültigen EEPROM-Werten entstehen im Teilversuch
+auch 1 bis 16. Hier fehlen eine gemeinsame Erreichbarkeitsprüfung
+und die Frist. Daraus folgt kein beobachteter Ausfall.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
