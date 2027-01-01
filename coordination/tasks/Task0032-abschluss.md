@@ -381,8 +381,17 @@ und ohne höherpriorisierten Dienst reicht damit für die
 sieben ältesten RX-Randbytes die bedingte Grenze 552 Takte
 bis RETI. Nicht aus dem Eigenzeitpreis auf tatsächlichen
 WDR-Feed oder Wiederherstellung der Interruptfreigabe
-schließen. Die Fortführung der konkreten sieben Phasen
-ist getrennt zu prüfen.
+schließen. Die Fortführung der konkreten sieben Phasen wurde
+anschließend auf beiden AVR-Bildern neu ausgeführt:
+[sieben identische Nachlaufpaare](https://github.com/Nibbels/Repetier-Firmware/blob/8180d397c32c85cddad6d19208dc1cedbf00bbfa/research/task0032-ports/parallel/a/reloc_reg_tail.md).
+Der letzte Timer1-RETI liegt exakt am alten Watchdog-CALL.
+Nach dem CALL (5 Takte) erfolgt RX, Rückkehr nach 87
+Takten ab altem Schnitt. Ab Byteende höchstens 170 bis
+UDR, 219 bis RETI. Alle sieben offenen Randbytes korrekt
+im Ring, FIFO leer, kein Verlust. Insgesamt 30.625 tatsächliche
+UDR-Lesungen im gebundenen Präfixbereich mit diesen Nachläufen;
+Maxima 566/615 unverändert. Kein Nachweis der späteren
+Watchdog-Funktion oder weiteren Sendefolge. H2 offen.
 
 ### Endliche Restarbeit nach regulärem Queue-Retirement
 

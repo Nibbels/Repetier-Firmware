@@ -36,8 +36,9 @@ gesichert. Von 58 Reglereintritten der 16 C-Folgen liegen
 (6 Z, 7 X). Die spätere X/TX-Kombination fehlt in allen
 diesen konkreten Eintrittszuständen. Der erste R0-Regler ist
 über die 640 einzelnen Startphasen bis zum Watchdog-Aufruf
-erneut ausgeführt; die einzige kleine Fortsetzung ist der
-RX-Schnitt mit sieben Pufferbytes. Andere Reglereintritte
+erneut ausgeführt; die sieben offenen Pufferbytes am
+RX-Schnitt sind im [Nachlauf](https://github.com/Nibbels/Repetier-Firmware/blob/8180d397c32c85cddad6d19208dc1cedbf00bbfa/research/task0032-ports/parallel/a/reloc_reg_tail.md)
+vollständig bis RX-RETI geprüft. Andere Reglereintritte
 und Sender-/ADC-Lagen verbleiben als H2-Arbeit. Für H1
 ist nach regulärem Retirement die Zahl der Z-Zieländerungen
 und E-Restpulse begrenzt; offen bleibt die gemeinsame
