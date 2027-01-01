@@ -31,13 +31,15 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
 **Nächster gemeinsamer Fall.** Die 58 Reglereintritte der 16
-C-Folgen, die 640 R0-Phasen und die [Startlagen von N138](#n138-bei-aktiver-x-fahrt)
+C-Folgen, die 640 R0-Phasen, die [Startlagen von N138](#n138-bei-aktiver-x-fahrt)
+und die [vier Bereiche für N197](#n197-mit-e-dienst-und-adc)
 sind bis zu den jeweils angegebenen Grenzen ausgewertet.
-Bei N138 läuft der Sender vor der frühesten neuen RX-Auswahl aus.
-Als Nächstes Fälle mit gleichzeitigem E-Dienst und ADC-Publikation
-unter tatsächlich verändertem Empfang abgrenzen. Für H1 die
-[bedingte M400-Frist](#endliche-restarbeit-nach-regulärem-queue-retirement)
-mit dem realen Übergang bei ausstehendem Z-Ziel verknüpfen.
+Für H2 am engsten Fall bei B42240 die tatsächliche Vorgeschichte
+mit laufendem Bauteillüfter und weiteren Bytepositionen prüfen.
+Dabei U und die Auswahl von COMPA neu bestimmen. Für H1 nach
+der [Übernahme eines Lower](#endliche-restarbeit-nach-regulärem-queue-retirement)
+den Weg bis zum neuen Z-Ziel und seiner Bedienung bei bereits
+verfügbarer Folgefahrt verfolgen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -416,6 +418,31 @@ Takten, 21.216 weitere Gruppen ohne vollen Rechenhorizont.
 Drei X-Schritte, kein E-Puls oder neuer ADC-Wert in diesem
 Ausschnitt. H2 für andere Vorgeschichten und die Fortsetzung offen.
 
+### N197 mit E-Dienst und ADC
+
+[Beide X44-Programme bis zum Ende von N197](https://github.com/Nibbels/Repetier-Firmware/blob/4b63acdca68f10d6b190448ccdc16cf1460e637e/research/task0032-ports/parallel/a/reloc_x_adc.md)
+ab ok 192 aus steady. Vier Startbereiche zu je 640 Takten
+um Reglereintritt, Heizfreigaben und COMPB 42240. Die tatsächliche
+Ausführung ab dem verschobenen Paket enthält je zwei neue
+E-Buchungen, drei E-Pulse, eine ADC-Publikation, beide
+Heizfreigaben und WDR. Bei der Watchdog-Rückkehr sind noch
+362 Bytes in 126 Lagen offen. Der vollständige Nachlauf prüft
+auch fünf bereits fällige Timer1, jeweils 15 Takte bis zur Auswahl.
+Je Programm 48.640 Bytes vollständig im Empfangsring, 47.846
+RX-Gruppen, davon 794 mit zwei RX. Kein beobachteter Verlust.
+
+Bei Start 183334698 liegen zwischen Byteende und UDR 1.039
+Takte, bis zur ersten RX-Rückkehr 1.088 und bis zur zweiten
+1.227. Bis zum dritten Byteende bleiben 53 Takte. Für die
+287 mit gröberen Kosten offenen Gruppen werden die tatsächlichen
+COMPA-Wege und die B-Phase herangezogen. Bedingt höchstens
+1.259 von 1.280 Takten auf den geprüften Spuren. Mit allen
+Lüfterzweigen allein für B42240 höchstens 1.276 bei sonst
+gleichbleibenden Voraussetzungen. Das belegt keine allgemeine
+Reserve für einen Druck mit aktiver Bauteilkühlung. Die übrigen
+Paketpositionen und die Weiterverarbeitung nach dem Empfang
+sind durch diesen Versuch nicht erfasst.
+
 ### Endliche Restarbeit nach regulärem Queue-Retirement
 
 [H1 Restarbeit](https://github.com/Nibbels/Repetier-Firmware/blob/725d3b5fafeb269baa377f385605f371aebc2827/research/task0032-ports/parallel/a/reloc_drain_variation.md):
@@ -458,6 +485,16 @@ den finalen Commit-Guard bei Retirement. Die gezielt
 entfernte Guard-Bedingung lässt den vorbereiteten Inkrement-
 Commit fälschlich zu und wird verworfen. Keine Aussage über
 den tatsächlichen AVR-Vordergrundtermin.
+
+[Erster regulärer Vordergrundbesuch nach M400](https://github.com/Nibbels/Repetier-Firmware/blob/4b63acdca68f10d6b190448ccdc16cf1460e637e/research/task0032-ports/parallel/a/reloc_drain_lower.md)
+auf beiden X44-Programmen. Ein noch ausstehender Lower wird
+nach der Rückkehr vor dem nächsten G-Code übernommen. Bei
+gültiger Umrechnung ist der Sense-Anteil danach null. Unter
+den bisherigen Betriebsbedingungen mit ausbleibendem
+Timer5-Vergleich genügen ab 0x20910 weitere 6.400.512 Takte
+bis zur Übernahme. Die periodische Z-Berechnung liegt im
+selben Besuch vor dem DMS-Dienst. Die Frist gilt daher nicht
+für die Veröffentlichung und Ausführung des neuen Motorziels.
 
 ## Schichtstand f37aed6b
 
