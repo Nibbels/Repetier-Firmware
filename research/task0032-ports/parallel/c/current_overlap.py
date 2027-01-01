@@ -67,6 +67,7 @@ def overlaps(d,rx,tx,at,regs):
 
 def totals(rows):
     assert len(rows)==16
+    choices(rows)
     cuts=[c for r in rows for c in r['overlaps']]
     assert sum(r['checks']['tx'] for r in rows)==5012
     assert sum(r['txSites']['nested'] for r in rows)==982
@@ -95,3 +96,28 @@ def longest(d,rx):
     assert not any(t-300<r[-1] and r[1]<t+910 for r in d['rows']['26'])
     assert [r for r in d['rows']['23'] if r[1]==t+178]==[[t+149,t+178,t+258]]
     assert [r for r in d['rows']['22'] if r[1]==t+259]==[[t+213,t+259,t+342,t+744]]
+
+
+def choices(rows):
+    """Use D's conditional two-B minimum only on the matching measured path."""
+    elapsed=[]
+    for row in rows[:6]:
+        w,p,b=row['window'],row['plan'],row['budget']
+        wall=p['selected']-p['first']
+        assert w['ack59'][7]<p['selected'] and b['lfBefore']
+        if p['second'] is None:
+            assert wall<0 and w['prefetched']
+            continue
+        own=b['stages']['decision']
+        assert own[0]==8989 and not (set(own)&{25,26})
+        assert p['guards'][2][5]==6009 and len(b['uartAtFirst']['rx'])==190
+        assert b['uartAtFirst']==b['uartAtDecision']
+        assert p['depth57']>0
+        # D f2d973a, conditional on the eligible foreground and COMPB assumptions.
+        slack=wall-(own[0]+19+2*232)
+        elapsed.append(slack)
+        if p['decision']=='pair':
+            assert slack>=0
+        else:
+            assert p['decision']=='second' and slack<0
+    assert elapsed==[42896,3867,-92,-5816,-2964]

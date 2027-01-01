@@ -139,3 +139,43 @@ Anfangszustände über ihre SHA-256 gebunden. Die Gegenprobe für das
 busy hinter der M105-Antwort ist davon getrennt. Das Modul
 `parallel.c.current_test` erhält die vier ersten Parameter der
 Paarprüfung und benötigt die frühe und die späte Aufnahme.
+
+## Alle sechs frühen Startzeiten im Vergleich
+
+Die [Detailrechnung für zwei Nachbarn](current_seam.md) und die
+[bedingte Untergrenze von D auf f2d973a](https://github.com/Nibbels/Repetier-Firmware/blob/f2d973a8eb0707bed15f80ec895990ad394789c7/research/task0032-ports/parallel/d/seam_irq.md)
+lassen sich auf fünf der sechs Startzeiten gemeinsam anwenden.
+In allen sechs Fällen liegt LF59 vor I und der G1-Aufruf hat
+bereits begonnen. Die letzte Spalte bezieht sich auf den frühesten
+positiven Abschluss bei **demselben Rechenweg**. a steht für die
+erste Lesung. Zeiten und Differenzen in CPU-Takten.
+
+| S | N59 im Ring | N59 angenommen | Aufruf | I − a | Ergebnis | I − a − 9.472 |
+|---:|---:|---:|---:|---:|---|---:|
+| 143.964.319 | 143.981.022 | 144.035.720 | 144.038.086 | 52.368 | Anschluss | +42.896 |
+| 144.006.319 | 144.023.015 | 144.074.280 | 144.077.137 | 13.339 | Anschluss | +3.867 |
+| 144.010.319 | 144.027.014 | 144.078.451 | 144.081.234 | 9.380 | Zweite Prüfung abgelehnt | −92 |
+| 144.014.319 | 144.031.014 | 144.083.609 | 144.086.345 | 3.656 | Zweite Prüfung abgelehnt | −5.816 |
+| 144.019.319 | 144.036.014 | 144.080.051 | 144.083.547 | 6.508 | Zweite Prüfung abgelehnt | −2.964 |
+| 144.024.319 | 144.041.014 | 144.049.242 | 144.100.631 | −16.967 | Erste Prüfung abgelehnt | – |
+
+Bei den fünf doppelten Prüfungen sind bei beiden Lesungen dieselben
+95 Bytes ungelesen. Zwischen den Lesungen kostet der Vordergrund
+jeweils 8.989 Takte. Das berechnete Ergebnis ist jeweils 6.009.
+Kein RX oder TX dazwischen. Die erfolgreiche Übernahme benötigt
+anschließend 19 Takte. Unter Ds Bedingungen für Timer0 und die
+Sperren sind zwei COMPB mit je mindestens 232 Takten unvermeidlich.
+Das ergibt 9.472. Beim knappsten Fehlschlag fehlen mit den
+beobachteten Kosten 275 bis zur Lesung und einschließlich Übernahme
+294. Selbst mit den kürzesten beiden COMPB fehlen noch 92.
+
+Bei der letzten Startzeit wird schon die erste Lesung nach der
+Entnahme von N55 erreicht. Eine zweite findet nicht statt. Der
+spätere Start bei 144.019.319 hat einen früheren Aufruf als bei
+144.014.319. Eine monotone Grenze allein aus S wäre unbegründet.
+
+Die [Serienprüfung](current_overlap.py) vergleicht alle Zeitlagen.
+Die drei separaten Tests von D in `parallel.d.seam_irq_test`
+laufen auf f2d973a durch. Die Untergrenze für die PWM stammt von D.
+Sie gilt nur bei wirksamen COMPB, den dort genannten Bedingungen
+für die Vordergrundabschnitte und derselben eigenen Arbeit.

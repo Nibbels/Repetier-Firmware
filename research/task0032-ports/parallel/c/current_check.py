@@ -106,6 +106,7 @@ def audit(objdump,control,native,first,second=None,*,starts=None,detailed=False)
         yield summary
     if second:
         totals(rows)
+        assert combined.hexdigest()=='89ad7c16aa8e7fd70c2cb1b4982635038517a2744e975ecaa299aa0fafa9ba85'
     print('histories',len(keys),'paired',bool(second),'sha256',combined.hexdigest(),file=sys.stderr)
 
 
