@@ -121,8 +121,10 @@ python3 -B refresh_check.py early.json delayed.json
 
 Die beiden vollständigen Aufnahmen stammen aus getrennten Profilskripten.
 Für den gemeinsamen Einstieg sind Initialisierung, Beobachter und
-Paketzeitpunkte gegengeprüft. Ein zweiter vollständiger Durchlauf über
-diesen Einstieg steht aus.
+Paketzeitpunkte gegengeprüft. Der vollständige zweite Durchlauf über
+diesen Einstieg ergibt für early und delayed jeweils bytegenau dieselbe
+Rohspur wie beim getrennten Start. Die unten aufgeführten Prüfsummen
+stimmen. Alle 24 Gegenproben wurden auch beim erneuten Prüfen abgewiesen.
 
 [refresh_check.py](refresh_check.py) benötigt CPython 3.11 oder neuer
 und aktive Assertions. Der Prüfer rekonstruiert den externen Speicher,

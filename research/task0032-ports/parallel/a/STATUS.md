@@ -137,6 +137,14 @@ Timer1-Grenzen. Die vier Auswertungszeilen des Piloten stimmen
 bytegenau. Für jede abweichende Maschine ist eine neue Aufnahme
 erforderlich.
 
+## H1/H2 · Wiederholung am Ausblendende
+
+Die [beiden Fahrten](periodic_crossing.md) mit regulärer
+Aktualisierung der Quote stimmen auch nach vollständigem Neustart
+über den gemeinsamen Einstieg jeweils bytegenau mit ihren
+Erstaufnahmen überein. Alle 24 Veränderungen abgewiesen. Die
+ursprünglich getrennten Profilskripte sind dafür nicht erforderlich.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
