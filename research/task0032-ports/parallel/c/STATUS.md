@@ -23,6 +23,13 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [Für A und D, Nachschub mit offener Z-Korrektur](current_reg.md).
+  Bei S = R = 144.860.601 endet N60 ein Takt nach Beginn der
+  zweiten Heiz-CLI. UDR bei +423, RETI bei +472 und nächste Ankunft
+  bei +641. Zu diesem Zeitpunkt sind noch keine TX-Dienste aktiv.
+  In drei anderen Lagen sind alle 95 Folgebytes schon im RX-Ring.
+  [Erste Auswahl vor CLI2](current_cli.md) verschärft mit zusätzlichen
+  Voraussetzungen die 84er-Ausschlussgrenze auf S ≥ 144.083.724.
 * [Für D, zusätzliche Freigabe vor dem Status](current_seam.md#gegenprobe-mit-zwei-belegten-befehlsplätzen).
   Bei S = 144.024.319 ist N59 vor Aufruf von N58 im zweiten
   Befehlsplatz. ok 59 wird vor dem Aufruf veröffentlicht, das LF
