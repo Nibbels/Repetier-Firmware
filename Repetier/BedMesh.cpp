@@ -68,12 +68,14 @@ void recalculateZCompensation(void) {
             z=Printer::zMotion.nominalStepsLocked();
         }
         const auto& layers = Printer::layers;
+        const auto end = layers.fadeEndSteps(int32_t(bedMeshHighestZSteps()), bedMeshLowestZSteps());
+        const auto pair = layers.forCompensation(z, end);
         const BedCompensation::Geometry geometry{
             z,
             layers.fadeStartSteps(),
-            layers.fadeEndSteps(int32_t(bedMeshHighestZSteps()), bedMeshLowestZSteps()),
-            layers.previousLayerSteps(),
-            layers.currentLayerSteps(),
+            end,
+            pair.previous,
+            pair.current,
             0, // only relative shape fades; reference is in ZOffset
         };
         result = BedCompensation::calculate(geometry, [x,y] { return getZMeshShape(x,y); });

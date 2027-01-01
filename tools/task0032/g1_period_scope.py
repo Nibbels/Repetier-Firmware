@@ -201,7 +201,10 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('2fe0cc17257bf1446552d893f177ca4340a774813a2e05418dbd4a379951b2af' if current else
+         # Retaining the fade crossing reads the mesh bounds only on a
+         # new confirmed height. It neither samples queue occupancy nor
+         # services foreground work. Recheck elapsed time on the new link.
+         ('dcdd630ab3446521a9ce5dea123772516cbe34f47a83a6e45b2d5eff81c8f9bc' if current else
           '455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),

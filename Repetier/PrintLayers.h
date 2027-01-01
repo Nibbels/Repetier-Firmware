@@ -31,21 +31,26 @@ public:
             ? (meshMaxSteps - meshMinSteps) * fadeMultiplier : 0);
     }
 
-    void recordPlannedMove(const PlannedMove& move, float stepsPerMm) {
+    // Only a new confirmed layer needs to check the current mesh relief.
+    bool recordPlannedMove(const PlannedMove& move, float stepsPerMm) {
         // Returning to the current layer cancels a pending Z hop.
         if (move.movesZ)
             pendingLayerSteps_ = move.zSteps == currentLayerSteps_ ? 0 : move.zSteps;
-        if (!move.positiveExtrusion)
-            return;
+        // A stationary unretract during a hop must leave the candidate
+        // pending until a deposition path confirms it or Z returns.
+        if (!move.positiveExtrusion || !move.movesXY)
+            return false;
 
         int32_t layerSteps = pendingLayerSteps_;
         // The first XY extrusion can share the height of the prime.
-        if (!layerSteps && !currentLayerSteps_ && move.movesXY && move.zSteps > 0)
+        if (!layerSteps && !currentLayerSteps_ && move.zSteps > 0)
             layerSteps = move.zSteps;
         pendingLayerSteps_ = 0;
         if (!layerSteps)
-            return;
+            return false;
 
+        if (layerSteps < currentLayerSteps_)
+            clearFadeCrossing();
         previousLayerSteps_ = currentLayerSteps_;
         currentLayerSteps_ = layerSteps;
         if (layerSteps > 0 && layerSteps < stepsPerMm) {
@@ -55,6 +60,28 @@ public:
             if (!previousLayerSteps_)
                 fadeStartSteps_ = layerSteps;
         }
+        return true;
+    }
+
+    // A rising sequence crosses the upper fade boundary only once.
+    // Further planning must not overwrite that layer's overlap.
+    void rememberFadeCrossing(int32_t end) {
+        if (fadeStartSteps_ < end && previousLayerSteps_ < end && end <= currentLayerSteps_) {
+            crossingPreviousSteps_ = previousLayerSteps_;
+            crossingCurrentSteps_ = currentLayerSteps_;
+        }
+    }
+
+    struct LayerPair { int32_t previous, current; };
+    LayerPair forCompensation(int32_t z, int32_t end) const {
+        if (z >= end && end > fadeStartSteps_) {
+            // Include the portion of a rising XYZ path above the boundary.
+            if (crossingPreviousSteps_ < end && z <= crossingCurrentSteps_)
+                return {crossingPreviousSteps_, crossingCurrentSteps_};
+            if (z > currentLayerSteps_)
+                return {};
+        }
+        return {previousLayerSteps_, currentLayerSteps_};
     }
 
     // Caller converts the validated calibration outside IRQ masks.
@@ -64,16 +91,23 @@ public:
     }
 
     void clearConfirmedLayers(int32_t calibratedOneMM) {
+        clearFadeCrossing();
         currentLayerSteps_ = 0;
         previousLayerSteps_ = 0;
         fadeStartSteps_ = calibratedOneMM;
     }
 
 private:
+    void clearFadeCrossing() {
+        crossingPreviousSteps_ = 0;
+        crossingCurrentSteps_ = 0;
+    }
 
     int32_t pendingLayerSteps_ = 0;
     int32_t currentLayerSteps_ = 0;
     int32_t previousLayerSteps_ = 0;
     int32_t fadeStartSteps_;
+    int32_t crossingPreviousSteps_ = 0;
+    int32_t crossingCurrentSteps_ = 0;
 };
 

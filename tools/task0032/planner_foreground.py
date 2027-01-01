@@ -12,7 +12,8 @@ LAYOUT={
  'MoveTarget':(48,{'machineMM_':0,'remainderMM_':16,'workOffsetMM_':32,'jogReference_':44}),
  'CartesianPlanner':(12,{'lastQueuedSteps_':0}),
  'ExtrusionPlanner':(12,{'queued_':0,'stepRemainder_':8}),
- 'PrintLayers':(16,{'pendingLayerSteps_':0,'currentLayerSteps_':4,'previousLayerSteps_':8,'fadeStartSteps_':12}),
+ 'PrintLayers':(24,{'pendingLayerSteps_':0,'currentLayerSteps_':4,'previousLayerSteps_':8,'fadeStartSteps_':12,
+                    'crossingPreviousSteps_':16,'crossingCurrentSteps_':20}),
  'GCodeModes':(2,{'relativeXYZ_':0,'relativeEOverride_':1}),
 }
 

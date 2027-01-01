@@ -256,7 +256,10 @@ PINS = {
     'Repetier/ZMotion.cpp': 'dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4',
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
+    # The confirmed layer saves two Z heights for the last overlap.
+    # This can change which positive XY steps receive ECMP, within the
+    # existing per-step bound. Geometry, vMax and base stores are unchanged.
+    'Repetier/Motion.cpp': 'e2f9eee89b2fb0f4fc0badfe2cdfe9d74a680f5d53d034229c64c2779ac4cb96',
     # The exact one-step projection can change lead, not the rounded
     # base E or publication order. No timing or lead transfer here.
     # A short XY window can span a drain. Its local ceiling accounts

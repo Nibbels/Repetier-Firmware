@@ -216,7 +216,8 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     if (!Printer::startLine.active()) {
         const PrintLayers::PlannedMove move{
             Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS), p->isZMove(), p->isXOrYMove(), p->isEPositiveMove()};
-        Printer::layers.recordPlannedMove(move, Printer::stepsPerMm(Z_AXIS));
+        if (Printer::layers.recordPlannedMove(move, Printer::stepsPerMm(Z_AXIS)))
+            Printer::layers.rememberFadeCrossing(bedMeshFadeEndSteps());
     }
     MotionPlanner::updateLookahead(queue);
     if (ordinaryHost && pathOptimize && mode == QueueMoveMode::Ordinary)

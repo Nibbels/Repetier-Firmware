@@ -31,7 +31,8 @@ class ActiveCmpWitness(MeshLiveWitness):
         assert struct.unpack('<ffH',bytes(c.mem[self.digit+13:self.digit+23]))==(1.0,1.0,0)
         # Active DMS still executes its actual one-sample filter.
         self.layers=c.img.addr('Printer::layers')
-        assert c.img.sizes['Printer::zMotion']==43 and c.img.sizes['Printer::layers']==16
+        assert c.img.sizes['Printer::zMotion']==43 and c.img.sizes['Printer::layers']==24
+        assert bytes(c.mem[self.layers+16:self.layers+24])==bytes(8)  # no prior fade crossing
         self.nominal=c.get(self.z+4,4,True)
         assert self.nominal==1000 and self.nominal<int(scales[2])
         # Coherent declared first confirmed near-bed layer, hence no fade

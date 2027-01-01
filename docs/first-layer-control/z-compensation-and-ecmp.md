@@ -33,7 +33,7 @@ The mesh reader runs within the bed-profile region and during the last ECMP cros
 `PrintLayers` detects model layers as the planner queues moves.
 
 1. A Z change proposes a candidate. Returning to the current layer clears the candidate.
-2. Positive extrusion confirms the candidate and shifts the former current layer to the previous layer. The first XY extrusion at a positive Z can also establish a layer, including at the height of its `M3912` prime.
+2. A positive planned E step count together with X or Y motion confirms the candidate and shifts the former current layer to the previous layer. A stationary unretract or a Z/E move without XY leaves the proposed height unconfirmed. This lets a return from a Z hop cancel the candidate even when pressure was restored at the top. The first XY extrusion at a positive Z can also establish a layer, including at the height of its `M3912` prime.
 3. A descent within the first millimetre clears the previous layer. The first confirmed layer below 1 mm defines the fade start and the mesh relief defines its span.
 
 ```text
@@ -56,6 +56,12 @@ A slicer retract relieves nozzle pressure during a travel move. Its stationary r
 For each eligible step the executor adds the published ratio to the carry under the existing lock. If the sum reaches a whole step, it subtracts one unit step and books one extra forward step. The carry stays in [0, 1). The joint admission still reserves up to two pulses. Both Advance modes use the [same physical E writer](../motion-timing.md#step-and-direction-ownership) in Timer0 COMPA.
 
 [Digit Flow](coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override) reacts to force; it is not ECMP and does not change the mesh geometry.
+
+## Planning past the last fade layer
+
+For ascending layers the planner remembers the two confirmed Z heights that straddle the upper boundary, including an exact landing. Later planning can advance the live layer pair while the previous XY path is still running. At each compensation update the executing nominal Z selects the saved pair from the boundary through the upper height of that crossing. Above that height the last surcharge ends. The overlap calculation still uses both heights, including for a partial crossing. Below the boundary the ordinary fade calculation is unchanged.
+
+This uses eight bytes per printer. A confirmed descent, a tracking reset or clearing the confirmed layers invalidates the pair. A hop with pressure restoration alone leaves it intact. The rule assumes a stable mesh and an ascending print through the fade. It cannot replay an earlier object's geometry after a queued descending deposition has reset the pair. The periodic refresh can still lag a change of position. This mechanism neither synchronizes refresh with every E step nor changes the planned layer values used by the display and Digit Flow.
 
 ## Interaction with M3912 and lifecycle
 

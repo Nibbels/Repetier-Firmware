@@ -35,7 +35,7 @@ The Z residual reflects the precision of each parsed binary32 input. Actual moto
 
 ## What `g_min` and `g_max` really mean
 
-`PrintLine::prepareQueueMove()` reports the planned move to `Printer::layers`. Positive extrusion confirms a candidate created by a Z move. With no tracked layer, an XY extrusion move can also establish the first layer at the same nominal Z. The first confirmed model layer below 1 mm defines the learned fade start (also renewed on a descent in that region); it is not the current layer at all subsequent heights. The equations call the two boundaries `g_min` and `g_max`. [Layer state](../../Repetier/PrintLayers.h)
+`PrintLine::prepareQueueMove()` reports the planned move to `Printer::layers`. Positive extrusion along an XY path confirms a candidate created by a Z move. Pressure recovery without XY leaves the candidate pending. With no tracked layer, an XY extrusion move can also establish the first layer at the same nominal Z. The first confirmed model layer below 1 mm defines the learned fade start (also renewed on a descent in that region); it is not the current layer at all subsequent heights. The equations call the two boundaries `g_min` and `g_max`. [Layer state](../../Repetier/PrintLayers.h)
 
 ```text
 g_min = layers.fadeStartSteps()

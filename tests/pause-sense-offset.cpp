@@ -2322,13 +2322,68 @@ void layerFadeAndZHop() {
     assert(layers.currentLayerSteps() == primeZ && !layers.previousLayerSteps());
     assert(layers.fadeStartSteps() == primeZ && bedMeshFadeEndSteps() == fadeEnd);
 
+    // Pressure recovery at the top of a hop must not turn the
+    // return to layer two into the start of another object.
+    const long second = primeZ + 256;
+    const long hop = second + 256;
+    planMove(second, true);
+    for (bool combined : {false, true}) {
+        planMove(second, false, false, false); // retract
+        if (!combined) planMove(hop, true, false, false);
+        planMove(hop, combined, true, false); // E or Z+E without XY
+        assert(layers.currentLayerSteps() == second && layers.previousLayerSteps() == primeZ);
+        planMove(second, true, false, false);
+        planMove(second, false);
+        assert(layers.fadeStartSteps() == primeZ && bedMeshFadeEndSteps() == fadeEnd);
+        assert(layers.currentLayerSteps() == second && layers.previousLayerSteps() == primeZ);
+        expectCompensation(second, 215 + offset, 0.048f, 1);
+    }
+
     planMove(fadeEnd - 50, true);
     // The executor is still within the fade even though the planner is farther ahead.
     expectCompensation(primeZ + 500, 226 + offset, 0.048f, 1);
     planMove(fadeEnd + 50, true);
     expectCompensation(fadeEnd, 250 + offset, 0.024f, 1);
     planMove(fadeEnd + 100, true);
-    expectCompensation(fadeEnd + 50, 250 + offset, 0.0f, 0);
+    // The following layer is planned but the previous XY path is still
+    // executing. Its upper half lies beyond the end of the fade.
+    expectCompensation(fadeEnd, 250 + offset, 0.024f, 1);
+    expectCompensation(fadeEnd + 50, 250 + offset, 0.024f, 1);
+    expectCompensation(fadeEnd + 100, 250 + offset, 0.0f, 0);
+    for (int n=2; n<=MoveQueue::capacity; ++n)
+        planMove(fadeEnd + n * 100, true);
+    expectCompensation(fadeEnd + 50, 250 + offset, 0.024f, 1);
+    // A real descending deposition invalidates the remembered interval.
+    planMove(fadeEnd + 25, true);
+    expectCompensation(fadeEnd + 25, 250 + offset, 0.0f, 0);
+
+    // A new object, an exact crossing and a hop with pressure recovery.
+    planMove(primeZ, true);
+    assert(!layers.previousLayerSteps() && layers.fadeStartSteps() == primeZ);
+    planMove(fadeEnd - 50, true);
+    planMove(fadeEnd, true);
+    planMove(fadeEnd + 128, true, true, false);
+    expectCompensation(fadeEnd + 128, 250 + offset, 0.0f, 0);
+    planMove(fadeEnd, true, false, false);
+    planMove(fadeEnd, false);
+    Printer::xyMotion.setNominalSteps(X_AXIS, 5216); // Bottom of the valley.
+    auto& ecmp = Printer::extrusionCompensation;
+    ecmp.reset();
+    expectCompensation(fadeEnd, 250 + offset, 0.05f, 1);
+    assert(!ecmp.addDepositionStep());
+    planMove(fadeEnd + 100, true, false, false);
+    planMove(fadeEnd + 100, false);
+    expectCompensation(fadeEnd, 250 + offset, 0.05f, 1);
+    unsigned extra = 0;
+    for (int i=1; i<280; ++i) extra += ecmp.addDepositionStep();
+    assert(extra == 13 && ecmp.remainderUnits() == 8388496);
+    expectCompensation(fadeEnd + 100, 250 + offset, 0.0f, 0);
+
+    // This new profile would put its end inside the old interval.
+    layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
+    g_ZCompensationMax = 242;
+    assert(bedMeshFadeEndSteps() == 1440);
+    expectCompensation(fadeEnd, 250 + offset, 0.0f, 0);
 }
 
 void compensationBoundaries() {
@@ -2436,6 +2491,8 @@ void layerScaleTransitions() {
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
     assert(layers.fadeStartSteps() == 1280);
     planMove(601, false, true, false);
+    assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
+    planMove(601, false); // only XY deposition confirms the pending height
     assert(layers.currentLayerSteps() == 601 && !layers.previousLayerSteps());
     assert(layers.fadeStartSteps() == 601);
     // A calibration change invalidates both the old coordinate candidate

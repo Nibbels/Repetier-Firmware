@@ -27,6 +27,8 @@ struct Prime {bool running=false;bool active(){return running;}} startLine;
 struct Planner {int32_t z=0;int32_t lastQueuedSteps(uint8_t a){assert(a==Z_AXIS);return z;}} cartesianPlanner;
 float stepsPerMm(uint8_t a){assert(a==Z_AXIS);return oneMM;}
 }
+// This isolated admission replay has no measured mesh.
+long bedMeshFadeEndSteps(){return Printer::layers.fadeStartSteps();}
 class MoveQueue;
 struct PrintLine {
     static MoveQueue queue;
