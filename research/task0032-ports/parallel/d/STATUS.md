@@ -88,3 +88,28 @@ Heizausgänge low ergeben sich unter den im Beleg genannten
 P0- und Timer0-Annahmen höchstens 8.281 bzw. 529.699 Takte.
 A braucht weiter den Fortschritt im Vordergrund einschließlich
 Abholung des Temperaturticks und vollständiger Erneuerung.
+
+## Frühes COMPB bei leerer Queue ohne COMPA und ohne TX
+
+**Offene Gegenprobe für A.** Auch ohne E-Puls braucht die Rechnung
+eine Bedingung für B. Null ist die letzte offene CLI bei `0xec26`
+im alten Timer1 vor `0xe438`. Z-Rest mit Zukunftstermin wie in
+[wait_vacant](../../joint/wait_vacant.md), keine andere Auswahl
+bis zur ersten RX-Auswahl außer genau einem COMPB nach der
+Heizfreigabe. Für die spätere Wiederannahme gelten höchstens
+595 + 392 + B + 2 + 33 CPU-Takte bis zum abgeschlossenen Lesen.
+Bei freiem RX und erstem Ende x ≥ 1 während der Sperre genügt
+**B ≤ 258** für jedes x. Bei B = 333 genügt x ≥ 76 für die
+strenge Frist und x ≥ 44 im Modell mit 608 Takten vom erkannten
+Start bis zum Ende. Die folgenden Rahmen brauchen mindestens 640
+Takte Abstand. Die [Ungleichungen](early_b_window.py) und
+[drei Grenztests](early_b_window_test.py) prüfen auch den
+Gleichstand am vierten Start. Die spätere B-Lage der bisherigen
+10.196 Phasen bleibt davon unberührt.
+
+Bei vorbereiteten Einzelkosten 592 + 381 + 333 + 2 + 33 = 1.341
+und x = 1 beträgt das Lesealter **1.340 Takte**. Bei vollem
+Draht geht im Modell Byte drei des Rückstaus 28 Takte vor der
+Lesung verloren. Die Rechnungsprobe gilt ab dem angegebenen
+Schnitt. Gemeinsame Erreichbarkeit von Z-Rest, Timerständen,
+Heizaufruf und Drahtlage im Druck offen.
