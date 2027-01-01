@@ -147,6 +147,24 @@ reichen damit wieder 12.132 der 16.384 Timer0-Phasen für alle
 ersten Abschlüsse in TX. 4.252 offen. Die Zustandsannahmen
 sind auf derselben Druckuhr zu belegen.
 
+### Heizfreigabe und Nachlauf auf 1f6acee1
+
+* **[Vorbereiteter Byteverlust erneut bestätigt](early_current.md).**
+  20 Vergleiche je Bild, 373.540 gleiche Befehlsgrenzen nach
+  Adressabgleich. Ohne TX oder E-Dienst bei offenem Z und B = 333
+  bis zu 1.341 Takte Lesealter, Verlust des ersten F-Bytes von N59
+  im Modell. Mit ausgeglichenem Z höchstens 354. [C auf 99c20d43](https://github.com/Nibbels/Repetier-Firmware/blob/99c20d43864b85e7d33d6aef2722f396207b653e/research/task0032-ports/parallel/c/STATUS.md)
+  bestätigt die Zulässigkeit der Folge bei Pause im alten Fenster.
+  Keine solche Z-Lage im unveränderten alten Pausenpräfix. Auf den
+  neuen Programmen noch keine gemeinsame Druckvorgeschichte.
+* [Nach weiteren Lücken](follow_arm.md) bis zur letzten Öffnung
+  der direkten Übernahme. Ab der letzten geeigneten Auswahl P
+  bis zur nächsten ersten Lesung höchstens 1.189 Takte außerhalb
+  der langen Initialisierungssperre. Über diese Sperre 1.272 bei
+  A aus oder bei leerem A und kurzem B ohne Synchronisierung.
+  Bei leerem A und langem B reichen 1.418 erst für Byteende ab
+  P + 139. Offene Bytes am Übergang in die Heiz-CLI mitnehmen.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
