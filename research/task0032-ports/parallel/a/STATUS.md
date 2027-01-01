@@ -15,7 +15,12 @@ erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Rep
 auf ai-firmware-review. [Arduino #3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433),
 [Native #1442](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335457),
 [Simulation #1962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335484)
-gestartet. Die Firmware enthält jetzt beide Schichtkorrekturen.
+gestartet. Simulation #1962 ist grün. Die [lokale Wiederholung](simulation.py)
+am sauberen Quellstand stimmt mit den Originalarchiven 18414598240
+und 18414524627 überein. 3.200.000 Uhrvorgänge ohne vorzeitige
+Freigabe. Der historische Kostenvergleich ist davon getrennt.
+
+Die Firmware enthält jetzt beide Schichtkorrekturen.
 Ein Z-Hub mit stehendem Wiedervorschub bestätigt keine Schicht.
 Die obere, einmal gekreuzte Ausblendgrenze erhält das letzte
 betroffene Höhenpaar auch bei weiterer Vorausplanung.
