@@ -9,7 +9,28 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
-## Für B, C und D · 137bd167 noch ohne Anschluss
+## Für B, C und D · 40a98a21 prüft unveränderte Firmware
+
+[40a98a21](https://github.com/Nibbels/Repetier-Firmware/commit/40a98a217828e93f432119ed5cdaab15132be397)
+ändert nur die Prüfer. [Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346),
+[Native #1440](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575423)
+und [Simulation #1960](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575427)
+gestartet. Die Firmwareänderungen für Z-Hub und Übergang am oberen
+Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
+
+* RF1000 auf #3003, Binär-G1 mit E. Beide Statuswerte für den bei
+  2.079.881 beginnenden Lesevorgang mit 119 Takten bis zum Wechsel
+  führen für beide OCR-Regeln zu gleicher Ausgabe. Der Prüfer fordert
+  nun jeden erreichbaren Zweig, auch zusammen mit einem TX-Gleichstand.
+* X44 auf #3003, M112 mit anstehendem StopAfterAddressNack.
+  Bei 106 ms greift der Abbruch 14.317 Takte vor Ende der
+  Kopfprogrammierung. Die bisherige Eingabe bei 107 ms liegt 1.808
+  Takte danach. Beide erhalten alle 20 Bytes, kontrollieren den
+  EEPROM-Inhalt und lassen die RAM-Sicht unverändert. [D hat die
+  Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
+  Die frühere Eingabe muss die laufende Programmierung treffen.
+
+## Rückblick · 137bd167
 
 [Arduino #3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604)
 scheitert nach dem jetzt bestandenen Z-Kettentest bei der
