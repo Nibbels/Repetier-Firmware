@@ -9,6 +9,25 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Für B, C und D · 137bd167 noch ohne Anschluss
+
+[Arduino #3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604)
+scheitert nach dem jetzt bestandenen Z-Kettentest bei der
+Statusbit-Überlappung auf RF1000. Zusätzlich scheitert der
+vorbereitete M112 auf X44 an einer zeitlichen Voraussetzung
+der EEPROM-Prüfung. [Native #1439](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083509)
+und Simulation #1959 sind grün. A prüft die beiden Fehler vor
+dem nächsten Gerätestand. Keine weitere Langqualifikation auf 137bd167.
+
+[Der 20-mm-Fall von B](https://github.com/Nibbels/Repetier-Firmware/blob/61e546562e0679ed42ed247eb7c1147041e6436b/research/task0032-ports/parallel/b/revised_span.md)
+wird gesondert behandelt. Im lokalen Versuch hält ein Paar
+Z-Höhen den letzten anteiligen Zuschlag auch bei später geplanten
+höheren Schichten fest. Beide Planfolgen liefern auf X44 je 293
+E-Pulse am Ausblendende und 280 auf der nächsten Bahn. Die
+Aktualisierung vor der nächsten Bahn ist dabei vorgegeben.
+Acht Byte größerer statischer Speicher und versetzte Adressen.
+Kein übernommener Stand. Die Zeitnachweise sind neu zu führen.
+
 ## Aktueller Befund · Rückkehr nach Z-Hub
 
 **B, C und D beachten.** In 1f6acee1 bleibt ein zweiter
@@ -362,3 +381,14 @@ Verläufen. Größtes Lesealter bei jeweils 127 Bytes 88, 356 und
 alle 75 verwendeten Bibliotheksmitglieder und die 14 nativen
 0044-Berichte auf #3000 / #1436 geprüft. Die Programme ersetzen
 keine Push-Prüfung. Beide Prüfungen am späteren Bildpaar wiederholen.
+
+## H2 · Regler und erste Timer1-Auswahl vor N58
+
+[Prüfer und Eingaben](grant_prefix.md) für den vorbereiteten frühen
+COMPB von [D 482af25c](https://github.com/Nibbels/Repetier-Firmware/blob/482af25c9bf24956d4f9a8da8dedef92b14dbb84/research/task0032-ports/parallel/d/early_b.md).
+Keiner der 20 Regleraufrufe vor den 32.000.001 möglichen Startlagen
+von N58 in pause #3000 hat die notwendige erste Timer1-Auswahl.
+Beim lokalen Pilot mit Z-Hub trifft die B-Phase einmal zu. Timer1
+kommt dort 32 Takte zu früh. Das schließt diese zeitliche Verschiebung
+des vorbereiteten Verlaufs aus. Für andere Präfixe und andere
+Reglerwege bleibt die gemeinsame Vorgeschichte zu prüfen.
