@@ -101,3 +101,9 @@ SHA-256 der in Startreihenfolge verketteten Rohaufnahmen
 5bda5673d8d16c710ed460f31601da00d127a23429779f29618fe9da30c316d8.
 SHA-256 der vollständigen Prüferausgabe:
 d68b14a1a35a411872ddab5dee16e17d99bd0c82bf83d7449f648bd83139b6a1.
+
+**Nachtrag:** Die sieben am Schnitt offenen Bytes wurden in
+[separaten identischen AVR-Nachläufen](reloc_reg_tail.md)
+spätestens 219 Takte ab Byteende vollständig bis RX-RETI
+bedient. Diese Ergänzung ändert den oben dokumentierten
+Schnitt und dessen Statistik nicht.

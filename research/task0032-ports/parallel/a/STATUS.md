@@ -9,6 +9,18 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Sieben RX-Randbytes tatsächlich abgeschlossen
+
+[Nachlauf](reloc_reg_tail.md) auf beiden Bildern, sieben
+identische Paar-Präfixe mit neuen identischen CPU-Nachläufen.
+Timer1-RETI an alter Grenze R0+31896, durch den CALL
+5 Takte bis RX-Auswahl, 87 bis RX-RETI. Maximal 170
+Takte bis UDR und 219 bis RETI ab Byteende. Ring bytegenau,
+FIFO leer, kein Verlust. Damit insgesamt 30.625 tatsächliche
+UDR-Lesungen des gebundenen 640er-Präfixbereichs einschließlich
+der sieben Nachläufe. Keine Verallgemeinerung auf später
+ankommende Bytes oder Watchdog-Feed.
+
 ## H2 · Watchdog-Eigenzeit und sieben RX-Randbytes
 
 [Watchdog-Kosten](reloc_watchdog_cost.md): 203 PC-Adressen,
