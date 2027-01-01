@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · N197 bei E-Dienst und ADC-Veröffentlichung
+
+[2.560 Lagen mit Nachlauf](reloc_x_adc.md) auf beiden
+X44-Programmen. Je 48.640 Byteenden und 47.846 vollständige
+Gruppen bis zur RX-Lücke. Im engsten Fall 1.227 Takte
+gemessen und 1.259 bedingt angesetzt bei 1.280 bis zum dritten
+Byteende. Der günstige B-Pfad setzt den ausgeschalteten
+Bauteillüfter voraus. Andere Paketlagen, Lüfterzustände und
+die anschließende Verarbeitung bleiben für H2 offen.
+
 ## H1 · Erster Vordergrundbesuch nach M400
 
 [Ausstehender Lower](reloc_drain_lower.md) wird im regulären
