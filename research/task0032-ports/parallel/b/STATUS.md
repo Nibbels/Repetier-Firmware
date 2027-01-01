@@ -38,7 +38,9 @@ Keine Firmwareänderung durch B, kein Hardwareversuch.
    ändert das Schichtpaar im [Berechnungsweg](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/Repetier/BedCompensation.h#L45-L88)
    nur ECMP. Die Endgrenze wird einmal überschritten. Der entfallene
    Anteil bleibt in der E-Summe. Der genaue Betrag im gemeinsamen
-   Druck und seine Bewertung bleiben bei A.
+   Druck und seine Bewertung bleiben bei A. [Drei Vorgeschichten
+   mit gleichem Planerstand](crossing.md) zeigen, welche zwei
+   Höhen für die Neuberechnung erhalten bleiben müssen.
 
 ## Für D · Altes und neues E auseinanderhalten
 
