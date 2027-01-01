@@ -66,3 +66,29 @@ bezieht sich auf X44. Die 17 rückwärts gerichteten Pulse der langen
 Diagonale bei L30 stammen von RF1000. Ohne X44-Vergleich bleiben
 deren Ursache und Übertragbarkeit getrennt. Alle übernommenen
 Regressionen und die Kapazitätskontrollen bleiben erhalten.
+
+## H3 · Timer0 und beide 32-Bit-Uhren
+
+[clock_pair.py](clock_pair.py) verwendet mit aktiven Assertions die
+Original-ZIPs #3000, #1436 in dieser Reihenfolge. Je X44-Programm
+bestehen 32.748 Eintrittsphasen der Mikrosekundenabfrage, 375
+Überlaufdienste über alle 125 Restwerte einschließlich beider
+32-Bit-Übergänge, 750 Millisekunden- und 1.125 weitere gesperrte
+Mikrosekundenabfragen. Je sechs geänderte Operanden fallen auf.
+
+Ab Eintritt in `micros` liegt die erste Zählerlesung bei +13,
+die Flagprobe bei +14 und die bedingte Nachlesung bei +20 CPU-Takten.
+Timer0 läuft mit Teiler 64. Ohne Unterbrechung dauert der Aufruf
+96 bzw. 101 Takte, die Sperre 17 bzw. 21. Bei `millis` sind
+es 16 und 9. Ein bereits anstehender Überlauf wird mitgerechnet.
+Bei zwei künstlich zusammengefallenen Überläufen fehlen 1.024 µs.
+Die richtige Rechnung setzt also weiterhin die H2-Grenze von weniger
+als 16.384 Takten bis zur Quittung voraus.
+
+## H1 · Offene Bedeutung reiner E-Bewegungen
+
+[B, Stand 8498c973](https://github.com/Nibbels/Repetier-Firmware/blob/8498c9732c546c3bf21bedda7b2dee87b50b5a0d/research/task0032-ports/parallel/b/balance.md)
+zeigt einen ortsabhängigen ECMP-Beitrag beim Rückzug und Wiedervorschub
+ohne XY. Das bisherige Programm gewichtet auch solche Schritte.
+A prüft die gewünschte Regel, B die vollständige Ausführung. Die
+Firmwarebasis bleibt bis zur Entscheidung unverändert.
