@@ -47,3 +47,17 @@ Für andere Halte braucht B an `0x3131c` genau einen ausführbaren Puls
 und das Flag binnen 502 Takten. C muss die erste Änderung bestimmen.
 Das schließt weder einen früheren RX-Rückstand noch einen kritischen
 PWM-Dienst aus. Vier Tests und der Vergleich beider Bildgraphen bestanden.
+
+## Erste neue E-Freigabe im aktiven Schritt
+
+[Graph und Gegenproben](first_e_arm.md) für frischen Start im
+inneren X-Schritt. Null ist TX bei `0xe802` vor `0xe438`.
+Auf den 10.196 gemeinsamen Phasen, E-Intervall 36, Rest 0/36/40,
+C = TCNT1 ≤ 1.622 und Z-Zeitbasis + C ≤ 4.805, Heizabschnitt bis
+537, gelten **RX1 ≤ 1.141, RX2-RETI ≤ 1.274** bei Rückstau.
+Bei Heizprobe bis 392 und C ≤ 1.465 entfällt die Summenbedingung
+auch bei sofortigem weiterem regulärem Timer1. RX1 ≤ 1.214 und
+RX3-RETI ≤ 1.431. Für Rest null genügen C ≤ 1.803 bzw. 1.648.
+B muss die neue Aktivierung und einen inneren Schritt bestätigen,
+C das freie RX-Fenster und die TX-Lage, A den gemeinsamen Uhrenstand.
+Die Rechnung gilt bis zur ersten Lücke. Sieben Gegenprüfungen bestanden.
