@@ -29,16 +29,14 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Bei Nachschub im laufenden X-Weg
+**Nächster gemeinsamer Fall.** Für eine neue E-Anforderung bei
+offenem Z während der Heizregelung zuerst den bei Reglereintritt
+schon verfügbaren X-Weg bestimmen. Vor Aufruf von N59 kommt etwa
+N57 infrage, später auch die veröffentlichte Fortsetzung. Dann
 die [beiden Reihenfolgen nach M105](#empfang-während-der-statusausgabe)
-an die erste neue E-Anforderung bei offenem Z binden. Entscheidend
-ist die gleichzeitig erreichbare Belegung von RX und TX während des
-Reglerlaufs. Sobald diese Eingangslage feststeht, gelten die
-nachgewiesenen Dienstgrenzen oder es bleibt ein konkreter Fall
-mit abweichender Auswahl. Die 16 zusätzlichen Folgen von C trennen
-die bisher beobachteten Fälle. Eine weitere Wiederholung derselben
-Fahrten oder die ältere Aufteilung in 128 V2-Sendefolgen bringt
-dafür keinen neuen Nachweis.
+und die gleichzeitige RX- und TX-Belegung prüfen. Die fünf Fälle
+nach Leerstand scheiden für den produktiven X-Weg aus. Für die
+bestehenden Übergaben ist keine weitere Modellfahrt nötig.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -230,6 +228,23 @@ Verändert ist der Beginn S von M105 an N58.
   Takte vor dem nächsten Ende.
 
 ### Empfang während der Statusausgabe
+
+[Auf beiden X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/72c929996f2d7334a0eda285c845fa13ce903db5/research/task0032-ports/parallel/a/reloc_reg_queue.md)
+kann ab Reglereintritt bis zum Watchdog-Aufruf nach den beiden
+Kanalentscheidungen weder eine neue Bewegung noch eine Quittung
+veröffentlicht werden. Der Prüfer verfolgt die direkten Wege im
+Regler und alle sieben IRQs. Gültige indirekte Speicherzugriffe,
+Stack und Queue-Besitz sind vorausgesetzt. Damit bleibt eine leere
+Queue hier leer, auch wenn ein G1 bereits in der Befehls-FIFO
+wartet. Vorhandene E-Dienste, Z-Korrektur, RX und TX können laufen.
+
+Fehlt die nächste nummerierte Quittung beim Eintritt noch vollständig,
+benötigt das erste Byteende aus diesem Kredit selbst ab einer
+TX-Auswahl vor der Heiz-CLI mindestens 5.760 Takte. Das setzt sieben
+Antwortbytes für ok 59 oder ok 60, eine Zeichenzeit Reaktion und
+eine Übertragung voraus. Ein lediglich ausstehendes LF reicht
+für diese Folgerung nicht. Bei schon teilweiser Veröffentlichung
+gelten die getrennten Grenzen unten.
 
 R ist der Eintritt in den Regler, H₁ und H₂ sind die ersten
 Interruptsperren zur Heizfreigabe von Hotend und Bett. In

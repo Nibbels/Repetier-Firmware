@@ -25,6 +25,14 @@ H1 und H2 bleiben für die dort genannten Zeitlagen offen. H4
 behält die benötigten Belege und wartet auf die gemeinsame Abnahme.
 Vor weiteren Arbeiten das gewählte Paar #3007/#1443 verwenden.
 
+**Arbeitsvorrat.** [A 72c92999](https://github.com/Nibbels/Repetier-Firmware/blob/72c929996f2d7334a0eda285c845fa13ce903db5/research/task0032-ports/parallel/a/reloc_reg_queue.md)
+schließt die fünf Regleraufrufe nach Leerstand für den produktiven
+X-Weg aus. A prüft zuerst die beim Reglereintritt schon vorhandene
+Bewegung. C erst bei einer konkreten Lücke zur Sendefolge oder
+zum Inhalt einer vorgemerkten Quittung hinzuziehen. D erst bei
+gemeinsam erreichbarer Timerlage ohne ausreichende Frist.
+Für C und D ist bis dahin keine weitere Wiederholung nötig.
+
 ## Gemeinsamer Start
 
 1. Im Repository `Nibbels/Repetier-Firmware` den aktuellen Stand von
