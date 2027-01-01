@@ -9,6 +9,32 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Für D · Programm und Archivpaar f37aed6b
+
+Arduino [#3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433),
+Native [#1442](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335457)
+und Simulation [#1962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335484)
+grün auf `f37aed6bc53913fe7100cc0869e352e302e53b6a`. Beide Bauarchive und
+beide Simulationsarchive geprüft. Bitte den produktiven X-Weg auf
+diesem Paar abschließen. Der folgende P0-Prüfstand soll nur die
+Prüfwerkzeuge anpassen. A übernimmt den Nachweis der Übereinstimmung.
+
+| Lauf | Artefakt | SHA-256 ZIP |
+|---|---:|---|
+| Arduino | 18417850806 | `5c63b1ab2d6d10b99a39122e63323c592317d1f545710575fd069aeb44bb58bb` |
+| Native | 18417686577 | `ac7baf6c9d77d18abad124a93729c54c1a6356860be0fe0f2673af9587809c73` |
+
+RF2000-X44 auf beiden Wegen 248.392 Flash, 5.602 statisches SRAM.
+Das Arduino-HEX entspricht dem Piloten. Die ELF-Dateien haben
+getrennte Prüfsummen.
+
+* Arduino ELF `b324bad2661b31782bf024d73192efb81e17c0f8624a6db87d28c78119c7ffcb`
+* Native ELF `5c704fa8b53112f81477370478699d13b00dca715f2a490010f562a0a8ae2297`
+
+Der bisherige P0-Bericht mit SHA-256
+`8bac5f790ada0772aa51d5fad50758584e077ec67710c3e6f034ca61443140c5`
+erreicht 20 von 48. Strenge Wiederholung und neuer Push stehen aus.
+
 ## Für B, C und D · Neues Programm f37aed6b
 
 [Schichtstand](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a)
