@@ -1,5 +1,6 @@
-"""Isolated foreground geometry, planner and period probes on Arduino #2992.
-Supply checkout and Arduino archive. Requires readelf and Python 3.11+.
+"""Isolated geometry, planner and period probes on X44 #2992, #3000 or #1436.
+Supply checkout and application archive. For native #1436 add Arduino
+#3000 for the two interpreter headers. Requires readelf and Python 3.11+.
 No serial I/O, timer scheduling, real motion or hardware acceptance.
 """
 
@@ -15,19 +16,25 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-if not __debug__ or len(sys.argv) != 3:
-    raise SystemExit("Supply #2992 source checkout and Arduino archive, with assertions enabled")
+if not __debug__ or len(sys.argv) not in (3, 4):
+    raise SystemExit(__doc__)
 sys.dont_write_bytecode = True
-root, archive = map(lambda s: Path(s).resolve(), sys.argv[1:])
+root, archive, *sketch = map(lambda s: Path(s).resolve(), sys.argv[1:])
 board = "RF2000-X44"
-sha = "357988099d0d52480b8ea785bb44b8549069eb46"
-assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip() == sha
+baseline = "357988099d0d52480b8ea785bb44b8549069eb46"
+sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+if sha == baseline:
+    assert not sketch
+    digest = "12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1"
+else:
+    from solo_pair_audit_watchdog_3000 import ARDUINO, NATIVE, BUILD
+    assert sha == BUILD
+    digest = NATIVE if sketch else ARDUINO
+    if sketch:
+        assert hashlib.sha256(sketch[0].read_bytes()).hexdigest() == ARDUINO
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == digest
 assert not subprocess.check_output(
     ["git", "status", "--porcelain", "--", "Repetier", "research", "tools"], cwd=root
-)
-assert (
-    hashlib.sha256(archive.read_bytes()).hexdigest()
-    == "12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1"
 )
 tools = root / "tools/task0032"
 sys.path.insert(0, str(tools))
@@ -42,7 +49,16 @@ with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(archive) as z:
     summary = json.loads(z.read("summary.json"))
     assert not summary["failures"] and summary["sha"] == sha
     for name in ("build/sketch/ExtrusionCompensation.h", "build/sketch/PreparedDirectProfile.h"):
-        z.extract(board + "/" + name, d)
+        if not sketch:
+            z.extract(board + "/" + name, d)
+        else:
+            deps = json.loads(z.read(board + "/native-input-audit.json"))["dependencies"]
+            with zipfile.ZipFile(sketch[0]) as a:
+                header = Path(a.extract(board + "/" + name, d))
+            line, data = header.read_bytes().split(b"\n", 1)
+            assert line.startswith(b"#line 1 ") and data == (root / "Repetier" / header.name).read_bytes()
+            hashes = [h for path, h in deps.items() if path.endswith("/Repetier/" + header.name)]
+            assert hashes == [hashlib.sha256(data).hexdigest()]
     p = Path(z.extract(board + "/build/Repetier.ino.elf", d))
     assert hashlib.sha256(p.read_bytes()).hexdigest() == summary["targets"][board]["elf_sha256"]
     el.original_layout(p, {**tm["LAYOUT"], "UIDisplay": ui_layout(board)})
