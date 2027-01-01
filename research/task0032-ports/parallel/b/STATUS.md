@@ -62,3 +62,17 @@ neue Aufträge reichen ab drain bei ausgeschaltetem COMPA und
 Restwort null 4.750 Takte bis DIR, 11.672 bis STEP.
 [Prüfer](drain.py) mit künstlichen Z-Änderungen an den Prüfgrenzen.
 Die zeitliche Erreichbarkeit eines Widerrufs vor DIR ist separat zu klären.
+
+## Für D · Vier V1-Wiederanläufe
+
+[Erste Buchung, DIR und STEP](restart.md) auf beiden Bildern ab
+dekodiertem N59, N56 und N48. Bei unveränderten Bedingungen ab
+Aktivierungsvergleich des echten G1 aus Ruhe mindestens **47.338**
+Takte bis zur ersten Grundbuchung. Bei p = h = 0, DIR rückwärts,
+Advance aktiv und ohne ersten ECMP-Übertrag frühestens nach **66.946**
+Takten neuer ausführbarer Bedarf durch Vorhalt eins nach der zweiten
+XY-Flanke. COMPA wählt erst DIR und setzt das nächste Ziel 41
+Timer0-Ticks weiter. Bei Übertrag ist der erste Slot bereits
+ausführbar. [48 Fälle je Bild](restart.py). Das gilt bei
+Z-Zwischenvergleichen mit intakter Restzeitführung, nicht für einen
+durchgehenden Anschluss.
