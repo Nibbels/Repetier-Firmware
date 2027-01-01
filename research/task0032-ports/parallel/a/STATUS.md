@@ -74,6 +74,15 @@ und die Frist. Daraus folgt kein beobachteter Ausfall.
 und X. Keine RX-Dienste im Fenster. Voller Weg 896 E netto,
 höchstens zwei offen, fünf Gegenproben. Paarabgleich steht aus.
 
+## H3 und 0039 · X44-Reproduktion auf 40a98a21
+
+[Native #1440](reloc_cmake.md) und die beiden lokalen Wege
+über CMake und das native Skript ergeben gleiches HEX und
+gleiches ELF ohne Debug-Daten. 51 Übersetzungsaufrufe und
+220 Abhängigkeiten geprüft. Vier Konfigurationsfehler abgewiesen.
+Das rot gebliebene Bewegungsreplay #3004 und die geplante Änderung
+der Schichtbestätigung sind davon getrennt.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte

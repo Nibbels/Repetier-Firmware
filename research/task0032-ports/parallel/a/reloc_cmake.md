@@ -1,0 +1,43 @@
+# RF2000-X44 Solo · Reproduzierbarkeit des CMake-Ziels
+
+[reloc_cmake.py](reloc_cmake.py) verwendet die Vergleichslogik von
+[solo_cmake_repeat.py](../../solo_cmake_repeat.py). Die beiden externen
+Archivprüfsummen, Commit, sauberer Quellbaum und Paarbericht sind
+Voraussetzungen. Das Datum stammt aus Git. Das native CI-ELF liefert
+die Vergleichssumme nach Entfernen der Debug-Informationen. Geprüft
+werden auch Werkzeug- und Bootloaderdateien. Es gilt jeweils eine
+feste Größe für Flash und statisches SRAM.
+
+## Kontrolllauf auf 40a98a21
+
+[Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346)
+scheiterte nach dem Bau beim Bewegungsreplay für RF2000.
+[Native #1440](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575423)
+war grün. Dieser Lauf belegt die Reproduktion des nativen X44-Bildes
+vor den Änderungen an der Schichtbestätigung.
+
+* 247.894 Flashbytes und 5.594 statische SRAM-Bytes. Direkter Aufruf
+  und CMake 3.31.6 erzeugen das native HEX aus #1440 mit SHA-256
+  `3b1cbbee65f05033e04fcbb8a880546a677d8f55b8e368e4501ecaf9853c11ff`.
+  Die vollständigen lokalen ELF-Dateien stimmen untereinander überein.
+  Gegenüber CI stimmt das von Debug-Daten befreite ELF mit
+  `225b0333f50cc3e04503682e3ef9e266e7ed774e259bbcbedd2230721e3f5d7d`.
+* 51 Übersetzungsaufrufe, 220 Abhängigkeiten, fünf Bibliotheken und
+  Startobjekte zusammen, 74 Eingaben. Ein weiterer Bau lässt Zeit und
+  Inhalt der geprüften Ausgaben unverändert. Ohne Board, mit zwei
+  Boards, ohne Werkzeugpfad und ohne Bootloader scheitert die
+  Konfiguration jeweils aus dem vorgesehenen Grund.
+
+Mit aktiven Assertions, Linux und der AVR-Installation aus dem
+[ersten Vergleich](../../solo_cmake_repeat.md) ab diesem Verzeichnis.
+
+```sh
+python3 -B reloc_cmake.py "$CHECKOUT" "$AVR_BIN" "$BOOT_HEX" "$CMAKE" \
+  40a98a217828e93f432119ed5cdaab15132be397 \
+  05594bf661c809a6363dec737b05e9ec413be64c78ff79203fee709ff2920cee \
+  667df5032581229778ecfe813cbf85c7c1dfb5241646e8c7fc4bfee4844c6baf \
+  3004.zip 1440.zip
+```
+
+Der Befund ersetzt weder die Paarprüfung für geänderte Programme
+noch eine Ausführung der Drucktests. `releaseProof=False`.
