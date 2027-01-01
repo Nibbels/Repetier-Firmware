@@ -115,3 +115,17 @@ einem Schritt gehalten und endet ohne Puls. [Prüfer](pressure.py)
 ab gerundetem Rückzug auf beiden Bildern. Für die gemeinsame
 Zeitachse ist die Vorhaltänderung im letzten Timer1 des Vorgängers
 als mögliche erste Anforderung einzubeziehen.
+
+## Eingangsauflösung, Halte und lange Konturen
+
+**Vier innere Halte trotz acht bereits geplanter G1** mit gleichem
+E-Endsaldo auf beiden Programmen. Bei absolutem E ab 32.768 mm
+verschwinden vier von acht positiven Zuwächsen von je 1/512 mm
+bereits im Eingangsfeld. Bei E ab 0 und 16.384 mm kein innerer
+Halt. [Gegenprobe](contour_input.md) mit echtem Executor.
+Im [Hostlauf über 1.024 Lagen](contour_long.md) bleiben X/Y und
+nominelles Z sowie das berechnete Z-Ziel an allen Prüfpunkten
+korrekt. Bei wechselndem Fluss kann die Abweichung zur ungerundeten
+E-Vorlage wachsen. Die Buchungen bleiben für die **gelieferten**
+Daten korrekt. Das Beispiel prüft die Grenze der Darstellung,
+keinen beobachteten V1-Stillstand.
