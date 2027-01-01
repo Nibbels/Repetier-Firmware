@@ -226,6 +226,15 @@ Sechs Gegenproben. [Alter und erneute Freigabe](reloc_age.md)
 getrennt geprüft. Gesamtstart und beide offiziellen Programme
 bleiben separat zu qualifizieren.
 
+## H1/H2 · Dienst bei aktiver E-Achse auf f37aed6b
+
+[Anrechenbare Timer1-Arbeit](reloc_credit.md) im lokalen Bild.
+Der Rückzug kann mit umgekehrter Richtung beginnen, während
+noch positive Buchungen offen sind. Teilfenster und Richtung
+werden getrennt geprüft. Mindestens 801 je produktivem E-Slot.
+Für die Entleerung bleiben die Bedingungen zur Auswahlzeit
+und zum letzten offenen Puls maßgebend.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
