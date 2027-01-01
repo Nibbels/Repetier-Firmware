@@ -38,8 +38,12 @@ mechanische Fördermenge.
   r(j) = min(vMax, ⌊√(2 a min(j,N−j))⌋). Die Periode ist
   ⌈32.000.000 / (r(j−1) + r(j))⌉, hier mindestens 2.304 Takte.
 * In beiden Richtungen erreicht COMPA bei intaktem Dienst die
-  steigende E-Flanke bei Takt 117 und die Zählerprobe bei 186 ab
-  Auswahl. Die gesunden Pulswege unterscheiden sich nur bei der
+  steigende E-Flanke bei Takt 117 und die Zählerprobe bei 186
+  auf der Uhr von `solo_handoff.Cpu.vector` mit sieben Takten
+  Eintritt. Im [Zweiuhrmodell](density_mix.py) mit fünf Takten
+  ab Auswahl sind es 115 und 184. Die Differenz von 69 Takten
+  und die folgende Tickgrenze bleiben gleich. Die gesunden
+  Pulswege unterscheiden sich nur bei der
   Vorzeichenbehandlung, mit gleichen Kosten. Das Ziel ist Probe
   plus 37 Timer0-Ticks. Das [Flag im Folgetick](../../solo_auto_cooldown.md)
   erlaubt die nächste Auswahl frühestens bei Tick 38. Bis zur

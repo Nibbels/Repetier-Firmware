@@ -40,6 +40,15 @@ Auswahlfrist ergibt die angerechnete Timer1-Arbeit −73 ≤ q ≤ 57
 und wenigstens zwei Rückpulse. Dieses Argument allein belegt
 keine vollständige Leerung.
 
+[Reine E-Folgen](revised_capacity.md) ab Ausgleich, fest I = 36,
+280 Schritte/mm und intakte Periodenanker erlauben beliebige
+Richtungswechsel bei |q| ≤ 4 und h = 0. Die Zeitproben mit je
+10 mm bei F1500 liefern in beiden Richtungen genau 2.800 Pulse,
+höchstens zwei offen. Aus dem ersten Aktivierungstermin bis zum
+letzten Puls folgen 18,31 bzw. 18,36 mm/s einschließlich Anlauf
+im Modell mit zwei Timern. Ein einzeln gehaltener Gegenschritt
+behält ohne weitere Anforderung oder Entleerung keine feste Frist.
+
 ## An A · 28e18589 · CI und geometrische Garantie
 
 **Nur Diagnose.** [Arduino #3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556)
