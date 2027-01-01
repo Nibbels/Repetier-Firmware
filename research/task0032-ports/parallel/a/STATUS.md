@@ -33,6 +33,33 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H2 und H3 · Erster Durchlauf auf 9c95d83b
+
+[Neustart](reloc_reset.md) im Diagnosebild bei 32 Ursachen geprüft.
+Drei Watchdog-Verläufe verarbeiten alle 127 Eingabebytes und erreichen
+maximal 374 Takte bis zum Lesen. Der [Paarprüfer](reloc_bound.py)
+erwartet die neuen SRAM- und Befehlsstellen. Er vergleicht die rohen
+Konturen vor Übersetzung der beiden Adressen des TX-Rings. Bei Übernahme
+eines lokalen Laufs muss das GitHub-Programm in Flash, HEX, Symbolen,
+dekodierten Befehlen und Anfangsdaten übereinstimmen. Das zweite Bild
+braucht einen eigenen Lauf. Bisher nur Diagnose.
+
+Im ersten lokalen Lauf `aligned` ab Takt 120.466.718 steht der
+Bewegungspuffer bei 145.990.040 leer. Der letzte E-Rückschritt folgt
+355 Takte danach. N58 startet erst bei 156.002.758. Nach M400
+840 + 2 = 842 E-Schritte netto. 16 Schichten, 64 Ecken.
+Die größte beobachtete Verzögerung bis UDR0 beträgt 812 Takte.
+Der Regler beginnt bei 156.066.079 mit 15 TX-Bytes und vier
+verbleibenden RX-Abschlüssen ab +39. [Unter den Bedingungen
+des Vordergrundvergleichs](grant_bound.md) liegen 6.704 eigene
+Takte und 4.163 offene Stellen vor der ersten Heizfreigabe.
+Die früheste Grenze bei höchstens einem erledigten Empfang
+mit drei weiteren Byteenden liegt für einen erledigten Empfang
+bei 7.526 gegenüber 679. Für den getrennten 16-Byte-Vergleich
+mit 15 TX-Bytes beträgt der Abstand 8.510 − 8.490 = 20.
+Das ist keine absolute UART-Reserve. Andere TX-Mengen, eine
+abweichende Vorgeschichte oder andere RX-Preise separat prüfen.
+
 ## H1 · 20 mm Druckweg mit erhaltener Ausblendgrenze
 
 [Versuch, Eingaben und Gegenprüfung](verify-crossing.md) nach der
