@@ -23,6 +23,12 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [Sendezeiten für D und 44 tatsächliche Überlappungen](current_overlap.md).
+  In 13 Fällen fällt ein Ende in TX innerhalb Timer1. Alle 13 haben
+  sieben Enden binnen 4.084 Takten. Die erste RX-Rückkehr liegt
+  jeweils vor dem nächsten Ende. Für jede der fünf Lagen im
+  Leerlauf sind die möglichen Auswahlzeiten mit einem und zwei
+  Enden getrennt ausgewiesen.
 * [TX vor 0x2c07a tatsächlich erreicht](current_x.md) bei
   S = 144.812.601, TX bei 146.424.939. Die Ziffer 5 von ok 85
   wird gesendet. 76 Bytes im Ring, keine fertigen Hardwarebytes.

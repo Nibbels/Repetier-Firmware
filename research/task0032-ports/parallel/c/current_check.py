@@ -14,6 +14,7 @@ from .current_cut import measured
 from .current_events import events
 from .current_budget import segment
 from .current_x import sites,scan
+from .current_overlap import overlaps,totals,longest
 import reloc_refill_check as linked
 
 
@@ -50,6 +51,7 @@ def check(d,placed,detailed=False):
     win=send_window(data,rx,tx,marks)
     guard=plan(data,pubs,marks)
     assert guard['retire59']<=d['stop']<=max(guard['retire59'],s+340000)+5
+    longest(data,rx)
     worst=max((u-t,t) for t,u,v in rx['reads'])
     summary=dict(start=s,stop=d['stop'],checks=checks,window=win,plan=guard,
                 exclusion=measured(data,rx,tx,win,guard),
@@ -58,6 +60,7 @@ def check(d,placed,detailed=False):
                 n57=at_end(data,rx,tx,at,guard,win),
                 regulators=phase(data,rx,tx,at,win),
                 maxUdr=worst,releaseProof=False)
+    summary['overlaps']=overlaps(data,rx,tx,at,summary['regulators'])
     if detailed:
         summary['events']=events(d,rx,tx,at,marks,win,guard)
     return summary
@@ -89,6 +92,7 @@ def audit(objdump,control,native,first,second=None,*,starts=None,detailed=False)
     if second:
         assert placed==verify_map(objdump,control,control,second)
     combined=sha256()
+    rows=[]
     for s in sorted(keys):
         raw=(first/str(s)).read_bytes()
         if second:
@@ -98,7 +102,10 @@ def audit(objdump,control,native,first,second=None,*,starts=None,detailed=False)
         summary=check(d,placed,detailed)
         summary['sha256']=sha256(raw).hexdigest()
         combined.update(raw)
+        rows.append(summary)
         yield summary
+    if second:
+        totals(rows)
     print('histories',len(keys),'paired',bool(second),'sha256',combined.hexdigest(),file=sys.stderr)
 
 
