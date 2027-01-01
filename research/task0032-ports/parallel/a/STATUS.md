@@ -148,3 +148,28 @@ B-Raster und autonomen Intervallen und Reststücken von 18 bis
 OCR0B und 15.991 bis zur Überlaufquittung. Mit 17 Ticks trägt
 der verwendete Ausschluss nicht mehr. Die kürzeren Schlussstücke
 langer Wartezeiten bleiben in der getrennten Rechnung ab I = 30.
+
+## H1 · G1-Vergleich vor und nach Begrenzung auf Druckbahnen
+
+[retract.py](retract.py) verwendet die vier per SHA-256 gebundenen
+Module aus [B vom Stand 60c16d1e](https://github.com/Nibbels/Repetier-Firmware/tree/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b)
+und den dort beschriebenen Start bei Z = 2,25 mm. Argumente sind
+das B-Verzeichnis, der passende Firmware-Quellbaum, das ZIP mit
+X44-Programm und Listings, dessen Soll-SHA-256 und `before` oder
+`after`. Bei #3000 mit c48c392c ergibt die eigene Wiederholung
+−280 und +293, Rest 8.388.496. Das **lokale Diagnoseprogramm**
+mit den beiden neuen Firmwaredateien ergibt −280 und +280,
+Rest null. Je Richtung bleiben 3.048 X-Pulse bestehen. ECMP
+wird am zweiten Ort mit 419.430 Einheiten veröffentlicht.
+Die Geometrie und die Möglichkeit der Korrektur bleiben erhalten.
+Der Prüfer kontrolliert jeden Puls und M400 wie im Ausgangsfall.
+Keine Aussage zur IRQ-Zeit oder zum Verhalten am Gerät.
+
+Der Vergleich verwendet im lokalen Fall die Compile-Einstellungen
+aus #3000, dessen Core und avr-gcc 7.3.0. Git-Blobs von StepExecutor.cpp
+und ExtrusionCompensation.h sind `420f1e14643003d2037bd4f963ddef811aacf4c7`
+und `a03ddc9f4796f8b4ea546708d5554a86d0d7f3ed`. Das lokale ELF
+`bb90bfa85c2b983a5dda153a61bdf793168cf008658e2f97c3c783001469bc96`
+ist durch die beiden CI-Originale zu ersetzen. Der Fall und der
+Q23-Rest bei 20 Paaren zu 0,4 und 1 mm sind zusätzlich als
+Host-Regressionen für die Integration vorbereitet.
