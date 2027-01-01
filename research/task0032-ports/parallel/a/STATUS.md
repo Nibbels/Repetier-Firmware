@@ -256,6 +256,16 @@ Die Häufigkeit der Byteenden und der nominale Z-Schritt sind
 getrennte Bedingungen. D prüft den produktiven X-Weg auf
 dem neuen Paar.
 
+## H1/H2 · Fristen im Siebenerblock auf f37aed6b
+
+[Auswahl binnen 3.963](reloc_timer.md#compa-für-laufende-e-bedienung)
+unter regulären Timer1-Eintritten mit durchgehendem E-Angebot.
+Einschließlich COMPA und erneuter Freigabe 4.234.
+[Die Rampen und Richtungsfenster](reloc_debt.md) ergeben im
+Normalfall wie bei dichtem Schluss 112.931 Takte Abstand zwischen
+spätester Abschaltung und nächster Buchung. Das ist eine
+bedingte Profilgrenze auf dem lokalen Programm.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte

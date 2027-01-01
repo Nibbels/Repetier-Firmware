@@ -89,3 +89,32 @@ Symbole. Der unveränderte [Paarprüfer](timer_pair.py) muss jede
 Differenz der beiden Ladebilder auflösen. Beide Graphen werden aus dem
 jeweiligen Listing neu berechnet. Frühere Kosten und Grenzen sind
 Vergleichswerte, deren erneutes Erreichen geprüft wird.
+
+## COMPA für laufende E-Bedienung
+
+Der [Timerprüfer](reloc_timer.py) liest die acht Rückkehrlagen
+aus den neu bewerteten Vektoren und dem Vordergrund mit EEPROM.
+Bei gesetztem OCIE0A und bis zur Auswahl sichtbarem OCF0A
+ist die teuerste Kombination in der regulären Timer1-Folge
+`afterLowerThenReturn`. Ein niederpriorisierter Dienst belegt
+bis zu 1.567 Takte, der Timer1-Rest bis RETI 982, der Vordergrund
+mit EEPROM 1.000, der nächste reguläre Timer1-Eintritt bis zur
+Öffnung 402 und zwei Fortsetzungen zusammen zwölf. Bis zur Auswahl
+genügen 3.963 Takte. Erforderlich sind die sieben geprüften
+Interruptquellen, intakte Uhren und Speicherzugriffe, Timer1 ohne
+Selbstunterbrechung und sonst geschlossene Dienste. Die frühen
+Ausgänge durch mechanische oder terminale Sperre, Abschaltung oder
+Widerruf sind hier ausgeschlossen.
+
+COMPA selbst benötigt höchstens 262 Takte. Für das erneute
+Scharfschalten bei nahe gelegenem Ziel fallen ab der Zählerlesung
+bis zu neun Takte an. Zusammen 4.234. Mit festem I von 36 bis 40
+kostet eine Folgebedienung bis zu 42 × 64 + 4.234 = 6.922.
+Für die erste Flanke zählen bei gültigem Altzustand bis zu zwei
+solcher Intervalle für verbliebene Wartezeit und Richtungswechsel.
+Die [Rechnung](../../advance/interval.md) ergibt 19.585 ab
+ausführbarer Buchung mit Aktivierung bis 1.378. Beim Eintritt in
+`drain()` ersetzen 323 die 1.378. Damit sind es 18.530.
+Der Prüfer kontrolliert beide Aufrufkosten im aktuellen Bild.
+[Die Anwendung auf die Planung](reloc_debt.md) trennt diese
+Fristen vom Warten bei einzeln zurückgehaltenem Schritt.

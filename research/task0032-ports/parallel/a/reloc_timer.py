@@ -54,6 +54,13 @@ def scan(img,listing,audit):
     direct=sum(start<=p<end and (op in ('out','sbi','cbi') or
         op=='sts' and int(raw.split(',')[0],0)<512) for p,(_,op,raw) in ins.items())
     assert len(ranges)==13 and direct==1300
+    import advance_service as advance
+    paths,_=advance.linked_compare_paths(listing,ranges)
+    kept,=(p['retainedTarget'] for p in paths if 'retainedTarget' in p)
+    owner,=(k for k in img.symbols if k.startswith('ExtrusionOutput::startTimer('))
+    assert img.sizes[owner]==0xcc and int(kept['maskEnable'],16)==img.symbols[owner]+0xc6
+    assert kept['readThroughEnableUpperCycles']==9
+    assert max(p['readThroughClearUpperCycles'] for p in paths)<64
     print('TEXT',end,'instructions',count,'MMIO',direct,'tables',len(ranges),flush=True)
     return end,count,tuple(sorted(ranges))
 
@@ -133,6 +140,27 @@ def relocation(ref,img,decoded,q,mask):
         def modify(module,**values):
             stack.enter_context(patch.multiple(module,**values))
 
+        # Observe the newly computed foreground mask (including EEPROM)
+        # and the linked IRQ rows consumed by solo_timer_carry.linked.
+        import advance_service as advance
+        pending=advance.pending_admission_upper
+        observed=set()
+        def application(rows,fg):
+            report=pending(rows,fg)
+            select=report['pendingToSelectionUpperCycles']
+            blocked=report['byInterruptedContextUpperCycles']
+            assert len(blocked)==8 and max(blocked.values())==blocked['afterLowerThenReturn']==select
+            own=rows['21']['ownCpuBodyCycles']+10
+            arm=rows['17']['acyclicAdmissionMaskedBodyCycles']
+            drain,=(r['fullyMaskedAcyclicCalleeCycles'] for r in fg['rows']
+                    if r['function'].startswith('ExtrusionOutput::drain('))
+            assert (select,own,arm,drain)==(3963,262,1378,323)
+            rate=select+own+9
+            period=42*64+rate
+            extra=2*64+rate+2*period+1
+            observed.add((select,rate,period,arm+extra,drain+extra))
+            return report
+        modify(advance,pending_admission_upper=application)
         modify(words,TABLES=tables,BLOCKS=blocks)
         rebind(stack,words.writes,{247316:end,97848:count})
         modify(hold,SWITCH=set(map(pc,hold.SWITCH)),registers=registers(pc,job))
@@ -164,6 +192,8 @@ def relocation(ref,img,decoded,q,mask):
         update(spacing.prefixes,0xd96e,0xd978,0xd996,0xd99a,0xd99e,0xd9f2,0xda16,0xda4a,
                0xda4c,0xda4e,0xda50,0xda6c,0xda7e,0xda86,0xda92,0xda9c,0xdab6)
         yield pc
+        assert observed=={(3963,4234,6922,19585,18530)}
+        print('regular COMPA selection, response, I40, booking, drain',*observed,flush=True)
 
 
 def words_and_spacing(pc,args,images):
