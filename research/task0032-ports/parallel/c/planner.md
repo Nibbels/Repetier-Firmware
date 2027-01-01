@@ -152,3 +152,36 @@ Ab `research/task0032-ports` mit aktiven Assertions laufen
 `python3 -B -m unittest parallel.c.planner_window_test`. Die Gegenprobe
 erreicht beide Grenzgleichheiten im Rechenmodell. Keine Aussage über die
 Erreichbarkeit genau dieser Gleichheiten auf dem AVR.
+
+## Messpunkte im verlinkten AVR-Programm
+
+Der [Bildtest](planner_guard.py) ruft `updateLookahead` in Arduino #3000
+und Native #1436 mit zwei vorbereiteten X/E-Zügen auf. In fünf Ringlagen
+je Bild umfasst die Vorgeschichte drei veröffentlichte Plätze. Eine
+optionale Ausführung von `retireFront` wirkt an einer vorgegebenen
+Befehlsgrenze bei freigegebenen Interrupts. Ein eigener Registersatz
+führt die Entnahme bis zur Rückkehr aus, übernommen werden nur die
+Änderungen an den Queue-Zeigern und der Belegung.
+
+| Entnahme von 3 auf 2 | Letzte Belegungslesung | Bis SREG wiederhergestellt | Auslauf und Anlauf in Schritten/s |
+|---|---|---:|---:|
+| Vor erstem CLI | `0x170ee` | 14 | 0 |
+| Vor zweitem CLI | `0x175e4` | 12 | 0 |
+| Nach zweiter Freigabe | `0x175e4` | 19 | 6.009 |
+| Ohne Entnahme | `0x175e4` | 19 | 6.009 |
+
+Bei der zweiten Lesung sind Anlauf im unveröffentlichten Platz und
+Auslauf im Registerpaar r18/r19 bereits positiv. Nach fünf Takten
+beginnt bei nur noch zwei Plätzen das Zurücksetzen des Anlaufs bei
+`0x17600`. Bei drei Plätzen beginnt der Erfolgsweg nach vier Takten
+bei `0x175ec`. Die Tabelle zählt ab Beginn des jeweiligen LDS das
+abschließende OUT mit. Bei den Belegungsänderungen zeigen die Spuren
+den nächsten Programmzähler nach dem STS, also `0x28484` bei Entnahme
+und `0x1707a` bei Veröffentlichung.
+
+Die 40 Fälle prüfen die Wirkung der Reihenfolge. Die 6.009 dienen nur
+zur Kontrolle der vorbereiteten Geschwindigkeiten. Die Unterbrechung
+ist vorgegeben, es gibt keine gemeinsame Peripheriezeit. Aufruf ab
+`research/task0032-ports` über `python3 -B -m parallel.c.planner_guard`
+mit Quellverzeichnis von c48c392c, ZIP #3000 und ZIP #1436 in dieser
+Reihenfolge.
