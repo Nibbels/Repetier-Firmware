@@ -37,6 +37,12 @@ maßgeblich. Nur A ändert die gemeinsame Prüfung. Native #1438 und
 Simulation #1958 erfolgreich, keine gemeinsame Freigabe. X44-ELF
 und HEX von Arduino #3002 stimmen bytegenau mit #3001 überein.
 
+[Unabhängige Prüfung auf beiden Originalen](deposition.md)
+mit Advance an und aus, gerichtetem XYZE und ZE sowie 0 und
+maximalem Rest. Alle 32 Fälle einschließlich tatsächlicher
+Flankensummen nach M400 stimmen mit der geänderten Regel überein.
+Die CI-Korrektur ist auf A in 137bd167 erfolgt.
+
 ## Für A · 20 mm Druckweg im Ausblendbereich · Diagnose 28e18589
 
 **280 statt 293 E-Flanken** bei G1 X85 E1 F150 von X65 Y40 Z2,25.
