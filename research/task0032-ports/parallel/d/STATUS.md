@@ -83,6 +83,17 @@ Umordnung und Ablehnung von geänderten Masken, Zeiten, Befehlen
 und Rückkehrstellen. Eine gleiche Struktur allein genügt weder
 für die SRAM-Zuordnung noch für neue Laufzeitwerte.
 
+## Vollständiger Heizweg und erste RX-Lücke auf 25b4c05f
+
+[Alle untersuchten Zweige](x_heater.md) einschließlich dreier
+Synchronisierungen beim Schreiben der Heizleistung. G ≤ 862 und
+COMPB ≤ 1.402. Bei höchstens zwei verbleibenden Abschlüssen und
+durchgehender RX-Anforderung reichen für die erste Lücke 4.084
+Takte ab TX auf dem breiten X-Weg, 3.876 auf dem regulären
+Folgeweg. Unabhängig von der warmen PWM-Klasse. Die zweite
+A-Auswahl wird ab Ende der ersten Bedienung ausgeschlossen.
+Die Grenze ersetzt keinen Nachweis für eine längere Sendefolge.
+
 ## Letzte zwei Bytes mit unbekannter Timer0- und ADC-Phase
 
 [Periodischer Schnitt](rx_blocks.md) über alle 16.384 Phasen,
