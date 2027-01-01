@@ -121,8 +121,18 @@ Bitwerte, die reguläre Planerprüfung bisher nicht. Unabhängig
 davon erreicht der vorbereitete M112 auf X44 die Rücksetzstelle
 bei 1.724.239. Die Programmierung des EEPROM-Headers war bei
 1.722.431 fertig, die Freigabe des TWI-Transfers steht noch aus.
-Beide Prüffälle sind zu klären. Aus dem Abbruch der Tests folgt
-kein entsprechender Fehler im Druck.
+[Die neue Prüfung auf 40a98a21](https://github.com/Nibbels/Repetier-Firmware/commit/40a98a217828e93f432119ed5cdaab15132be397)
+fordert für die Überlappung beide Statuswerte und bei gleicher
+TX-Zeit alle Kombinationen. Auf #3003 liefern die beiden
+Statuswerte in beiden OCR-Fällen dasselbe Ergebnis. Der
+[EEPROM-Vergleich](https://github.com/Nibbels/Repetier-Firmware/blob/9ba1fcd3ffa4f0ec5063ce81da873b265f6b9774/research/task0032-ports/parallel/d/powered_cut.md)
+behält die frühere Eingabe bei 107 ms. Der zusätzliche Lauf bei
+106 ms muss den noch laufenden Schreibvorgang treffen. Beim M112
+auf #3003 liegt der Eintritt 14.317 Takte vor bzw. 1.808 danach.
+Die Auswertung erfasst den gesamten EEPROM, die alte RAM-Sicht und
+das noch ausstehende Ende des letzten NACK. [Simulation #1960](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575427)
+ist auf dem neuen Prüfstand grün. Die [lokale Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/28b727665bb8f538be793b40cf8d47acb118437f/research/task0032-ports/parallel/a/simulation.py)
+liefert beide Berichte unverändert.
 
 Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
 verschiebt den zweiten E-Beobachter im lokalen X44-Programm um
@@ -198,6 +208,27 @@ Regleraufrufen in pause auf #3000 erreicht keiner diesen Abstand.
 Die kleinste Abweichung ist 41 Takte. Das schließt diese Übertragung
 des vorbereiteten Falls auf das Pausenfenster aus. Andere relative
 Phasen bleiben offen.
+
+### Verknüpfung der Übergaben auf den Folgeständen
+
+[D schließt auf 1f6acee1 und 137bd167 eine weitere Kombination aus](https://github.com/Nibbels/Repetier-Firmware/blob/9ba1fcd3ffa4f0ec5063ce81da873b265f6b9774/research/task0032-ports/parallel/d/grant_prior.md).
+Der betrachtete Reglerweg benötigt 6.698 eigene Vordergrundtakte.
+Bei regulärem Leerlauf, Startperiode höchstens 3.000 und den
+dortigen Interruptgrenzen muss Timer1 zum zweiten Mal spätestens
+nach 6.619 Vordergrundtakten gewählt worden sein. Die verbleibenden
+79 Takte setzen seine Rückkehr voraus. Damit reicht bei 16
+ausstehenden Byteenden ohne weitere Drahtpause in keiner der
+640 ersten Phasen die Restmenge für den vorbereiteten Verlust.
+Offener RX, andere Pausen und neuer ACK-Kredit bleiben getrennt.
+
+[Die beiden E-Endlagen von B](https://github.com/Nibbels/Repetier-Firmware/blob/d9390045f541f077a711130020d97b95c3238bcf/research/task0032-ports/parallel/b/STATUS.md)
+und [die Grenzen von D](https://github.com/Nibbels/Repetier-Firmware/blob/9ba1fcd3ffa4f0ec5063ce81da873b265f6b9774/research/task0032-ports/parallel/d/old_e.md)
+erfordern bei einem Richtungswechsel eine eigene Betrachtung.
+Die Frist für anhaltenden Bedarf gilt nicht für einen einzeln
+gehaltenen Gegenpuls. Bei einer frühen Ankunft sind DIR, Restzeit,
+Saldo, alter Vergleich und erster neuer Bedarf im Moment der
+TX-Auswahl mit genau der FIFO- und Planerfolge von C zu prüfen.
+Die spätere Entleerung von N59 oben liefert dafür keinen Beleg.
 
 ## Ergebnis für den Solo-Referenzdruck
 
@@ -691,10 +722,10 @@ andere Eingabe eine neue Fehlerklasse zeigt oder sich das Programm
    [Abnahmekriteriums](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
    ändern.
 
-Die letzte gemeinsame CI für die Integration bleibt
+Für diesen historischen Vergleich gilt
 [`c48c392c`](Task0032-auto.md) mit Arduino #3000, Native #1436 und
-Simulation #1956. Seitdem haben sich auf dem Integrationszweig nur
-Aufgabenprotokolle geändert. Die [gemeinsame ASCII-Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxprefix.md)
+Simulation #1956. Der [Kandidat mit geändertem Materialauftrag](#nachprüfung-des-kandidaten)
+braucht eigene Zeitbelege. Die [gemeinsame ASCII-Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxprefix.md)
 bindet 14 Berichte. Im [Vergleich der Z-Eingänge](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxcurrent.md)
 stimmen auf #2995 und #3000 die Lesezeiten aller 73.728 Pfade
 überein. Der [Speichervergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b5cadc5e51939cb93001fea837df8431fe9421e6/research/task0032-ports/joint/wait_rxstate.md) bestätigt im
