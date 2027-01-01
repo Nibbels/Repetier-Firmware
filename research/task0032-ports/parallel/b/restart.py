@@ -3,7 +3,7 @@ from itertools import product
 import json
 import sys
 
-from .images import load
+from .images import lead_store_end, lead_open, load
 from .planned import (seed, start, command, activate, perform, E, UNITS, MAX_RATIO)
 from joint.solo_host_job import MOVES
 
@@ -54,8 +54,8 @@ def check(img, row, warm, extra, delta):
         [(a,high,rise),(b,low,fall)] = c.edges
         assert a==b==axis and (high,low)==(1,0)
         [(pc,t)] = [(pc,t) for pc,addr0,_,t in c.events if addr0==E]
-        assert pc==0x2eea4 and fall<t
-        assert any(p==0x3131a and state for p,_,state in c.trace)
+        assert pc==lead_store_end(c.img) and fall<t
+        assert any(p==lead_open(c.img) and state for p,_,state in c.trace)
     assert c.get(0x47)==(158+(delta if delta<=1 else 2))%256
     assert c.state()[0]==2
     c.edges.clear()

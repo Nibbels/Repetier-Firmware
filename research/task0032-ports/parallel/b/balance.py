@@ -6,7 +6,7 @@ of the linked images, no time between calls or live sensor/serial inputs.
 from struct import pack, unpack
 import sys
 
-from .images import hand, load
+from .images import drain_entry, hand, load
 
 UNIT = 1 << 23
 ECMP = 0x7da
@@ -18,7 +18,7 @@ def prepared(img, advance, z):
     c = hand.Cpu(img, q=0)
     assert img.addr('Printer::extrusionCompensation') == ECMP
     assert img.find('recalculateZCompensation(') == 0x7442
-    assert img.find('ExtrusionOutput::drain(') == 0x2eeb0
+    drain_entry(img)
     c.put(hand.E + 15, advance)
     c.mem[img.addr('Printer::axisStepsPerMM_') + 12:img.addr('Printer::axisStepsPerMM_') + 16] = pack('<f', 280)
     # Admitted format-10 shape, reference zero. X 15..215, Y 30..230 mm.
@@ -57,7 +57,7 @@ def endpoint(c, x, z):
     c.execute(0xb346, stop=(0xaffa,))
     assert c.popreturn() == hand.RETURN
     pcs = [pc for pc, _, _ in c.trace]
-    assert pcs[-2:] == [0xb37e, 0xaffa] and 0x2eeb0 in pcs and 0x7910 in pcs
+    assert pcs[-2:] == [0xb37e, 0xaffa] and drain_entry(c.img) in pcs and 0x7910 in pcs
     assert c.symget('Printer::zMotion', 4, offset=16, signed=True) == correction
     assert c.get(ECMP+4, 4) == old and c.state()[:2] == (0, 0)
     assert c.get(ECMP, 4) == (RATIO if slope else 0)

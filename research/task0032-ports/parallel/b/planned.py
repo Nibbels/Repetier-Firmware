@@ -7,7 +7,7 @@ import sys
 from .images import hand
 
 linked = hand.cold_boot.linked
-Q, ACTIVE, COUNT, MOVE = 0xc63, 0x168b, 0x168f, 0x313ca
+Q, ACTIVE, COUNT = 0xc63, 0x168b, 0x168f
 PTR, E = 0x1e00, hand.E
 UNITS, MAX_RATIO = 1 << 23, 419431
 
@@ -103,7 +103,7 @@ def command(c, number, axis, mm, e, feed=5880):
 
 def perform(c):
     c.edges.clear()
-    c.execute(MOVE, masked=True)
+    c.execute(c.img.find('StepExecutor::performQueueMove('), masked=True)
     assert c.sp==0x21ff and not c.return_stack
     return int.from_bytes(c.r[22:26], 'little')
 

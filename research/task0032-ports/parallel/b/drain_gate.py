@@ -4,8 +4,8 @@ from functools import lru_cache
 from itertools import product
 import json
 import sys
-from .drain import AGAIN, DRAIN, M400, PUMP, compare, poll, prepare, resume
-from .images import load
+from .drain import AGAIN, M400, PUMP, compare, poll, prepare, resume
+from .images import drain_entry, load
 
 CHECK, TAIL = 0x70ea, 0x9f8c
 # Terminal transport branches cannot return to a healthy poll.
@@ -86,7 +86,7 @@ def admission(img):
         c.put(0x46, 255)
         c.put(0x47, (255+delta) % 256)
         poll(c, 0, M400)
-        assert [pc for pc, _, _ in c.trace].count(DRAIN) == 1
+        assert [pc for pc, _, _ in c.trace].count(drain_entry(c.img)) == 1
         assert (c.mem[0x47]-255) % 256 == min(delta, 2)
         assert c.samples and c.cy > c.samples[0]
         # Functional probe only: insert the mandatory service, then cancel.

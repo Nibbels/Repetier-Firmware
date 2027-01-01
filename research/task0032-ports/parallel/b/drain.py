@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 import sys
 
-from .images import hand, load
+from .images import drain_entry, hand, load
 
 M400, AFTER, PUMP, AGAIN = 0xb346, 0xb352, 0xa038, 0xa03c
-CLI, CANCEL, DRAIN = 0x9fe0, 0xa006, 0x2eeb0
+CLI, CANCEL = 0x9fe0, 0xa006
 RECALC, RECHECK, EXIT = 0xb372, 0xb376, 0xaffa
 
 
@@ -33,7 +33,8 @@ def poll(c, z, start=AGAIN):
     else:
         resume(c, start, PUMP, AFTER)
     at = {pc: t for pc, t, _ in c.trace}
-    assert (DRAIN in at, CANCEL in at) == (not z, bool(z))
+    site = drain_entry(c.img)
+    assert (site in at, CANCEL in at) == (not z, bool(z))
     assert not any(a == 0x22 for _, a, _, _ in c.events)
     if start != RECHECK:
         assert at[CLI] == (83 if start == M400 else 31)
@@ -51,7 +52,7 @@ def poll(c, z, start=AGAIN):
             assert old in (0, 1)
         mask = 7
     if not z:
-        assert at[DRAIN] - at[CLI] in (89, 91)
+        assert at[site] - at[CLI] in (89, 91)
     assert c.state() == (q, 0, relax, w, d, int(bool(q) and not z), mask)
     assert c.pc == (PUMP if z or q else AFTER)
     assert c.get(0x4b8) == int(bool(z or q))
@@ -146,7 +147,7 @@ def executable(img, stats, s, d, i, n):
 
 
 def run(img):
-    assert img.find('ExtrusionOutput::drain(') == DRAIN
+    drain_entry(img)
     assert img.code[PUMP][1:3] == ('call', ('0x9df2',))
     assert img.code[RECALC][1:3] == ('call', ('0x7442',))
     stats = Counter()

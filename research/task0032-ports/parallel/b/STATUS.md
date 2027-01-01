@@ -23,6 +23,17 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## Kandidat 28e18589 · Übergabe an A und D
+
+[Basiswechsel bei A](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/STATUS.md).
+B prüft die erreichbaren Buchungen, die Dichte und die geänderten
+Dienstwege. A wiederholt die Vier-G1-Probe. Für **reines E** kann
+ein ECMP-Übertrag nun nicht mehr den ersten Richtungswechsel
+auslösen. Die Konturfrage ist davon unabhängig. Die [kleine Probe
+mit periodischer Neuberechnung](contour_period.md) verwendet positive
+XY-Druckbahnen. Simulation #1957 ist erfolgreich. Beide ZIP-Prüfsummen
+und checkout-sha.txt sind im Abgleich mit dem genannten A-Stand korrekt.
+
 ## Eingaben geprüft
 
 [images.py](images.py) bindet Quelle, ZIP, X44-ELF und HEX für beide

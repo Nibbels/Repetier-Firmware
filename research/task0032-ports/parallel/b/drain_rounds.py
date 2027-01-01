@@ -15,9 +15,11 @@ def windows(img):
     assert [img.code[p][1:3] for p in (0x90a8, 0x90ac, 0x90ae, 0x90b0)] == [
         ('lds', ('r24', '0x0AA2')), ('subi', ('r24', '0x01')),
         ('cpi', ('r24', '0x06')), ('brcc', ('.+2',))]
+    display = img.find('UIDisplay::serviceDisplay(')
+    scan = img.find('handleScanWorkTasks(')
     for lo, hi in ((0x8b54, 0x8b6c), (0x70d2, 0x70ea), (0xf182, 0xf258),
                    (0xf40c, 0xf4ac), (0xde1a, 0xde26), (0xde26, 0xde32),
-                   (0x30728, 0x309de), (0x321e6, 0x32250), (0x2a640, 0x2a7b0),
+                   (display, display+0x2b6), (scan, scan+0x6a), (0x2a640, 0x2a7b0),
                    (0x9034, 0x9df2)):
         via = (0x90b4,) if lo == 0x9034 else ()
         prices[lo] = shortest(img, lo, hi, prices, via)

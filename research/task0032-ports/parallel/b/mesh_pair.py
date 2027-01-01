@@ -4,7 +4,7 @@ import sys
 import zlib
 
 from . import balance
-from .images import hand, load
+from .images import drain_entry, hand, load
 from .planned import ACTIVE, COUNT, E, UNITS, command, perform, seed, start
 
 
@@ -16,7 +16,7 @@ def settled(c, x, ratio, rem):
     assert [c.symget('Printer::zMotion',4,k) for k in (0,4,12,16)]==[2880,2880,0,0]
     c.execute(0xb346, stop=(0xaffa,))
     assert c.popreturn()==hand.RETURN and c.sp==0x21ff
-    assert {0x2eeb0,0x7442,0x7910,0xb37e}<={pc for pc,_,_ in c.trace}
+    assert {drain_entry(c.img),0x7442,0x7910,0xb37e}<={pc for pc,_,_ in c.trace}
     assert [c.symget('Printer::zMotion',4,k) for k in (0,4,12,16)]==[2880,2880,0,0]
     assert c.get(balance.ECMP,4)==ratio and c.get(balance.ECMP+4,4)==rem
     assert c.state()[:2]==(0,0) and not c.r[1]

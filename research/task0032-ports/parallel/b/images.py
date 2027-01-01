@@ -1,4 +1,4 @@
-"""Load only the two Solo acceptance images, using the research-base interpreter."""
+"""Pin Solo archives and use the research-base interpreter."""
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
@@ -19,15 +19,35 @@ PINS = {
 }
 
 
-def load(path, number):
+def drain_entry(img):
+    addr = img.find('ExtrusionOutput::drain(')
+    assert addr in (0x2eeb0, 0x2ee4a)
+    return addr
+
+
+def lead_store_end(img):
+    pc = img.find('ExtrusionOutput::setLeadSteps(')+0x2c
+    assert img.code[pc-4][1:3] == ('sts', ('0x0A35', 'r24'))
+    assert img.code[pc][1:3] == ('lds', ('r22', '0x006E'))
+    return pc
+
+
+def lead_open(img):
+    pc = img.find('StepExecutor::updateAdvanceSteps(')+0x72
+    assert img.code[pc-2][1] == 'sei' and img.code[pc][1]=='pop'
+    return pc
+
+
+def verified(path, pins, source, move, drain):
     if not __debug__:
         raise RuntimeError('Assertions required')
-    expected, elf, ihex = PINS[number]
+    expected, elf, ihex = pins
     with Path(path).open('rb') as f:
         assert file_digest(f, 'sha256').hexdigest() == expected
         with ZipFile(f) as z:
+            assert len(z.namelist()) == len(set(z.namelist()))
             info = json.loads(z.read('summary.json'))
-            assert info['sha'] == SOURCE and not info['failures']
+            assert info['sha'] == source and not info['failures']
             assert info['targets'][hand.BOARD]['elf_sha256'] == elf
             for ext, digest in [('elf', elf), ('hex', ihex)]:
                 data = z.read(f'{hand.BOARD}/build/Repetier.ino.{ext}')
@@ -35,5 +55,10 @@ def load(path, number):
         f.seek(0)
         img = hand.cold_boot.linked.Image(f, hand.BOARD)
     assert img.addr('Printer::extrusionOutput') == hand.E
-    assert img.find('StepExecutor::performQueueMove(') == 0x313ca
+    assert img.find('StepExecutor::performQueueMove(') == move
+    assert drain_entry(img)==drain
     return img
+
+
+def load(path, number):
+    return verified(path, PINS[number], SOURCE, 0x313ca, 0x2eeb0)

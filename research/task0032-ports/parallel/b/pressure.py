@@ -4,7 +4,7 @@ import struct
 import sys
 
 from .planned import ACTIVE, COUNT, E, activate, command, perform, seed, start
-from .images import hand, load
+from .images import lead_store_end, drain_entry, hand, load
 
 
 def service(c):
@@ -27,7 +27,7 @@ def service(c):
 def wait(c):
     c.execute(0xb346, stop=(0xaffa,))
     assert c.popreturn()==hand.RETURN and c.sp==0x21ff
-    assert 0x2eeb0 in {pc for pc,_,_ in c.trace}
+    assert drain_entry(c.img) in {pc for pc,_,_ in c.trace}
     assert not c.get(COUNT) and c.state()[:2]==(0,0)
 
 
@@ -73,7 +73,7 @@ def pair(img, x, n, m, rate, h):
         assert [(a0,b0) for a0,b0,_ in c.edges]==[('X',1),('X',0)]
         changes = [(pc,t) for pc,k,_,t in c.events if k==E]
         if j in (n,n+m):
-            assert len(changes)==1 and changes[0][0]==0x2eea4 and changes[0][1]>c.edges[1][2]
+            assert len(changes)==1 and changes[0][0]==lead_store_end(c.img) and changes[0][1]>c.edges[1][2]
         else:
             assert not changes
         if j==n:
