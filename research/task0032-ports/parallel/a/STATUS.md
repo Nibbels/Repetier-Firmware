@@ -73,6 +73,25 @@ Symbolen, Pins oder Anfangsdaten verlangt der Prüfer eine neue
 Aufnahme für das jeweilige Bild. Die historischen Originale
 #3000/#1436 scheiden bereits im Strukturvergleich aus.
 
+## H2 · RX und Heizfreigabe nach N58
+
+[Gemeinsame Untergrenze](reloc_grant.md) auf dem X44-Piloten.
+Zwischen N58 und N59 hat aligned beim Reglereintritt vier Restenden.
+Sie sind 4.745 Takte vor Ende der reinen Reglerarbeit vollständig
+eingetroffen. In pause fehlt der Aufruf. Vor N58 verfehlt die
+zeitliche Verschiebung der vorbereiteten Folge aus D 9ba1fcd3 beide
+Verläufe um mindestens 103 Takte.
+
+Für bis zu 16 Restenden, leeren RX am kritischen Schnitt und den
+Reglerpfad mit mindestens 6.704 eigenen Takten decken zwei Klassen
+alle ersten Phasen ohne Drahtpause. Vor der letzten Timer1-Sperre
+mit geprüfter Z-Kadenz sind bei zwei früheren Leerlaufaufrufen
+und zehn TX-Schreibzugriffen 10.271 Takte nötig, falls schon
+15 Byteenden bedient sind. Bei drei früheren Leerlaufaufrufen mit
+Kadenzprüfung genügen ohne TX-Annahme 10.288 als Untergrenze.
+Die beiden Klassen sind bedingt. Der beobachtete Verlauf mit
+vier Enden belegt keine 16.
+
 ## H2 · Erste Lücke bei verändertem letztem E-Dienst
 
 [Graph und gemeinsame Zeitrechnung](reloc_tail.md) im Modell
