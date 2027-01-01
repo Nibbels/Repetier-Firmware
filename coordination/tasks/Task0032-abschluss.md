@@ -400,6 +400,33 @@ und USB-Laufzeiten dort tatsächlich gelten.
   oder ausgeschöpften Versuchen bleibt der [Transportstopp](../../docs/communication.md)
   erforderlich.
 
+### Entscheidung zur Wiederholung am Formatwechsel
+
+Die [Modusbindung](../../docs/communication.md) bleibt erhalten.
+Für eine automatische Wiederholung müssen das etablierte Format,
+die Nummer und die Prüfsumme passen. Ein Formatwechsel im gesunden
+Strom bleibt zulässig. Geht genau der Befehl verloren, der das Format
+wechselt, lässt sich sein Format aus der Lücke nicht feststellen.
+Eine Reparatur über diesen Wechsel hinweg wird nicht vorausgesetzt.
+Die letzte gültige Nummer darf dabei nicht vorgezogen werden.
+
+* [C auf 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/STATUS.md) prüft die gepufferte
+  V1-Folge. Fehlt das nummerierte ASCII-M400 N229 zwischen zwei
+  V1-Befehlen, werden drei Anforderungen gesendet. Auch das korrekte
+  ASCII-Original nach 64 Nullbytes beendet die binäre Wiederholung
+  nicht. Bei ausgeschöpftem Antwortbudget folgt Transportstopp.
+  Alle 218 unmittelbar wiederholten Duplikate bleiben ohne Zweitannahme.
+* [A mit der kurzen V2-Folge](https://github.com/Nibbels/Repetier-Firmware/blob/5b426a409e402879260aa2f01b21bfec7d02f0ca/research/task0032-ports/parallel/a/reloc_v2.md) prüft dasselbe
+  Problem an N271 getrennt vom AVR-Zeitversuch. Die sechs einzelnen
+  Eingriffe an N270 bis N272 werden im einheitlichen V2-Strom
+  repariert. Mit ASCII-N271 bleiben vier Fälle ohne sichere Zuordnung.
+  Bei fehlender N271 endet die dritte Wiederholung erfolglos.
+  Nur die falsche Prüfsumme an N270 ist dann reparierbar.
+
+Die 14 V2-Quellfälle einschließlich der zwei gesunden Folgen sind
+kontrollierte Empfängereingaben. Ob der reale Server bei einer
+solchen Störung dieselben Wiederholungen sendet, bleibt offen.
+
 ### Verlust eines ganzen Sendefensters
 
 Beim [Serverversuch mit längerer Pause](Task0032-server-host.md#was-ok-busy-und-wait-beim-wiederanlauf-bewirken)
@@ -578,6 +605,26 @@ Z 254 und E 896. Die zwei Halte bei 275 ms fallen an das Ende von
 N237 und N238. Bei der späteren Entnahme waren sechs bzw. zwölf
 Einträge belegt. Für den Anschluss zählt die frühere Entscheidung
 beim Einplanen von N238 und N239.
+
+### Neue Vergleichsfahrten mit Schichtkorrektur
+
+Im [lokalen Schichtpiloten](https://github.com/Nibbels/Repetier-Firmware/blob/5b426a409e402879260aa2f01b21bfec7d02f0ca/research/task0032-ports/parallel/a/reloc_v2.md) sind es
+82 Intervalle mit voller Queue und 68 G1-Aufrufe. In 43 der 68
+Fälle liegen schon alle fünf Folgepakete vor. Bis zur Freigabe
+des ersten Platzes folgt keine weitere Quittung. Alle 259 Aufrufe
+mit ihren nummerierten Antworten sind je Fahrt abgeglichen.
+
+Bei 275 ms trifft die erste Anschlussprüfung für N238 und N239
+jeweils bei zwei geschützten Einträgen ein. Austritt und Eintritt
+liegen bei null. Die späteren Belegungen von sechs und 13 beim
+Entfernen der Vorgänger können diese Entscheidung nicht mehr
+verändern. Die X-Flanken liegen 49.281 bzw. 48.887 Takte auseinander.
+Bei 500 ms läuft die Queue nach N237 leer. Nach vier Anlaufeinträgen
+gelingt der Anschluss von N238 an N239 bei 2.947 Schritten/s.
+In beiden Fahrten sowie bei intaktem ASCII-M400 anstelle des
+V2-M400 endet die Fahrt auf X/Y/Z/E 7.802/0/254/896.
+Der lokale Vergleich liefert keine Aussage zu anderen Sendern.
+Die Zuordnung zum neuen Programmpaar steht aus.
 
 ### Kontur über 16 Schichten
 
