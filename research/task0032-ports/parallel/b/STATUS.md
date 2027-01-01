@@ -235,3 +235,13 @@ A hat die ECMP-Regel für Rückzug und Wiedervorschub in
 [28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21)
 geändert. Alle vorstehenden Programmbefunde und Adressen betreffen
 weiterhin die archivierten Originale. Die Nachprüfung erfolgt getrennt.
+
+## Reines E im bisherigen Bild
+
+Bei [E10 F1500 und E100 F1500](capacity.md) kann die E-Uhr bei
+I = 36 die Nennzeit nicht erreichen. Ein Teil der Verzögerung
+entsteht schon vor der Buchung. Ab passender Richtung, Restwort
+null und ohne ECMP bleibt in der Einzelzeile höchstens ein Schritt
+offen. Bei künstlich gesetzter maximaler Schuld reichen unter den
+genannten Bedingungen höchstens 44 abgelehnte Versuche bis zur
+nächsten Zulassung. [Prüfer](capacity.py) auf #3000 und #1436.
