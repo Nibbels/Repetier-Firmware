@@ -4,7 +4,40 @@
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
-## Eingänge und Arbeitsgrenze
+## Basiswechsel · 01.01.2027
+
+[A am Stand a325ddc7](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md)
+hat [1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2)
+für die Nachprüfung benannt. **Alle weiter unten unter c48c392c
+aufgeführten Messwerte bleiben an die alten Programme gebunden.**
+Die 33 bisherigen D-Tests bestehen. Zu den beiden geprüften
+Bildarchiven kommen beide Simulationsarchive #1956 mit korrektem
+Checkout und SHA-256 wie bei
+[B auf 7817afc8](https://github.com/Nibbels/Repetier-Firmware/blob/7817afc89ce3b4987ccb510b3173ec7c7145f716/research/task0032-ports/parallel/b/STATUS.md).
+
+* [Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185)
+  erfolgreich. Länge, CRC, Checkout und GitHub-SHA-256 beider
+  Originale geprüft. Vergleichsuhr 18409110790
+  `96a4386db6f60dcb25dd09f4b82fc7c631ac172ce0a85dec0d43c6df0493aae0`,
+  Kosten 18408063154
+  `ded6b7e227986030c02dae5ff37c05610a2bab0e666ed0160bc976f369f3d446`.
+* Vorprüfung mit #3001 und #1437 nur zur Orientierung. Die beiden
+  Läufe auf 28e18589 waren nicht erfolgreich. Der zweite Zugriff auf
+  das E-Interruptregister wandert von `0x2d4f4` auf `0x2d4f8`.
+  Der alte Abstand ab der zweiten TCNT0-Probe ist neu zu bestimmen.
+  Die Uhr- und Heiztests laufen getrennt an #3002 und #1438.
+* [B](https://github.com/Nibbels/Repetier-Firmware/blob/7817afc89ce3b4987ccb510b3173ec7c7145f716/research/task0032-ports/parallel/b/STATUS.md)
+  unterscheidet den Vorhalt beim fortgesetzten Übergang vom
+  Start aus Ruhe. Die positive Buchung auf der Bahn kann schon
+  durch ECMP den ersten Richtungsauftrag auslösen. Dazu sind
+  jeweils erste Freigabe, alte Richtung und Restwort anzugeben.
+  [C](https://github.com/Nibbels/Repetier-Firmware/blob/ba3e0bf34a8b3790776ef2f1beb7be610bf862f5/research/task0032-ports/parallel/c/STATUS.md)
+  meldet für den früheren Native-Fall mit N58 ab 146.001.721
+  den alten E-Rückschritt bereits vor Leerstand. Ein RX-Puffer mit
+  32 Bytes und Rest-TX schließt die hier vorbereitete leere
+  Anfangslage an diesem Schnitt aus. Neue Konturzeiten kommen von A.
+
+## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
   [Originalarchive](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
@@ -14,7 +47,7 @@ Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
   setzen einen höchstens leeren COMPA und bestimmte Timerstände voraus.
   Der [Verlust am Heizaufruf](../../joint/wait_powered.md) ist vorbereitet.
   Eine gemeinsame Vorgeschichte im Druck ist noch zu zeigen oder auszuschließen.
-* In Arbeit sind der erste neue E-Auftrag mit Z-Rest, früherer Nachschub,
+* Geprüft sind bedingte Grenzen für den ersten neuen E-Auftrag mit Z-Rest, früheren Nachschub,
   die Priorität der Folgedienste und Überlauf bis Quittung unter 16.384 Takten.
   B liefert Saldo, Vorhalt und Richtung aus derselben Bewegung, C die
   möglichen RX-Ankünfte und noch sendbaren Bytes einschließlich Status.
