@@ -1,13 +1,23 @@
 # Chat A · Gemeinsame Zeitrechnung und Integration
 
 Übernommen am 01.01.2027 auf [971deb03](https://github.com/Nibbels/Repetier-Firmware/commit/971deb03ecd23b69f7c24f9195c0439cbcae80f4).
-Nur A integriert 0032/0039 mit den übernommenen 0044-Anteilen. H1–H4 offen.
+Nur A integriert 0032/0039 mit den übernommenen 0044-Anteilen. [H3 erfüllt](https://github.com/Nibbels/Repetier-Firmware/commit/931d0719b7195678f52e9524e72f86b8b5d5ce16), H1, H2 und H4 offen.
 Forschungsbasis da1be986. Prüfprogramme stammen von hier, Firmware aus
 [c48c392c](https://github.com/Nibbels/Repetier-Firmware/commit/c48c392c0f0d8cd2fa074e57079126c48d5ed70c).
 Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 #3000, #1436 und #1956 sind grün. Die beiden ersten ZIPs stimmen bei
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
+
+## H2 · Fortschritt auf Timer5
+
+[Sechs erneute native Läufe](reloc_progress.md) mit 793
+Erneuerungen bestätigen den vollständigen Weg über die beiden
+Heizkanäle bis zur Fortschrittsprüfung. Der kleinste Abstand
+zur Timer5-Schutzgrenze beträgt 1.449.602 Takte. Für PA7 sind
+die 2.487 fallenden Fenster aus den COMPB-Diensten abgeleitet.
+Die Schätzung setzt das Rücklesen des Ausgangs voraus.
+Keine direkte Messung am Pin.
 
 ## P0, V2 und periodischer Ausblendwechsel auf dem gewählten Paar
 
