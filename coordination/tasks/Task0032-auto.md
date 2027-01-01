@@ -1,5 +1,98 @@
 # Task0032/0039 · Automatische Nachprüfung für RF2000-X44
 
+## RF2000-X44 auf 64cd6eef
+
+**01.01.2027.** Gemeinsame Softwareeingabe für 0032, 0039 und die
+übernommenen 0044-Prüfungen ist [64cd6eefc3847c3d96bcda732c37d0db136f45ec](https://github.com/Nibbels/Repetier-Firmware/commit/64cd6eefc3847c3d96bcda732c37d0db136f45ec).
+Quelle `Nibbels/Repetier-Firmware`, Push auf `ai-firmware-review`,
+Git-Baum `cb8bd78ece4056b0e7e7de9e9695e715b6c637e0`,
+Unterbaum Repetier `dedfdb31f5b44b98f53e3da274f1097d330fe986`.
+[Arduino #3007](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846585/job/164680825006),
+[Native #1443](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846530/job/164680824673)
+und [Simulation #1963](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626) bestanden.
+Der [Abgleich](https://github.com/Nibbels/Repetier-Firmware/blob/89b1857e14f9076eac7a0a5f9411bf32baa34f80/research/task0032-ports/parallel/a/reloc_pair.md#f37aed6b-und-64cd6eef) mit
+#3006 und #1442 auf f37aed6b ergibt
+`08b14d0f6281feae32302f77e31692fa357e1849c7b9a70841cbe70d5bb69a78`.
+Alle acht Programme, die zugehörigen Bewegungseingaben und die
+geprüften Resultate stimmen überein. Das schließt die Zeitverläufe
+im E-Bericht ein. Die P0-Entscheidung wird gesondert geprüft.
+Der eingebettete Bericht von #3007 besteht 48 Prüfungen und 470
+Gegenproben. Der frühere eingebettete Befund von #3006 bleibt
+bei 20 von 48.
+
+### Dauerhafte Eingaben für den Schichtstand
+
+Das Paar enthält das korrigierte Programm für Rückzug, Z-Hub und
+Ausblendgrenze sowie die dazu geprüfte P0-Zuordnung. Die älteren
+Archive auf c48c392c enthalten andere Programme. Erhalten werden
+deshalb die beiden aktuellen Original-ZIPs. Die zwischenzeitlichen
+Diagnosebilder und erzeugten Spuren werden nicht zusätzlich abgelegt.
+Der [Verzeichnisabgleich](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/53182610525/job/164689573703) ergab
+keinen vorhandenen Eintrag. Verzeichnis
+`Repetier-Firmware-Archive/new-evidence/Task0032/`. Jeweils stimmen
+GitHub-Digest, lokale ZIP-Prüfsumme, übertragene und zurückgelesene
+Bytezahl und SHA-256 überein. Eindeutige Mitgliedsnamen und CRC
+wurden geprüft.
+
+| Original und Datei | Byte | SHA-256 | Rücklesung |
+|---|---:|---|---|
+| [#3007 · 18420371284](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846585/artifacts/18420371284) · `arduino-3007-64cd6eef-artifact-18420371284.zip` | 93.843.972 | `78a96fe7ba4edc5f2908aedf3a4604f1ad2c786110e41f0b335129613b82c16c` | [53185589812](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/53185589812/job/164698980122) |
+| [#1443 · 18419659167](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846530/artifacts/18419659167) · `native-1443-64cd6eef-artifact-18419659167.zip` | 31.529.270 | `256ec42e4d358db4c5e7ee6a87befb66596ba690b268efa5d7d87ff9ac78aabb` | [53185672003](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/53185672003/job/164699238695) |
+
+Die [Wiederholung der Simulation](https://github.com/Nibbels/Repetier-Firmware/blob/89b1857e14f9076eac7a0a5f9411bf32baa34f80/research/task0032-ports/parallel/a/simulation.py) stimmt mit
+[Archivkosten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626/job/164680826095)
+und [Timerphasen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626/job/164680826582)
+überein. Der Phasenlauf enthält 3.200.000 Operationen ohne
+vorzeitige Freigabe. Die beiden Ergebnisse sind aus dem Prüfer
+wiederherstellbar. SHA-256 jeweils über den Ausgabeinhalt.
+
+| Lauf | GitHub-Artefakt | SHA-256 des ZIP | SHA-256 des Berichts |
+|---|---|---|---|
+| Kosten | [18418100892](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626/artifacts/18418100892) | `3a717d79d323498a70dd216e2b853d67b9ee8f905438596c70f97f82d6308c18` | `e8bebb7bef53d93d0fc5915c34b12147cf4bdcc492f4e151c9776ea08b9d8056` |
+| Phasen | [18417647022](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626/artifacts/18417647022) | `46e27b97b6513c157e4d6e9bf74d11072cbf18346a3d4e71d7ba8a5543c5219c` | `4cf9963f04b8a15daa0fc9a151856541a710af51d3a200966105e46b537c9e4e` |
+
+### Anwendungsbilder und Prüfeingaben auf 64cd6eef
+
+Arduino und Native unterscheiden sich auf RF1000, RF2000,
+RF2000v2 und RF2000-X44 um 537, 487, 651 und 519 Bytes.
+Alle Unterschiede wurden im Bauvergleich zugeordnet. X44 hat
+248.392 Byte Flash und 5.602 Byte statisches SRAM. Die folgenden
+ELF- und HEX-Werte betreffen die Anwendung ohne Bootloader.
+
+| Board | Bauweg | ELF SHA-256 | HEX SHA-256 |
+|---|---|---|---|
+| RF1000 | Arduino | `dd7de73bee72e08068d389f79be9a85f50618dc7fb09c881231c105c356b1b07` | `9ee1e28fa93ca582d551b32467a9e5d565870c3dc9cbbd814d9b3d3e1d8bef20` |
+| RF1000 | Native | `1777797cb7629cb8a9e6afe5c11ada30a6293ec0ca4a5a047ae31b3946293f08` | `80037f52697fa45e847cafeb8ab6ab5f0d00da8d4a92886599ea09da8a69955e` |
+| RF2000 | Arduino | `ae3bcf6cd8ef335955499637e816d8747955397bc3b91779454328899d6eb1c0` | `5799527917c9b87100fe416e44246df6bf0cf6dea2d0e05582979c72885a22c7` |
+| RF2000 | Native | `de7d36483497aef93f0a707989a4f64e4fa27033ea0129f0ece5c8c39b22b798` | `e1bde7e7df29fae0fe90251b830b8c4c06ebc112d247885109baa1077c2491c6` |
+| RF2000v2 | Arduino | `c11d0f2c28fd47cde879689353e36dc77bd42af09a2abb1cd6be172918d924c2` | `818645e76029fff7ac1a26c1bfa567f51e31bbb21fdd04fb0f18ffffc3d674db` |
+| RF2000v2 | Native | `6a098bac1fec68ba8df5e7259dc191a6df45151f5f59dc247db78121e620b8f2` | `30ecf135bcdf5a003ff21690e80bbf4cf9f8f06c4edc974a4545d74951a8e78c` |
+| RF2000-X44 | Arduino | `b324bad2661b31782bf024d73192efb81e17c0f8624a6db87d28c78119c7ffcb` | `1866fda3f3aae5936a467e21ac00f593881b38000c15f6ed9e91cda32387e326` |
+| RF2000-X44 | Native | `5c704fa8b53112f81477370478699d13b00dca715f2a490010f562a0a8ae2297` | `29edb6ecd394d81ed64cf595401eda3211c029630eba67da44236d56fe3102ae` |
+
+| Prüfeingang | SHA-256 |
+|---|---|
+| Arduino `summary.json` | `11d6146c04cb6a9901a3ec9177cdf2095146f821d6476467fe743e03d91ce34b` |
+| Arduino `a73-linked.json` | `30f12250d0d24816540b1932c1830d5269a736553758c4c9a5f2165702e26cac` |
+| Arduino `task0032/irq-cpu.json` | `3ed2956ddfc80b5bc141662f9e02ea1f9e63c79a68290843dd2702c4375264a1` |
+| Arduino `task0032/advance-service.json` | `41d02c1f0d65a330a77f1ba6534b519236326933c80f9a0461d7e1aa01bbefd8` |
+| Arduino `task0032/linked-advance-debt.json` | `9568f752f9b526f73a55347e2cb462982deadfb0e324e8ff3e33b7b0419ffe37` |
+| Arduino `task0032/joint-chain-window.json` | `9d660b131fa1c72e278870eeb097f83a3680f0d1d87a5f4cb604d2929af76fa5` |
+| Arduino `task0032/mesh-live-source.zip` | `82ace42848aeb52bb113a0fa75bc23490388faaecc9e73d2a0ffced465f94660` |
+| Arduino `RF2000-X44/build/firmware.map` | `088754cec0ae8057dda3f949650eee59aa2badc9bb79a0501d2fdb18eb6105b0` |
+| Arduino `RF2000-X44/recovery-text.bin` | `70515e0b1fe9549001801b5a1e9f7636173804b2449b785012ce9f1c2a19ade2` |
+| Native `summary.json` | `1475f928eb6efc4da2a910331569c484c9ffcbb1a8026830f2b8919a2aabf1aa` |
+| Native `build-comparison.json` | `83c65be029bfaff90db87250abf19a1612d4b737ccef8882f69031f1c3cd7bab` |
+| Native `overflow-readiness.json` | `44fdf71788d188ba23247db53e90cd2547fd333eb3f912cb4a3ed9b1f0fef8ac` |
+| Native `RF2000-X44/native-input-audit.json` | `4494a7987659740a1f75cadd029016c010ba26e8749c6ddf88bcad823395ae80` |
+| Native `RF2000-X44/build/firmware.map` | `e83413bd23689c3ca5fa60cd2a2acd4155451e931dedbd3ff9ddf84a67333854` |
+| Native `RF2000-X44/recovery-text.bin` | `72b1393af0ee4147b05d0a014a50fd558decd985f4255e9490084c207b4b640f` |
+
+Für die gemeinsamen Zeitgrenzen gilt der [Abschlussplan](Task0032-abschluss.md).
+Geräteprüfung und Freigabe bleiben getrennt.
+
+## Historische Prüfung auf c48c392c
+
 **Nachprüfung vom 29. bis 31.12.2026 für die Builds vom 28.12.2026.** Die Softwareprüfungen
 [Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395578140/job/162070784726),
 [Native #1436](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577794/job/162070784690) und
