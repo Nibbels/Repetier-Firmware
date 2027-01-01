@@ -38,12 +38,15 @@ diesen konkreten Eintrittszuständen. Der erste R0-Regler ist
 über die 640 einzelnen Startphasen bis zum Watchdog-Aufruf
 erneut ausgeführt; die sieben offenen Pufferbytes am
 RX-Schnitt sind im [Nachlauf](https://github.com/Nibbels/Repetier-Firmware/blob/8180d397c32c85cddad6d19208dc1cedbf00bbfa/research/task0032-ports/parallel/a/reloc_reg_tail.md)
-vollständig bis RX-RETI geprüft. Andere Reglereintritte
-und Sender-/ADC-Lagen verbleiben als H2-Arbeit. Für H1
-ist nach regulärem Retirement die Zahl der Z-Zieländerungen
-und E-Restpulse begrenzt; offen bleibt die gemeinsame
-Vordergrund- und Freigabezeit einschließlich eines noch
-nicht übernommenen Lower. H4 bleibt bis zur gemeinsamen
+vollständig bis RX-RETI geprüft. [N138 bei aktiver X-Fahrt](Task0032-abschluss.md#n138-bei-aktiver-x-fahrt)
+ist in 21.246 dichten Startlagen bis zur Watchdog-Rückkehr
+auf beiden Bildern geprüft. Für H2 bleibt die Verknüpfung
+mit aktiver E-Bedienung und ADC-Publikation. Für H1 gilt
+die [korrigierte Restarbeit und bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbeit-nach-regulärem-queue-retirement)
+einschließlich eines über das Queue-Ende berechneten Mesh-Ziels.
+Weiter offen sind die realen Übergänge bei unterbrochener Fortsetzung,
+ausstehendem Lower und die Einhaltung der Zeitvoraussetzungen.
+H4 bleibt bis zur gemeinsamen
 Abnahme offen. Nicht wieder in getrennte Chats aufteilen;
 die gepinnten B/C/D-Befunde weiter verwenden.
 

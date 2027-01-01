@@ -25,20 +25,19 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 
 | Kriterium | Belegt | Rest bis zur Abnahme |
 |---|---|---|
-| **H1 offen** | [Rückzug und Schichtübergang](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b) korrigiert. Sechs V1-Konturen und vier V2-Fahrten erreichen ihre jeweiligen XYZ- und E-Ziele. Die [0044-Entscheidung](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442) behält Einzelpulse und die vorhandene Planung bei. 58,379 mm/s im mittleren 80-mm-Messabschnitt bei 98 mm/s Soll sind durch die Timer1-Arbeit begrenzt. | Dienst bei geändertem Fluss und unterbrochener Fortsetzung bis zur nächsten wirksamen E-Anforderung oder [Entleerung](#ende-der-bewegung-und-m400) verknüpfen. Bei neuem Z-Ziel vor DIR die erneute Freigabe und den Vordergrund abdecken. Grenzen der [Schichtregel](#schichtstand-f37aed6b) beachten. |
+| **H1 offen** | [Rückzug und Schichtübergang](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b) korrigiert. Sechs V1-Konturen und vier V2-Fahrten erreichen ihre jeweiligen XYZ- und E-Ziele. Die [0044-Entscheidung](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442) behält Einzelpulse und die vorhandene Planung bei. 58,379 mm/s im mittleren 80-mm-Messabschnitt bei 98 mm/s Soll sind durch die Timer1-Arbeit begrenzt. | Dienst bei geändertem Fluss und unterbrochener Fortsetzung bis zur nächsten wirksamen E-Anforderung oder [Entleerung](#ende-der-bewegung-und-m400) verknüpfen. Bei neuem Z-Ziel vor DIR die Voraussetzungen der erneuten Freigabe und des Vordergrundfortschritts entlang der Fahrt prüfen. Grenzen der [Schichtregel](#schichtstand-f37aed6b) beachten. |
 | **H2 offen** | [32.241 RX-Wartezeiten](#empfang-ab-g28-auf-den-aktuellen-programmen) in den festgelegten Folgen. [Heizdienst und Watchdog](#gemeinsame-zeitachse-der-sechs-v1-aufträge), [V2-Pausen](#temperaturdienst-und-veränderte-sendepause-in-v2) und [Halte](#nachschub-bis-zur-letzten-planerentscheidung) sind auf derselben Uhr ausgewertet. Für die [Wiederholung beim Formatwechsel](#entscheidung-zur-wiederholung-am-formatwechsel) gilt die dokumentierte Begrenzung. | Für eine geänderte Auswahl die Kosten von Timer1, TX und Vordergrund sowie die Timerphasen ab der ersten Abweichung bis zur erneuten Aufnahme oder zum geschützten Stopp begrenzen. Den vorbereiteten Verlustfall nur mit einer zusammenhängenden erreichbaren Vorgeschichte bewerten. |
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Die bei Reglereintritt vorhandene
-Bewegung ist für die 16 V1-Anfangsgeschichten bis N59 bestimmt:
-[45 Eintritte](#reglerkopf-vor-n59) mit reinem Z oder leerer Queue,
-kein produktiver X-Weg. Für die spätere erste N58-Sendung ab
-R0 = 144.860.601 kann TX im ersten Regler nicht neu anlaufen.
-Den verbleibenden RX-Dienst bei offenem Z ohne TX ab der ersten
-abweichenden Auswahl prüfen; anschließend spätere Regler mit
-bereits veröffentlichter X/E-Fahrt und die offene Entleerung
-einordnen. Keine pauschale Wiederholung der drei Übergaben.
+**Nächster gemeinsamer Fall.** Die 58 Reglereintritte der 16
+C-Folgen, die 640 R0-Phasen und die [Startlagen von N138](#n138-bei-aktiver-x-fahrt)
+sind bis zu den jeweils angegebenen Grenzen ausgewertet.
+Bei N138 läuft der Sender vor der frühesten neuen RX-Auswahl aus.
+Als Nächstes Fälle mit gleichzeitigem E-Dienst und ADC-Publikation
+unter tatsächlich verändertem Empfang abgrenzen. Für H1 die
+[bedingte M400-Frist](#endliche-restarbeit-nach-regulärem-queue-retirement)
+mit dem realen Übergang bei ausstehendem Z-Ziel verknüpfen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -393,21 +392,65 @@ UDR-Lesungen im gebundenen Präfixbereich mit diesen Nachläufen;
 Maxima 566/615 unverändert. Kein Nachweis der späteren
 Watchdog-Funktion oder weiteren Sendefolge. H2 offen.
 
+### N138 bei aktiver X-Fahrt
+
+[Die drei TX-Restlagen](https://github.com/Nibbels/Repetier-Firmware/blob/7e46bc2f15f807bef802ee04703b3f3d86b5a197/research/task0032-ports/parallel/a/reloc_tx_credit.md)
+der 402 heißen V1-Durchgänge liegen in aligned bei leerer Queue
+und in ack bzw. gap bei 40 belegten Plätzen. Bei den letzten
+beiden liegt die TX-Rückkehr 1.219 Takte vor dem frühesten
+neuen Byteende im Fünferfenster. Das gilt bei unverändertem
+Präfix und Antwort frühestens ab LF-Ende. In aligned kommen
+schon Restbytes von N63 an.
+
+[21.246 Varianten von N138](https://github.com/Nibbels/Repetier-Firmware/blob/da50c4e9212a9b6966920e8427d27ee965ffeb34/research/task0032-ports/parallel/a/reloc_x_ack.md)
+im aktiven X-Abschnitt von ack, dazu eine späte Kontrolle je
+ELF. Alle ganzzahligen Reaktionszeiten 0…21.245 Takte nach
+ok 133 bei 19 dicht gesendeten Bytes bis zur Rückkehr des
+Watchdog-Aufrufs. 308.256 tatsächliche UDR-Lesungen je Bild.
+422 Gruppen mit zwei RX. Längste Zeit bis UDR 677 Takte,
+bis RX-RETI 726 und bis zur zweiten Rückkehr 810. In 177 Fällen
+liegt bereits das nächste Byteende spätestens bei der Lesung.
+Kein Verlust, beide Heizfreigaben und WDR stets erreicht.
+286.618 vollständige bedingte Kostenfenster mit höchstens 1.082
+Takten, 21.216 weitere Gruppen ohne vollen Rechenhorizont.
+Drei X-Schritte, kein E-Puls oder neuer ADC-Wert in diesem
+Ausschnitt. H2 für andere Vorgeschichten und die Fortsetzung offen.
+
 ### Endliche Restarbeit nach regulärem Queue-Retirement
 
 [H1 Restarbeit](https://github.com/Nibbels/Repetier-Firmware/blob/725d3b5fafeb269baa377f385605f371aebc2827/research/task0032-ports/parallel/a/reloc_drain_variation.md):
 Ohne neue Queue-Einträge oder äußere Änderungen kein neues
 Advance-Lead und keine neue positive SenseOffset-Lernbuchung.
 Höchstens eine wirksame Lead-Freigabe und ein noch ausstehender
-Lower. E-Restpulse <= abs(p0)+h0, signed netto p0-h0. Für
-die Folge aus letztem veröffentlichten Ziel T0, Endpunkt T1
-und Endpunkt nach Lower T2 gilt für erfolgreiche Z-Restpulse
-<= abs(A0-T0)+abs(T1-T0)+abs(T2-T1). 12.007
-arithmetische und 288 Host-Gegenproben, zwei absichtlich
-falsche Varianten verworfen. M400 garantiert nicht ausdrücklich,
-dass ein noch nicht übernommener Lower vorher bedient wird;
-reale Erreichbarkeit und gemeinsame Zeitgrenze für Vordergrund
-und E-/Z-Freigaben bleiben offen. H1 nicht geschlossen.
+Lower. E-Restpulse <= abs(p0)+h0, signed netto p0-h0. Die erste
+Rechnung prüft 12.007 arithmetische und 288 modellierte Fälle.
+Zwei absichtlich falsche Varianten werden erkannt.
+
+**Korrektur der Z-Grenze.** Zwischen dem Lesen von XYZ und
+der Veröffentlichung des Mesh-Ergebnisses kann die letzte
+Bewegung enden. Für bereits angewandte Korrektur A0, bisheriges
+Ziel T0, noch offene Berechnung S, Endpunkt T1 und Endpunkt
+nach Lower T2 genügt konservativ
+`abs(A0-T0)+abs(S-T0)+abs(T1-S)+abs(T2-T1)` für die erfolgreichen
+Z-Restpulse. Ohne offene Probe ist S gleich T0, ohne wirksamen
+Reset ist T2 gleich T1. In [10 von 27 Host-Fällen](https://github.com/Nibbels/Repetier-Firmware/blob/cb4f3c8658a5280c0dbcf9a8ed41db9b29035d2d/research/task0032-ports/parallel/a/reloc_drain_variation.md)
+ist die alte Schranke zu klein. Alle erreichen die korrekte
+Endlage. Das belegt eine Lücke der Rechnung. Ob die Einschubstelle
+in genau diesem Zeitverlauf auf dem AVR erreichbar ist, bleibt offen.
+
+[Zwischen zwei regulären Warteprüfungen](https://github.com/Nibbels/Repetier-Firmware/blob/abc79028278e98172ff30b5c639b1011297386c8/research/task0032-ports/parallel/a/reloc_drain_progress.md)
+kann die Timer5-Frist höchstens einmal verlängert werden.
+Bis zur Prüfung, dem Ausgang oder dem Vergleich sind es höchstens
+6.400.512 Takte. [Die gemeinsame Restfrist](https://github.com/Nibbels/Repetier-Firmware/blob/d98494e9749ea6ae62325dc920f2908edb85ab82/research/task0032-ports/parallel/a/reloc_drain_bound.md)
+ab letztem Queue-Eintrag bei bereits wartendem M400 umfasst
+bis zu vier Abschnitte mit konstantem Ziel, eine erneute
+Sperre vor DIR und die erneute Freigabe. Sie setzt intakte
+Uhren und insbesondere das Ausbleiben des Timer5-Ablaufs
+voraus. In den zehn vollständigen Fahrten vergehen bis zum
+Aufruf des nächsten M114 nur 13.058 bis 38.320 Takte. Dort
+fehlt der offene Z-Rest. M400 wartet nicht ausdrücklich auf
+einen noch nicht übernommenen Lower. H1 bleibt offen.
+
 [Neun weitere Host-Fälle am echten SenseOffset-Owner](https://github.com/Nibbels/Repetier-Firmware/blob/45eb8e3fb81bc91dfc798cd724c8bcb6cd288689/research/task0032-ports/parallel/a/reloc_drain_variation.md#ergänzung-tatsächlicher-vordergrund-owner)
 bestätigen die Übernahme eines einzelnen noch ausstehenden
 Lower, das Ausbleiben neuen Lernens bei leerer Queue und
