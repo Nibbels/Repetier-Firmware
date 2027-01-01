@@ -24,6 +24,7 @@ PILOT={
 G1={
     '0badd95f05d9ff70fa0be8f7d0cd490a9f727a5bebbbff9f955c618072a1fc64',
     '42442db885e41f360a5c5dfe76262fa0e5b5c2777c4b3a367ca1d76badf71dd1',
+    '4f3af907df8f3fdbe235320c8f9bc189419e012f3749bc20429fd89c5a9ba96c',
 }
 LAYERS='Printer::layers'
 E='Printer::extrusionCompensation'

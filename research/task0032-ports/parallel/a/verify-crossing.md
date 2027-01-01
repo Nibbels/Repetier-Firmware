@@ -22,7 +22,7 @@ Der Prüfer gleicht fünf relevante Sketchdateien mit dem Firmware-Checkout ab, 
 
 ## Geänderte Helfer im Firmware-Checkout
 
-B bindet in `planned.py` noch das frühere Layout mit 16 Byte. Diese Probe prüft die Helfer mit dem 24-Byte-Layout und bindet `tools/task0032/g1_cost_partition.py` separat. `planner_foreground.py` importiert daraus `COST_CALLS`. Die beiden freigegebenen Dateistände für diesen Versuch beginnen mit `0badd95f` und `42442db8`. Ihr einziger Unterschied erweitert eine Assertion der Berichtsauswertung um `jointPlannerExtrusionCases`. Die importierte Tabelle ist gleich.
+B bindet in `planned.py` noch das frühere Layout mit 16 Byte. Diese Probe prüft die Helfer mit dem 24-Byte-Layout und bindet `tools/task0032/g1_cost_partition.py` separat. `planner_foreground.py` importiert daraus `COST_CALLS`. Die geprüften Dateistände beginnen mit `0badd95f`, `42442db8` und `4f3af907`. Die einzige geänderte Zeile erweitert eine Assertion der Berichtsauswertung zunächst um `jointPlannerExtrusionCases` und entfernt sie anschließend. Die importierte Tabelle ist gleich.
 
 Bei einer weiteren Änderung zuerst die Datei mit dem zuletzt geprüften Stand vergleichen und die Wirkung auf die importierte Tabelle und die Initialisierung klären. Nur bei überprüfter Verträglichkeit die vollständige SHA-256 in `G1` ergänzen und Kurzprobe sowie beide vollständigen Abläufe erneut prüfen. Bei geänderten Voraussetzungen auch die betroffenen Beobachter neu zuordnen. Die Prüfsumme der übrigen Helfer bleibt davon getrennt.
 
