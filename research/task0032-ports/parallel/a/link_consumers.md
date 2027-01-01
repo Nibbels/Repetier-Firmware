@@ -109,3 +109,21 @@ Stellen nach Aufrufer, Ziel und Art sowie der X44-Umfang der
 #1439 ist grün. #3003 bricht erst nach dem hier verwendeten
 Teil der Ausführung ab. Die Prüfung deckt keine später fehlenden
 Berichte ab.
+
+## Aktuelles Programm f37aed6b
+
+Die [neuen Eingaben](STATUS.md#für-d--programm-und-archivpaar-f37aed6b)
+#3006 und #1442 bestehen denselben Vergleich zu #3000 und #1436.
+Der erste Durchlauf des Prüfers erwartete im neuen Protokoll nur
+drei ADS-Grenzen. Der Prüfer bindet die vollständige erste Zeile
+nun an den SHA-256 des zugehörigen Tests. Für den neuen X-Pfad
+muss auch +119 ausgewiesen sein. Beide Seiten bestehen den
+gesamten Lauf einschließlich Paketprüfung.
+
+Geändert sind fünf eingebundene Firmwaredateien für ECMP,
+Schichterkennung und Übergang am Ausblendende. 512 unveränderte
+Abhängigkeitslisten und 75 Bibliotheksmitglieder. Für die
+1.464 direkten Stellen berücksichtigt der Vergleich die gemeinsam
+genutzte Berechnung des Ausblendendes. 22 Hostprotokolle weichen
+vor der Auswertung ab. Das P0-Ergebnis des mitgelieferten Prüfers
+ist separat zu behandeln.

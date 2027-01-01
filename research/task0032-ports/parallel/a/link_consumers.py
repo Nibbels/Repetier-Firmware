@@ -143,7 +143,15 @@ def hosts(root,z,revision):
     assert b'PASS 24 ramp paths, 26186 slots, 63 joins, 9 re-arms' in logs['task0044-grid']
     assert b'1440 shared projections and five single-boundary cases PASS' in logs['task0032-queue-junction']
     assert logs['heater-lease-integrated'].count(b'ADC consume before release: 32 freshness, wrap, age and saved-I cases PASS')==2
-    assert b'ADS first status bit at +43, +51 and +146, both orders and branch-specific TX ties' in logs['task0032-twi-peripheral']
+    # The G1+X branch adds the +119 tie. Require the exact report
+    # corresponding to the tested fixture, including the other three ties.
+    ads=digest((root/'tests/task0032-twi-peripheral.py').read_bytes())
+    ties={
+        'c3b1140587ea98651864394b0a71d3b9007ad5945e9ca8ed011bf55f8f90ed54':b'+43, +51 and +146',
+        'c90e52d258fc07a6a2241981b76a4d9562b9a426885deaf50d2ec453cdca481c':b'+43, +51, +119 and +146',
+    }
+    assert logs['task0032-twi-peripheral'].splitlines()[0]==(
+        b'PASS: ADS first status bit at '+ties[ads]+b', both orders and branch-specific TX ties')
     assert b'braking: 56 requests' in z.read('task0032/direct-energy-host/RF2000-X44.log')
     assert b'4 repeated fractional lead interleavings PASS' in z.read('task0032/advance-potential-replay.log')
     depth=logs['task0044-depth'].decode()

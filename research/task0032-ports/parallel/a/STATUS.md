@@ -9,6 +9,24 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## P0-Prüfwerkzeuge 64cd6eef
+
+[64cd6eef](https://github.com/Nibbels/Repetier-Firmware/commit/64cd6eefc3847c3d96bcda732c37d0db136f45ec)
+ändert sieben Prüfmodule. Seit f37aed6b zusätzlich drei Aufgabenprotokolle,
+unveränderte Firmware. Die [Abhängigkeiten](link_consumers.md#aktuelles-programm-f37aed6b)
+für #3006 und #1442 sind gegen die Ausgangsarchive geprüft.
+[Arduino #3007](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846585)
+und [Native #1443](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846530)
+laufen. [Simulation #1963](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626)
+ist grün. [Wiederholung](simulation.py) und beide Originalarchive stimmen
+überein. 3.200.000 Operationen ohne verfrühte Freigabe.
+
+[D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a6004bb531f66d9b732378776d3b13ee9c2/research/task0032-ports/parallel/d/STATUS.md)
+hat den produktiven X-Weg auf #3006 und #1442 neu geprüft.
+A gleicht die Voraussetzungen mit den vollständigen Abläufen ab
+und prüft das Folgepaar mit [reloc_pair.py](reloc_pair.py).
+Für B, C und D ist wegen der Prüfmodule keine neue Fahrt erforderlich.
+
 ## Für D · Programm und Archivpaar f37aed6b
 
 Arduino [#3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433),
