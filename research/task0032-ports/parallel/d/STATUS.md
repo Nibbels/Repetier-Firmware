@@ -99,6 +99,24 @@ Bei Rest null ist der erste A schon vor TX durch. Profil I = 36.
   Hier folgt die Heizsperre erst später. Für den bisherigen Beleg
   zählt jeweils der erste durchgehende Rückstand.
 
+### Timer0 und Heizüberwachung auf 1f6acee1
+
+[Prüfer mit Vordergrund und verschachtelten Aufrufen](wrap_current.md).
+Reguläre Timer1-Eintritte, E-Intervalle ab 30 einschließlich
+Schlussstück. Bis OCR0B höchstens 3.946 < 4.032 CPU-Takte, ab
+Umschlag bis Quittung **14.473 < 16.384**. Reserve 1.911.
+Bei I = 36 ohne kurzen Rest 10.076. COMPA ab sichtbarem dauerhaft
+freigegebenem Flag mit EEPROM bis Auswahl 3.963, mit Dienst und
+Freigabe 4.234. Der Archivbericht ohne diesen Zuschlag ergibt
+3.960 und 4.231. Diese Zahlen sind keine RX-Altersgrenzen.
+
+ADC-Stempelalter bis 1.053.812. Unter den zusätzlichen
+Abschaltbedingungen Softwaregrenzen ab Vergleich 8.281 für
+Timer3 bzw. 529.699 für Timer5 bei fehlendem Fortschritt.
+A muss die P0- und Ressourcenbedingungen getrennt schließen.
+Sieben P0-Punkte im Bericht offen. Mechanische Sperren außerhalb
+dieser neuen Rechnung.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
