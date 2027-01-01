@@ -33,6 +33,17 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H2 und H3 · Neu berechnete Timergrenzen auf 9c95d83b
+
+[Timer0 und frühe Rückwege aus Timer1](reloc_timer.md) im lokalen
+Modell. Unter den dort angegebenen Bedingungen bis 14.779 Takte
+Überlaufquittung bei regulären Intervallen ab 30 einschließlich
+geteilter Wartezeiten. Bei 18 bis 254 einschließlich aller
+positiven autonomen Reststücke bis 15.991. Unter 16.384 in beiden
+Klassen. Keine Übertragung in die unbeschränkte Gesamtlast.
+32.748 Uhrphasen, 375 Überläufe und sechs Manipulationen geprüft.
+Das neue offizielle Paar steht noch aus.
+
 ## 0044 und 0039 · Vorbereitung des Paarvergleichs
 
 Der [X44-Diagonalversuch](diagonal.py) mit L30 auf 9c95d83b liefert
