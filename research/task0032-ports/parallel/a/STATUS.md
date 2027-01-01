@@ -9,6 +9,20 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Buchungen, Intervall und kurze V2-Fahrten auf #3006 und #1442
+
+[4.952 von 5.052 Buchungen](reloc_cover.md) haben gleich genügend
+gerichtete Pulse. Die 100 übrigen sind nach höchstens 26.157 Takten
+gedeckt. Bis zur folgenden Buchung bleiben dann mindestens 107.303.
+Die letzte E-Flanke kommt bis +957 nach Y, N230 M114 beginnt erst
+bis +38.922. [Sechs Einstellungen](reloc_cooldown.md) prüfen
+einschließlich geteilter Intervalle von 255, 256 und 893.
+
+[Zwei zusätzliche V2-Pausen](reloc_short.md) von 0 und 200 ms
+mit identischen Paarergebnissen. Alle vier Dauern erreichen
+7.802/0/254/896. [Sechs WDRF-Verläufe](reloc_native_pair.md) nehmen
+je 127 Bytes entgegen, maximal 374 Takte bis zum Lesen.
+
 ## Sechs V1-Konturen und 6.180 E-Freigaben
 
 [Nachprüfung auf #3006 und #1442](reloc_six.md#nachprüfung-mit-3006-und-1442)

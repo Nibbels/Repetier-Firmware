@@ -22,7 +22,11 @@ Die beiden Programme bestätigen die [Resetmatrix](reloc_reset.md).
 Je 16 Ursachen verbleiben im Bootmonitor, die 16 mit WDRF erreichen
 nach 23.514 Befehlen den gleichen erwarteten Zustand aller
 5.602 Bytes. Je 11 Start-, vier Initialisierungs- und elf
-Markergegenproben wurden verworfen.
+Markergegenproben wurden verworfen. Die drei seriellen WDRF-Verläufe
+auf beiden Bildern erreichten alle vorab festgelegten Zeitpunkte.
+Für `enable`, `check` und `loop` wurden je 127 Bytes vollständig
+verarbeitet. Die maximalen Lesealter betragen 116, 288 und 374
+Takte, die höchsten Ringbelegungen 127, 122 und 122 Bytes.
 
 ## Speicher und Heizpfade
 
@@ -65,3 +69,8 @@ python3 -B reloc_native.py "$TREE" "$Z/3006.zip" "$Z/1442.zip" "$AVR_BIN" "${pai
 pypy3 -B reloc_reset.py "$BASE357" "$Z/2992.zip" "$Z/1436.zip" "$AVR_BIN/avr-objdump" \
   "$Z/3000.zip" "${pair[@]}" "$Z/3006.zip" "$Z/1442.zip"
 ```
+
+SHA-256 der vollständigen Ausgaben mit LF, in dieser Reihenfolge
+
+- `3985df886986d5cb7ab4a0312f794c6a4a3a324b900b8b4687d9dab073ce0420`
+- `8b3d410d7e22622b0995db0d923bedfd3169982174fc84aaf33fdde7908f583f`
