@@ -1,5 +1,156 @@
 # RF2000 Solo · Start, Stack und Testabdeckung
 
+**Schichtkorrektur vom 01.01.2027.** Der [Programmstand](Task0032-abschluss.md#schichtstand-f37aed6b)
+auf f37aed6b besteht die unabhängige P0-Prüfung mit 64cd6eef.
+Die Entscheidung für das neue CI-Paar erfolgt gesondert.
+
+## P0 und H3 für den Übergang am oberen Ausblendende
+
+[Arduino #3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433) für `f37aed6bc53913fe7100cc0869e352e302e53b6a`,
+SHA-256 `5c63b1ab2d6d10b99a39122e63323c592317d1f545710575fd069aeb44bb58bb`.
+Die Referenz ist #3000. Alle geladenen ELF-Sektionen, die HEX-Dateien
+und die Symbollisten stimmen je Board mit dem lokalen Pilotlauf überein.
+Nur `.debug_info`, `.debug_line` und `.debug_str` weichen im ELF ab.
+Der Prüfer bindet die vollständigen ELF-Dateien aus #3006 sowie die
+zugehörigen Symbole und Listings. Beim Listing entfällt ausschließlich
+die pfadabhängige Kopfzeile.
+
+Der mitgelieferte A73-Bericht von #3006 meldet für die vier
+neuen Bilder 20 von 48 Bedingungen, `releaseProof=false` und 14 negative Kontrollen.
+Die eigenständige Auswertung desselben unveränderten ZIP-Inhalts
+mit den [Prüfern aus 64cd6eef](https://github.com/Nibbels/Repetier-Firmware/tree/64cd6eefc3847c3d96bcda732c37d0db136f45ec/tools/task0034) ergibt **48 von 48 Bedingungen und 470 negative
+Kontrollen**. Jede der vier Board-Auswertungen stimmt mit der getrennten
+Vorprüfung überein. Das Ergebnis gilt für den Softwareumfang von P0.
+
+| Board | Flash | Statisch | Vordergrund konservativ | IRQ | Reserve | Takte bis alle Heizpins aus |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 246714 | 5600 | 1722 | 143 | 727 | 22156 |
+| RF2000 | 253694 | 5738 | 1741 | 144 | 569 | 23001 |
+| RF2000v2 | 253654 | 5758 | 1741 | 144 | 549 | 23001 |
+| RF2000-X44 | 248392 | 5602 | 1734 | 144 | 712 | 22357 |
+
+Die Reserve ergibt sich aus 8192 Byte abzüglich der drei Speicherposten.
+Für die zweite Stackrechnung gelten die bisherigen vier Ausschlussflags
+und eine Nachrichtenexpansion. Es gibt keine neuen Ausschlüsse zur
+Lebensdauer von Aufrufen. Auf X44 liegt der Konstruktor direkt bei
+`0xbb48`. Der Tabellenaufruf sowie das Sichern von Y belegen zusammen
+fünf Byte vor dem Eintritt in main.
+
+### Herkunft der Speicherzugriffe
+
+Im Vergleich zu #3000 ändern sich fünf von 200 Sketch-Dateien. Die zwei
+zusätzlichen 32-Bit-Felder in `Printer::layers` erklären acht weitere
+statische Byte. Je 16 direkte Byte-Schreibstellen auf diese Felder liegen
+in `StartLine::runPrepared` und `PrintLine::prepareQueueMove`. Je acht
+liegen in `Printer::disableAllSteppersNow`, `Printer::homeAxis` und
+`EepromZones::LiveSettings::finishMotion`.
+
+Die AVRs schreiben direkt an 1254, 1329, 1329 und 1300 Stellen in den
+MMIO-Bereich einschließlich GPIO und SREG. Die Operanden und die
+Reihenfolge je Funktion bleiben gleich. Ein zusätzlicher Vergleich der
+AVR-Befehlswörter für STS, OUT, SBI und CBI mit den Adressen der
+mitgelieferten avr-libc ordnet je Board 115 erreichte Schreibstellen den
+beobachteten Systemregistern einschließlich 25 TIMSK-Schreibstellen zu.
+SREG wird über den Interruptzustand geprüft. Zwei frühe WDTCSR-Zugriffe
+liegen vor main bei gesperrten Interrupts.
+
+| Erreichbar aus | Stellen |
+|---|---:|
+| Vordergrund allein | 97 |
+| Vordergrund und IRQ 17 | 6 |
+| Vordergrund und IRQ 22 | 1 |
+| Vordergrund und IRQ 17, 22 und 32 | 1 |
+| IRQ 17 allein | 2 |
+| IRQ 21 allein | 5 |
+| IRQ 22 allein | 2 |
+| IRQ 26 allein | 1 |
+
+Der Vergleich ergibt 125 Zuordnungen zu 115 verschiedenen Stellen.
+Die Zahl der indirekten Schreibstellen steigt auf 4780, 4906, 4906
+und 4794. Darunter sind unverändert 23, 27, 27 und 26 feste
+MMIO-Ziele. Die Zunahme um 16 je Programm entfällt vollständig auf
+`recalculateZCompensation()`. Dort steigt die Zahl der lokalen
+`STD Y+…` von 56 auf 72. Beide Fassungen reservieren 36 Byte und
+nutzen Offsets 1 bis 36. Die markierte LTO-Assemblierung ordnet
+alle 72 Stellen dem lokalen Rahmen `%sfp` zu. Die übrigen speziellen
+Ziele, insbesondere die Z-Schrittpins und der ausstehende E-Saldo,
+behalten die geprüften Befehle und die Anordnung je Funktion.
+
+### Sperrzeiten und Heizabschaltung
+
+Die lokale Sperrzeit von `StartLine::runPrepared` wächst von 150 auf
+166 Takte. `Printer::disableAllSteppersNow` gewinnt acht gesperrte
+Zustände bei gleicher Obergrenze. Die 64 Werte der kumulativen
+Vordergrundkurve stimmen auf jedem Board mit #3000 überein.
+Für X44 steigen die Vordergrundzustände von 107545 auf 107656,
+die Kontexte von 680 auf 681. 270 Kontexte sind maskiert. Die größte
+lokale Sperre liegt bei 994 Takten, der mit EEPROM bewertete
+Vordergrundanteil bei 1000 Takten. Die Timer1-Analyse erfasst 38223
+Zustände und 38256 Paare für die Selbstsperre. Sie findet 53 offene
+Stellen und 1378 Takte als Sperrgrenze. Im Kontrollflussgraphen von
+Timer1 bleiben 116 stark zusammenhängende Komponenten offen. P0
+liefert daher keine Obergrenze für die gesamte Bearbeitungszeit.
+
+Die Grenzen für Heizabschaltung ab Compare-Gleichheit verwenden die
+bisherigen bedingten Annahmen zu Timerfortschritt, Verschachtelung
+und gültigen Speicherzugriffen. X44 benötigt höchstens 719 Takte
+vom Fortschrittstest zur Freigabe, 41 bis WDI und 176 vom PWM-Test
+zum letzten Einschalten. Für diese drei Wege gilt jeweils die 1024-Takt-Grenze.
+
+### Reproduktion und historische Gegenkontrollen
+
+Die historischen Auswertungen von #2995 und #3000 bestehen mit
+dem neuen Prüfsatz ebenfalls je 48 von 48 Prüfungen und 467 bzw. 470
+negative Kontrollen. #3005 scheitert weiterhin an der exakten
+Hardwarezuordnung und dem Veröffentlichungsnachweis.
+
+Mit aktiven Python-Assertions, dem neuen Prüfsatz in `tools/task0034`
+und dem archivierten Arduino-AVR-Werkzeugsatz für den Offline-Link.
+`A` ist das ZIP von #3006, `ASHA` dessen SHA-256 und `BUILD` der Commit f37aed6b,
+`BIN` enthält avr-gcc 7.3.0 und die zugehörigen Binutils. Die
+Offline-Verknüpfung setzt vertrauenswürdige Originalobjekte voraus.
+
+```sh
+set -eu
+cd tools/task0034
+sha256sum linked_ownership.py linked_publication.py linked_response.py linked_stack.py linked_structure.py p0-release-gate.py review-lto-stores.py | sha256sum
+python3 -B global-a73-evidence.py "$A" "$ASHA" "$BUILD" --linked --require-p0-proof > "$out/strict.json"
+sha256sum "$out/strict.json"
+python3 -B review-lto-stores.py "$A" "$ASHA" "$BIN"
+```
+
+| Ausgabe mit LF | SHA-256 |
+|---|---|
+| Manifest der sieben Prüfer | `9466f9de55d0d922b20404a8d146c123993f355e7094a56e3111dbb3dd97f9cd` |
+| Strenge Auswertung von #3006 | `f5e59badb4e0e5ccb3771d02f85241cc7bd448986520b9e847f652e8450dc0b0` |
+
+## H3 und H4 auf f37aed6b
+
+Die [neue Eingangsprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/0a0f1d9dee07e047cdccb16e426f5c01af04e338/research/task0032-ports/parallel/a/link_consumers.md#aktuelles-programm-f37aed6b)
+bestätigt alle 512 Abhängigkeitslisten und die 75 verwendeten
+Bibliotheksmitglieder. Fünf Firmwaredateien haben sich seit #3000
+geändert. Der Vergleich der 1.464 direkten Stellen berücksichtigt
+die gemeinsame Berechnung des Ausblendendes. Beim X-Test für den
+ADS-Status ist jetzt auch die Grenze +119 vorgeschrieben.
+
+[Beide X44-Programme](https://github.com/Nibbels/Repetier-Firmware/blob/0a0f1d9dee07e047cdccb16e426f5c01af04e338/research/task0032-ports/parallel/a/STATUS.md#für-d--programm-und-archivpaar-f37aed6b)
+bestehen die [Uhrprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/0a0f1d9dee07e047cdccb16e426f5c01af04e338/research/task0032-ports/parallel/a/reloc_timer.md)
+mit 32.748 Phasen, 375 Überläufen, 750 Millisekunden- und 1.125
+maskierten Mikrosekundenabfragen sowie sechs Gegenproben pro Bild.
+Die [erweiterte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/0a0f1d9dee07e047cdccb16e426f5c01af04e338/research/task0032-ports/parallel/a/reloc_17.md)
+ergibt auf beiden Bauwegen unter den dort genannten Bedingungen
+ab 16 Timer0-Ticks auch für jeden positiven autonomen Rest
+höchstens 3.946 CPU-Takte bis OCR0B, mit altem B 3.453.
+Bis zur Überlaufquittung sind es höchstens 15.851 und damit 533
+weniger als die Periode. Erforderlich sind u. a. ein reguläres
+B-Raster und höchstens eine Timer3-Quittierung pro B.
+Für die Klasse ab 18 ohne diese Verschärfung gelten 3.955,
+3.593 und 15.991. Für die X44-Fahrten mit Intervall 36 gilt
+die Rechnung ab 30 nur bei passender Restzeit. Die Uhrprüfung
+allein belegt keine beliebige Empfangsfolge.
+
+## Frühere Eingaben und Nachweise
+
 **01.01.2027 · H3/H4.** Die unabhängige Stackrechnung für beide Bauwege
 wurde auf [#3000 und #1436](Task0032-auto.md#eingaben-und-abgleich) sowie
 der [archivierten Referenz #2995 und #1431](Task0032-m400.md#task0039-und-reproduzierbare-eingaben)
