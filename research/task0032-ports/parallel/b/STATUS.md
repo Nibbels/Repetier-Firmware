@@ -140,3 +140,21 @@ zwischen drain und letzter Flanke höchstens **18.530 Takte**, mit
 Restwort null 14.168 und mit zusätzlich anfangs ausgeschalteter Uhr
 11.672. Keine Frist bis zum ersten Zugang oder für die physische
 Z-Korrektur. [Prüfer](drain_mesh.py) auf beiden Bildern.
+
+## Sieben gemischte G1 und fortgesetzte Bedienung
+
+**Für D** kommt nach zwei Drucklinien, 70 Rückschritten und 38
+X-Schritten die erste positive Buchung aus p = h = 0, DIR rückwärts,
+COMPA aus, Rest null. Im [konkreten Block](density.md) sind vom
+letzten negativen Auftrag bis dort mindestens 430.162 Takte
+vorhanden. Einschließlich leerem Folgedienst reichen 427.983 unter
+den genannten Dienst- und Ankerbedingungen bei I = 36 bis 40.
+
+**Für A** deckt die [Fensterrechnung](density.py) auch Serien mit
+wechselnden Vorzeichen und Vorhalten. Bei automatischer ECMP und
+mindestens vier Primärschritten je E-Grundbuchung auf jeder produktiven
+Linie gilt −L−9 ≤ q ≤ 9, q = p − h, L als Obergrenze des Vorhalts.
+Die Alternative für dichtere Folgen benötigt konkrete Buchungsfenster.
+Beide [Originalprogramme](density_linked.py) liefern 801 anrechenbare
+Timer1-Takte je produktivem Slot unter den angegebenen Bedingungen.
+Die tatsächliche Interruptbedienung bleibt bei D.
