@@ -148,6 +148,18 @@ Hilfsfenster bis 16.000. Die [Quellen und Berichte von A](https://github.com/Nib
 sind über fünf Prüfsummen gebunden. Das Pilot-ELF hat D nicht selbst
 ausgeführt. Das ist eine bedingte rechnerische Erweiterung.
 
+## Für A · 16 auf dem gebundenen Diagnosepaar
+
+[Sechs Kurven und nach ADC getrennte B-Kosten](timer_floor.md)
+auf #3002 und #1438. Mit einer TOV3-Quittierung oder weniger je B
+reichen ab 16 für die drei Fristen **3.946 / 3.378 / 14.962**.
+Bei zwei möglichen Quittierungen und mindestens 18 ergeben sich
+3.946 / 3.518 / 15.102. Enthalten sind die frühen Rückwege.
+Wesentlich ist der Ausschluss einer vierten freien A-Auswahl über
+die Zeit nach RETI. Der Beleg erfordert die untere Grenze auch für
+positive Reststücke. Für lange geteilte Wartezeiten bleibt der
+[gesonderte Nachweis](wrap_early.md).
+
 ## COMPB nach ADC-Weg getrennt
 
 [Über alle 61.243 Zustände des verfeinerten B-Graphen](b_once.md)
