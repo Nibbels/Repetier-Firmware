@@ -32,6 +32,21 @@ erklärt der Vorlauf der Schichtplanung die 35 statt 36 Flanken
 der kurzen Testkontur. Alle Buchungen wurden bedient. Für diesen
 kleinen Einzelunterschied allein war kein Umbau begründet.
 
+### Nachtrag zum Ausblendende
+
+[B hat die zeitliche Abweichung auf 20 mm Druckweg erweitert](https://github.com/Nibbels/Repetier-Firmware/blob/74ab37b2f35be59a2827a6b40acf970c02f08e28/research/task0032-ports/parallel/b/revised_span.md).
+Diagnose auf Arduino #3001. Bei F150, Z2,25 und X65 bis X85
+mit E1 im ebenen Tal ändert allein die frühe Planung der folgenden
+Druckbahn auf Z2,50 den ECMP-Faktor für 279 der 280 Grundschritte.
+Das Ergebnis sind 280 statt 293 E-Flanken. Der Vorhalt bleibt
+bei diesem Profil null. Der Planer ersetzt das Schichtpaar, das
+für die letzte Überlappung mit dem Ausblendbereich benötigt wird.
+Der Unterschied wächst mit der noch ausstehenden Ablage auf
+dieser Schicht. Die Trennung von Rückzug und Ablage behebt das
+nicht. Bei gleichmäßig steigenden Schichten ist zu prüfen, wie
+sich der letzte volle oder anteilige Zuschlag bis zur tatsächlich
+erreichten Schichthöhe erhalten lässt. H1 bleibt offen.
+
 ### Z-Hub über der zweiten Schicht
 
 [B zeigt einen eigenen Auslöser](https://github.com/Nibbels/Repetier-Firmware/blob/6e6c18b4295d15415c0bfbf718a592f1f322c02e/research/task0032-ports/parallel/b/hop.md).
@@ -81,8 +96,18 @@ Lokal bestanden 168 Folgen, 43.008 Fenster und drei Gegenprüfungen.
 [Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185) ist grün,
 [beide Berichte wurden reproduziert](https://github.com/Nibbels/Repetier-Firmware/blob/bbbf52e86004b43ee74d3a4cdaa1f857096a21a4/research/task0032-ports/parallel/a/simulation.py).
 [Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159) und
-[Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172) prüfen den
+[Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172) gehören zum
 Zwischenstand vor der Änderung der Schichtbestätigung.
+#1438 ist grün. #3002 scheiterte im verknüpften Z-Test an einer
+alten Erwartung für negative E-Schritte. Die [unabhängige Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/74ab37b2f35be59a2827a6b40acf970c02f08e28/research/task0032-ports/parallel/b/deposition.md)
+auf beiden erzeugten Bildern bestätigt für 32 Fälle einschließlich
+Z/E ohne XY den unberührten ECMP-Rest außerhalb positiver XY-Ablage.
+[137bd167](https://github.com/Nibbels/Repetier-Firmware/commit/137bd1678cc3a74fe0a9a078c19d10f6c8c6aee3)
+korrigiert den Test und erhält die Prüfung des alten Verhaltens
+für frühere Programme. Lokal bestehen die Ketten mit je 66 Profilen
+auf allen vier Bildern. [Simulation #1959](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083546)
+ist grün. [Neuer Vergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b79f89ffa76799fa9b202b190acc60ce8564efbb/research/task0032-ports/parallel/a/simulation.py)
+beider Berichte und der zugehörigen Eingaben bestanden.
 
 Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
 verschiebt den zweiten E-Beobachter im lokalen X44-Programm um
@@ -116,6 +141,40 @@ braucht eigene Bedingungen an Timer1, Restzeit und Heizdienst.
 Die gemeinsame Vorgeschichte bei schon laufender Bewegung und die
 Folgedienste bleiben offen. Nach der Pfadänderung sind die
 Zeitgrenzen an den neuen Programmen zu prüfen.
+
+### Zeitlage von N59 vor und nach dem Leerlauf
+
+[C vergleicht zwei N58-Starts auf beiden Bauwegen](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/refill.md).
+Die Rohspuren stimmen zwischen #3000 und #1436 je Start überein.
+Bei 146.001.721 endet N59 schon 8.473 Takte vor der Entleerung
+bei 146.026.834. Dennoch beginnt die Verarbeitung von N59 erst
+nachher. N58 belegt noch die Befehls-FIFO. Für N60 und N61 sind
+die Vorgänger bereits geschützt. Rechtzeitig auf dem Draht allein
+genügt daher nicht. Bei 144.000.000 sehen beide Prüfungen von N59
+drei belegte Plätze und der Anschluss gelingt. Beide Fahrten
+enden mit 842 E-Schritten netto. Die elf kurzen Nachprüfungen
+auf Native begrenzen die beobachteten Übergänge. Ein unerklärter
+Halt trotz rechtzeitig bestandener Paarprüfung liegt hier nicht vor.
+
+Im späteren Fall folgt der letzte E-Rückschritt 413 Takte **vor**
+der veränderten Entleerung. Schon 32 Bytes liegen ungelesen im
+RX-Ring, die Heizfreigabe trifft auf ausgeglichenes Z am Leerstand.
+Die [vorbereitete Überlast bei frühem COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/482af25c9bf24956d4f9a8da8dedef92b14dbb84/research/task0032-ports/parallel/d/early_current.md)
+erreicht unter anderen Bedingungen bis 1.341 Takte ab Byteende.
+Sie setzt ein noch wartendes Z und eine bestimmte Timerphase
+voraus. Der Drahtbeginn allein belegt diese Kombination nicht.
+
+[Von A geprüfte variable erste Byteenden](https://github.com/Nibbels/Repetier-Firmware/blob/4d246f50831f7c1d623325a18ee8e262fc15ed16/research/task0032-ports/parallel/a/restart.md)
+umfassen 64.027.058 Lagen auf #3000. In 68.611 davon ist das
+zweite Byte beim Lesen des ersten bereits eingetroffen. Bei der
+zweiten Entnahme beträgt sein höchstes Alter 548 Takte. Bis zur
+ersten Lücke im Empfänger folgt kein drittes belegtes Byte.
+[Die Z-Uhr nach dem Leerstand](https://github.com/Nibbels/Repetier-Firmware/blob/4d246f50831f7c1d623325a18ee8e262fc15ed16/research/task0032-ports/parallel/a/quiet.md)
+schließt bei 37.046.247 von 37.400.151 Lagen nach Entleerung eine
+alte Taktsperre allein aus. Die nächste bewachte Flanke oder eine
+andere Vorgeschichte braucht eine neue Rechnung. Diese Zahlen sind
+getrennte bedingte Nachweise. Für die spätere Reglerphase bleibt die
+Entwicklung nach der ersten Lücke zu prüfen.
 
 ## Ergebnis für den Solo-Referenzdruck
 
