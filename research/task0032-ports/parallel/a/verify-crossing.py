@@ -99,7 +99,27 @@ def image(args,site):
             assert first.startswith(b'#line 1 ') and body==(args.source/'Repetier'/name).read_bytes(),name
         return read(site.ELF)
     if pilot:
+        assert args.canonical is None
         elf=check(lambda name:(args.image/name).read_bytes())
+    elif args.canonical:
+        path,pin=args.canonical
+        path=Path(path).resolve()
+        assert digest(path)==pin and pin!=args.sha256
+        with ZipFile(path) as a, ZipFile(args.image) as n:
+            assert len(a.namelist())==len(set(a.namelist()))
+            ar,nr=(json.loads(z.read('summary.json')) for z in (a,n))
+            assert ar['sha']==nr['sha']==args.build and not ar['failures'] and not nr['failures']
+            assert ar['build_profile']=='standard-recovery' and nr['profile']=='native-avr-recovery'
+            linked=json.loads(n.read('build-comparison.json'))
+            assert linked['testedMerge']==args.build and linked['arduinoSha256']==pin
+            board=linked['boards'][BOARD]
+            assert board['allDifferencesResolved'] and board['firmwareTranslationUnits']==51
+            assert board['generatedArduinoWrapperOnly'] and not board['arduinoCoreExtractedMembers']
+            assert a.read(BOARD+'/'+site.SYMS)==n.read(BOARD+'/'+site.SYMS)
+            reference=check(lambda name:a.read(BOARD+'/'+name))
+            assert sha256(reference).hexdigest()==ar['targets'][BOARD]['elf_sha256']
+            elf=n.read(BOARD+'/'+site.ELF)
+        meta.update(canonical=pin)
     else:
         with ZipFile(args.image) as z:
             elf=check(lambda name:z.read(BOARD+'/'+name))
@@ -356,6 +376,8 @@ def arguments():
         parser.add_argument(key,type=lambda s:Path(s).resolve())
     parser.add_argument('--build',help='Full commit for a CI archive')
     parser.add_argument('--sha256',help='Independent SHA-256 pin for a CI archive')
+    parser.add_argument('--canonical',nargs=2,metavar=('ARDUINO_ZIP','ARDUINO_SHA256'),
+                        help='Required only when testing the corresponding native archive')
     args=parser.parse_args()
     if args.image.is_dir() and (args.build or args.sha256):
         parser.error('A directory is accepted only as the known pilot, without CI pins')

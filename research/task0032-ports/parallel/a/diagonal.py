@@ -7,6 +7,10 @@ import json
 from math import isqrt
 from pathlib import Path
 import runpy
+import re
+from unittest.mock import patch
+from zipfile import ZipFile
+import consumers
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -124,7 +128,17 @@ if __name__ == '__main__':
     root, arduino, native = map(Path, sys.argv[1:4])
     level = int(sys.argv[4])
     assert level in (0, 20, 30)
-    d = load(root.resolve(), (arduino, native))
     count = int(sys.argv[5])
+    if len(sys.argv)==6:
+        d=load(root.resolve(), (arduino, native))
+    else:
+        build,left,right=sys.argv[6:]
+        assert re.fullmatch('[a-f0-9]{40}',build)
+        assert left!=right and all(re.fullmatch('[a-f0-9]{64}',pin) for pin in (left,right))
+        with patch.multiple(consumers,SHA=build,DIGESTS=(left,right)):
+            d=load(root.resolve(), (arduino, native))
+        with ZipFile(native) as n:
+            linked=json.loads(n.read('overflow-readiness.json'))
+            assert linked['testedMerge']==build and linked['sha256']==left
     assert count == 1000 or (count == 35 and level == 30)
     assert replay(d, arduino, level, count) == replay(d, native, level, count)

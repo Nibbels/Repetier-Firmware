@@ -33,6 +33,27 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## 0044 und 0039 · Vorbereitung des Paarvergleichs
+
+Der [X44-Diagonalversuch](diagonal.py) mit L30 auf 9c95d83b liefert
+bei 1.000 Bewegungen wieder 529 E vor und 17 zurück, Vorhalt bis
+drei und nach dem Stillstand 512 netto. Die Schlussbilanz bleibt
+von den Rückzugsbefehlen des Slicers getrennt. Auch steady erreicht
+bei 840 + 2 E-Buchungen und 64 Ecken einen ausgeglichenen Endstand.
+[Die Schichtprobe](verify-crossing.md) berücksichtigt jetzt das
+native ELF über den zugehörigen Bauvergleich. Die Eingangsprüfung
+mit #1439 und #3003 besteht. Ein falsches Referenzarchiv wird abgewiesen.
+
+Der [Speicherprüfer](native_layout.py) bindet das neue Layout mit
+688 Datenbytes, Fernkopie von 0x3c798 bis vor 0x3ca48 und 4.914
+BSS-Bytes. Bei 1.734 + 144 Stack bleiben 712 Byte. Beide Abstände
+zum Recovery-Bereich betragen 256 und 5.560 Byte. Die 18 Bereiche
+im nahen Flash bleiben bei 19.689 Bytes. Die alte Paarprüfung
+mit acht Gegenproben besteht weiterhin. Abnahme am neuen Bild erst
+mit bestätigtem P0 und exakten Archiven. Für einen neuen Paarlauf
+erhalten Diagonal- und Speicherprüfer zusätzlich Commit und beide
+Archivprüfsummen in der Reihenfolge Arduino und Native.
+
 ## H1 und H4 · Materialbilanz und Programmverweise
 
 [Neue Rückzugsprobe](reloc_retract.py) im selben lokalen Bild
