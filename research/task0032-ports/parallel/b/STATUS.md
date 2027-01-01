@@ -22,3 +22,19 @@ Native #1436, Simulation #1956. Keine Integration oder Gerätefreigabe.
 Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
+
+## Eingaben geprüft
+
+[images.py](images.py) bindet Quelle, ZIP, X44-ELF und HEX für beide
+Bauwege. Beide [Originalarchive](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-für-die-gemeinsame-abnahme-von-0032-und-0039)
+sind mit den angegebenen SHA-256 gelesen. Für [Simulation #1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929)
+stimmen jeweils checkout-sha.txt, Archivprüfung und GitHub-SHA-256.
+
+| Artefakt | SHA-256 des ZIP |
+|---|---|
+| 18090354435 · Phase | `66410e673c04050a3877fd94399451feeb001fb88fdef29dfdf53283b09be427` |
+| 18090253761 · Kosten | `dd8ea3a603dcd8a61afe83d133327fef1765b9bdc3da0235a9fbefbc534a3462` |
+
+Die unten ergänzten Versuche arbeiten ohne Drucker. Die Funktionsproben
+auf dem AVR-Interpreter verwenden die Originalprogramme in vorbereiteten
+Zuständen. Interruptfolgen und Zeitbedingungen sind getrennt zu belegen.
