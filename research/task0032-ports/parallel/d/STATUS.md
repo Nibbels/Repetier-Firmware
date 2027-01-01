@@ -89,6 +89,13 @@ bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
 durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
 spätestens nach RX3. Die Planungsentscheidung fällt separat.
 
+**Lokaler Adapter für A.** [flag_replay](flag_replay.md) behält den
+ursprünglichen Paketbeginn bei 114.637.764. Nur der konkrete Treffer
+bei 117.625.600 wird in beiden Reihenfolgen nachgerechnet. Auf #3000
+bestehen zehn lokale Paarläufe. Zehn spätere Kollisionen und sieben
+abweichende Eingangslagen bleiben gesperrt. Der Nachweis ab Boot mit
+As Pilot-ELF und der anschließenden Bewegungsprüfung steht aus.
+
 ## Kurze E-Abstände auf 1f6acee1
 
 [Reguläre Timer1-Eintritte](wrap18.md), durchgehend 18 bis 254
