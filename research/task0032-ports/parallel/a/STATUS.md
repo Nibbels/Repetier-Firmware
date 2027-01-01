@@ -9,6 +9,17 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Gemeinsame RX-Frist der sechs V1- und vier V2-Aufträge
+
+[Gesamter Empfang ab N15](reloc_stream.md) mit 24.179 V1- und
+7.926 V2-Wartezeiten. Der gemeinsame V2-Vorlauf zählt einmal.
+Die fünf Restfälle der ersten V2-Rechnung sind über die PWM-Phase
+abgedeckt. Bei den gegebenen Timerfolgen und der jeweils angesetzten
+übrigen Arbeit reicht die Grenze bis zur nächsten RX-Lücke von
+1.271 bzw. 1.268 Takten. Beiden Archivpaaren ist die gleiche
+Rechnung zugeordnet. Ein neuer Hostverlauf kann die erforderlichen
+Eingangsbedingungen ändern.
+
 ## H2 · Reguläre COMPB-Kosten an jedem vierten Aufruf
 
 [Beide Originalprogramme](reloc_light.md) liefern für
