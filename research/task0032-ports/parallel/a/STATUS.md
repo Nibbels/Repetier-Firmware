@@ -197,3 +197,18 @@ und `a03ddc9f4796f8b4ea546708d5554a86d0d7f3ed`. Das lokale ELF
 ist durch die beiden CI-Originale zu ersetzen. Der Fall und der
 Q23-Rest bei 20 Paaren zu 0,4 und 1 mm sind zusätzlich als
 Host-Regressionen für die Integration vorbereitet.
+
+## Kandidat 28e18589 · Simulation #1957
+
+Beide Aufträge der [Simulation](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858540)
+sind erfolgreich. [simulation.py](simulation.py) prüft nun auch den
+sauberen Kandidaten selbst. Auf beiden Generationen sind die 14
+Quellprüfsummen und die beiden reproduzierten Berichte korrekt.
+3.200.000 Modelloperationen und 1.440 historische Kostenzeilen
+haben dieselben Ergebnisse wie zuvor. Der neue Zeitpunkt der
+ECMP-Buchung wird von diesen zwei Prüfungen nicht gemessen.
+
+| Eingabe | Artefakt | SHA-256 des ZIP |
+|---|---:|---|
+| Vergleichsuhr | 18408905595 | `06e942916d8098a215e7a376f1599f4c23b88c58042824b27bc13d4a36db3585` |
+| Kosten | 18407259501 | `736a508ab5db809c16a4074411cea69b554ef924f0660f6e739cd8524d6b6e56` |

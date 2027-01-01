@@ -1,7 +1,7 @@
-"""Verify #1956 from its two archives or regenerate both reports from tested Git.
+"""Verify #1956 or #1957 from the two archives or regenerate both reports.
 
-Python 3.11+. Pass the clean c48c392c checkout and a local documentation
-successor SHA in that repository. Optional: phase ZIP, linked-cost ZIP.
+Python 3.11+. Pass the clean c48c392c or 28e18589 checkout and the
+same SHA or a local documentation successor in that repository. Optional: phase ZIP, linked-cost ZIP.
 The two tests are host models. Neither one measures X44 interrupt latency.
 """
 from hashlib import sha256
@@ -18,11 +18,19 @@ PHASE = '66410e673c04050a3877fd94399451feeb001fb88fdef29dfdf53283b09be427'
 COST = 'dd8ea3a603dcd8a61afe83d133327fef1765b9bdc3da0235a9fbefbc534a3462'
 
 
-def archive(root, path, digest, manifest, result):
+BUILDS = {
+    SOURCE: (PHASE, COST),
+    '28e1858993da11ef2d3a5470f8c3ee63fc26de21': (
+        '06e942916d8098a215e7a376f1599f4c23b88c58042824b27bc13d4a36db3585',
+        '736a508ab5db809c16a4074411cea69b554ef924f0660f6e739cd8524d6b6e56'),
+}
+
+
+def archive(root, path, source, digest, manifest, result):
     assert sha256(path.read_bytes()).hexdigest() == digest
     with ZipFile(path) as z:
         assert len(z.namelist()) == len(set(z.namelist())) and z.testzip() is None
-        assert z.read('checkout-sha.txt') == (SOURCE+'\n').encode()
+        assert z.read('checkout-sha.txt') == (source+'\n').encode()
         entries = z.read(manifest).decode().splitlines()
         for row in entries:
             expected, name = row.split('  ')
@@ -38,14 +46,16 @@ def check(root, head, *archives):
     def git(*args):
         return command('git', *args).decode().strip()
 
-    assert git('rev-parse', 'HEAD') == SOURCE and not git('status', '--porcelain')
+    source = git('rev-parse', 'HEAD')
+    phase_pin, cost_pin = BUILDS[source]
+    assert not git('status', '--porcelain')
     assert re.fullmatch('[a-f0-9]{40}', head)
-    git('merge-base', '--is-ancestor', SOURCE, head)
+    git('merge-base', '--is-ancestor', source, head)
     # Check every intermediate path, including changes reverted by the tip.
-    history = git('log', '--format=', '--name-only', '-m', SOURCE+'..'+head)
+    history = git('log', '--format=', '--name-only', '-m', source+'..'+head)
     names = set(history.splitlines()) - {''}
-    assert names and all(re.fullmatch(r'coordination/tasks/[^/]+\.md', n) for n in names)
-    changes = git('diff', '--name-only', SOURCE, head).splitlines()
+    assert (names or source == head) and all(re.fullmatch(r'coordination/tasks/[^/]+\.md', n) for n in names)
+    changes = git('diff', '--name-only', source, head).splitlines()
     assert set(changes) <= names
     with TemporaryDirectory() as work:
         binary = str(Path(work)/'phase')
@@ -57,13 +67,13 @@ def check(root, head, *archives):
     data = json.loads(cost)
     for key in ('step', 'planner', 'transport'):
         pin = data['provenance'][key]
-        assert git('rev-parse', SOURCE+':'+pin['path']) == pin['blob']
+        assert git('rev-parse', source+':'+pin['path']) == pin['blob']
     assert len(data['rows']) == 1440 and b'no premature admission' in phase
     if archives:
         a, b = archives
-        assert archive(root, a, PHASE, 'tool-sha256.txt', ('replay.log', phase)) == 2
-        assert archive(root, b, COST, 'source-sha256.txt', ('linked-cost-sweep.json', cost)) == 12
-    print(head, git('rev-list', '--count', SOURCE+'..'+head), len(names), len(changes),
+        assert archive(root, a, source, phase_pin, 'tool-sha256.txt', ('replay.log', phase)) == 2
+        assert archive(root, b, source, cost_pin, 'source-sha256.txt', ('linked-cost-sweep.json', cost)) == 12
+    print(head, git('rev-list', '--count', source+'..'+head), len(names), len(changes),
           'archives compared:', bool(archives))
     print(phase.decode().strip())
     print('phase', sha256(phase).hexdigest(), 'cost', sha256(cost).hexdigest())
