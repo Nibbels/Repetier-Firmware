@@ -170,8 +170,8 @@ def evaluate(img, advance, phase, carry, rho, order='clear-wins', dense=False):
                 motor=motor, pulses=len(clk.edges), ties=clk.ties)
 
 
-def suite(source, path, number, dense=False):
-    image = planned.seed(revised.load(path, number), source)
+def suite(source, path, number, dense=False, loader=revised.load):
+    image = planned.seed(loader(path, number), source)
     rows = []
     cases = ((True,39,ALMOST,AUTO), (False,39,ALMOST,AUTO), (False,0,0,UNIT)) if dense else (
         (True,39,ALMOST,AUTO), (True,39,FORMER,AUTO), (True,39,0,AUTO),

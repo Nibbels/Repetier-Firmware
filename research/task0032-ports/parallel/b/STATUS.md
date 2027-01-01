@@ -168,7 +168,9 @@ auf `c48c392c`, #3000 / #1436 / #1956, sowie die Trennung von
 [28e18589](revised.py) und [1f6acee1](deposition.md).
 #3001 scheiterte am Quellabgleich, #1437 am vorgeschalteten
 Archivvergleich und #3002 an der alten ECMP-Sollerwartung.
-#1438 war erfolgreich. [Verknüpfte Funktionsproben](revised_check.md)
+#1438 war erfolgreich. Auf [137bd167](equivalent.md) bestätigt
+#1439 die Bildpaarung, #1959 ist grün. #3003 bricht bei einer
+Überschneidung im ADS-Statusbit ab. [Verknüpfte Funktionsproben](revised_check.md)
 und Graphen aus diesen Bildern allein ersetzen die Pflicht-CI nicht.
 
 Die offenen Nachweise betreffen die Anwendbarkeit auf die gewählte

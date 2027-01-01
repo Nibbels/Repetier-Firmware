@@ -95,8 +95,8 @@ def floors(g, start, ins, irq, masked, positive):
     return result
 
 
-def check(source, path, number):
-    revised.load(path, number)
+def check(source, path, number, loader=revised.load):
+    loader(path, number)
     original = rc.slot_work
 
     def observe(g, start, ins, irq):
