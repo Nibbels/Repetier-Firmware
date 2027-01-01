@@ -136,3 +136,17 @@ Vorgeschichten braucht A eine echte Z-Flanke mit erneutem Rest,
 die gemeinsame Lage von Tick, Timer1 und COMPB sowie von C einen
 zulässigen Burst einschließlich früherer Freigaben. Der Hardwarefehler
 ist von einer reparierbaren Prüfsummenabweichung zu trennen.
+
+## Frühe Timer0-Phasen bei der ersten neuen E-Anforderung
+
+[Gemeinsame Rechnung und vier Gegenprüfungen](phase.md).
+Zeitnull TX an `0xe802`, innerer X-Schritt, Z-Probe, G ≤ 392,
+C ≤ 1.464, Z-Basis + C ≤ 4.466, frische Aktivierung mit Rest null.
+Von allen 16.384 Timer0-Lagen genügen **12.132** für jedes x
+bis zur ersten Lücke auch mit den breiten warmen PWM-Kosten.
+Bei frühem B ≤ 333 ohne Überlauf genügen abweichend C ≤ 1.529
+und Z-Basis + C ≤ 4.531, streng ab x = 52 und im Modell ab
+x = 20. Bei ausgeglichenem Z und B ≤ 333 gelten alle Phasen,
+auch für leere Queue an `0xec26` mit A aus und T ≥ 1.532.
+Dort bis zu 1.248 Takte bis RX1 und 1.465 bis RX3-RETI.
+Die 333 gelten nur für entsprechend belegte B-Dienste.
