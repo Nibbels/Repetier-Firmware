@@ -7,10 +7,9 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from joint import solo_focus_check as focus, solo_focus_sections as sections
 from joint import solo_window as run
+from joint.solo_window_pins import PINS
 
 warm=focus.warm
-PINS={'ack':'ef13a046166f1d5db61a60122c0c56b989b38116c6f41d59769a1ac2da8e71b8',
-      'gap':'1716fbdef6234b4029a54b340f45706ec630c4616491899d6effc3ab18c709e8'}
 # SHA-256 of decoded ACK_RAW in PTY job 164520533550 (lost-buffer, gap-buffer).
 AFTER={'ack':'6c0aa3c336d7cd9f6166b33b695024cfd9c443d9c1a2dd490b025595909a1a60',
        'gap':'ebfbabe4462f0695013d4e1a300d0eee4d4e7d441054903387b26ba316d0173a'}
