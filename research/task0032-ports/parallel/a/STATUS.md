@@ -212,3 +212,14 @@ ECMP-Buchung wird von diesen zwei Prüfungen nicht gemessen.
 |---|---:|---|
 | Vergleichsuhr | 18408905595 | `06e942916d8098a215e7a376f1599f4c23b88c58042824b27bc13d4a36db3585` |
 | Kosten | 18407259501 | `736a508ab5db809c16a4074411cea69b554ef924f0660f6e739cd8524d6b6e56` |
+
+## Neue Konturen vorbereiten
+
+[Beobachtungsstellen und Prüfer](contour_sites.md) für A und C.
+Der neue Zweig der zweiten E-Buchung verschiebt diese Beobachtung
+um vier Bytes. Im lokalen Versuch bleiben die Zustandsadressen
+unverändert. Der Werkzeugvergleich, die Einzelprüfungen der Stellen
+und der vorbereitete Bootübergang sind erfolgt. Für den neuen
+Kandidaten den echten Arduino-IRQ-Bericht als Referenz für beide
+Bilder verwenden. Die Ausgaben von [contour_capture.py](contour_capture.py)
+bleiben bis zur unabhängigen Auswertung ungeprüfte Rohspuren.
