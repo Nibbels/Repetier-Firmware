@@ -59,6 +59,72 @@ kurzen Timer1-Zielen die nötige Bedingung mit mindestens 528 Takten
 Reserve ein. Bei ausbleibendem Nachschub ist der Zeitpunkt der
 nächsten Buchung oder Entleerung gesondert zu behandeln.
 
+### Empfang ab G28 auf den aktuellen Programmen
+
+[Die gemeinsame Fristrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_stream.md)
+gilt für die sechs V1-Aufträge und die vier V2-Aufträge auf beiden
+Bauwegen. Gemessen wird ab dem ersten sichtbaren Byteende bei
+freiem Empfänger bis zur ersten Rückkehr aus RX ohne wartendes
+Byte. Ein früheres Byte ist vollständig berücksichtigt. Das dritte
+Ende ist bei 250.000 Baud frühestens nach 1.280 CPU-Takten möglich.
+
+| Abschnitt | Wartezeiten | Davon zwei Lesungen | Bis zur Rückkehr beobachtet | Obergrenze |
+|---|---:|---:|---:|---:|
+| V1 mit Einrichtung bis vor N15 | 69 | 3 | 945 | 1.223 |
+| V1 ab N15 | 24.179 | 22 | 1.014 | 1.239 |
+| V2 mit Einrichtung bis vor N15 | 67 | 1 | 1.030 | 1.233 |
+| V2 ab N15 | 7.926 | 20 | 968 | 1.196 |
+
+Die Einrichtung zählt einmal je Protokoll und der gemeinsame
+V2-Vorlauf bis N237 einmal. Die sechs V1-Fahrten zählen ab N15
+einzeln, einschließlich Wiederholungen und verworfener Daten.
+
+* Der Prüfer verknüpft die Kalender der drei Timer0-Dienste mit
+  deren Kosten und mit Timer1, Vordergrund und TX-Rest jeder
+  Wartezeit. Zwei RX zu je 82 sind angesetzt, auch bei nur einer
+  Lesung. Der [COMPB-Graph beider Programme](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_light.md)
+  begrenzt jeden vierten regulären Aufruf ohne bzw. mit
+  ADC-Veröffentlichung auf 390 bzw. 776. Ohne WDI reichen 322
+  bzw. 708. Die Timer3-Überläufe fallen in diesen Kalendern
+  zwischen die Aufrufe.
+* Damit sind auch die fünf [zu weit geschätzten Fälle](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_resume_bound.md)
+  der ersten V2-Rechnung abgedeckt. In zwei Fenstern der
+  Gesamtrechnung ist wesentlich, dass ein späteres Flag erst
+  nach der berechneten Rückkehr wirksam werden kann.
+* Die übrige Arbeit je Intervall ist an der Spur bestimmt. Die
+  Rechnung setzt die jeweilige Freigabe, Phasenfolge und
+  rechtzeitige Wiederaufnahme voraus. Ein anderes Byte kann die
+  Auswahl und damit die verfügbare Zeit ändern. Die gemeinsame
+  Schranke ist deshalb auf diese Eingänge und nachgewiesen
+  gleichartige Verläufe beschränkt.
+
+### V2 und die 256 kurzen Druckbewegungen
+
+[Bei N45](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_cruise.md)
+liegt B27436 im Timer1 zu X458, der frühere Schnitt X457 trifft
+nicht mehr zu. Alle 704 Byte N15 bis N46 sind nach höchstens 553
+Takten gelesen und nach 602 ist RX zurückgekehrt.
+[Für N238 bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_resume.md)
+gelten 129 zusammenhängende Sendeabschnitte. Bei 500 ms beginnt
+N244 nach 6.377 Takten Abstand einen neuen Abschnitt.
+
+| Pause vor N238 | Belegte Plätze mindestens bis N238 | X-Abstand vor N238 in Takten | Streuung der Geschwindigkeit | Verhalten |
+|---|---:|---:|---:|---|
+| 0 ms | 39 | 4.166 | 11,89 % | Anschluss |
+| 200 ms | 14 | 4.157 | 13,77 % | Anschluss |
+| 275 ms | 2 | 49.281 | 17,00 % | Zwei geplante Halte |
+| 500 ms | 0 | 3.651.035 | 20,84 % | Leerstand nach N237 |
+
+[Auswertung der 245 Geschwindigkeitsfenster](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_short.md)
+und [beider Halte](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_v2.md).
+Alle vier Fahrten erreichen nach M400 dieselben X/Y/Z/E-Schritte
+7.802/0/254/896. Bei 275 ms ist X8108 schon 63.713 Takte nach
+dem ersten Byteende N238 fällig. Bei 500 ms folgt das erste
+Warmup-Flag 87 Takte nach Veröffentlichung von N238. Das erste
+Ende von N254 liegt vor X8170. COMPA hat nach den beiden ersten
+Pulsen bereits 6.635 Takte vorher abgeschaltet. Die früheren
+Bedingungen zu X8108 und X8171 sind für diese Bilder überholt.
+
 ### Nachschub bis zur letzten Planerentscheidung
 
 [Die 16 zusätzlichen Folgen von C](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current.md)
@@ -999,6 +1065,11 @@ bleibt offen.
 
 ### Nächste Entscheidungen
 
+Diese ältere Liste bezieht sich auf #3000 und #1436.
+[Für das gewählte Paar](#gewähltes-paar-auf-64cd6eef)
+sind Bauwege und Start abgenommen. Die gemeinsamen
+Bedingungen bei anderen Timerlagen bleiben relevant.
+
 1. **Empfang unter Heizlast.** Bei neuer Statusausgabe kurz vor
    oder nach dem Leerstand zuerst klären, wann Sendeinterrupt und
    neuer Empfang noch mit einem Heizabschnitt zusammenfallen können.
@@ -1027,6 +1098,16 @@ andere Eingabe eine neue Fehlerklasse zeigt oder sich das Programm
 ändert.
 
 ### Offene Detailfragen für H2
+
+**Einordnung auf 64cd6eef.** Die folgenden drei Punkte beschreiben
+den früheren Auftrag. [Zeitpunkte, Halte und Paketgrenzen auf dem
+gewählten Programm](#v2-und-die-256-kurzen-druckbewegungen)
+ersetzen die früheren Einzelfristen. [Für die vollständigen
+Aufzeichnungen](#empfang-ab-g28-auf-den-aktuellen-programmen)
+ist der Empfang bis zur jeweils nächsten Lücke durchgerechnet.
+Offen ist die Übertragbarkeit bei anderer Auswahl von Interrupts,
+einschließlich der Arbeit nach dieser Abweichung. Alte Zeitpunkte
+und die frühere Zahl von 128 Sendefolgen sind keine Sollwerte.
 
 1. Die [automatische Rechnung für N238 bis N273](https://github.com/Nibbels/Repetier-Firmware/blob/e6a73e0e2c54247b83e054476ece5414fb4c40d7/research/task0032-ports/joint/wait_rxforkcheck.md)
    umfasst alle vier Wiederanläufe. Die [Zeitgrenzen](Task0032-auto.md#verschobene-starts-bis-n243-und-erster-x-puls-nach-n253)
