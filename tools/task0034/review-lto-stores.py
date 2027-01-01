@@ -144,7 +144,9 @@ def main(archive, expected, tools):
             ins, _, labels = fg['decode_linked'](listing.decode(), board, code)
             roles = owner.indirect(board, code, ins, labels)
             counts, volatile = classify(sites, ins, roles)
-            assert owner.digest(volatile) == VOLATILE[board]
+            image = structure.CROSSING.get(board)
+            expected_sites = image.volatile if image and sha256(elf).hexdigest() == image.elf else VOLATILE[board]
+            assert owner.digest(volatile) == expected_sites
             print(board, len(code), 'bytes identical', len(roles), 'stores', dict(counts),
                   'volatile objects', len(volatile), owner.digest(volatile), flush=True)
 

@@ -5,6 +5,7 @@ been rechecked here. No MMIO ownership, response, stack, service or release
 decision. The linked verifiers must still run before this comparison.
 """
 from collections import Counter
+from typing import NamedTuple
 import hashlib
 import re
 
@@ -40,7 +41,68 @@ IMAGES = {
 }
 SOURCE = "49d77b757a168e9b7322620cbace6a3dfa73d3a021ff4231a0c810f28648bb99"
 
-# All four startup tables reach their constructor through a low-flash trampoline.
+# The deposition-only ECMP and retained layer pair change SRAM and LTO
+# placement. Keep each complete review separate from the earlier links.
+class CrossingImage(NamedTuple):
+    elf: str
+    listing: str
+    entry: int
+    constructor: int
+    loop: int
+    flash: int
+    static: int
+    stack_states: int
+    publication_start: int
+    direct: str
+    ownership: str
+    volatile: str
+
+
+CROSSING_SOURCE = 'cf133a872e42e0835fd11c00812f45df0dc2e2eb7baccd226692357a927f92b7'
+CROSSING = {
+    'RF1000': CrossingImage(
+        'dd7de73bee72e08068d389f79be9a85f50618dc7fb09c881231c105c356b1b07',
+        'd109ec8064f5bb9913a6e53cb7b0aa50d3c34d1089ac8625dc26eb06eefa96f3',
+        0x112, 0x3ade8, 0x6eba, 246714, 5600, 8697, 0x23c36,
+        '1debba51ba433aa7cdc77e93559a9f69c51936f3b68091072843bc7e1006ee32',
+        '03cf466c3577adcd4b2242b12a78770e4a7f931d9d9a73b2c208b6a36a8bc4b8',
+        'a73279122dd916fed2c2a013a68aef955fa92ca6d238a13240b5eaa076cf3124'),
+    'RF2000': CrossingImage(
+        'ae3bcf6cd8ef335955499637e816d8747955397bc3b91779454328899d6eb1c0',
+        'cc98218ea811f1cd22a0c2e8bf6dc3d8e8afa32515e1f69159a7a1e734606e04',
+        0x27a, 0x3c8d2, 0x7364, 253694, 5738, 8851, 0x27a28,
+        'cc8ef7d659b71e931e7d1b2bdd2bb35359a5e6a1540dccd4f753b202e172a679',
+        '44cb8841bf7a3820f206e447fe055dc57efad7e65495682101b3ef9ca412fd8b',
+        'd7e4e652c9e1623ff57a23b6c215120012abb0a771ee48fce9afee23841cd349'),
+    'RF2000v2': CrossingImage(
+        'c11d0f2c28fd47cde879689353e36dc77bd42af09a2abb1cd6be172918d924c2',
+        'ea01d36e6160471d240cc513086ae3e3df17225b520dd3523840a6772263f57a',
+        0x3b6, 0x3c8aa, 0x7344, 253654, 5758, 8851, 0x10182,
+        '2583abcab657c5fcf8d5ea006b4884a27e8f71cc1b7d00140c0f621312de40e7',
+        '6e47fd0532bcf8b65eaffa2b835217e993877cd657b795b402e0d4c82ebb7b23',
+        'cac6090e771fa90722d3afbfffb2dfb7566b370bdd6b2a1d85153f51ef2138c0'),
+    'RF2000-X44': CrossingImage(
+        'b324bad2661b31782bf024d73192efb81e17c0f8624a6db87d28c78119c7ffcb',
+        '9a15d035fbcf841113adb7a36de201ab7cdd690494d3d62ec55696a8f1bea60e',
+        0xbb48, 0xbb48, 0xe818, 248392, 5602, 8788, 0x2bcc0,
+        '8ed51e1ceeb91f7fe1f8697e2a80b4e26832da3249c107bdbb2bc0d456964bc3',
+        '55da67dc3e9a66f85dea37f8b3fc2e6bec8d07907009e73e19255430c9ca9a61',
+        '25d6f27e21f5bda9f87deec6c23fc9ed3806d0e5c5e23373ba211ce4b2040966'),
+}
+
+for _board, _entry in CROSSING.items():
+    IMAGES[_board][_entry.elf] = _entry.listing
+
+
+def crossing(board, row):
+    image = CROSSING.get(board)
+    if image and row and row["hashes"]["build/Repetier.ino.elf"] == image.elf:
+        return image
+    return None
+
+
+# Earlier constructor tables use a low-flash trampoline. The new X44
+# constructor already lies in the range of the two-byte word address.
 START_STOP = {
     'RF1000': (0x4e78, 0x39a, 0x3ac60, 236, 0x6eba, (29, 66, 79, 83)),
     'RF2000': (0x52e2, 0x332, 0x3c758, 234, 0x21c42, (31, 67, 82, 108)),
@@ -64,11 +126,14 @@ def matches(board, row, target, elf):
     image = hashlib.sha256(elf).hexdigest()
     return (image in IMAGES[board] and image == target["elf_sha256"] ==
             row["hashes"]["build/Repetier.ino.elf"]
-            and row["sourceOwnershipFingerprint"] == SOURCE)
+            and row["sourceOwnershipFingerprint"] == (CROSSING_SOURCE if crossing(board, row) else SOURCE))
 
 
 def startup(board, row):
     start, trampoline, ctor, count, _, _ = START_STOP[board]
+    image = crossing(board, row)
+    if image:
+        trampoline, ctor = image.entry, image.constructor
     # The table walker pushes the three-byte PC. The single constructor
     # saves both bytes of Y. startup-stack.py checks the matching restores.
     expected = dict(constructorTable=[hex(start), hex(start+2)],
@@ -83,8 +148,11 @@ def startup(board, row):
             [7, 10, 11, 11, 11, 12, 12, 20, 20, 21, 21, 32, 81])
 
 
-def terminal(board, mask):
+def terminal(board, mask, row=None):
     *_, loop, limits = START_STOP[board]
+    image = crossing(board, row)
+    if image:
+        loop = image.loop
     proof = mask["terminalHeaterOffProof"]
     keys = ("entryToAllLowCycles", "entryToAllStepsLowCycles",
             "entryToAllEnablesLowCycles", "entryToAllOutputsSetCycles")
@@ -167,6 +235,8 @@ def self_test(row, check):
 
     cases = (
         (crt, lambda r: r.update(sourceOwnershipFingerprint="")),
+        (crt, lambda r: r.update(sourceOwnershipFingerprint=(
+            SOURCE if r["sourceOwnershipFingerprint"] == CROSSING_SOURCE else CROSSING_SOURCE))),
         (crt, lambda r: r["hashes"].update({"build/Repetier.ino.elf": "0"*64})),
         (crt, lambda r: r["crt"].update(preMainStackBytes=3)),
         (crt, lambda r: r["crt"].update(constructorEntry="0x0")),

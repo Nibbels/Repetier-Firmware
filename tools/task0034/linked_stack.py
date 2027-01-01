@@ -32,6 +32,14 @@ CONSTRUCTOR = 'UIDisplay::ScopedActionExclusion::ScopedActionExclusion('
 DESTRUCTOR = 'UIDisplay::ScopedActionExclusion::~ScopedActionExclusion('
 
 
+def limits(board, row):
+    image = linked_structure.crossing(board, row)
+    if image:
+        _, _, foreground, independent, irq, _ = LIMITS[board]
+        return image.flash, image.static, foreground, independent, irq, image.stack_states
+    return LIMITS[board]
+
+
 def local_graph(trace):
     # Union of edge successors at each PC preserves all alternatives even
     # where the stack model distinguishes multiple states at that PC.
@@ -270,7 +278,7 @@ def allocated(elf, symbols):
 def verify(z, board, row, elf, symbols, instructions, labels, fg):
     if not __debug__:
         raise RuntimeError('stack analysis requires enabled assertions')
-    _, static, old, bound, irq, states = LIMITS[board]
+    _, static, old, bound, irq, states = limits(board, row)
     first, header, body = z.read(board+'/disassembly.txt').split(b'\n', 2)
     assert not first and header.endswith((board+'/build/Repetier.ino.elf:     file format elf32-avr').encode())
     fingerprint = hashlib.sha256(symbols.encode() + b'\0' + body).hexdigest()
@@ -292,7 +300,7 @@ def verify(z, board, row, elf, symbols, instructions, labels, fg):
 
 
 def accepted(board, row, vectors):
-    _, static, old, bound, irq, n = LIMITS[board]
+    _, static, old, bound, irq, n = limits(board, row)
     peaks = {17:103, 21:19, 22:40 if board == 'RF1000' else 41, 23:12, 25:12, 26:11, 32:22}
     return (row.get('conservativeStack') ==
             dict(inputDigest=linked_structure.listing_digest(board, row), guardSites=6, contextStates=n, foregroundBytes=bound,

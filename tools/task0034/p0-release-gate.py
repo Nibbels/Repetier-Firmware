@@ -76,7 +76,7 @@ def board_checks(board, row, target, elf, recovery):
     # Keep the original response as an additional ceiling. Neither the
     # new stack nor response walk substitutes for publication/ownership.
     if linked:
-        flash, static, foreground, _, nested, _ = linked_stack.LIMITS[board]
+        flash, static, foreground, _, nested, _ = linked_stack.limits(board, row)
     ram = [sections[n] for n in (".data", ".bss", ".noinit")]
     ram_end = 0x800200
     contiguous = True
@@ -107,7 +107,7 @@ def board_checks(board, row, target, elf, recovery):
             and all(not r["unknownRestores"] and not r["unclosedMaskedCalls"]
                     and not r["maskedLocalCycles"] for r in mask["rows"])
             and mask["continuousForegroundHeaterResponseCycles"] is not None,
-        "terminalOffDominance": linked_structure.terminal(board, mask) if linked else (
+        "terminalOffDominance": linked_structure.terminal(board, mask, row) if linked else (
             historical and len(mask["terminalHeaterOffContexts"]) == 2
             and all(len(c["sites"]) == 2 for c in mask["terminalHeaterOffContexts"])
             and mask["terminalHeaterOffProof"]["entryToAllLowCycles"] > 0),
@@ -212,7 +212,8 @@ def qualify(z, report):
         "reviewedHostInventory": summary["host_requested"] is True
             and reviewed_host_inventory(summary["sha"], report["merge"], *host_evidence(z)),
         "noAdditionalLifetimeExclusions": report["reviewedOwners"] is False,
-        "completeBoardSet": set(report["boards"]) == set(summary["targets"]) == set(REVIEWED_LIMITS),
+        "completeBoardSet": set(report["boards"]) == set(summary["targets"]) == set(REVIEWED_LIMITS)
+            and len({row.get("sourceOwnershipFingerprint") for row in report["boards"].values()}) == 1,
     }
     boards = {}
     for board,row in report["boards"].items():
@@ -313,6 +314,12 @@ def self_test(z, report):
                         count += 1
     if not gate["releaseProof"]:
         return count
+    mixed = deepcopy(report)
+    solo = mixed["boards"]["RF2000-X44"]
+    solo["sourceOwnershipFingerprint"] = (linked_structure.SOURCE if
+        solo["sourceOwnershipFingerprint"] == linked_structure.CROSSING_SOURCE else linked_structure.CROSSING_SOURCE)
+    assert not qualify(z, mixed)["sharedChecks"]["completeBoardSet"]
+    count += 1
     mutations = [
         lambda r:r["boards"]["RF2000v2"]["reviewedImageOwnership"].update(reviewedImageMatched=False),
         lambda r:r["boards"]["RF2000v2"]["foregroundMask"].update(unresolvedContexts=1),

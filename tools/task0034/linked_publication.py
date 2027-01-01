@@ -5,6 +5,7 @@ one-shot Timer5 owner, the sticky failure latch and the physical endpoints.
 The long snapshot failure remains charged in the admission calculation.
 """
 from struct import pack
+import linked_structure
 from linked_response import absolute, direct_writes, symbol, word
 
 # First check, snapshot, grant, WDI edges, rising heater writes, full and
@@ -17,8 +18,19 @@ PATHS = {
 }
 
 
-def expected(board):
-    start, snapshot, end, wdi, high, full, success, grant, rise = PATHS[board]
+def paths(board, row):
+    image = linked_structure.crossing(board, row)
+    if not image:
+        return PATHS[board]
+    # The six (dual: seven) endpoints and the first call moved together.
+    start, snapshot, end, wdi, high, *cycles = PATHS[board]
+    offset = image.publication_start - start
+    return (start + offset, snapshot + offset, end + offset,
+            tuple(p + offset for p in wdi), tuple(p + offset for p in high), *cycles)
+
+
+def expected(board, row=None):
+    start, snapshot, end, wdi, high, full, success, grant, rise = paths(board, row)
     return dict(progressCallSite=hex(start), snapshotCallSite=hex(snapshot), grantCommitSite=hex(end),
                 wdiEdgeSites=list(map(hex,wdi)), pwmHighSites=list(map(hex,high)),
                 unrestrictedSnapshotCycles=full, successfulSnapshotCycles=success,
@@ -28,7 +40,7 @@ def expected(board):
 
 
 def accepted(board, row):
-    bound = expected(board)
+    bound = expected(board, row)
     return (row.get('progressGrantBound') == bound
             and row.get('progressGrantDiagnostic') == dict(bound, verified=True)
             and row['renewBound']['guard_cycles'] == bound['guardCycles'])
@@ -36,7 +48,7 @@ def accepted(board, row):
 
 def verify(board, row, code, symbols, ins, entries):
     diagnostic = row['progressGrantDiagnostic']
-    assert diagnostic == dict(expected(board), verified=True)
+    assert diagnostic == dict(expected(board, row), verified=True)
 
     def obj(name, size=1):
         addr, n = symbol(symbols, r'(?:\(anonymous namespace\)::'+name+
@@ -116,7 +128,7 @@ def verify(board, row, code, symbols, ins, entries):
 
     # Setter keeps its verdict in r13 across the leaf. Its inactive or
     # failed exit cuts and restores SREG. No jump past a positive test.
-    start, _, grant, wdi, highs, *_ = PATHS[board]
+    start, _, grant, wdi, highs, *_ = paths(board, row)
     check(start-18, 0xb6af, 0x94f8)
     call(start-14, test)
     check(start-10, 0x2ed8, 0x9180, active, 0x2388, 0xf021)

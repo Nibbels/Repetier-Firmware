@@ -110,7 +110,7 @@ def direct(board, code, ins, row, irq):
     """Cross-check the reached register set against the complete code region."""
     first = linked_structure.START_STOP[board][0]+2
     system = response.direct_writes(row['foregroundMask'], irq)
-    assert len(system) == 115 and response.digest(system) == response.WRITES[board]
+    assert len(system) == 115 and response.digest(system) == response.write_digest(board, row)
     assert not any(reg in {'CLKPR','GTCCR','PRR0','PRR1','EIMSK','PCICR',
                            'SPCR','ACSR','SMCR','SPMCSR','UCSR1B','UCSR2B','UCSR3B'}
                    for _, reg, _ in system)
@@ -209,7 +209,9 @@ def verify(z, board, row, code, symbols, ins, labels, entries):
 def accepted(board, row, irq):
     review = row['reviewedImageOwnership']
     fg = row['foreground']
-    return (digest(review) in (REVIEW[board], REVIEW_DEC28[board]) and review['board'] == board
+    image = linked_structure.crossing(board, row)
+    reviewed = (image.ownership,) if image else (REVIEW[board], REVIEW_DEC28[board])
+    return (digest(review) in reviewed and review['board'] == board
             and review['sourceFingerprint'] == row['sourceOwnershipFingerprint']
             and review['elf'] == row['hashes']['build/Repetier.ino.elf']
             and review['inputDigest'] == linked_structure.listing_digest(board, row)

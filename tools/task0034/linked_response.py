@@ -30,6 +30,11 @@ WRITES = {
 }
 
 
+def write_digest(board, row):
+    image = linked_structure.crossing(board, row)
+    return image.direct if image else WRITES[board]
+
+
 def symbol(symbols, pattern):
     (addr, size), = re.findall(r'^([0-9a-f]{8}) ([0-9a-f]{8}) \w ' + pattern + '$', symbols, re.M)
     return int(addr, 16), int(size, 16)
@@ -284,7 +289,7 @@ def verify(board, row, code, symbols, ins, tables, target):
     assert gpio == row['leaseGpio']
     timers(code, symbols, ins, tables, target, mask, irq)
     sites = direct_writes(mask, irq)
-    assert len(sites) == 115 and digest(sites) == WRITES[board]
+    assert len(sites) == 115 and digest(sites) == write_digest(board, row)
     priced = charged(row)
     result = compose(priced)
     for data, response in ((row, row['conditionalLeaseResponse']), (priced, result)):
@@ -303,19 +308,19 @@ def accepted(board, row, irq, ceiling):
     expected = dict(sites=ee, extraPerVisit=4, largestClosedLocalCycles=local,
                     maxInFlightInstructionCycles=6, continuousForegroundHeaterResponseCycles=local+6)
     if (len(ee) != 5 or mask.get('eepromAdmission') != expected or len(sites) != 115
-            or digest(sites) != WRITES[board] or 'checkedLeaseResponse' not in row):
+            or digest(sites) != write_digest(board, row) or 'checkedLeaseResponse' not in row):
         return False
     priced = charged(row)
     response = compose(priced)
     return (row['checkedLeaseResponse'] == dict(response, gpio=gpio, eeprom=expected,
-                directWrites=WRITES[board], inputDigest=linked_structure.listing_digest(board, row))
+                directWrites=write_digest(board, row), inputDigest=linked_structure.listing_digest(board, row))
             and response['timerOwnershipReviewRequired'] is True and response['releaseProof'] is False
             and mask['maxInFlightInstructionCycles'] == 5
             and mask['continuousForegroundHeaterResponseCycles'] == local+5
             and mask['largestClosedLocalCycles'] == local ==
                 max(r['localPlusClosedCalleeCycles'] for r in mask['rows'])
             and mask['cumulativeForeground']['maxForegroundClocksByOpenInstructionCount'][0] == local
-            and linked_structure.startup(board, row) and linked_structure.terminal(board, mask)
+            and linked_structure.startup(board, row) and linked_structure.terminal(board, mask, row)
             and linked_structure.inventory(board, irq)
             and all(not d['maskedDelayReturnChains'] for d in irq.values())
             and all(d['acyclicAdmissionMaskedBodyCycles'] == d['ownCpuBodyCycles']
