@@ -165,6 +165,18 @@ sind auf derselben Druckuhr zu belegen.
   Bei leerem A und langem B reichen 1.418 erst für Byteende ab
   P + 139. Offene Bytes am Übergang in die Heiz-CLI mitnehmen.
 
+### Ausschluss über die Z-Uhr auf beiden Ständen
+
+[Gemeinsame Grenze und C++-Gegenkontrollen](quiet_z.md).
+Seit der letzten Flanke einschließlich bewachter XY-Flanken die
+**wirklich angerechneten** OCR1A + 1 addieren. 68.043 Takte
+schließen Basis 2.507 an der CALL-Stelle der Gegenprobe aus.
+Ab 116.552 kann bei freier Probe und beweglichem, bereitem Z die
+Taktbedingung den Schritt nicht mehr verhindern. Bei 3.001 je
+Periode sind das 23 bzw. 39 Gutschriften. Ein neuer Puls beginnt
+die Rechnung von vorn. A kann diese Bedingung unabhängig von der
+Position anwenden. Eine lange Pause allein genügt nicht.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
