@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Vier V2-Wiederanläufe
+
+[129 Sendefolgen ab N238](reloc_resume.md) auf den beiden aktuellen
+Programmen. Eine neue Pause vor N244 bei 500 ms teilt die alte
+erste Folge. N254 trifft jetzt vor X8170 ein. Bei 275 ms fällt
+das Flag X8108 schon 63.713 Takte nach dem ersten Ende N238.
+Die alten Zeitgrenzen sind damit für diese Fahrten widerlegt.
+Beide Archivpaare liefern die gleiche Auswertung, das gemischte
+Paar wurde abgelehnt.
+
 ## H2 · Fortschritt auf Timer5
 
 [Sechs erneute native Läufe](reloc_progress.md) mit 793
