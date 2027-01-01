@@ -177,6 +177,25 @@ Periode sind das 23 bzw. 39 Gutschriften. Ein neuer Puls beginnt
 die Rechnung von vorn. A kann diese Bedingung unabhängig von der
 Position anwenden. Eine lange Pause allein genügt nicht.
 
+### Anschluss an die beiden Endzustände von B
+
+[Neue Rechnung](old_e.md) mit [B auf 20310b09](https://github.com/Nibbels/Repetier-Firmware/blob/20310b09d9a870834a8edb6c036ad2b13067e141/research/task0032-ports/parallel/b/final_arm.md).
+Ab erster Öffnung P nach der letzten Vorhaltänderung kommt das
+Flag in der dortigen Klasse spätestens nach 159. Bis zur folgenden
+kritischen TX-Auswahl S vergehen mindestens 503. Der erste alte
+Dienst ist erledigt. Bei −1 und DIR rückwärts reicht die leere
+Folgeauswahl, bei −2 und DIR vorwärts können nach DIR noch zwei
+Pulse fehlen. Für B sind 1.378 gesperrte Timer1-Takte, R = 4.234
+und F = 19.585 unter den angegebenen Bedingungen bestätigt.
+
+Bei I = 36, offener Z-Korrektur mit Zukunftstermin, G ≤ 392,
+B und Überlauf spät, sowie den angegebenen CTC-Grenzen genügt
+S − P ≤ 1.672 auch im zweiten Fall für RX1 bis 1.104.
+Ab 17.981 sind beide Pulse durch und RX1 bis 1.251 gedeckt.
+Dazwischen reichen alternativ der Abstand zur letzten A-Auswahl
+oder ein erstes Byteende ab S + 58 für die strikte Frist.
+Beide Fälle benötigen die tatsächliche Vorgeschichte ab d = 1.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
