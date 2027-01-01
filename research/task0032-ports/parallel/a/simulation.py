@@ -1,4 +1,4 @@
-"""Verify #1956 through #1959 from the two archives or regenerate both reports.
+"""Verify #1956 through #1960 from the two archives or regenerate both reports.
 
 Python 3.11+. Pass the clean checkout of a listed commit and the
 same SHA or a local documentation successor in that repository. Optional: phase ZIP, linked-cost ZIP.
@@ -20,6 +20,9 @@ COST = 'dd8ea3a603dcd8a61afe83d133327fef1765b9bdc3da0235a9fbefbc534a3462'
 
 BUILDS = {
     SOURCE: (PHASE, COST),
+    '40a98a217828e93f432119ed5cdaab15132be397': (
+        '7e83893ae22d9790d9f516d968294062e2b23f9c8108c56329d69a2f43f6cd08',
+        'c08f28c53120bf156979d6e0f10ef213685e1c967df9433fba4cbeb01652373a'),
     '137bd1678cc3a74fe0a9a078c19d10f6c8c6aee3': (
         'ae9fbc0717ec257f38e1b7ee5df2d001007799ffa4e2b5ca9294a6805f165ca6',
         '931c588af4fd193449f8e204f3aaab3dc307adca48ce47de2ff975984874844d'),

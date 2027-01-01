@@ -15,7 +15,10 @@ erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Rep
 ändert nur die Prüfer. [Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346),
 [Native #1440](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575423)
 und [Simulation #1960](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575427)
-gestartet. Die Firmwareänderungen für Z-Hub und Übergang am oberen
+gestartet. #1960 grün. [Beide Simulationen](simulation.py) aus
+dem sauberen 40a98a21 wiederholt. Verglichen mit den geprüften ZIPs
+18410837867 und 18410964230. Übereinstimmung bei 3.200.000
+Uhrvorgängen und dem historischen Kostenvergleich. Die Firmwareänderungen für Z-Hub und Übergang am oberen
 Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
 
 * RF1000 auf #3003, Binär-G1 mit E. Beide Statuswerte für den bei
@@ -29,6 +32,22 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   EEPROM-Inhalt und lassen die RAM-Sicht unverändert. [D hat die
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
+
+## H2 und H3 · Vorbereitung für das neue Schichtpaar
+
+[Strukturprüfung](reloc_check.py), [Speicherbezüge](reloc_ram.py),
+[Befehlsstellen](reloc_sites.py) und [Aufzeichnung](reloc_capture.py)
+für den Layoutwechsel. Dieselben Eingaben wie bei contour_capture.py.
+Für die Strukturprüfung zuerst #2992, #1436, avr-objdump und #3000,
+danach Verzeichnis des X44-Versuchs oder weitere Arduino/Native-Paare.
+Das Versuchsbild 9c95d83b mit 24 statt 16 Bytes in PrintLayers setzt
+21 beobachtete SRAM-Objekte, zehn Stellen im Start und acht im
+Konturablauf über geprüfte Symbole, Operanden und Offsets neu in Bezug.
+Der Konstruktor wird direkt erreicht. Der Start bis zur ersten
+Referenzfahrt gelingt. Gegenproben mit #3000/#1436 sowie #3003/#1439,
+62 Änderungen insgesamt verworfen. Ein alter IRQ-Bericht liefert im
+Versuch allein die relative Torstruktur. Keine Übernahme von Fristen
+oder Ergebnissen auf ein geändertes Bild.
 
 ## Rückblick · 137bd167
 
