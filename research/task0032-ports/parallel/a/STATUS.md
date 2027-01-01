@@ -9,6 +9,28 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Takte und Temperatur vom Start bis zum Abschalten
+
+[Alle 793 Temperaturticks](reloc_service.md) aus den sechs V1-Fahrten
+mit den beiden Heizkanälen verknüpft. 402 positive Paare,
+390 frühe und ein spätes Nullpaar. Höchstens 2.223 Timer3-Ticks
+bis zur Erneuerung aus dem ältesten zulässigen Chargenstempel,
+27 ms ab Veröffentlichung, 131 ms seit der vorherigen Beobachtung
+des Hotends. Die kalten Durchgänge 21, 42 und 63 verlieren
+einzelne Berechtigungen ohne eingeschaltete Heizleistung. Timer5
+wird separat nachverfolgt.
+
+Ds [Timer0](https://github.com/Nibbels/Repetier-Firmware/blob/73b87da29d9ebb65099119d6f5fcbeca5290a069/research/task0032-ports/parallel/d/solo6.md), [letzte zwei Zeichen](https://github.com/Nibbels/Repetier-Firmware/blob/73b87da29d9ebb65099119d6f5fcbeca5290a069/research/task0032-ports/parallel/d/tail_shared.md),
+[Altersgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/73b87da29d9ebb65099119d6f5fcbeca5290a069/research/task0032-ports/parallel/d/heat_age.md), [Anlauf](https://github.com/Nibbels/Repetier-Firmware/blob/73b87da29d9ebb65099119d6f5fcbeca5290a069/research/task0032-ports/parallel/d/heat_age_boot.md)
+und [Einteilung der 734 ersten Positionen](https://github.com/Nibbels/Repetier-Firmware/blob/73b87da29d9ebb65099119d6f5fcbeca5290a069/research/task0032-ports/parallel/d/burst_edges.md)
+mit den dort genannten Eingaben und 21 Gegenproben erneut geprüft.
+Die Ergebniszeilen mit LF haben die angegebenen SHA-256. Für
+die neun A-Eingaben zur Positionseinteilung gilt ab23e7fe.
+Die Grenze 14.962 bis zur Timer0-Quittierung gilt ab 16 Ticks
+unter den angegebenen Bedingungen einschließlich höchstens einer
+TOV3-Quittierung je COMPB. Die zwei letzten Zeichen in 12.314 Takten
+setzen das Ende weiterer Ankünfte voraus.
+
 ## Materialbilanz und 0044 auf #3006 und #1442
 
 [Retract, Rückkehr und Ausblendgrenze](verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b)
