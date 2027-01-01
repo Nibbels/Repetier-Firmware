@@ -33,6 +33,12 @@ def fixture(folder):
           "stageAck(serialReceive.currentLineNumber);")
     order("Commands.cpp", "GCode* code = GCodeInput::peekCurrentCommand();",
           "Commands::executeGCode(code);", "GCodeInput::popCurrentCommand();")
+    waits = part("Commands.cpp", "void Commands::checkForPeriodicalActions(",
+                 "} // checkForPeriodicalActions")
+    assert waits.count("GCodeInput::readFromSerial();") == 2
+    order("Commands.cpp", "void Commands::checkForPeriodicalActions(",
+          "if (Printer::startLine.active() || Printer::printJob.completionActive())",
+          "GCodeInput::readFromSerial();", "if (state == NotBusy &&", "GCodeInput::readFromSerial();")
     order("Printer.cpp", "bool Printer::queueGCodeCoordinates", "PrintLine::waitForFreeLine()",
           "MoveTarget draft=moveTarget;", "publishGCodeMove(draft,xyz,e,proposedFeedrate)")
     order("Motion.cpp", "MotionPlanner::prepareCheckedMove(", "MotionPlanner::updateLookahead(queue);",

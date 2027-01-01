@@ -29,7 +29,7 @@ struct GCode {unsigned number;};
 struct {bool borrowedText=false;} frame;
 enum Service {Processing};
 namespace Commands { void checkForPeriodicalActions(Service); }
-static bool observing, masked;
+static bool observing, masked, prefilled;
 static unsigned guards, between, visits;
 struct InterruptProtectedBlock {
     InterruptProtectedBlock(){assert(!masked); masked=true;}
@@ -45,7 +45,7 @@ class StepExecutor {
     static PrintLine prepared(uint8_t axis, bool extrude=true);
 public:
     static void retire(unsigned n);
-    static void test(unsigned offset, unsigned depth, unsigned removed, bool late, bool barrier);
+    static void test(unsigned offset, unsigned depth, unsigned removed, bool late, bool barrier, bool two=false);
 };
 static struct {uint32_t ticks,steps;} stepClocks[2];
 #include <planner.inc>
@@ -70,11 +70,10 @@ static void admit(unsigned line){
     commandQueue.publish();
 }
 void Commands::checkForPeriodicalActions(Service){
-    // G1 remains in flight while waiting for motion space. A second accepted
-    // command can occupy the FIFO but no third ordinary command can enter.
+    // No normal readFrame during an ordinary Processing wait. Test the
+    // already full FIFO separately, without creating an extra parser visit.
     assert(commandQueue.front()->number==1);
-    if(!visits) admit(2);
-    assert(commandQueue.full() && !receiveReady());
+    assert(commandQueue.full()==prefilled && receiveReady()!=prefilled);
     assert(++visits<=2);
     if(visits==2) StepExecutor::retire(1);
 }
@@ -96,7 +95,7 @@ PrintLine StepExecutor::prepared(uint8_t axis,bool extrude){
     return m;
 }
 
-void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool late,bool barrier){
+void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool late,bool barrier,bool two){
     auto& q=PrintLine::queue;
     q=MoveQueue{};
     for(unsigned i=0;i<offset;++i){
@@ -112,6 +111,8 @@ void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool lat
     q.activateFront();
     visits=0;
     admit(1);
+    prefilled=two;
+    if(two) admit(2);
     assert(PrintLine::waitForFreeLine());
     assert(visits==(depth==MoveQueue::capacity?2:0));
     const unsigned before=depth-(visits?1:0);
@@ -152,7 +153,7 @@ void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool lat
     }
     commandQueue.retireFront();
     assert(receiveReady());
-    if(visits){
+    if(two){
         assert(commandQueue.front()->number==2);
         commandQueue.retireFront();
     }
@@ -172,8 +173,9 @@ int main(){
                 else ++open;
             }
         }
+        StepExecutor::test(offset,40,0,false,false,true);
         StepExecutor::test(offset,3,0,false,true);
         StepExecutor::test(offset,3,0,true,false);
     }
-    std::printf("first=%u second=%u pair=%u barrier=40 late=40 releaseProof=False\n",first,second,open);
+    std::printf("first=%u second=%u pair=%u prefilled=40 barrier=40 late=40 releaseProof=False\n",first,second,open);
 }

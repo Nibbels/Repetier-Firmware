@@ -14,8 +14,12 @@ keine Uhr. Die Zeitwerte des AVR-Laufs werden gesondert ermittelt.
 1. Die Firmware kann einen geprüften Befehl in die Befehls-FIFO legen und
    das nummerierte `ok` vorbereiten, bevor der Planer ihn aufruft. Bei
    40 belegten Bewegungsplätzen bleibt der aufgerufene G1 am Kopf der FIFO.
-   Im Modell nimmt der Wartedienst einen zweiten Befehl an. Bis zur Entnahme
-   des ersten bleibt die Aufnahme weiterer regulärer Befehle gesperrt.
+   Der [Wartedienst](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/Commands.cpp#L200-L242)
+   erreicht im gewöhnlichen `Processing` ohne StartLine oder Druckabschluss
+   keinen seiner beiden direkten regulären Empfängeraufrufe. Das Modell
+   lässt den Kopf deshalb während der gesamten Wartezeit stehen. Bei
+   zusätzlich schon belegtem zweiten Platz sperrt auch `receiveReady`
+   die Aufnahme weiterer regulärer Befehle.
 2. [Die Paarplanung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/MotionPlanner.cpp#L502-L554)
    braucht beim Lesen des alten Endes **und** beim Festschreiben der
    Endgeschwindigkeit mindestens drei veröffentlichte Einträge. Nur dann
@@ -46,6 +50,11 @@ sich auf 80 abgewiesene erste Prüfungen, 4.560 abgewiesene zweite Prüfungen
 und 29.600 positive Paare auf. Im positiven Hauptfall ist der Nachfolger
 vor der Reservierung veröffentlicht. Die reservierte Energie stimmt dann
 mit dem Quadrat der geplanten Auslaufrate überein.
+
+Eine weitere Gegenprobe pro Ringanfang beginnt mit voller Bewegungsqueue
+und zwei vorbereiteten FIFO-Plätzen. Die Annahme wird erst nach Rückgabe
+des ersten Befehls wieder frei. Diese Vorbereitung belegt keine Erreichbarkeit
+der doppelten FIFO-Belegung im gewöhnlichen Druck.
 
 Zwei Gegenproben pro Ringanfang beginnen mit drei belegten Plätzen. Bei
 aktivem Advance vom Druckzug zur Fahrt ohne E entfällt die zweite Prüfung.
