@@ -16,6 +16,25 @@ je Bild. Sie erkennt je 16 veränderte Operanden. Diese Prüfung betrifft
 die Auswahl der Messpunkte im Programm. Der mechanische Scan am Gerät
 bleibt zurückgestellt.
 
+## H4 · Compiler und Testeingänge
+
+[Die Prüfung der tatsächlich eingebundenen Dateien](https://github.com/Nibbels/Repetier-Firmware/blob/8d327241e9088cc62f774a61786082752bb343c5/research/task0032-ports/parallel/a/link_consumers.md)
+bestätigt für #3000 und #1436 insgesamt 512 Abhängigkeitslisten.
+X44 verwendet auf beiden Wegen dieselben 51 Übersetzungseinheiten
+mit 196 verschiedenen Projektdateien. 75 Bibliotheksmitglieder
+aus vier Archiven und 24 externe Header wurden mit dem ursprünglichen
+Werkzeugpaket abgeglichen. Die 1.464 direkten Aufruf- oder
+Sprungstellen messen keine Ausführungshäufigkeit. Sieben
+Gegenproben greifen. Von 14 nativen 0044-Berichten prüft einer
+das X44-Lookahead isoliert. Die lange RF1000-Diagonale und der
+ergänzende X44-Lauf sind getrennte Versuche.
+
+[Der Prüfer für den Nachfolger](https://github.com/Nibbels/Repetier-Firmware/blob/8d327241e9088cc62f774a61786082752bb343c5/research/task0032-ports/parallel/a/reset_pair.md)
+wiederholt auf den Originalen je Bauweg 16 Monitor- und 16
+Watchdog-Eintritte mit je elf negativen Reset- und Markerproben.
+Die vollständigen Verläufe des neuen Gerätestands brauchen neue
+Archive. Der hier beschriebene lokale Aufbau ist eine Vorprüfung.
+
 ## H3 · Sechs Druckverläufe auf beiden Bauwegen
 
 Die [sechs Fahrten auf Native #1436](https://github.com/Nibbels/Repetier-Firmware/blob/082b2cca541ef3ad2134d46c874d6a28b3bd31d8/research/task0032-ports/joint/solo_native_contours.md)

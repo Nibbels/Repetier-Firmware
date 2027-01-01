@@ -109,6 +109,21 @@ auf allen vier Bildern. [Simulation #1959](https://github.com/Nibbels/Repetier-F
 ist grün. [Neuer Vergleich](https://github.com/Nibbels/Repetier-Firmware/blob/b79f89ffa76799fa9b202b190acc60ce8564efbb/research/task0032-ports/parallel/a/simulation.py)
 beider Berichte und der zugehörigen Eingaben bestanden.
 
+**137bd167.** [Native #1439](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083509)
+und Simulation #1959 haben bestanden. [Arduino #3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604/job/164615294004)
+besteht die vier Builds und die Z-Kette, scheitert jedoch in den
+späteren gemeinsamen Läufen. [B](https://github.com/Nibbels/Repetier-Firmware/blob/2ff0f93e59b25cef3fe4a19fbdefe489e14b47d8/research/task0032-ports/parallel/b/equivalent.md)
+reproduziert die RF1000-Eingabe Binary V2 mit vier E-Schritten.
+[D](https://github.com/Nibbels/Repetier-Firmware/blob/4e2ac152105b7817fac6f7b65d67e753ab3566cf/research/task0032-ports/parallel/d/recheck.md)
+bestätigt die Überlappung der ADS1100-Wandlung mit dem ersten
+Statusbit bei +119 Takten. Die Dauer-RX-Prüfung kennt beide
+Bitwerte, die reguläre Planerprüfung bisher nicht. Unabhängig
+davon erreicht der vorbereitete M112 auf X44 die Rücksetzstelle
+bei 1.724.239. Die Programmierung des EEPROM-Headers war bei
+1.722.431 fertig, die Freigabe des TWI-Transfers steht noch aus.
+Beide Prüffälle sind zu klären. Aus dem Abbruch der Tests folgt
+kein entsprechender Fehler im Druck.
+
 Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
 verschiebt den zweiten E-Beobachter im lokalen X44-Programm um
 vier Bytes. Hinter der Normalisierung steht eine andere Verzweigung
@@ -158,7 +173,7 @@ Halt trotz rechtzeitig bestandener Paarprüfung liegt hier nicht vor.
 
 Im späteren Fall folgt der letzte E-Rückschritt 413 Takte **vor**
 der veränderten Entleerung. Schon 32 Bytes liegen ungelesen im
-RX-Ring, die Heizfreigabe trifft auf ausgeglichenes Z am Leerstand.
+RX-Ring. Beim Leerstand ist Z ausgeglichen.
 Die [vorbereitete Überlast bei frühem COMPB](https://github.com/Nibbels/Repetier-Firmware/blob/482af25c9bf24956d4f9a8da8dedef92b14dbb84/research/task0032-ports/parallel/d/early_current.md)
 erreicht unter anderen Bedingungen bis 1.341 Takte ab Byteende.
 Sie setzt ein noch wartendes Z und eine bestimmte Timerphase
@@ -175,6 +190,14 @@ alte Taktsperre allein aus. Die nächste bewachte Flanke oder eine
 andere Vorgeschichte braucht eine neue Rechnung. Diese Zahlen sind
 getrennte bedingte Nachweise. Für die spätere Reglerphase bleibt die
 Entwicklung nach der ersten Lücke zu prüfen.
+
+[Für die Zeitverschiebung des konkreten COMPB-Falls](https://github.com/Nibbels/Repetier-Firmware/blob/8d327241e9088cc62f774a61786082752bb343c5/research/task0032-ports/parallel/a/grant_prefix.md)
+müssten der Regler und die erste Auswahl von Timer1 bereits vor
+N58 genau 1.244 Takte auseinanderliegen. Von den 20 passenden
+Regleraufrufen in pause auf #3000 erreicht keiner diesen Abstand.
+Die kleinste Abweichung ist 41 Takte. Das schließt diese Übertragung
+des vorbereiteten Falls auf das Pausenfenster aus. Andere relative
+Phasen bleiben offen.
 
 ## Ergebnis für den Solo-Referenzdruck
 
