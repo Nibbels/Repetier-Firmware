@@ -29,6 +29,12 @@ Das erfüllt die bisherige Modusbindung. A muss den Geltungsbereich der
 gewünschten Reparatur am Formatwechsel beurteilen. Ein solches Verhalten
 des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
 
+* [Alle Positionen einzeln](recovery.md#alle-positionen-der-gepufferten-folge)
+  mit N14 M110 und ergänztem N232 M140 S0 im Quelltest. 215 von 218
+  Prüfsummenfehlern und 213 von 217 Lücken mit bekanntem Folgebefehl
+  wurden repariert. Ausnahmen nur bei N15 und um den Formatwechsel.
+  Alle 218 unmittelbar wiederholten Duplikate blieben ohne Zweitannahme.
+  Mit hypothetischem V2-M400 gelangen die sechs Gegenproben bei N228–230.
 * [Restbytes und vierter Start](windows_tail.md). Exakt der vorbereitete
   Heizpfad mit zwei TX vor dem ersten RX scheidet für innere Bytes einer
   lückenlosen Folge aus. Das vorhergehende Byte wäre bereits +33 bis +139

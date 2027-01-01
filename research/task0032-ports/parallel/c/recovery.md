@@ -192,3 +192,41 @@ gespeichert und verhindert weitere Befehlsausführung, auch mit späterem
 intaktem M105. Ohne Fehler gelingt die entsprechende Gegenprobe.
 Die Zeitlagen sind vorbereitet. Die Erreichbarkeit eines solchen
 Leseabstands im Druck ist eine gesonderte Frage für A und D.
+
+## Alle Positionen der gepufferten Folge
+
+[Prüfer](recovery_stream.py) und [Quellfälle](recovery_stream.inc),
+als Modul `parallel.c.recovery_stream` ab `research/task0032-ports`
+mit separatem c48c392c-Git-Verzeichnis. Jeder der 443 Testprozesse
+beginnt mit N14 M110 und der ursprünglichen Reihenfolge ab N15.
+Der Prüfer entnimmt jeden zugelassenen Befehl einmal. Er prüft die
+Wiederaufnahme bis N232, ohne die Motoren oder Zeitabläufe abzubilden.
+N232 M140 S0 ist der zusätzliche Abschaltbefehl des Heizmodells.
+Die Serverfolge selbst endet mit N231.
+
+| Eingriff an genau einer Stelle | Wieder bis N232 angenommen | Unreplayable | Nach erstem Original weiter wartend |
+|---|---:|---|---|
+| Letztes Prüfbyte verändert, bei ASCII letzte Prüfziffer | 215 von 218 | N15, N229, N230 | keine |
+| Zeile fehlt, die unmittelbar nächste Zeile trifft ein | 213 von 217 | N15, N228, N230 | N229 |
+
+Die erste gültige nummerierte Zeile ist nötig, um nach M110 überhaupt
+einen Wiederholungsmodus festzulegen. An jeder reparierbaren Stelle
+folgen auf die Anforderung 64 Nullbytes und das bytegleiche Original,
+danach regulär alle folgenden Zeilen. Der Lückentest wiederholt damit
+auch die Zeile, die die Lücke erkennen ließ. Für N229 weist der obige
+Test den Verlauf bis zum Stopp nach. Ohne eine folgende Zeile fehlt dem
+Empfänger der Hinweis auf die Lücke. Der Gegenfall ohne N232 ließ nach
+einem leeren Besuch N231 als letzte bestätigte Nummer stehen.
+
+Im Duplikatlauf folgte jeder der 218 Annahmen sofort dieselbe Zeile.
+Kein zweiter Eintrag, jeweils skip und unnummeriertes ok. Dieses
+Verhalten ist nur eine Empfängerprobe. Bei ausgebliebenen Antworten
+ließ der [beobachtete Server](../../joint/solo_host_pty.md) nach dem
+zweiten wait weitere Nummern folgen.
+
+**Bedingte V2-Gegenprobe.** Nur N229 ist als zehn Byte langes
+nummeriertes Binary V2 mit M400 kodiert. Alle sechs wiederholten
+Eingriffe an N228, N229 und N230 gelangen. V1 und V2 haben gemeinsamen
+ReplayMode Binary. Das bestätigt die Ursache am Wechsel zu ASCII.
+Diese Variante ist keine gemessene Serverausgabe, keine Änderung der
+Firmware und keine Empfehlung zur Änderung der Vertrauensregeln.
