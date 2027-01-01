@@ -131,7 +131,8 @@ des Arduino-Archivs einschließlich EEPROM ergibt 994 + 2 × 6 =
 bleiben für das neue Paar unter denselben Bedingungen gültig.
 TX mit Schreibzugriff kostet je nach Zweig 74, 78 oder 84 Takte.
 
-Wenn P0 und P1 jeweils höchstens 3.001 betragen, erfolgen die
+Wenn P0 und P1 jeweils höchstens 3.001 betragen und der erste
+Aufruf ein Queue-X-Weg mit mindestens 680 Takten ist, erfolgen die
 beiden Timer1-Auswahlen spätestens nach 4.011 und 6.336 Takten
 eigener Vordergrundarbeit. Für die zweite ist 6.336 das Maximum
 aus 5.017, 5.181 und 6.336. Bei nachgewiesenem früheren Queue-X
