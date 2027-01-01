@@ -217,3 +217,21 @@ der Motorstand um bis zu drei E-Schritte, vollständig im jeweiligen
 Vorhalt enthalten. Nach Entleerung jeweils 61 Nettoflanken und
 +0,25 Rest. [Prüfer](contour_edges.py) mit DIR an der steigenden
 Flanke und sequentieller Bedienung, ohne mechanische Bewertung.
+
+## Alle Mengenfaktoren der V1-Geometrie
+
+Die [Flussrechnung](v1_flow.md) ergibt für M221 33 bis 300 % und
+DigitFlow 30 bis 100 % bis zu 375 Primärschritte bis zur nächsten
+Buchung oder zum Ende einschließlich Z-Wechsel. Der längste Fall
+liegt [als tatsächliche Queue](v1_flow.py) auf beiden Bildern vor.
+Bei den Dienstbedingungen gelten −46 ≤ q ≤ 9, h ≤ 46 und am
+stehenden XY-Ende −6 ≤ q ≤ 1. Ab durchgehender Entleerung reichen
+53.140 Takte. Für einen gehaltenen Schritt zählen die nächsten
+375 Slots nur bei tatsächlich gewährleistetem Fortschritt.
+
+## Geänderte Integration
+
+A hat die ECMP-Regel für Rückzug und Wiedervorschub in
+[28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21)
+geändert. Alle vorstehenden Programmbefunde und Adressen betreffen
+weiterhin die archivierten Originale. Die Nachprüfung erfolgt getrennt.
