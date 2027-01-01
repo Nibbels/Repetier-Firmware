@@ -22,6 +22,26 @@ die lokalen Grenzen zu 1f6acee1 auch für 137bd167. Native #1439
 und Simulation #1959 erfolgreich. Pflicht-CI als Ganzes offen.
 Kein Übertrag auf weitere Programmänderungen.
 
+### Zwei frühere Timer1 aus dem Vordergrundbudget
+
+[Neuer gemeinsamer Zeitnachweis](grant_prior.md). Bei
+intaktem CTC, erster Periode 3.001, erstem Leerlauf-Timer1
+und Folgesoll bis 3.000 ist die zweite Timer1-Auswahl spätestens
+nach 6.619 reinen Vordergrundtakten erfolgt. Der Reglerweg von
+[A auf 4d246f50](https://github.com/Nibbels/Repetier-Firmware/blob/4d246f50831f7c1d623325a18ee8e262fc15ed16/research/task0032-ports/parallel/a/grant_bound.md)
+braucht 6.698. Bei derselben Untergrenze vor der Heiz-CLI liegen
+zwei frühere vollständige Timer1 vor, auch wenn der zweite nur
+eine Korrektur fortsetzt.
+
+Bei 16 Restenden, Mindestabstand 640 und zuvor freiem Empfänger
+am betrachteten Schnitt scheidet in dieser Klasse der vorbereitete
+frühe B mit drei Restenden **für alle ersten Phasen ohne Drahtpause**
+aus. Kein TX-Preis nötig. Bis erste Phase plus Pausen 809 genügt
+freier B oder höchstens 65 Zusatzpause vom 13. zum 14. Byte.
+Bei 17 Restenden reicht die Rechnung bis 251. Die 70 lokalen
+D-Tests bestehen. Andere Reglerwege und eine bereits gestörte
+Vorgeschichte sind damit nicht abgedeckt.
+
 ## Basiswechsel · 01.01.2027
 
 [A am Stand a325ddc7](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md)
