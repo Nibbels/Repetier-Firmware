@@ -1,0 +1,24 @@
+# Chat B · Bewegung und Extrusion · RF2000-X44 Solo
+
+**H1 in Arbeit · 01.01.2027.** Übernommen nach
+[Aufteilung](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-parallel.md).
+Forschungsbasis `da1be9862c0d32691a700fae8f18ca82482cea24`.
+Prüfziel `c48c392c0f0d8cd2fa074e57079126c48d5ed70c`, Arduino #3000,
+Native #1436, Simulation #1956. Keine Integration oder Gerätefreigabe.
+
+* Für D zuerst den frühesten neuen E-Auftrag bestimmen. Grundmenge
+  einschließlich ECMP und Vorhalt getrennt verfolgen. Erst nach
+  Auswahl der früheren Änderung die Ausführbarkeit prüfen.
+* Für A fortgesetzte Mischfahrten, wechselnden Fluss und Richtungswechsel
+  bis zur Entleerung und M400 prüfen. Saldo, benötigten Dienst und
+  Bedingungen für eine endliche Wartezeit angeben. Schichten und
+  Konturen einschließlich Rundung und Z-Korrektur bilanzieren.
+* Ausgangspunkt sind die [sechs V1-Konturen](../../advance/solo_finish.md)
+  und die [vier Stillstände](../../joint/solo_restart_idle.md). Ein
+  einzelner Gegenschritt kann ohne weitere Anforderung oder Entleerung
+  gehalten werden. Die [frühere Dienstrechnung](../../advance/interval.md)
+  setzt konkrete Bilder und Bedingungen voraus.
+
+Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
+Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
+A verknüpft die Bedingungen für denselben Verlauf.
