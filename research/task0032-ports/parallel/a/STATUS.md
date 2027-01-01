@@ -85,13 +85,18 @@ Bei zwei künstlich zusammengefallenen Überläufen fehlen 1.024 µs.
 Die richtige Rechnung setzt also weiterhin die H2-Grenze von weniger
 als 16.384 Takten bis zur Quittung voraus.
 
-## H1 · Offene Bedeutung reiner E-Bewegungen
+## H1 · Rückzug und Wiedervorschub
 
 [B, Stand 8498c973](https://github.com/Nibbels/Repetier-Firmware/blob/8498c9732c546c3bf21bedda7b2dee87b50b5a0d/research/task0032-ports/parallel/b/balance.md)
 zeigt einen ortsabhängigen ECMP-Beitrag beim Rückzug und Wiedervorschub
 ohne XY. Das bisherige Programm gewichtet auch solche Schritte.
-A prüft die gewünschte Regel, B die vollständige Ausführung. Die
-Firmwarebasis bleibt bis zur Entscheidung unverändert.
+[B, zusammenhängende G1-Folge](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/balance.md#zusammenhängende-g1-folge-auf-beiden-bildern)
+bestätigt den systematischen Versatz. Eigentümerentscheidung 01.01.2027
+und Umsetzung durch A in Vorbereitung. ECMP nur bei Materialablage
+auf der Bahn, also positiver E-Anteil mit X oder Y im Queue-Segment.
+Kein ortsabhängiger Zuschlag für Rückzug oder reinen E-Vorschub.
+Kleinste einzelne Abweichungen sind kein eigenes Optimierungsziel.
+**Bis zum gemeldeten Wechsel bleibt c48c392c Vergleichsbasis.**
 
 ## H3 · Heizfreigaben, Flash und Stack
 
@@ -117,3 +122,14 @@ Paketen à 19 Bytes genügen insgesamt bis zu 3.311 zusätzliche Takte
 einschließlich der Bedingung, die volle Lesefrist vor der letzten Flanke
 zu halten. Frühere Ankünfte mit altem E-Auftrag, andere Pfade bei aktiver
 Bewegung und spätere Kreditfenster bleiben offen.
+
+## H3 · Timer0 auf beiden Bildern
+
+[timer_pair.py und Grenzen](timer_pair.md) für #3000 und #1436.
+Die maximalen 14.779 Takte bis zur Überlaufquittung gelten im
+regulären Raster mit E-Intervall ab 30 Timer0-Ticks einschließlich
+kurzer Teilwartezeiten. Bei I = 36 und beliebiger B-Phase ohne
+kurzen Altbestand sind es 15.301. Die Uhrenprobe setzt voraus, dass
+nach einem schon umgeschlagenen TCNT0 das zugehörige TOV0 bei der
+anschließenden Flagabfrage sichtbar ist. Die Laufzeitrechnung lässt
+für die Interruptsichtbarkeit 64 Takte Reserve.
