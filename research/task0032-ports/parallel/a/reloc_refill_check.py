@@ -58,11 +58,18 @@ def machine(img):
     txmap.update({observers[k]:k for k in (uart.REGULATE,uart.GRANT)})
     return ram,storage,depth,gm,txmap,observers
 
-def reconcile(d,ref,placed):
+def reconcile(d,ref,placed,*,active=False):
     ram,store,depthmap,gm,txpc,observers=placed
     zero=d['start']
     assert d['pilot'] and d['releaseProof'] is False
-    assert zero in pilot.STARTS and d['hold']==pilot.ORIGIN
+    if active:
+        from reloc_burst import FIRST,STARTS
+        cut=FIRST-1000
+        assert zero in STARTS
+    else:
+        cut=pilot.CUT
+        assert zero in pilot.STARTS
+    assert d['hold']==pilot.ORIGIN
     assert d['states']==ref['states'][:5]
     first=d['states'][4]
     origin=first['at']
@@ -145,11 +152,13 @@ def reconcile(d,ref,placed):
         return result
     for t,a,old,v,pc,q in normal:
         assert snapshot(t)['motion']==q
-    assert [r for r in d['extruder'] if r[0]<zero]==[r for r in ref['extruder'] if pilot.CUT<=r[0]<zero]
+    assert [r for r in d['extruder'] if r[0]<zero]==[r for r in ref['extruder'] if cut<=r[0]<zero]
     base,extra=reloc_bound.cc.bookings(d['book'],observers[0x2d454],observers[0x2d4f4],False)
-    assert len(extra)==1
-    start_net=sum(k for t,k,hi,_ in ref['extruder'] if t<pilot.CUT and hi)
-    assert start_net==d['retired'][41][5]==163
+    start_net=sum(k for t,k,hi,_ in ref['extruder'] if t<cut and hi)
+    if active:
+        assert not extra and start_net==55
+    else:
+        assert len(extra)==1 and start_net==d['retired'][41][5]==163
     pulses=d['extruder']
     assert len(pulses)%2==0
     rising=pulses[::2]
@@ -170,7 +179,7 @@ def reconcile(d,ref,placed):
     guards=[[t,n,gm[pc],*rest] for t,n,pc,*rest in d['guards'] if n==59]
     picked=[r for r in d['samples'] if r['event']=='guard' and r['n']==59]
     observed_checks=[(s['t'],s['n'],s['pc'],s['q'],s['I']) for s in d['samples'] if s['event']=='guard']
-    assert observed_checks==[(t,n,pc,q,I) for t,n,pc,q,*_,I in d['guards'] if t>=pilot.CUT]
+    assert observed_checks==[(t,n,pc,q,I) for t,n,pc,q,*_,I in d['guards'] if t>=cut]
     joins=[r for r in publications if r[2]==59]
     assert len(joins) in (1,5)
     result=planner.decision(guards,warmup=len(joins)==5)
@@ -182,6 +191,13 @@ def reconcile(d,ref,placed):
         later[line]=dict(decision=planner.decision(checks,warmup=len(pub)==5),checks=checks,
                          published=pub,rxEnd=packets[line-15][-1])
     assert marks[44][7]<guards[0][0]<guards[-1][0]<joins[-1][0]<marks[44][8]
+    if active:
+        assert len(joins)==1 and result=='pair'
+        assert all(x['decision']=='pair' for x in later.values())
+        assert all(r[1]>0 for r in d['retired'])
+        return dict(start=zero,until=d['stop'],checks=guards,later=later,
+                    published=joins[0],entry=marks[44],rxMax=max(u-t for t,u,_ in reads),
+                    peakRing=max(i+1-bisect_right(tail,t) for i,t in enumerate(rx)))
     anchors={'start':zero,'wire59':packets[44][-1],'head59':rx[sum(len(frames[n]) for n in range(15,60))-1],'admit59':marks[44][3],
              'call59':marks[44][7],'first':guards[0][0],'pub59':joins[-1][0]}
     if len(guards)>3:anchors['second']=guards[2][0]

@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Fortsetzung ab 134.770.142
+
+[Erste geprüfte Grenze im Pilotlauf](reloc_burst.md) mit
+ausstehender Z-Korrektur und neuer E-Anforderung. Ein Takt
+verschiebt die Lesung vom alten Auswahlpunkt hinter die
+Freigabe. Die ersten beiden Lesealter steigen dabei auf 766 und
+210 Takte. Die Anschlüsse von N59 bis N61 gelingen. Acht negative
+Kontrollen sowie die beiden bisherigen Nachschubversuche bestanden.
+Die gesamte Reihe läuft.
+
 ## H1 · Bewegung auf beiden Programmen f37aed6b
 
 [Arduino #3006 und Native #1442](reloc_native_pair.md) bestehen
