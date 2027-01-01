@@ -20,6 +20,45 @@ umfasst beide neuen Original-ZIPs. [H3](Task0032-solo-audit.md#h3-für-rf2000-x4
 ist für diese Programme erfüllt. Alle nachfolgenden historischen
 Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 
+### Gemeinsame Zeitachse der sechs V1-Aufträge
+
+Auf den [beiden X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_native_pair.md)
+gilt die [Paarprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_bound.py)
+für die sechs Folgen steady, fault, aligned, pause, ack und gap.
+Die nachstehende Tabelle trennt Messfenster, Bedingungen und
+Fristen. Eine Taktangabe bezieht sich jeweils auf 16 MHz.
+
+| Größe | Ergebnis auf diesen sechs Folgen |
+|---|---|
+| [Material und Bewegung](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_six.md) | Je 840 Grundschritte und zwei ECMP-Schritte. Alle 64 Ecken je Folge geprüft, Netto-Enddifferenz null. 16,83 bis 14,31 mm/s im Mittel einschließlich Wechseln und Wartezeiten. |
+| [E-Bedienung](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_cover.md) | 4.952 von 5.052 Buchungen sofort dauerhaft gedeckt. Bei den übrigen 100 fehlt ein Schritt, er folgt spätestens nach 26.157 Takten vor der dritten XY-Flanke. Bis zur folgenden Buchung bleiben mindestens 107.303. Mindestens 2.553 zwischen zwei E-Anstiegen, 31 HIGH. |
+| [CPU und Überlauf](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_six.md#gemeinsame-uhr) | Mindestens 801 Takte außerhalb der Dienste in jedem betrachteten Fenster von 16.384. Längste zusammenhängende ISR-Zeit 5.290. Timer0-Überlauf bis zur Quittung höchstens 899. |
+| [Unterbrechbarkeit](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/contour_check.py) | Ab Konturvorbereitung bei 120.466.718 bis zur letzten beobachteten Öffnung vergehen höchstens 675 zwischen global offenen Stellen. Für RX unter Berücksichtigung der höheren Prioritäten sind es 1.126. |
+| [Temperaturdienst](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_service.md) | 793 periodische Paare, davon 402 unter Last. Späteste Bettfreigabe 163.250 nach Tickflag. Mindestens 1.451.598 Reserve vor der Timer3-Schutzgrenze bis zur nächsten Freigabe oder Abschaltung. |
+| [Fortschritt](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_progress.md) | Alle 793 Erneuerungen auf dem nativen Programm bis WDR abgedeckt, mindestens 1.449.602 vor der Timer5-Schutzgrenze. Aus COMPB und der modellierten Rücklesung von PA7 folgen höchstens 512.683 zwischen fallenden Flanken. |
+
+Die zusammenhängende ISR-Zeit enthält auch verschachtelbare
+Timer1-Abschnitte. Sie beschreibt daher eine andere Größe als
+die längste durchgehende Sperre. Für das erste geänderte Byte
+auf unveränderter Vorgeschichte mit freiem Empfänger folgen aus
+[den RX-Öffnungen](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/joint/solo_focus_admit_check.py)
+höchstens 1.126 + 32 = 1.158 bis UDR. Bei den tatsächlich empfangenen
+Bytes sind es höchstens 881. Neue Ankünfte nach der ersten
+abweichenden Auswahl verändern die weitere Interruptfolge.
+
+Die [allgemeinere Timer0-Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_timer.md)
+liefert für die dort definierten regulären Intervalle und positiven
+Reststücke von 18 bis 254 höchstens 15.991 vom Überlauf bis zur
+Quittung. Das liegt unter der strikten Grenze 16.384. Die
+Voraussetzungen für Timer3, Speicher und Zeitbasis bleiben dabei
+wesentlich. Für den [gehaltenen E-Schritt](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_held.md)
+bei wechselndem Fluss und bereits freigegebener Folge genügen in
+der dortigen Klasse die verlangten Primärperioden plus 32.215.277
+Takte für bis zu 375 Intervalle. Die sechs Aufnahmen halten bei
+kurzen Timer1-Zielen die nötige Bedingung mit mindestens 528 Takten
+Reserve ein. Bei ausbleibendem Nachschub ist der Zeitpunkt der
+nächsten Buchung oder Entleerung gesondert zu behandeln.
+
 ### Nachschub bis zur letzten Planerentscheidung
 
 [Die 16 zusätzlichen Folgen von C](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current.md)
@@ -81,6 +120,15 @@ bei +5.389 bzw. +5.558, jeweils hinter +4.084.
 sind 6.690 bis 6.734 bei 402 positiven Paaren. Ob der jeweilige
 Reglerweg und die Sendevoraussetzungen zusammentreffen, ist für die
 Anwendung entscheidend. Der Leerlauf vor 0x2c49e ist ein anderer Weg.
+
+Die [erweiterte Rechnung bis 20 Enden](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_twenty.md)
+benötigt den dritten Timer1-Vergleich bis +9.015, die übertragbaren
+Vordergrundöffnungen und die dort angegebenen Mindestkosten. Bei
+20 Enden darf die erste Phase einschließlich Zusatzpausen für X bis
+164 und für den geprüften Leerlauf bis 298 betragen. Dann bleiben
+bei der jeweiligen offenen Stelle höchstens zwei alte Enden. Im
+längsten gemessenen Rest sind es bei R zunächst 20 mit erster Phase
+137. Die Zeit allein belegt den hypothetischen Timer1-Eintritt nicht.
 
 ## Schichtstand f37aed6b
 
@@ -233,9 +281,9 @@ bei diesem Profil null. Der Planer ersetzt das Schichtpaar, das
 für die letzte Überlappung mit dem Ausblendbereich benötigt wird.
 Der Unterschied wächst mit der noch ausstehenden Ablage auf
 dieser Schicht. Die Trennung von Rückzug und Ablage behebt das
-nicht. Bei gleichmäßig steigenden Schichten ist zu prüfen, wie
-sich der letzte volle oder anteilige Zuschlag bis zur tatsächlich
-erreichten Schichthöhe erhalten lässt. H1 bleibt offen.
+nicht. Für gleichmäßig steigende Schichten enthält der
+[Schichtstand f37aed6b](#schichtstand-f37aed6b) die zusätzliche
+Korrektur. H1 bleibt offen.
 
 ### Z-Hub über der zweiten Schicht
 
