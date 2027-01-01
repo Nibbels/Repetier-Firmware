@@ -9,6 +9,15 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Gemeinsame Vorgeschichte N15 bis N46
+
+[Neuer Schnitt nach X458](reloc_cruise.md) in fünf Abläufen je
+Bauweg. B27436 läuft verschachtelt im Timer1 zu X458. Der alte
+Schnitt nach X457 trifft nicht mehr zu. Bei den 704 Bytes bis
+N46 erfolgen die Lesungen bis +553 und die Rückkehr bis +602.
+Der Nachweis verschobener Drahtenden setzt dieselben
+Interruptentscheidungen voraus.
+
 ## H2 · Bis zur nächsten RX-Lücke in 129 V2-Sendefolgen
 
 [Gemeinsame Grenze](reloc_resume_bound.md) für 3.031 Wartezeiten
