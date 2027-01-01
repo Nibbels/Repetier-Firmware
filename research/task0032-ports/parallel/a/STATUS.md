@@ -92,3 +92,15 @@ zeigt einen ortsabhängigen ECMP-Beitrag beim Rückzug und Wiedervorschub
 ohne XY. Das bisherige Programm gewichtet auch solche Schritte.
 A prüft die gewünschte Regel, B die vollständige Ausführung. Die
 Firmwarebasis bleibt bis zur Entscheidung unverändert.
+
+## H3 · Heizfreigaben, Flash und Stack
+
+[Native #1436 direkt gegen Arduino #3000](native_heater.md).
+Alle 680 Eintrittskontexte im Vordergrund und die IRQ-Berichte stimmen.
+Ab Timer3-Vergleich bleiben es bedingt höchstens 22.357 CPU-Takte
+bis zum Abschalten beider Heizungen, einschließlich der EEPROM-Kosten.
+Der Vergleich verwirft sechs Änderungen hinter der Archivprüfung.
+Die 18 PROGMEM-Abschnitte belegen 19.689 Bytes. Für Recovery bleiben
+256 und 5.956 Bytes, für SRAM unter den konservativen Voraussetzungen
+720 Bytes. Acht Gegenproben verworfen. Die strenge P0-Nachprüfung für
+Arduino und die H2-Grenzen des gemeinsamen Betriebs bleiben getrennt.
