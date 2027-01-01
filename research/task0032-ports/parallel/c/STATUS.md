@@ -4,24 +4,43 @@
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Interruptkosten.
 
-* H2 offen. RF2000-X44 Solo, c48c392c0f0d8cd2fa074e57079126c48d5ed70c.
-  Die Originalarchive Arduino #3000 (18094033428) und Native #1436 (18094805850)
-  stimmen in Größe und SHA-256 mit [den Eingaben](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
-  überein. Simulation #1956 gehört zum selben Firmwarestand.
-* 16 MHz, 640 Takte pro Byte im Drahtmodell. Die Programmzeiten
-  in diesem Verzeichnis gelten ausschließlich für c48c392c, sofern
-  der jeweilige Versuch keinen anderen Stand nennt.
-* Keine Freigabe, keine Geräteprüfung. Die am virtuellen Anschluss beobachteten
-  Serverfolgen legen keine allgemeine USB-Latenz oder feste Zahl offener Zeilen fest.
+## Übergabe für A und D auf f37aed6b
+
+**16 zusätzliche Nachschublagen auf RF2000-X44 Solo geprüft.
+Beide Programme liefern paarweise bytegleiche Aufzeichnungen.**
+[Aufnahme, Originalarchive und Nachprüfung](current.md) mit
+Arduino #3006 und Native #1442. 16 MHz, V1, 640 Takte je Byte,
+fünf offene Befehle, zusätzlicher Halt des Senders vor N58.
+Die Zeitangaben gelten für das Modell. Keine Mindestdatenrate.
+Keine gemessene USB-Latenz und keine Freigabe für einen Gerätetest.
+
+* [Sechs frühe Starts](current.md#alle-sechs-frühen-startzeiten-im-vergleich).
+  Zwei Anschlüsse, drei Ablehnungen an der zweiten Prüfung und
+  eine an der ersten. In allen sechs Fällen war N59 schon vor
+  der Auswahl für die Entnahme von N55 bestätigt und aufgerufen.
+  Auch die Bestätigung allein reicht als Kriterium nicht.
+  Beim knappsten Fehlschlag fehlen mit Ds bedingter Untergrenze
+  selbst bei zwei kurzen COMPB 92 Takte.
+* In zehn weiteren Fahrten beginnt N58 erst nach der maßgeblichen
+  Auswahl. Viermal läuft Z, einmal noch das letzte X. Fünfmal
+  beginnt die Übertragung nach Leerstand. Das Ergebnis in diesen
+  zehn Fällen ist durch zu spät verfügbare Daten erklärt.
+* [Für D](current_reg.md) sind die beiden kritischen Kombinationen
+  getrennt. Nach M105 treten bis zu 20 Restenden auf. Das Ende
+  einen Takt nach der zweiten Heiz-CLI liegt vor der ersten
+  Quittung der neuen Folge. [Ein TX vor 0x2c07a](current_x.md)
+  hat keinen gleichzeitigen Heizweg. In den Ausschnitten ist kein
+  Byte verloren gegangen.
+
+**H2 bleibt offen.** Für weitere Phasen mit produktivem X,
+neuer E-Anforderung und gleichzeitiger Heizfreigabe sind die
+Eintrittsbedingungen am selben Schnitt weiter nachzuweisen.
+Die Versuche reichen bis zur Entnahme von N59. Die früheren
+vollständigen Aufträge und Fehlerwiederholungen bleiben unten
+nach Programmstand getrennt. Die [Aufteilung auf 931d0719](https://github.com/Nibbels/Repetier-Firmware/blob/931d0719b7195678f52e9524e72f86b8b5d5ce16/coordination/tasks/Task0032-parallel.md)
+ordnet die Übernahme für #3007 und #1443 A zu.
 
 ## Fortsetzung auf f37aed6b
-
-[Neue Eingaben und Nachprüfung](current.md) nach Abgleich mit
-[A auf fd2a440b](https://github.com/Nibbels/Repetier-Firmware/blob/fd2a440b35046fb747cb38e318a848c4638519a1/research/task0032-ports/parallel/a/STATUS.md)
-und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a6004bb531f66d9b732378776d3b13ee9c2/research/task0032-ports/parallel/d/STATUS.md).
-#3006, #1442 und #1962 erfolgreich, Originalarchive geprüft. C
-verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
-und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
 * [Sendezeiten für D und 44 tatsächliche Überlappungen](current_overlap.md).
   In 13 Fällen fällt ein Ende in TX innerhalb Timer1. Alle 13 haben
@@ -40,7 +59,7 @@ und Entscheidungsgrenze in zusätzlichen Nachschublagen.
   Kein TX direkt vor 0x2c49e. Bei S = 156.008.758 reicht das
   Sendefenster bis N64, elf Enden, x = 480.
 * [Für A und D, Nachschub mit offener Z-Korrektur](current_reg.md).
-  Bei S = R = 144.860.601 endet N60 ein Takt nach Beginn der
+  Bei S = R = 144.860.601 endet N60 einen Takt nach Beginn der
   zweiten Heiz-CLI. UDR bei +423, RETI bei +472 und nächste Ankunft
   bei +641. Zu diesem Zeitpunkt sind noch keine TX-Dienste aktiv.
   In drei anderen Lagen sind alle 95 Folgebytes schon im RX-Ring.
@@ -53,7 +72,7 @@ und Entscheidungsgrenze in zusätzlichen Nachschublagen.
   lückenlos auf N63. Bis zum G1-Aufruf liegt in dieser konkreten
   Fahrt kein Reglereintritt.
 * [Für A, bestätigter G1 vor abgelehntem Anschluss](current_seam.md).
-  Auf #3006 bei S = 144.010.319 liegt LF59 vor der ersten Lesung.
+  Bei S = 144.010.319 liegt LF59 vor der ersten Lesung.
   Für die zweite fehlen bei Auswahl für N55 noch 275 der beobachteten
   8.989 Vordergrundtakte bis zur Lesung. Dazwischen kein RX oder TX.
   31 Plätze nach N57, Anlauf aus Ruhe. Der Halt ist durch die
@@ -90,6 +109,13 @@ Formatwechsel bleibt der definierte Stopp erhalten.
 
 ## Bisheriger Stand auf c48c392c
 
+* RF2000-X44 Solo, c48c392c0f0d8cd2fa074e57079126c48d5ed70c.
+  Die Originalarchive Arduino #3000 (18094033428) und Native #1436 (18094805850)
+  stimmen in Größe und SHA-256 mit [den Eingaben](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
+  überein. Simulation #1956 gehört zum selben Firmwarestand.
+* 16 MHz, 640 Takte pro Byte im Drahtmodell. Die Programmzeiten
+  in diesem Verzeichnis gelten ausschließlich für c48c392c, sofern
+  der jeweilige Versuch keinen anderen Stand nennt.
 * **Geprüfte Nachschublagen auf c48c392c abgeschlossen.** Beide
   vollständigen Fahrten sind je Start auf Arduino und Native exakt
   gleich. [Gemeinsamer Prüfer](handoff.py) und [Eingaben](refill.md).

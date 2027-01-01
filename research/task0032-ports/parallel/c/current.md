@@ -179,3 +179,47 @@ Die drei separaten Tests von D in `parallel.d.seam_irq_test`
 laufen auf f2d973a durch. Die Untergrenze für die PWM stammt von D.
 Sie gilt nur bei wirksamen COMPB, den dort genannten Bedingungen
 für die Vordergrundabschnitte und derselben eigenen Arbeit.
+
+## Verifizierter Paarlauf und Umfang
+
+**Alle 16 Zeitlagen auf beiden Programmen bestanden.** Ausgewertet
+wurden 32 Ausschnitte. Sie sind beim selben S jeweils bis zum
+letzten aufgezeichneten Ereignis bytegleich. Die Aufnahme verzweigt
+aus einem gemeinsamen Resetlauf je Bauweg. Ein abgebrochener erster
+Native-Lauf wurde vollständig durch einen neuen Lauf mit reduziertem
+GC-Wachstum ersetzt. Der erste zuvor fertige Ausschnitt stimmt
+ebenfalls überein. Kein Zusammenfügen von Teilaufzeichnungen.
+
+| Sendung und Entscheidung | Zahl | Ergebnis N57 → N59 |
+|---|---:|---|
+| Vor I, Übergang erfolgreich übernommen | 2 | Direkter Anschluss |
+| Vor I, N59 aufgerufen und bestätigt | 3 | Zweite Prüfung verwirft den Übergang |
+| Vor I, beide Befehlsplätze verwendet | 1 | Erste Prüfung erst nach I |
+| Erst während N56 | 4 | Erste Prüfung bei zwei verbleibenden Plätzen |
+| Erst gegen Ende N57 | 1 | Alle G1-Bytes vor Leerstand im Ring, Aufruf danach |
+| Erst nach Entleerung | 5 | Vier Vorstarteinträge und Neustart |
+
+Die 16 Zeiten wurden gezielt gewählt. Die Anteile sind keine
+Fehlerraten. Alle Befehle im geprüften Bereich kommen in der
+vorgegebenen Reihenfolge an. Die separat [geprüfte Reparatur](recovery.md)
+ist von diesen gesunden Sendefolgen zu unterscheiden. Für die
+[sechs Standardfahrten und den Fehler an N91](https://github.com/Nibbels/Repetier-Firmware/blob/9c8d6ca408d46b053f197be6ea998badfef38fbd/research/task0032-ports/parallel/a/STATUS.md)
+liegt die Nachprüfung bei A.
+
+Zur Wiederholung der Paarprüfung das Modul
+`parallel.c.current_check` mit aktiven Assertions und dem obigen
+Suchpfad verwenden. Eingaben in dieser Reihenfolge sind avr-objdump,
+#3006, #1442, Native-Ausgabeordner, Arduino-Ausgabeordner und
+`--detailed`. Jeder Ordner muss die von seiner Aufnahme erzeugten
+Dateien enthalten. Sortierung numerisch nach S. Die fünf
+Ausgangszustände, die Startausgabe, die ELF-Zuordnung und die
+Beobachter werden mitgeprüft. CPython 3.12, JSON-Zeilen mit LF.
+
+| Quelle | SHA-256 |
+|---|---|
+| 16 Rohdateien je Bauweg ohne zusätzliche Trenner | `89ad7c16aa8e7fd70c2cb1b4982635038517a2744e975ecaa299aa0fafa9ba85` |
+| Detailausgabe, 16 Zeilen und 2.177.824 Bytes | `ab56ac8ed4d354fafd7d5e22c6c34796fcb0f78455cc63ead8b1df87dde4f6b8` |
+
+Die Rohdaten bleiben außerhalb von Git. Die [Spalten und Einheiten](current_seam.md#wiederholung-für-a-und-d)
+stehen mit den Vergleichsfällen bereit. 16 manipulierte Proben
+wurden abgewiesen, zusätzlich bestanden 38 bestehende Tests von C.
