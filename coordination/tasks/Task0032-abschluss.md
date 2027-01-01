@@ -356,6 +356,20 @@ Einstiege erreicht, kein TX/COMPA und keine neue X/E-Fahrt.
 Nachweis der Fortsetzung hinter dem Watchdog-Aufruf oder für
 andere Regler-/Eingangslagen. H2 offen.
 
+### Reglereintritte ab N59-Aufruf
+
+[Die restlichen 13 Eintritte](https://github.com/Nibbels/Repetier-Firmware/blob/21c94b14e65c41f2e2d8f27d2f1a545db417d675/research/task0032-ports/parallel/a/reloc_reg_late.md)
+in Cs 16 gepaarten Aufzeichnungen haben alle TX aus.
+Sechs mit reinem Z (beide Heiz-CLI), sieben mit aktivem X und
+Vorhalt 2..6 (einmal beide CLI, zweimal einer, viermal keiner
+bis zum jeweiligen Aufzeichnungsende). Der aktive X-Eintritt
+146479138 enthält eine tatsächliche COMPA-Auswahl bei
+p=0, h=2; anschließend COMPA aus. Bis zum zweiten CLI
+keine neue E-Buchung und kein E-Puls. Auch in diesem
+Fall fehlt der kombinierte TX-Schnitt. Keine Behauptung,
+die sechs gekürzten X-Aufnahmen hätten beide Heiz-CLI
+vollständig beobachtet. Andere Eintrittszustände offen.
+
 ### Endliche Restarbeit nach regulärem Queue-Retirement
 
 [H1 Restarbeit](https://github.com/Nibbels/Repetier-Firmware/blob/725d3b5fafeb269baa377f385605f371aebc2827/research/task0032-ports/parallel/a/reloc_drain_variation.md):
@@ -371,6 +385,13 @@ falsche Varianten verworfen. M400 garantiert nicht ausdrücklich,
 dass ein noch nicht übernommener Lower vorher bedient wird;
 reale Erreichbarkeit und gemeinsame Zeitgrenze für Vordergrund
 und E-/Z-Freigaben bleiben offen. H1 nicht geschlossen.
+[Neun weitere Host-Fälle am echten SenseOffset-Owner](https://github.com/Nibbels/Repetier-Firmware/blob/45eb8e3fb81bc91dfc798cd724c8bcb6cd288689/research/task0032-ports/parallel/a/reloc_drain_variation.md#ergänzung-tatsächlicher-vordergrund-owner)
+bestätigen die Übernahme eines einzelnen noch ausstehenden
+Lower, das Ausbleiben neuen Lernens bei leerer Queue und
+den finalen Commit-Guard bei Retirement. Die gezielt
+entfernte Guard-Bedingung lässt den vorbereiteten Inkrement-
+Commit fälschlich zu und wird verworfen. Keine Aussage über
+den tatsächlichen AVR-Vordergrundtermin.
 
 ## Schichtstand f37aed6b
 
