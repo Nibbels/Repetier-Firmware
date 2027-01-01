@@ -9,6 +9,19 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Sechs V1-Konturen und 6.180 E-Freigaben
+
+[Nachprüfung auf #3006 und #1442](reloc_six.md#nachprüfung-mit-3006-und-1442)
+mit dichter Prüfung der Zeitfenster bestanden. Alle 21 Grunddateien
+stimmen überein. [Beobachtung von TIMSK0](reloc_arms.md#gemeinsames-ergebnis-der-sechs-fahrten)
+mit 74 Gegenproben. Bei 24 Freigaben ist die Z-Korrektur offen,
+bei vier davon ist auch RX oder TX beteiligt. Das fehlerhafte letzte
+Byte von N91 wurde erkannt und N91 nach Wiederholung genau einmal
+ausgeführt. Die [ACK-Prüfung von D auf 6fc48bbd](https://github.com/Nibbels/Repetier-Firmware/blob/6fc48bbd5a48e13667863bb1106bd6ebbd07b89c/research/task0032-ports/parallel/d/next_ack.md)
+ist reproduziert. Die beiden Berichte und neun Tests stimmen.
+Die weiterführenden Übergänge an N55 und N57 untersucht
+[C auf 1177f68d](https://github.com/Nibbels/Repetier-Firmware/blob/1177f68d2464eea83f77460322321f187e30d30f/research/task0032-ports/parallel/c/current.md).
+
 ## Fortsetzung ab 134.770.142
 
 [Erste geprüfte Grenze im Pilotlauf](reloc_burst.md) mit

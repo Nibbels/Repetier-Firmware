@@ -68,7 +68,17 @@ def audit(d,writes):
             assert x+y==1
             assert left(selected,t)==consumed
             flag,start,stop=a[consumed]
-            assert t<flag<=start<stop
+            assert t<start<stop and flag<=start
+            # A natural equality can set OCF0A while OCIE0A is still masked.
+            # Require the specific retained comparison in this history.
+            if t==137852929 and d['focus']=='gap':
+                assert (flag,start,stop)==(t-1,t+8,t+188)
+                assert a[consumed-1]==[137705472,137705472,137705617]
+                assert flag-a[consumed-1][0]==9*16384
+                assert (p,h,direction,target-applied)==(2,3,-1,0)
+                assert a[consumed+1][0]==flag+44*64
+            else:
+                assert flag>t
             before,after=right(txat,t),left(txat,ret)
             assert all(u>t for u in txat[before:after])
             atcut=sum(pc==0x2c07a for _,pc,_ in tx[before:after])
@@ -187,6 +197,10 @@ def controls(d,writes,windows,check):
     row=writes[idx]
     for key in (1,2,4,5,7,8,13,17,19,22):
         reject(row,key,row[key]^1,lambda:audit(d,writes))
+    if d['focus']=='gap':
+        service,=[r for r in d['rows']['21'] if r[1]==137852937]
+        reject(service,0,service[0]-64,lambda:audit(d,writes))
+        reject(service,0,service[0]+2,lambda:audit(d,writes))
     if check:
         w=next(r for r in windows if r['z'] and (r['tx'] or r['fifo']))
         for key in ('depth','rx','delay','nextZ'):
@@ -212,6 +226,13 @@ def shifted(windows,train):
 
 
 def run(folder,names):
+    if names==PROFILES:
+        from reloc_six import files,digest
+        digest(files(folder))
+        parts=sorted(folder.rglob('*.arms'),key=lambda f:f.name)
+        assert len(parts)==6
+        bundle=b''.join(f.name.encode()+b'\0'+sha256(f.read_bytes()).digest() for f in parts)
+        assert sha256(bundle).hexdigest()=='a628a22337974fa55aefd0616864213a406d24849dadb1c28ee22f0ebe8a4a59'
     rows=[]
     for name in names:
         file,=folder.rglob(name+'.arms')
@@ -223,6 +244,11 @@ def run(folder,names):
         print(name,sha256(raw).hexdigest(),report(w),flush=True)
         check={'steady':n91,'fault':n91,'ack':n107}.get(name)
         if check:check(d,w)
+        if name=='fault' and names==PROFILES:
+            steady,=folder.rglob('steady')
+            other=json.loads(steady.read_bytes())
+            assert other['reads'][:1482]==d['reads'][:1482]
+            assert other['commands'][:83]==d['commands'][:83]
         controls(d,writes,w,check)
         if name in ('pause','ack','gap'):
             print('active at first RX',shifted(w,json.loads(file.with_suffix('.trains').read_bytes())))

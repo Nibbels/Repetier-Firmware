@@ -83,3 +83,22 @@ binärem SHA-256 ist
 Rohdaten einschließlich aller sechs Listen offener Reglerstellen.
 Für die offizielle Zuordnung ist der [Archivvergleich](reloc_bound.py)
 erforderlich. Die Rohdaten bleiben außerhalb von Git.
+
+## Nachprüfung mit #3006 und #1442
+
+[Beide Programme](reloc_native_pair.md) geprüft. Das Pilotprogramm
+wurde mit #3006 abgeglichen. Der zweite Durchlauf entstand unmittelbar
+mit #1442 und dem [zusätzlichen E-Beobachter](reloc_arms.md).
+Alle 21 Grunddateien einschließlich der sechs Listen offener
+Reglerstellen stimmen byteweise überein. Die gleitenden Zeitfenster
+wurden für das Paar mit unabhängiger Taktzählung geprüft.
+Der Vergleich gilt für dieselben Startbedingungen und Eingaben
+einschließlich der absichtlichen Störungen.
+
+`reloc_bound.py` erhält in dieser Reihenfolge #2992, #3006,
+#1442, den Pilotordner und die neue Sammlung, dann `--pins`
+mit Quellcommit und beiden ZIP-SHA-256 in der Reihenfolge Arduino,
+Native. Dazu `--pilot` mit dem Verzeichnis RF2000-X44 und avr-objdump,
+sowie `--dense`. Der Inhaltsabgleich durch `reloc_six.py` verwendet
+`--compare` mit der neuen Sammlung. Die Bindung gilt für die Aufnahmen,
+sie ist keine allgemeine Echtzeitfreigabe.
