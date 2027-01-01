@@ -9,6 +9,18 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · 13 spätere Reglereintritte ab N59-Aufruf
+
+[Spätere Regler](reloc_reg_late.md), erneuter Paarabgleich aller
+16 C-Folgen. Sechs Eintritte bei aktivem reinem Z (beide
+Heiz-CLI beobachtet), sieben bei aktiver X-Fahrt mit E-Lead,
+davon einer mit beiden Heiz-CLI, zwei mit einem, vier ohne
+bis zum Schnitt. Kein TX am Eintritt, in allen beobachteten
+Intervallen kein RX, TX, E-Buchung oder E-Puls. Ein tatsächlicher
+COMPA-Dienst bei noch freigegebenem COMPA, aber p=0, Lead=2,
+danach COMPA aus. Der TX-Schnitt von D fehlt auch dort. Keine
+Aussage zu nicht erfassten späteren Eingangszuständen.
+
 ## H2 · Vollständige 640er-Phase an R0
 
 [Reglerphasen](reloc_reg_phase.md): echte AVR-Wiederholungen
