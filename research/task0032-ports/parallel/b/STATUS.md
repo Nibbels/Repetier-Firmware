@@ -23,6 +23,19 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## Für A · M220 25–500 %, M221 33–300 % · drei X-Familien
+
+[Alle drei Familien](lines.md) mit DigitFlow 30 bis 100 %, Advance
+20 ms und regulärer ECMP. Durchgehender Rundungsrest und
+[angerechnete X-Arbeit](x_credit.md) begrenzen q auf höchstens
+sieben bei der 80-mm-Fahrt und der kurzen 256er-Folge, acht bei
+der gemischten Folge. Acht gelten auch bei fortlaufendem Wechsel
+ganzer Blöcke. Vorhalt separat, h ≤ 235 bereits bei Verwendung
+der vollen 31.250 als Obergrenze. Kein Mindesttempo erforderlich.
+Bei zusätzlicher realer Dienstgarantie höchstens 68.039 Takte
+bis zur Deckung ab ausführbarer Vorwärtsforderung. Ein einzelner
+Gegenschritt braucht weiter Vorhalt, neue Buchung oder Entleerung.
+
 ## Für A · #3002 rot bei der alten Rückzugserwartung
 
 [Job 164609065961](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159/job/164609065961)
