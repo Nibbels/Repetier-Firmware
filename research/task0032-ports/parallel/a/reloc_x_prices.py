@@ -12,13 +12,25 @@ def prices(tree,arduino,native):
         assert ins[0x2b80e][1]=='lds' and operands(ins[0x2b80e][2])==('r24','0x07f7')
         assert ins[0x2b812]==(2,'cpse','r24, r1') and ins[0x2b814][1]=='rjmp'
         assert ins[0x2b816][1]=='cbi'
-        def bound(off):
+        # Alternative B42240 envelope. Heater phase = 254, no 196/391
+        # counter edge, ADC strictly interior, every valid channel on MUX5.
+        # This leaves ALL fan branches enabled, including kickstart.
+        omit={0x2b7e6,0x2b7f8,0x2b878,0x2bb52,0x2b8ec,0x2b99a}
+        assert 2*(42240-1)%256==254 and 42240%391==12
+        assert code[0x1db6:0x1db9]==other[0x1db6:0x1db9]==bytes([13,15,12])
+        for site in omit:
+            assert any(u[0]==site for u in g)
+        for pc,op in [(0x2b7e2,'cpi'),(0x2b7f4,'cpi'),(0x2b870,'cpi'),
+                      (0x2bb4a,'cpi'),(0x2b8ea,'brcs'),(0x2b998,'sbrs')]:
+            assert ins[pc][1]==op
+        def bound(off,phase=False):
             paths={root:8};end=0
             for u in nx.topological_sort(g):
                 if u not in paths:continue
                 val=paths.pop(u)
                 if light.MARKS.get(u[0]) in set('FHWKAR'):continue
                 if off and u[0]==0x2b814:continue
+                if phase and u[0] in omit:continue
                 if not g[u]:
                     assert ins[u[0]][1]=='reti'
                     end=max(end,val+cost('reti'))
@@ -27,6 +39,7 @@ def prices(tree,arduino,native):
             assert not paths
             return end
         assert (bound(False),bound(True))==(553,517)
+        assert (bound(False,True),bound(True,True))==(534,498)
         @lru_cache(None)
         def checked(pcs):
             # Entry to vector costs five clocks. JMP and RETI are in the trace.
@@ -52,7 +65,8 @@ def prices(tree,arduino,native):
                 assert set(light.MARKS).intersection(pcs)=={0x2b97a}
                 j=pcs.index(0x2b80e)
                 assert pcs[j:j+3]==(0x2b80e,0x2b812,0x2b816)
-                assert total<=517
+                assert not omit.intersection(pcs)
+                assert total<=498
             elif 0x2b36a in pcs:
                 assert 0x2b176 not in pcs and 0x2b290 in pcs and 0x2b29c in pcs
                 assert total==145

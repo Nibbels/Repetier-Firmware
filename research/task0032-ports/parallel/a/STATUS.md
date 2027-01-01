@@ -15,9 +15,10 @@ erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Rep
 X44-Programmen. Je 48.640 Byteenden und 47.846 vollständige
 Gruppen bis zur RX-Lücke. Im engsten Fall 1.227 Takte
 gemessen und 1.259 bedingt angesetzt bei 1.280 bis zum dritten
-Byteende. Der günstige B-Pfad setzt den ausgeschalteten
-Bauteillüfter voraus. Andere Paketlagen, Lüfterzustände und
-die anschließende Verarbeitung bleiben für H2 offen.
+Byteende. Mit freien Lüfterzweigen allein für B42240 und
+sonst gleicher Restarbeit sind es 1.276. Andere Paketlagen,
+eine geänderte Lüftervorgeschichte und die anschließende
+Verarbeitung bleiben für H2 offen.
 
 ## H1 · Erster Vordergrundbesuch nach M400
 

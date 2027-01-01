@@ -149,7 +149,7 @@ def verify(q,start,anchor,limits):
         assert f<=u<v<f+16384 and v-u==(231 if edges else 145)
         assert not edges or edges==[u+115]
         prices.append((21,0,f,u,v,262))
-    i=0;pairs=bounded=cut=over=0;worst=limit=wide=peak=0
+    i=0;pairs=bounded=cut=over=0;worst=limit=wide=peak=fan=0
     while i<len(rx):
         x,u,v=rx[i];j=i+1
         while j<len(rx) and rx[j][0]<=v:
@@ -177,6 +177,14 @@ def verify(q,start,anchor,limits):
             assert z<=c
             tight.append((k,n,f,s,e,c,z))
         _,bound,marker=stream.price(rest,tight)
+        # Change only B's cost budget. No inference about U, COMPA
+        # or re-timing in a different print with the part fan running.
+        other=[(k,n,f,s,e,534 if k==22 and n==42240 else c,z)
+               for k,n,f,s,e,c,z in tight]
+        _,alternate,why=stream.price(rest,other)
+        if why is not None and len(why)==4:assert j-i==1 and rx[i][1]-x<=rest
+        assert v-x<=alternate<1280
+        fan=max(fan,alternate)
         assert v-x<=bound
         if marker is not None and len(marker)==4:assert j-i==1 and rx[i][1]-x<=rest
         if bound>=1280:over+=1
@@ -184,7 +192,7 @@ def verify(q,start,anchor,limits):
         i=j
     assert bounded+cut+over==len(rx)-pairs
     return dict(count=len(rx),both=pairs,wide=wide,peak=peak,bounded=bounded,cut=cut,open=over,
-                age=max((b-a for a,b,c in reads),default=0),group=worst,bound=limit,
+                age=max((b-a for a,b,c in reads),default=0),group=worst,bound=limit,fanBudget=fan,
                 UDR2=sum(b-a>=640 and i+1<len(reads) for i,(a,b,c) in enumerate(reads)),
                 ties=sum(b-a==640 and i+1<len(reads) for i,(a,b,c) in enumerate(reads)),
                 reti=max((v-f for f,u,v in rx),default=0),
@@ -308,6 +316,7 @@ def run(tree,dump,oa,on,fa,fn,pa,pn,steady,timer,prefix=False):
                     assert [183341056,183341065,183341210] in whole['rows']['21']
                     assert [183340480,183341211,183341291] in whole['rows']['23']
                     assert [result[k] for k in ('peak','group','bound')]==[348,1227,1259]
+                    assert result['fanBudget']==1276
                 stats.append((group+i,result))
                 count+=1
             if count:
@@ -329,6 +338,7 @@ def run(tree,dump,oa,on,fa,fn,pa,pn,steady,timer,prefix=False):
         assert by(sum,'count bounded both wide UDR2 ties open cut')==[48640,47846,794,287,649,2,0,0]
         assert by(sum,'adcRX eRX pulseRX pubEarly readLater')==[509,1414,808,1264,362]
         assert by(max,'age reti group bound peak B O Aage T1 T1end')==[1039,1088,1227,1259,348,397,870,502,313,5204]
+        assert by(max,'fanBudget')==[1276]
         assert by(min,'margin1 margin2 margin5')==[1565398,1543669,1541531]
         assert by(max,'lateT1 tail delay end')==[15,2861,66786,66786]
         assert by(max,'book pulses A')==by(min,'book pulses A')==[2,3,6]

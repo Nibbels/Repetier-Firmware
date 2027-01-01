@@ -133,6 +133,39 @@ zum ADC-Termin und der Weg vom Ring bis zur Planerentscheidung
 bleiben offen. Die 53 Takte messen die Lücke nach RETI, keine
 allgemeine Grenze für einen Hardwareüberlauf.
 
+## Zusätzliche Rechnung mit freien Lüfterzweigen in B42240
+
+Für diesen einzelnen B-Termin lässt sich die Bedingung
+Bauteillüfter aus durch genauere Angaben zur Phase und zum
+Sensor ersetzen. Der [Graph](reloc_x_prices.py) lässt dazu
+sämtliche Lüfterzweige einschließlich Anlaufimpuls zu.
+
+* Heizphase vor B42240 ist 2 × 42239 modulo 256 gleich 254.
+  Eine Übereinstimmung mit dem PWM-Wert 254 unterdrückt die
+  fallende Flanke. Die beiden CBI bei 0x2b7e6 und 0x2b7f8
+  entfallen daher bei jedem Duty-Wert.
+* Der Zähler für den Temperaturdienst hat nach dem Fortschalten
+  den Stand 12 modulo 391. Weder der Zweig bei 196 noch der
+  bei 391 wird ausgeführt. Die privaten Zähler müssen intakt sein.
+* ADC-Rohwert 3908 innerhalb des offenen Messbereichs. Der
+  Statuszweig bei 0x2b8ec entfällt. Alle drei Einträge der
+  Kanaltabelle 13, 15 und 12 wählen MUX5, daher entfällt
+  0x2b99a. Alle sechs Ausschlüsse werden zusätzlich an jedem
+  aufgezeichneten Befehlsweg geprüft.
+
+So kostet B42240 höchstens **534** Takte mit freien Lüfterzweigen
+und 498 bei zusätzlich abgeschaltetem Lüfter. Setzt man für
+diesen B-Termin 534 statt 517 ein, ergibt sich für die
+47.846 Gruppen höchstens 348 + 164 + 534 + 145 + 85 = **1276**.
+Bei der gröberen 553 würden sich hier 1295 ergeben.
+
+Das ist eine Empfindlichkeitsrechnung für die Kosten des einen
+Interrupts. Die beobachteten U-Werte, die Fallauswahl von A und
+die Flagtermine bleiben Voraussetzungen. Ein echter Druck mit
+laufendem Lüfter kann schon im Vorlauf andere Entscheidungen
+erzeugen. Die vier Takte Differenz lassen sich nicht auf einen
+solchen Druck übertragen.
+
 ## Wiederholung
 
 Wie [bei N138](reloc_x_ack.md) mit den C-Modulen zuerst im
