@@ -9,6 +9,15 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Gemeinsame Frist ab letztem Queue-Eintrag
+
+[Rest von M400](reloc_drain_bound.md) einschließlich Widerruf vor
+DIR, offener XYZ-Probe und erneuter Freigabe. Unter den regulären
+Timer- und Vordergrundbedingungen höchstens vier Abschnitte.
+Geprüft an den beiden Programmen, den zehn bisherigen Enden und
+zusätzlichen arithmetischen Gegenproben. Frist ausdrücklich bedingt
+auf ausbleibenden Timer5-Ablauf, keine Zusage bei beliebigem Hosthalt.
+
 ## H2 · Vollständige Startlagen von N138 vor der Watchdog-Rückkehr
 
 [X mit auslaufendem ok 133](reloc_x_ack.md). Beide X44-Bilder
