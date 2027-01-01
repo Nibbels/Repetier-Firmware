@@ -9,6 +9,15 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Aktueller Befund · Rückkehr nach Z-Hub
+
+**B, C und D beachten.** In 1f6acee1 bleibt ein zweiter
+Fehler in der Schichtbestätigung. [B hat den Auslöser belegt](https://github.com/Nibbels/Repetier-Firmware/blob/6e6c18b4295d15415c0bfbf718a592f1f322c02e/research/task0032-ports/parallel/b/hop.md).
+[Eigene Nachprüfung](hop.cpp) zeigt am zweiten Layer eine anhaltende
+Verschiebung des Ausblendfensters. Eine kleine Änderung in
+PrintLayers.h ist vorbereitet. Keine neuen Langläufe allein für
+den Übergangsstand einplanen. Den Wechsel melde ich hier.
+
 ## Basiswechsel · 01.01.2027
 
 **B, C und D beachten.** Aktueller [Teststand 1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2),
@@ -247,3 +256,35 @@ mit [simulation.py](simulation.py). 3.200.000 Modelloperationen und
 |---|---:|---|
 | Vergleichsuhr | 18409110790 | `96a4386db6f60dcb25dd09f4b82fc7c631ac172ce0a85dec0d43c6df0493aae0` |
 | Kosten | 18408063154 | `ded6b7e227986030c02dae5ff37c05610a2bab0e666ed0160bc976f369f3d446` |
+
+## Falsche erste Schicht nach Z-Hub · 1f6acee1
+
+[Prüfer](hop.cpp) als C++11 mit Assertions, UBSan und dem
+Repetier-Include-Pfad des geprüften Baums. Argument `before`
+für 1f6acee1, `after` für PrintLayers.h mit Blob
+`714e1b53872b3f3b899c966fb81dc1fc02cdb93f`.
+Nominale Z-Schritte, 1.280 pro mm. Erste Bahn 256, zweite 512,
+Rückzug, anheben auf 768, zurück auf 512 und XY-Druck fortsetzen.
+Wiedervorschub unten als Kontrolle. Bei Wiedervorschub oben oder
+zusammen mit dem Hub wurde bisher erst die Hubhöhe als Schicht
+und dann die zweite Schicht als neues Objekt bestätigt.
+Damit bleibt bei Relief 16 und Tiefe −16 der Bereich 512…832
+statt 256…576 auch für die nächste echte Lage bestehen.
+
+| Nach Rückkehr und erneuter XY-Ablage | Unten oder geändert | Bisher oben |
+|---|---:|---:|
+| Z-Korrektur ohne Offset bei 512 | −3 | −16 |
+| ECMP-Einheiten bei 512 | 419.430 | 0 |
+| Z-Korrektur ohne Offset bei 768 | 0 | −3 |
+| ECMP-Einheiten bei 768 | 104.858 | 419.430 |
+
+Bei 512 mit eingeschalteter Kompensation, 64 Proben zu 2.500
+Digits und Prüfprofil 1.000/2.000/−50/−50 wechseln die beiden
+Faktoren von je 0,5 auf je 1. Es handelt sich um den Höhenvergleich
+von Digit Flow außerhalb der Startlinie. SenseOffset hat eine eigene
+Ausführungsreferenz. Die neue Regel bestätigt eine Höhe erst bei
+positivem E mit X oder Y. Echte XYZ-Ablage und echte Abwärtsfolge
+bestehen in beiden Versionen. Vertauschte Erwartungen scheitern.
+Auch der neue Lebenszyklustest scheitert am alten Stand und besteht
+lokal mit dem neuen. Reiner Funktionsvergleich, keine Zeitannahme,
+keine Aussage über die Häufigkeit eines solchen Slicer-Ablaufs.
