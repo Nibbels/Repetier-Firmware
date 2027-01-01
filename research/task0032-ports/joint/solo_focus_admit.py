@@ -1,4 +1,5 @@
-"""Measure admission on the four checked X44 #3000 histories. See solo_focus_pair for inputs."""
+"""Measure admission on the four checked X44 #3000 histories. Use solo_focus_pair inputs.
+Omit the reference directory to compare directly against the four pinned SHA-256 values."""
 import json
 from pathlib import Path
 import sys
@@ -71,8 +72,11 @@ class Measure(pair.focus.Focused):
 
 
 if __name__=='__main__':
-    if not __debug__ or len(sys.argv)!=9:
+    if not __debug__ or len(sys.argv) not in (8,9):
         raise SystemExit(__doc__)
     with patch.object(pair.focus,'Focused',Measure), patch.object(
             pair.Branch,'batches_to_run',[('steady','pause','aligned','fault')]):
-        pair.run(*(Path(p).resolve() for p in sys.argv[1:]))
+        args=[Path(p).resolve() for p in sys.argv[1:]]
+        if len(args)==7:
+            args.insert(-1,None)
+        pair.run(*args)

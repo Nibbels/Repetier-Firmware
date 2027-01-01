@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from joint import solo_focus as focus
+from joint.solo_focus_pins import PINS
 from solo_pair_audit_watchdog_3000 import ARDUINO, BUILD, IMAGES
 from solo_consumers import CI
 import solo_build_print as pair
@@ -82,10 +83,12 @@ class Branch(focus.warm.Heated):
                             os._exit(0)
                     children.append(pid)
                 status = [os.waitpid(pid, 0)[1] for pid in children]
-                assert status == [0, 0], (batch, status)
+                assert status == [0] * len(batch), (batch, status)
                 for name in batch:
                     raw = (self.out / name).read_bytes()
-                    assert raw == (self.reference / name).read_bytes(), name
+                    assert sha256(raw).hexdigest() == PINS[name], name
+                    if self.reference is not None:
+                        assert raw == (self.reference / name).read_bytes(), name
                     print('MATCH', name, sha256(raw).hexdigest(), flush=True)
             raise Finished
         return super().boundary(pc)
@@ -108,6 +111,7 @@ class Branch(focus.warm.Heated):
 def run(source, previous, loader, objdump, old, candidate, reference, out):
     pair.solo_compare.verify(old, CI)
     pair.solo_compare.verify(candidate, ARDUINO)
+    assert sorted(n for batch in Branch.batches_to_run for n in batch) == sorted(PINS)
     out.mkdir()
     Branch.out, Branch.reference = out, reference
     with patch.object(route.base, 'image', partial(image, old)), \
