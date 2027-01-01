@@ -90,6 +90,26 @@ for status in (busy, ready):
 assert verify(name,product+[second])
 for i in range(4):
     rejects(name,product[:i]+product[i+1:]+[second])
+# A regular E refill can reach the same status transition as the
+# sustained stream. Both status orders are required for that protocol
+# and old-match order only. Keep the two TX orders independent.
+name = 'jointPlannerExtrusionCases'
+for i, case in enumerate(base[name]):
+    rest = base[name][:i]+base[name][i+1:]
+    busy, ready = [status_case(case, o, 2079881) for o in ('busy','ready')]
+    assert verify(name, rest+[busy,ready])
+    for altered in ([busy], [ready], [busy,busy], [busy,ready,case],
+                    [busy,status_case(case,'ready',2079880)]):
+        rejects(name, rest+altered)
+    tied = []
+    for order in ('complete-before-store','store-before-complete'):
+        changed = copy.deepcopy(ready)
+        changed['actualTx']['emptyCompletionStore'] = dict(cycle=2081440, order=order, value=13)
+        tied.append(changed)
+    assert verify(name, rest+[busy]+tied)
+    for partial in tied:
+        rejects(name, rest+[busy,partial])
+
 other = base['jointPlannerCases']
 rejects('jointPlannerCases',[status_case(other[0],o) for o in ('busy','ready')]+other[1:])
 print("G1 logical workload coverage: frozen cases, paired status bits and TX tie controls PASS")

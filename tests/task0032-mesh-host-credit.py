@@ -268,6 +268,46 @@ def paired_dms_schedules():
     print('both fixed DMS streams and the cross-check are mandatory PASS')
 
 
+def m112_storage_inputs():
+    from unittest.mock import patch
+    import mesh_fault_linked as mesh
+    img=SimpleNamespace(board='RF2000-X44')
+    for powered,starts in ((False,[101]),(True,[106,107])):
+        expected=[ms*16000 for ms in starts]
+        with patch.object(mesh,'_fault_at',side_effect=lambda *args: [args[-1]]) as run:
+            assert mesh.replay_fault_case(None,img,None,None,'M112',powered=powered)==expected
+            assert [call.args[-1] for call in run.call_args_list]==expected
+    print('X44 M112 powered storage and original control stimuli PASS')
+
+
+def m112_stop_controls(device,nack,data):
+    # NACK and STOP are complete on the bus. The software owner is still
+    # waiting for service() to retire that very probe.
+    from mesh_fault_linked import FaultWitness
+    tx=dict(id=1,startWrite=10,stopWrite=90,stopComplete=100,addressByte=0xa0,
+        addressAccepted=True,received=[],transmitted=[dict(value=b) for b in data])
+    poll=dict(nack,id=2,stopWrite=1900,addressByte=0xa0,received=[])
+    bus=SimpleNamespace(transaction=None,pending=None,status_pending=None,
+        phase='idle',control=4,transactions=[tx,poll])
+    last=dict(id=2,startWrite=200,owner=32,addressByte=0xa0,length=0)
+    dms=SimpleNamespace(twi=bus,external_resets=[],external_owner=lambda x:x,
+        external_frames=[dict(id=1,startWrite=10,completion=110),last])
+    pointers={'TwiTransfer::active_':32,'TwiTransfer::activeBuffer_':36}
+    c=SimpleNamespace(mem=bytearray(64),symget=lambda name,size:pointers[name])
+    c.mem[39:43]=bytes((0xa0,0,0,5))
+    w=SimpleNamespace(mode='M112',fg=SimpleNamespace(c=c,dms=dms,clock=SimpleNamespace(now=lambda:82000)),
+        stores=[],offset=0,mesh=16,mesh_size=2,mesh_initial=bytes(2),eeprom=device)
+    def check():return FaultWitness.header_before_readback(w,False)
+    assert check()['committedImageVerified']
+    for obj,key in ((c.mem,42),(last,'owner'),(last,'length'),(pointers,'TwiTransfer::activeBuffer_')):
+        obj[key]^=1
+        rejected(check)
+        obj[key]^=1
+    last['completion']=2100
+    rejected(check)
+    print('M112 requires the matching unretired NACK probe after STOP PASS')
+
+
 def fault_program_controls():
     from mesh_fault_linked import verify_header_program
     from mesh_live_linked import ReadyAtAddressStart, initial_image, header, HEADER_ADDRESS
@@ -284,6 +324,7 @@ def fault_program_controls():
     rejected(lambda:verify(device,[],80099))
     rejected(lambda:verify(device,[nack],80100))
     device.advance(80100)
+    m112_stop_controls(device,nack,data)
     assert verify(device,[nack],80100)['committedImageVerified']
     assert verify(device,[nack,ack],82000)['finalPollAck']
     rejected(lambda:verify(device,[nack],82000,True))
@@ -312,5 +353,6 @@ if __name__=='__main__':
     batched_credit()
     dms_extension_controls()
     paired_dms_schedules()
+    m112_storage_inputs()
     fault_program_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

@@ -158,7 +158,7 @@ def verify_case_coverage(name, rows):
         tx = row['actualTx']
         tie = tx.get('emptyCompletionStore')
         order, edge = status_axis(row)
-        assert order is None or name == 'jointSustainedRxCases'
+        assert order is None or name in ('jointSustainedRxCases','jointPlannerExtrusionCases')
         assert timing.setdefault(case, edge) == edge
         cases[case].setdefault(order, []).append(tie)
     for case, branches in cases.items():

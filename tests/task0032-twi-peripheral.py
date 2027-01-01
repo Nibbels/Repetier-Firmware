@@ -459,8 +459,9 @@ if __name__ == '__main__':
     # into the first status bit. Only the latter models a delayed poll.
     status_bit_overlap(2075456, (2079957, 2080000, 2081397), False)
     status_bit_overlap(2075448, (2079949, 2080000, 2081389), True)
+    status_bit_overlap(2075380, (2079881, 2080000, 2081321), True)
     staggered_status_orders()
-    print('PASS: ADS first status bit at +43, +51 and +146, both orders and branch-specific TX ties')
+    print('PASS: ADS first status bit at +43, +51, +119 and +146, both orders and branch-specific TX ties')
     for test in (eeprom_control_read_endpoints,ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; optional EEPROM page programming, busy ACK polling and readback; no hardware timing proof')

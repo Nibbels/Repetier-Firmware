@@ -1381,35 +1381,40 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     return result
 
 
+def replay_status_orders(replay):
+    """Branch only on the explicit first-bit ambiguity in a status read."""
+    from twi_peripheral import AdsStatusOverlap
+    try:
+        return replay(None)
+    except AdsStatusOverlap as edge:
+        rows=[]
+        # Start both whole replays from the same warm state. Each
+        # independently explores both USART store orders on a TX tie.
+        timing = edge.args[1]
+        for order in ('busy','ready'):
+            batch = replay((timing, order))
+            for row in batch:
+                frames = row['actualDms']['frames']
+                transactions = row['actualPeripherals']['actualTwi']['transactions']
+                status, = [t for t in transactions if any(
+                    'statusBitOrder' in b for b in t['received'])]
+                frame, = [f for f in frames if f['id']==status['id']]
+                assert frame['phase']==4 and status['addressByte']==0x93
+                assert status['received'][2]['statusBitOrder']==order
+                publication, = row['actualDms']['publications']
+                assert publication['frameId'] != status['id']
+            assert batch
+            rows.extend(batch)
+        return rows
+
+
 def replay_joint_sustained_rx(mod,img,irq,transport):
     """Diagnostic only: separate 20k wire/RX workload, unchanged G1 semantics."""
-    from twi_peripheral import AdsStatusOverlap
     rows=[]
     for mode in ('cancel-old-match','retain-old-match'):
-        def replay(status_bit=None):
-            return replay_checked_commands(mod,img,irq,transport,True,
-                planner_e_steps=4,e_old_equality=mode,command_modes=('binary-v2',),
-                sustained_rx=True,status_bit=status_bit)
-        try:
-            rows.extend(replay())
-        except AdsStatusOverlap as edge:
-            # Start both whole replays from the same warm state. Each
-            # independently explores both USART store orders on a TX tie.
-            timing = edge.args[1]
-            for order in ('busy','ready'):
-                batch = replay((timing, order))
-                for row in batch:
-                    frames = row['actualDms']['frames']
-                    transactions = row['actualPeripherals']['actualTwi']['transactions']
-                    status, = [t for t in transactions if any(
-                        'statusBitOrder' in b for b in t['received'])]
-                    frame, = [f for f in frames if f['id']==status['id']]
-                    assert frame['phase']==4 and status['addressByte']==0x93
-                    assert status['received'][2]['statusBitOrder']==order
-                    publication, = row['actualDms']['publications']
-                    assert publication['frameId'] != status['id']
-                assert batch
-                rows.extend(batch)
+        rows.extend(replay_checked_commands(mod,img,irq,transport,True,
+            planner_e_steps=4,e_old_equality=mode,command_modes=('binary-v2',),
+            sustained_rx=True))
     return rows
 
 
@@ -1459,8 +1464,24 @@ def replay_joint_planner_extrusion(mod,img,irq,transport):
 
 def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps=0,
                             command_start=1936000,e_old_equality='reject',command_modes=('ascii','binary-v2'),
-                            sustained_rx=False,status_bit=None):
-    assert status_bit is None or sustained_rx
+                            sustained_rx=False):
+    # A change in the linked image can move the same ADS edge into
+    # either command stream. Branch per protocol, without duplicating
+    # the unaffected input or conflating TX orders across protocols.
+    if planner_move and planner_e_steps==4 and e_old_equality!='reject' and command_start==1936000:
+        rows=[]
+        for protocol in command_modes:
+            def replay(status):
+                return _checked_commands(mod,img,irq,transport,planner_move,planner_e_steps,
+                    command_start,e_old_equality,(protocol,),sustained_rx,status)
+            rows.extend(replay_status_orders(replay))
+        return rows
+    return _checked_commands(mod,img,irq,transport,planner_move,planner_e_steps,
+        command_start,e_old_equality,command_modes,sustained_rx,None)
+
+
+def _checked_commands(mod,img,irq,transport,planner_move,planner_e_steps,command_start,
+                      e_old_equality,command_modes,sustained_rx,status_bit):
     from usart_tx import replay_store_orders
     from command_foreground import checked_frames
     motion_x=motion_e=None

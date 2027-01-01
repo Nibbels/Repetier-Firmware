@@ -118,16 +118,30 @@ class FaultWitness(MeshLiveWitness):
         """The earlier powered case must still stop during tWR."""
         fg=self.fg;c=fg.c;bus=fg.dms.twi;now=fg.clock.now()
         assert bus.transaction is None and not fg.dms.external_resets
-        assert not c.symget('TwiTransfer::active_',2) and not c.symget('TwiTransfer::activeBuffer_',2)
+        if self.mode!='M112':
+            assert not c.symget('TwiTransfer::active_',2) and not c.symget('TwiTransfer::activeBuffer_',2)
         assert not self.stores and not any(c.mem[self.offset:self.offset+14])
         assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==self.mesh_initial
         frames=fg.dms.external_frames
         write,*polls=[bus.transactions[f['id']-1] for f in frames]
+        assert polls
         previous=0
         for frame,t in zip(frames,[write,*polls]):
             assert t['id']==frame['id'] and t['addressByte']==0xa0 and not t['received']
-            assert previous<t['startWrite']==frame['startWrite']<t['stopWrite']<t['stopComplete']<=frame['completion']<now
-            previous=frame['completion']
+            assert previous<t['startWrite']==frame['startWrite']<t['stopWrite']<t['stopComplete']
+            if self.mode=='M112' and t is polls[-1]:
+                # waitBounded is still in serviceMeshIO. STOP completed on
+                # the bus, but service() has not retired the NACKed probe.
+                assert t is bus.transactions[-1] and t['stopComplete']<now
+                assert bus.phase=='idle' and bus.control==4 and not t['addressAccepted']
+                assert bus.pending is bus.status_pending is None
+                assert 'completion' not in frame and frame['addressByte']==0xa0 and frame['length']==0
+                owner=fg.dms.external_owner(c.symget('TwiTransfer::active_',2))
+                assert owner==frame['owner'] and c.symget('TwiTransfer::activeBuffer_',2)==owner+4
+                assert bytes(c.mem[owner+7:owner+11])==bytes((0xa0,0,0,5)) # StopAfterAddressNack
+            else:
+                assert t['stopComplete']<=frame['completion']<now
+                previous=frame['completion']
         data=header(5)
         assert write['addressAccepted'] and bytes(b['value'] for b in write['transmitted'])==HEADER_ADDRESS.to_bytes(2,'big')+data
         return verify_header_program(self.eeprom,write['stopComplete'],polls,now,require_pending)
@@ -153,7 +167,13 @@ class FaultWitness(MeshLiveWitness):
             assert in_storage,'M112 not admitted inside live storage'
             assert self.loss is None and all(x['status']==0 for x in received)
             assert not self.stores,'new offset published before accepted reset'
-            assert bus.transaction is not None or self.eeprom.pending is not None
+            if self.powered and c.img.board=='RF2000-X44':
+                # The earlier wire input must stop during tWR. At 107 ms
+                # verify the whole header even if tWR has already ended.
+                storage['storageAtAdmission']=self.header_before_readback(
+                    offered[0]['start']!=POWERED_FAULT_START)
+            else:
+                assert bus.transaction is not None or self.eeprom.pending is not None
             endpoint='accepted Commands::emergencyStop entry (outer serial lock already I-clear)'
         else:
             assert self.loss is not None and c.mem[self.terminal_addr]==3 and c.mem[self.loss_addr]==0x10
@@ -196,7 +216,7 @@ def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=F
     # Keep the original 107 ms input. The first run separately requires
     # a real pending program even when terminal service at 107 ms is later.
     starts=(POWERED_FAULT_START if powered else FAULT_START,)
-    if powered and mode=='sticky-FE':
+    if powered and (mode=='sticky-FE' or (img.board=='RF2000-X44' and mode=='M112')):
         starts=(106*16000,POWERED_FAULT_START)
     elif powered and img.board=='RF1000' and mode=='M112':
         starts=(106*16000,)

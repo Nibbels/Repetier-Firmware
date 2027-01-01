@@ -215,7 +215,8 @@ class DirectHelpers:
                 bucket['calls'] += 1
                 for field in ('callOwnCycles', 'bodyOwnCycles', 'chargedOwnCycles'):
                     bucket[field] += call[field]
-        return dict(case=row['commandCase'], txStoreOrder=(row['actualTx'].get('emptyCompletionStore') or {}).get('order'),
+        case, ads_order, tx_order = case_key(row)
+        return dict(case=case, adsStatusOrder=ads_order, txStoreOrder=tx_order,
                     originalRowSha256=digest(row), partition=partition,
                     parents=parents, helperSites=sorted(by_site.values(),
                         key=lambda r: (-r['chargedOwnCycles'], r['callSite'])),
@@ -240,6 +241,12 @@ def observe_helpers():
         yield observers
     finally:
         Foreground.boundary = original
+
+
+def case_key(row):
+    from g1_cost_partition import status_axis
+    tx = (row['actualTx'].get('emptyCompletionStore') or {}).get('order')
+    return row['commandCase'], status_axis(row)[0], tx
 
 
 def original_cases(archive, board):
@@ -272,9 +279,8 @@ def original_cases(archive, board):
                     selected = match[1].decode()
                     chunks = [b'[\n']
     assert not groups and len(result) >= 3, (board, groups, len(result))
-    keyed = {(r['commandCase'], (r['actualTx'].get('emptyCompletionStore') or {}).get('order')):
-             digest(r) for r in result}
-    assert len(keyed) == len(result), 'duplicate canonical case and TX order'
+    keyed = {case_key(r): digest(r) for r in result}
+    assert len(keyed) == len(result), 'duplicate canonical case, ADS and TX order'
     return keyed
 
 
@@ -340,7 +346,7 @@ def replay_board(evidence, archive, board, summary):
         successful = [o for o in observers if o.fg.finished]
         assert len(successful) == len(rows)
         for observer, row in zip(successful, rows):
-            key = row['commandCase'], (row['actualTx'].get('emptyCompletionStore') or {}).get('order')
+            key = case_key(row)
             assert digest(row) == original.pop(key), ('passive observer changed canonical row', key)
             report = observer.report(row)
             report['canonicalRowIdentical'] = True
