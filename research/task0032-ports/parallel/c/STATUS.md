@@ -41,6 +41,14 @@ des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
   +16.640, +17.791 und +22.333. 3.750 Zwischen- und 5.208
   Abschlussübergänge je Bild. Diese Untergrenzen begründen keine
   Höchstzeit bis zur Planung.
+* [Beide Drahtrichtungen](windows_stream.md). Unter der Fünferregel
+  sind alle 3.979 Byteenden **nach** dem allerersten gegen genau
+  die vorbereitete Zwei-TX-Folge ohne früheren RX abgesichert.
+  Entweder hätte ein RX Vorrang oder ein weiteres TX-Zeichenende
+  müsste strikt zwischen Kredit-LF und LF + 640 liegen. Bei Pause
+  vor N58 bleiben 3.978. Für das erste neue Byte ab I55 − 639
+  ist die letzte alte Ausgabe bedingt längst beendet. Kein Ausschluss
+  anderer Dienste, insbesondere mit vorgezogenem RX oder frühem COMPB.
 * [Restbytes und vierter Start](windows_tail.md). Exakt der vorbereitete
   Heizpfad mit zwei TX vor dem ersten RX scheidet für innere Bytes einer
   lückenlosen Folge aus. Das vorhergehende Byte wäre bereits +33 bis +139
