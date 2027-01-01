@@ -46,7 +46,9 @@ min(3.000, 6.002 − z) − tc − 4. Für den nächsten A benutzt der
 Prüfer die früheste Freigabe und je nach Rest die früheste
 Zählerprobe des gewählten Zweigs. Die kleinere der beiden Grenzen
 ist exklusiv. Sie muss zunächst den alten Rückweg abdecken und
-anschließend jede benötigte Auswahl. Bis zur Rückkehr des ersten
+anschließend jede benötigte Auswahl. Die Prüfung auf mehr als
+tx + 487 schließt bereits die nötige Vorbedingung von mehr als
+84 + 185 bis zum nächsten Timer1 ein. Bis zur Rückkehr des ersten
 RX ohne Rest zählt der [Phasenprüfer](phase.md) alle möglichen
 B- und Überlaufdienste einschließlich der folgenden Anweisung.
 Seine Rechnung bricht nach höchstens drei RX-Diensten ab. Stehen

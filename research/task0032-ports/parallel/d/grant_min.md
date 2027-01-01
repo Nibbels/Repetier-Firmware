@@ -74,7 +74,9 @@ Ein Nachweis der früheren Aufrufe braucht keine genaue Timerphase.
 Beispielsweise genügen zwei getrennt bedienbare Timer1-Anforderungen
 bis +6.002, eine jeweils fortbestehende Freigabe und eine
 Auswahlgelegenheit im Vordergrund danach vor der unterbrochenen
-CLI. Die erste muss vor Entstehen der zweiten ausgewählt sein.
+CLI. Die erste Anforderung muss vor Entstehen der zweiten am Vektor
+quittiert sein. Sonst können sich zwei Anforderungen noch während
+des Eintritts auf ein Flag reduzieren.
 Wegen Vorrang und Selbstsperre sind beim Erreichen der CLI beide
 früheren Aufrufe beendet. Für den Preis 397 muss zusätzlich der
 Leerlaufweg beider Aufrufe feststehen. Ansonsten reichen auch
@@ -104,3 +106,55 @@ python3 -B -m unittest parallel.d.grant_wire_test
 
 SHA-256 der sortierten ersten Ergebniszeile mit LF
 `428c58e19147317b1747021055b7c1656a0c46e4ce2ce0fc8a6311075edd07ba`.
+
+## Schärfere Grenze mit dem gesamten COMPB-Raster
+
+**Bei zwei regulären Vorgängern reichen alle 640 ersten Phasen**
+und zusätzlich 57 Takte Drahtpause, wenn an s kein früherer B
+mehr offen ist. Das gilt auch bei einem erst nach s fälligen
+frühen B wie im vorbereiteten Gegenbeispiel, sofern alle seine
+Vorgänger zeitgerecht bedient wurden. Ohne diese Zusatzbedingung
+bleibt die einfachere Rechnung oben gültig.
+
+Sei W die obige Mindestsumme einschließlich k RX, zunächst ohne B.
+Aus dem [laufenden Raster](wrap_current.md) folgen vor s mindestens
+⌊(s − 1) / 4096⌋ fällige B seit Reglereintritt. Der erste kann
+spätestens bei 4.096 liegen. Bei Gleichheit mit s wird er hier
+nicht berechnet. Sind alle diese Dienste beendet, liefert
+`s₀ = W` und `sⱼ₊₁ = W + 232 · ⌊(sⱼ − 1) / 4096⌋` durch
+Monotonie auf jeder Stufe eine Untergrenze. Der ganzzahlige
+Anstieg endet, weil der Dienst weniger als eine Periode kostet.
+Bei W = 7.960 ergibt sich noch 8.192. Ein weiterer Takt erzwingt
+zwei Dienste und damit mindestens 8.425.
+
+Auch bei offenem B an s müssen vor der Auswahl für das k-te
+Byte bei k ≥ 1 schon mindestens ⌊640 · (k − 1) / 4096⌋ der
+B-Dienste durch sein. Der früheste Abschluss ist 1 + 640 · (k − 1).
+Die Rechnung nimmt das **Maximum** der beiden Untergrenzen, um
+keinen Dienst zweimal zu zählen. Ohne Nachweis des freien B an s
+nur die zweite Grenze benutzen.
+
+| Frühere Aufrufe bei freiem B | s mindestens bei k = 13 | x + g bis für 3 von 16 |
+|---|---:|---:|
+| Keiner benötigt | 8.447 | 127 |
+| Einer regulär | 8.732 | 412 |
+| Einer Leerlauf | 8.844 | 524 |
+| Zwei regulär | 9.017 | 697 |
+| Je einer | 9.129 | 809 |
+| Zwei Leerlauf | 9.241 | 921 |
+
+**Bei 17 Enden und zwei Leerlaufvorgängern genügen sogar bei
+offenem B an s bis zu 363 Takte für x + g.** Der engste Schnitt
+ist k = 14. Bereits der 14. Abschluss liegt frühestens bei 8.321,
+damit nach dem zweiten B. Bei k ≤ 13 genügt die alte Zeile bis 689.
+Diese Verfeinerung erweitert die hinreichende Grenze 131 oben.
+Bei unbekannten früheren Timer1 und x = 170 reichen die 127
+der ersten Zeile für 16 Enden nicht. Die [Tests](grant_grid_test.py)
+zählen die Fälligkeiten unabhängig vom Fixpunkt über alle Schnitte
+mit 3 bis 24 Enden und prüfen den ersten ungedeckten Takt der
+Rechnung. Keine Aussage über die gemeinsame Erreichbarkeit.
+
+```sh
+python3 -B -m parallel.d.grant_grid
+python3 -B -m unittest parallel.d.grant_grid_test
+```

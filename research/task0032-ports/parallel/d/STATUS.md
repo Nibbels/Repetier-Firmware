@@ -240,6 +240,19 @@ verwirft widersprüchliche Timer0-Reste und unterscheidet die
 strikte Frist vom Startmodell. Bei fehlender Deckung folgt keine
 Fehlermeldung für den Druck.
 
+### Verschärfung mit allen früheren COMPB
+
+[Rastergrenze](grant_min.md#schärfere-grenze-mit-dem-gesamten-compb-raster)
+für dieselbe erste Heizfreigabe. Wenn alle vor dem Schnitt
+fälligen B beendet sind, genügen schon zwei reguläre frühere
+Timer1 bei 16 Restenden bis Phase plus Pausen 697. Ein regulärer
+reicht bis 412. Auch mit ausstehendem B genügen bei 17 Restenden
+zwei frühere Leerlaufaufrufe bis 363. Das 14. Byte kann erst nach
+dem zweiten B enden. Keine zusätzliche TX-Annahme. Diese Grenzen
+schließen jeweils drei weitere Enden für die vorbereitete Gegenprobe
+aus. Die neue Rechnung prüft alle Schnitte, auch den Übergang von
+einem zu zwei PWM-Diensten. 66 lokale D-Tests bestanden.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
