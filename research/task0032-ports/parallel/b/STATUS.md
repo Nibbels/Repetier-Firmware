@@ -50,3 +50,15 @@ vorzeichenrichtige Buchung erklärt alle Pulse. Bei gleich orientierter
 Wiederholung wächst die Abweichung zur logischen E-Summe weiter.
 [Regression](balance.py) auf beiden Bildern mit und ohne Advance, mit
 vorbereiteten Endpunkten. Die vollständige Kette prüfe ich separat.
+
+## Für A und D · Entleerung
+
+[474 vorbereitete M400-Folgen je Bild](drain.md) prüfen die tatsächliche
+Wartefunktion mit einem erneut offenen Z-Rest. Bei einem gehaltenen
+Gegenschritt braucht es die Entleerungsfreigabe bis zur Richtungswahl.
+Danach genügt auch bei Widerruf der passende DIR. Bei laufendem
+Dienst laut [Intervallrechnung](../../advance/interval.md) und ohne
+neue Aufträge reichen ab drain bei ausgeschaltetem COMPA und
+Restwort null 4.750 Takte bis DIR, 11.672 bis STEP.
+[Prüfer](drain.py) mit künstlichen Z-Änderungen an den Prüfgrenzen.
+Die zeitliche Erreichbarkeit eines Widerrufs vor DIR ist separat zu klären.
