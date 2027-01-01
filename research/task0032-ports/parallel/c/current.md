@@ -106,3 +106,22 @@ stattdessen der Arduino-Ordner. [Ereignisabgleich](current_ledger.py),
 und [Regler](current_reg.py) arbeiten auf derselben Aufzeichnung.
 Die letzte Speicherung kann auf die letzte Modellzeit fallen. Ein
 noch laufender Interrupt am Ende ist keine abgeschlossene Rückkehr.
+
+### Erste Empfangslücke
+
+[Prüfer](current_tail.py), Bezugspunkt T = 145.990.375. Bei T
+stehen E-Netto, Saldo und Vorhalt auf 164/−1/0. Ende Timer1 bei
+T + 235, Auswahl COMPA bei +237, E-Flanke bei +352. Die nächste
+Timer1-Auswahl bei +469 geht beiden RX-Auswahlen bei +634 und +717
+voraus. Die folgende Tabelle trennt die einzelnen Schritte.
+
+| N60 | Ende | RX-Auswahl | UDR | Ringkopf | RETI | Alter bis UDR |
+|---|---:|---:|---:|---:|---:|---:|
+| Byte 12 | −15 | +634 | +667 | +689 | +716 | 682 |
+| Byte 13 | +625 | +717 | +750 | +772 | +799 | 125 |
+
+Nach RX1 steht Byte 13 schon an. Nach RX2 sind es bis zum nächsten
+Ende bei +1.265 noch **466 Takte**. Bei +800 beginnt TX. Die
+466 sind eine Lücke beim Empfang, keine freie Prozessorzeit.
+Damit lässt sich [Ds Folgerung auf Pilotwerten](https://github.com/Nibbels/Repetier-Firmware/blob/012266020c78108b7f858612a3e8d1c61a6ea9de/research/task0032-ports/parallel/d/refill_pair.md)
+an den neuen Messpunkten nachprüfen.

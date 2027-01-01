@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from . import current_capture as cap, current_ledger as log, current_samples as state
 from .current_join import plan, send_window
 from .current_reg import phase
+from .current_tail import at_end
 import reloc_refill_check as linked
 
 
@@ -42,6 +43,7 @@ def check(d,placed):
     assert guard['retire59']<=d['stop']<=max(guard['retire59'],s+340000)+5
     worst=max((u-t,t) for t,u,v in rx['reads'])
     return dict(start=s,stop=d['stop'],checks=checks,window=win,plan=guard,
+                n57=at_end(data,rx,tx,at,guard,win),
                 regulators=phase(data,rx,tx,at,win),
                 maxUdr=worst,releaseProof=False)
 
