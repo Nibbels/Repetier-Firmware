@@ -245,6 +245,17 @@ Höhe bestätigt diese Schicht. Die stehende E-Bewegung lässt
 die Höhe vorgemerkt. Der Vorhalt kann bei laufendem Anschluss
 auch vor der nächsten Grundbuchung einen Puls auslösen.
 
+## H2 · Heizfreigabe nach offenem TX auf f37aed6b
+
+[Gemeinsamer TOV3-Vorlauf](reloc_heater.md) zum vollständigen
+Heizweg von D. Beide TX-Kontexte kehren ohne weitere Öffnung
+zurück. Unter der Einschränkung auf höchstens zwei Abschlüsse
+bis zur jeweiligen ungekürzten Grenze verkürzt der Vorlauf die
+breite Schranke bis RX2-RETI von 4.084 auf 3.433 Takte ab TX.
+Die Häufigkeit der Byteenden und der nominale Z-Schritt sind
+getrennte Bedingungen. D prüft den produktiven X-Weg auf
+dem neuen Paar.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
