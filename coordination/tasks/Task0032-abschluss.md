@@ -118,6 +118,28 @@ einzeln, einschließlich Wiederholungen und verworfener Daten.
   Schranke ist deshalb auf diese Eingänge und nachgewiesen
   gleichartige Verläufe beschränkt.
 
+### Ergänzende Empfangsfenster beim Nachschub
+
+[Cs 16 zusätzliche Sendefolgen](https://github.com/Nibbels/Repetier-Firmware/blob/98870323bc19698ee4240eff58b27c11c72a87aa/research/task0032-ports/parallel/a/reloc_reg_stream.md)
+ergeben ab S weitere 9.640 vollständige Empfangsfenster bei
+9.654 Bytes, davon 14 mit zwei RX. Die Bindung an die unveränderte
+pause-Vorgeschichte stellt das Timer3-Raster sicher. Unter den
+vorherigen Timerbedingungen und der jeweils angesetzten Restarbeit
+beträgt die größte berechnete Grenze 1.203 Takte, beobachtet
+höchstens 910. Drei letzte Bytes liegen zu nah am abgeschnittenen
+Spurende für die vollständige Fristrechnung, sind aber in Cs
+Paarprüfung tatsächlich fehlerfrei gelesen. Gemeinsame Abschnitte
+mit den früheren Spuren werden nicht als neue unabhängige
+Zeitlagen gewertet.
+
+Bei 144.018.719 ergibt die Addition aller in den nächsten
+1.280 Takten fälligen Timer0-Kosten 1.348. RX wird jedoch bei
++160 vor dem Überlauf-Flag +161 ausgewählt und läuft gesperrt
+bis +242. Das erste Fenster endet somit vor dem nächsten
+Byteende +640. Die spätere Timer0-Arbeit zählt im nächsten
+Fenster. Die Bedingung muss bei Gleichstand und anderer
+Restarbeit neu begründet werden.
+
 ### V2 und die 256 kurzen Druckbewegungen
 
 [Bei N45](https://github.com/Nibbels/Repetier-Firmware/blob/42af46a8f13557a82ee5692a54caa5f6d6c041fc/research/task0032-ports/parallel/a/reloc_cruise.md)
