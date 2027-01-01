@@ -65,3 +65,25 @@ Argumente wie bei [consumers.py](consumers.py), danach die
 Advance-Zeit in Millisekunden und die Anzahl G1 der jeweiligen Zeile.
 Kein Nachweis von Ankunftszeiten ab Boot, Materialverhalten oder einer
 allgemeinen Obergrenze.
+
+## Wiederholung auf f37aed6b
+
+Je 1.000 G1 auf [Arduino #3006 und Native #1442](reloc_native_pair.md).
+Gleicher vorbereiteter Beginn wie oben. Für beide Bauwege stimmen
+die Zeitpunkte, vorzeichenbehafteten Buchungen und Pulsfolgen des
+[Vergleichs](diagonal.py) überein. Je 5.387 X- und Y-Schritte.
+
+| Advance in ms | CPU-Takte | E vor | E zurück | E netto | Maximaler Betrag im Saldo |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 49.970.791 | 512 | 0 | 512 | 1 |
+| 20 | 57.027.985 | 515 | 3 | 512 | 3 |
+| 30 | 56.916.945 | 529 | 17 | 512 | 3 |
+
+Auch die Nummern der G1, denen die Rücknahmen zugeordnet sind,
+stimmen mit dem älteren Befund überein. Diese Rücknahmen des
+Vorhalts gehören zur Advance-Regelung. Die [reinen E-Befehle](verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b)
+beim Versetzen haben einen eigenen Test.
+
+Für jede Zeile `diagonal.py` mit Checkout f37aed6b, ZIP #3006,
+ZIP #1442, Advance in ms und 1000 aufrufen. Dahinter vollständige
+Commit-ID, SHA-256 des Arduino-ZIP und SHA-256 des nativen ZIP angeben.

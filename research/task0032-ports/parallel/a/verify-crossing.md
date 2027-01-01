@@ -57,3 +57,23 @@ Die Tabelle dokumentiert den bereits ausgeführten Pilotversuch mit ELF-SHA-256 
 | Timer0 COMPA | 0x2b144 |
 
 Die Zusatzkontrollen ändern die angenommene Geometrie vor der Planung. Bei Relief 128 liegt die Ausblendgrenze bei 2.880. Die volle Quote ist 419.430 Q23. Bei Relief 120 liegt sie bei 2.720 in der Mitte der Schicht. Die halbe Quote ist 209.715. Beide Werte bleiben auch nach Bestätigung von 3.200 Schritten erhalten. Die gezielte Löschung nur der acht gespeicherten Bytes lässt die Quote in beiden Fällen auf null fallen.
+
+## Reine E-Befehle und Druckbahn auf f37aed6b
+
+Wiederholt mit den [beiden X44-Bildern](reloc_native_pair.md).
+Bei früher und später Planung jeweils 280 Grundschritte plus 13
+aus ECMP auf der ersten Bahn. Nach 320 Z-Schritten 280 ohne
+Zuschlag auf der Folgefahrt. Der Rest bleibt in beiden Fällen
+8.388.496 Einheiten Q23. Das Löschen des gespeicherten Paares
+entfernt in beiden Gegenproben die benötigte Quote (419.430 und
+209.715). Die [separate periodische Beobachtung](periodic_crossing.md)
+prüft den Zeitpunkt der Neuberechnung.
+
+[Der Rückzugstest](reloc_retract.py) verwendet dieselben Argumente
+wie die vollständige Probe. Ein Rückzug vor und ein Wiedervorschub
+nach 3.048 X-Schritten führen bei 0,4 mm zu −112 und +112 und bei
+1 mm zu −280 und +280. Die Buchung, die Motorbilanz nach M400
+und der zuvor leere Rest sind auf beiden Bildern null. Bei
+vorbelegtem Rest ist der [Quelltest](https://github.com/Nibbels/Repetier-Firmware/tree/f37aed6bc53913fe7100cc0869e352e302e53b6a/tests)
+maßgeblich. Eine Rückzugslänge wird hier weder vorgegeben noch
+für ein Material empfohlen.

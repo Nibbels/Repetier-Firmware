@@ -9,6 +9,17 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Materialbilanz und 0044 auf #3006 und #1442
+
+[Retract, Rückkehr und Ausblendgrenze](verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b)
+bestehen auf beiden X44-Bildern. Die [1.000er-Diagonalen](diagonal.md#wiederholung-auf-f37aed6b)
+mit Advance 0, 20 und 30 ms erreichen je 512 netto bei 0, 3 und 17
+Rückpulsen. Auch die Paarläufe zu [Vorlauf](reloc_credit.md),
+[Bedienung](reloc_capacity.md), [Rückstand](reloc_debt.md) und
+[Warten](reloc_ewait.md) bestehen unter ihren angegebenen Bedingungen.
+Die einzelnen Tests setzen weder eine garantierte Ankunft nächster
+Befehle noch einen echten Materialfluss voraus.
+
 ## Buchungen, Intervall und kurze V2-Fahrten auf #3006 und #1442
 
 [4.952 von 5.052 Buchungen](reloc_cover.md) haben gleich genügend
