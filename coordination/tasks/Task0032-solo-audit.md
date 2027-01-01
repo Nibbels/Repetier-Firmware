@@ -1,8 +1,52 @@
 # RF2000 Solo · Start, Stack und Testabdeckung
 
-**Schichtkorrektur vom 01.01.2027.** Der [Programmstand](Task0032-abschluss.md#schichtstand-f37aed6b)
-auf f37aed6b besteht die unabhängige P0-Prüfung mit 64cd6eef.
-Die Entscheidung für das neue CI-Paar erfolgt gesondert.
+## H3 für RF2000-X44 auf 64cd6eef
+
+**01.01.2027 · H3 für das gewählte Solo-Paar erfüllt.**
+[Quelle, drei Push-Läufe, Eingaben und Archivnachweis](Task0032-auto.md#rf2000-x44-auf-64cd6eef)
+gelten für Arduino #3007, Native #1443 und Simulation #1963.
+Der [direkte Vergleich](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_pair.md) überträgt die
+programmspezifischen Ergebnisse von #3006/#1442. Ein Wechsel des
+Programms oder der Prüfbedingungen erfordert erneuten Abgleich.
+
+* [Eingebettete und unabhängige strenge P0-Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_pair.md#strenger-vergleich-am-original)
+  mit je 48 erfüllten Bedingungen und 470 Gegenproben. Nach
+  Zuordnung der Eingabearchive sind die Ergebnisse in jedem Feld
+  gleich. Der separate LTO-Neubau reproduziert alle vier Ladebilder.
+  Die [Prüfung der geänderten Zugriffe und Schutzbereiche](#p0-und-h3-für-den-übergang-am-oberen-ausblendende)
+  gilt für dieselben Maschinenbefehle.
+* [Vier Gegenlinks und beide Resetmatrizen](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_native_pair.md)
+  auf #3007/#1443 bestätigt. 248.392 Byte Flash. Abstände
+  vor 0x20000 und bis 0x3e000 jeweils 256 und 5.560 Byte.
+  Der erste Wert entspricht dem geforderten Mindestabstand. SRAM nach statischem Bedarf sowie Vordergrund und IRQ
+  8.192 − 5.602 − 1.734 − 144 = **712 Byte**. Die bedingte
+  Timer3-Grenze bis zu beiden niedrigen Heizausgängen beträgt
+  22.357 Takte. Für die Erneuerung gelten 719 von 1.024 Takten.
+* [Direkter Bau und CMake 3.31.6](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_cmake.md#x44-auf-64cd6eef)
+  mit 51 Aufrufen und 220 Abhängigkeiten bestätigen Anwendungs-HEX
+  und ELF ohne Debug-Daten aus #1443. Vollständige lokale ELF
+  untereinander gleich. Alle vier Konfigurationsgegenproben bestanden.
+* Auf dem identischen Programmpaar sechs WDRF-Verläufe mit je
+  127 vollständig verarbeiteten Bytes, maximal 374 Takte bis UDR.
+  [Scan-Auswahl](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_scan.md) mit 6.400 Positionsfällen
+  je Programm sowie [Uhrprüfung und Timer0](#h3-und-h4-auf-f37aed6b)
+  bestätigt. Die allgemeine Erreichbarkeit und gemeinsame
+  Frist aller Ereignisse im laufenden Druck gehört zu H2.
+
+## H4 auf dem ausgewählten Paar
+
+[Abhängigkeitsprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/link_consumers.md) erneut mit
+64cd6eef und den beiden gesicherten ZIPs. 512 Abhängigkeitslisten,
+255 Python-Einstiege, 1.464 direkte Verweise sowie 75 verwendete
+Bibliotheksmitglieder abgeglichen. Der Werkzeugabgleich umfasst
+24 Header, vier Archive und das Startobjekt. Die fünf Prüfeinstiege
+von 0039 und die [weiter benötigten historischen Eingaben](#h4--welche-prüfungen-erhalten-bleiben)
+bleiben erhalten. Die zwei im erfolgreichen Fall stillen Tests
+haben weiterhin dieselben Eingaben. Keine Ablösung oder Löschung.
+Die Hinweise zu Wiring und zu den acht Recovery-Linkerskripten
+bleiben bestehen. Für eine spätere Verteilung gilt die getrennte
+[Herkunftsprüfung](Task0039-distribution.md). Die gemeinsame
+Abnahme von 0032 und 0039 bleibt offen.
 
 ## P0 und H3 für den Übergang am oberen Ausblendende
 

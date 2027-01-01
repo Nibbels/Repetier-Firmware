@@ -1,15 +1,24 @@
 # 0032 und 0039 gemeinsam abschließen
 
-**RF2000 Solo · 01.01.2027 · H1 bis H4 offen · Druckerversuch zurückgestellt.**
+**RF2000 Solo · 01.01.2027 · H3 erfüllt · H1, H2 und H4 offen · Kein Druckerversuch.**
 Erstes Ziel ist das Standardprogramm RF2000-X44 mit einem Hotend.
 X44 Auto mit Volcano ist die erste Konfiguration, X19 On eine Einstellung
-desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
+desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gate)
 bleiben verbindlich. Die Varianten RF1000 und Dual folgen getrennt.
 Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
 Die [Übergabe an vier Chats](Task0032-parallel.md) trennt die Prüfaufträge
 für Bewegung, Transport und Interrupts. Chat A führt die Ergebnisse
 zusammen und übernimmt die alleinige Integration von 0032/0039.
+
+## Gewähltes Paar auf 64cd6eef
+
+[Arduino #3007, Native #1443 und Simulation #1963](Task0032-auto.md#rf2000-x44-auf-64cd6eef)
+sind grün. Die X44-Programme sind je Bauweg bytegleich mit
+#3006 und #1442. Die [Aufbewahrung](Task0032-auto.md#dauerhafte-eingaben-für-den-schichtstand)
+umfasst beide neuen Original-ZIPs. [H3](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef)
+ist für diese Programme erfüllt. Alle nachfolgenden historischen
+Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 
 ## Schichtstand f37aed6b
 
@@ -934,7 +943,7 @@ andere Eingabe eine neue Fehlerklasse zeigt oder sich das Programm
    mit und ohne Empfang während der Korrektur belegt. Andere
    Zeitlagen und Heizprofile weiterhin getrennt beurteilen. Den
    Status erst anhand des gesamten
-   [Abnahmekriteriums](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
+   [Abnahmekriteriums](Task0032.md#h-completion-gate)
    ändern.
 
 Für diesen historischen Vergleich gilt

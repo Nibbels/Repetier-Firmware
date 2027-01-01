@@ -11,9 +11,8 @@ Die älteren Tabellen im Abschlussplan gliedern die Arbeit anders.
 abgleichen. [f37aed6b](Task0032-abschluss.md#schichtstand-f37aed6b) enthält
 die ECMP-Korrektur, die Bestätigung nach Z-Hub und den gespeicherten
 Übergang. A hat [die drei Übergaben](Task0032-abschluss.md#abgleich-der-drei-übergaben)
-auf den neuen Programmstand bezogen und übernimmt die Zuordnung
-von #3006 und #1442 zum Folgelauf mit den aktualisierten
-P0-Prüfwerkzeugen. Für den Werkzeugwechsel sind keine weiteren
+auf den neuen Programmstand bezogen. Die [Abnahme von H3](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef)
+verknüpft #3006/#1442 mit den identischen Programmen in #3007/#1443. Für den Werkzeugwechsel sind keine weiteren
 Druckfahrten von B, C oder D beauftragt.
 Die Eingaben unter Punkt 2 bleiben als Vergleich erhalten.
 
