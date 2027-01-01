@@ -1,0 +1,179 @@
+// Ordinary G1 after successful preflight. Host fixture, no elapsed-time model.
+#include <cassert>
+#include <cstdio>
+#include <algorithm>
+#include "MotionNumericDomain.h"
+
+constexpr uint8_t X_AXIS=0, Y_AXIS=1, Z_AXIS=2, E_AXIS=3;
+using speed_t=uint16_t;
+#define INLINE inline
+namespace Printer {
+    struct { void revokeObservationLocked() {} } senseOffsetControl;
+    struct { bool machineFaulted(){return false;} bool commandsBlocked(){return false;} } printJob;
+    struct { void cancel() {} } idleStatus;
+    struct { bool advanceEnabled(){return true;} } extrusionOutput;
+    float mmPerStep(uint8_t axis){return axis==E_AXIS ? 1.f/280 : 1.f/152.38f;}
+    float xyJerkLimit(){return 10;}
+    float zJerkLimit(){return .3f;}
+}
+namespace HAL {
+    void forbidInterrupts(){}
+    uint32_t U16SquaredToU32(uint16_t x){return uint32_t(x)*x;}
+}
+namespace RMath { template<class T> T min(T x,T y){return std::min(x,y);} }
+struct Extruder {static float motionJerk(){return 2;}};
+#include "Motion.h"
+#include "MotionPlanner.h"
+
+struct GCode {unsigned number;};
+struct {bool borrowedText=false;} frame;
+enum Service {Processing};
+namespace Commands { void checkForPeriodicalActions(Service); }
+static bool observing, masked;
+static unsigned guards, between, visits;
+struct InterruptProtectedBlock {
+    InterruptProtectedBlock(){assert(!masked); masked=true;}
+    ~InterruptProtectedBlock();
+};
+
+class StepExecutor {
+    static bool queuedBrakeRequested(){return false;}
+    static bool hasQueuedOvertravel(){return false;}
+    static bool enableSteppers(PrintLine&){return true;}
+    static PrintLine* readyQueuedSuccessor();
+    static uint32_t reserveQueuedExit(PrintLine&);
+    static PrintLine prepared(uint8_t axis, bool extrude=true);
+public:
+    static void retire(unsigned n);
+    static void test(unsigned offset, unsigned depth, unsigned removed, bool late, bool barrier);
+};
+static struct {uint32_t ticks,steps;} stepClocks[2];
+#include <planner.inc>
+
+void StepExecutor::retire(unsigned n){
+    auto& q=PrintLine::queue;
+    assert(!masked && n<=q.count());
+    while(n--){
+        if(!q.active()) q.activateFront();
+        q.retireFront();
+    }
+}
+InterruptProtectedBlock::~InterruptProtectedBlock(){
+    assert(masked);
+    masked=false;
+    if(observing && ++guards==1) StepExecutor::retire(between);
+}
+
+static void admit(unsigned line){
+    assert(receiveReady());
+    commandQueue.writeSlot().number=line;
+    commandQueue.publish();
+}
+void Commands::checkForPeriodicalActions(Service){
+    // G1 remains in flight while waiting for motion space. A second accepted
+    // command can occupy the FIFO but no third ordinary command can enter.
+    assert(commandQueue.front()->number==1);
+    if(!visits) admit(2);
+    assert(commandQueue.full() && !receiveReady());
+    assert(++visits<=2);
+    if(visits==2) StepExecutor::retire(1);
+}
+
+PrintLine StepExecutor::prepared(uint8_t axis,bool extrude){
+    PrintLine m{};
+    m.dir=(17<<axis) | (extrude?136:0);
+    m.joinFlags=extrude?FLAG_JOIN_EXTRUDING:0;
+    m.primaryAxis=axis;
+    m.delta[axis]=m.stepsRemaining=100;
+    m.delta[E_AXIS]=extrude?4:0;
+    m.stepProfile.vMax=5000;
+    m.fullSpeed=5000*Printer::mmPerStep(axis);
+    m.lookahead.invFullSpeed=1/m.fullSpeed;
+    if(axis==X_AXIS) m.lookahead.speedX=m.fullSpeed;
+    else m.lookahead.speedY=m.fullSpeed;
+    m.lookahead.speedE=m.delta[E_AXIS]*50*Printer::mmPerStep(E_AXIS);
+    m.lookahead.accelerationPrim=100000;
+    return m;
+}
+
+void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool late,bool barrier){
+    auto& q=PrintLine::queue;
+    q=MoveQueue{};
+    for(unsigned i=0;i<offset;++i){
+        assert(q.publish(true));
+        retire(1);
+    }
+    for(unsigned i=0;i<depth;++i){
+        q.writeSlot()=prepared(X_AXIS);
+        q.writeSlot().markStepProfileReady();
+        q.writeSlot().joinFlags|=FLAG_JOIN_HOST;
+        assert(q.publish(true));
+    }
+    q.activateFront();
+    visits=0;
+    admit(1);
+    assert(PrintLine::waitForFreeLine());
+    assert(visits==(depth==MoveQueue::capacity?2:0));
+    const unsigned before=depth-(visits?1:0);
+    assert(q.count()==before && commandQueue.front()->number==1);
+    uint8_t index=q.writeIndex();
+    MoveQueue::previousIndex(index);
+    PrintLine& prev=q.slot(index);
+    PrintLine& next=q.writeSlot();
+    next=prepared(Y_AXIS,!barrier); // primary axis changes, no repeat/grid shortcut
+    guards=0;
+    between=removed;
+    observing=true;
+    MotionPlanner::updateLookahead(q);
+    observing=false;
+    const unsigned left=before-removed;
+    assert(guards==1u+(before>=3 && !barrier) && q.count()==left);
+    const bool joined=left>=3 && !barrier;
+    const uint32_t exit=prev.stepProfile.vEnd;
+    assert(bool(exit)==joined && bool(next.stepProfile.vStart)==joined);
+    assert(prev.isEndSpeedFixed()==joined && next.isStepProfileReady());
+    assert(exit*exit<=2*prev.lookahead.accelerationPrim*uint32_t(prev.stepsRemaining));
+    if(late){
+        // Prepared counter-order. This does not claim two retirements fit
+        // in the actual AVR interval between second guard and publication.
+        assert(joined);
+        retire(left-1);
+        assert(q.activateFront()==&prev && !q.following());
+        assert(reserveQueuedExit(prev)==0);
+    }
+    next.joinFlags|=FLAG_JOIN_HOST;
+    assert(!q.storeRepeat() && q.publish(true));
+    q.extendLookahead();
+    assert(!(prev.joinFlags & FLAG_JOIN_GRID));
+    if(!late && left){
+        retire(left-1);
+        assert(q.activateFront()==&prev && q.following()==&next);
+        assert(reserveQueuedExit(prev)==exit*exit);
+    }
+    commandQueue.retireFront();
+    assert(receiveReady());
+    if(visits){
+        assert(commandQueue.front()->number==2);
+        commandQueue.retireFront();
+    }
+    assert(commandQueue.empty());
+}
+
+int main(){
+    static_assert(MoveQueue::capacity==40 && GCODE_BUFFER_SIZE==2,"X44 capacities");
+    unsigned first=0,second=0,open=0;
+    for(unsigned offset=0;offset<40;++offset){
+        for(unsigned n=1;n<=40;++n){
+            unsigned before=std::min(n,39u);
+            for(unsigned r=0;r<=(before>=3 ? before : 0);++r){
+                StepExecutor::test(offset,n,r,false,false);
+                if(before<3) ++first;
+                else if(before-r<3) ++second;
+                else ++open;
+            }
+        }
+        StepExecutor::test(offset,3,0,false,true);
+        StepExecutor::test(offset,3,0,true,false);
+    }
+    std::printf("first=%u second=%u pair=%u barrier=40 late=40 releaseProof=False\n",first,second,open);
+}
