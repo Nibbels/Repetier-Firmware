@@ -61,3 +61,10 @@ RX3-RETI ≤ 1.431. Für Rest null genügen C ≤ 1.803 bzw. 1.648.
 B muss die neue Aktivierung und einen inneren Schritt bestätigen,
 C das freie RX-Fenster und die TX-Lage, A den gemeinsamen Uhrenstand.
 Die Rechnung gilt bis zur ersten Lücke. Sieben Gegenprüfungen bestanden.
+
+[Erste veränderte Auswahl](before_more.md). Verschiebt das erste
+Byte den Puls, liegt sein Lesealter bei höchstens **403** und die
+Lücke ab RX-RETI bei mindestens **188** Takten. Verschiebt es sogar
+die Entnahme, gelten **139** und **452**. Sonst liefert der Schnitt
+nur den Pulsausschluss. Der vorgezogene Start bei ack/gap ist
+hypothetisch, solange der Host auf das zweite wait wartet.
