@@ -117,6 +117,17 @@ bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
 durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
 spätestens nach RX3. Die Planungsentscheidung fällt separat.
 
+## Überlauf und frühe Timer1-Rückwege
+
+[Auch die frühen Rückwege](wrap_early.md) sind an beide Bilder
+#3002 und #1438 gebunden. Bei 18 bis 254 Timer0-Ticks mit den
+Timer3- und Speicherbedingungen reichen 3.955 bis OCR0B und
+15.334 bis zur Überlaufquittung. Ab 30 mit legalen kurzen
+Schlussstücken ergeben sich 3.946 und 14.779. Die Obergrenzen
+umfassen mechanische und terminale Rückwege vor der ersten
+Öffnung unter den angegebenen Bedingungen. Eine absichtliche
+Abschaltung der Uhr ist ausgenommen.
+
 ## Kurze E-Abstände auf 1f6acee1
 
 [Reguläre Timer1-Eintritte](wrap18.md), durchgehend 18 bis 254
