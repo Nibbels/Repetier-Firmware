@@ -351,3 +351,14 @@ auf die variablen Arduino-Fenster #3000. Für 37.046.247 von
 scheidet eine alte Taktsperre allein aus. Die erste neue
 bewachte Achsflanke setzt die Rechnung zurück. Frühe Ankünfte,
 neue Ziele und gleichzeitige Unterbrechungen bleiben getrennt.
+
+## H3/H4 · Prüfer für die nächste Bildpaarung
+
+[Reset und Watchdog](reset_pair.md) binden beide neuen Programme
+gesondert. Kontrolllauf für Reset und Marker auf #3000 / #1436,
+Pilot einschließlich Z-Hub lokal auch mit allen drei Watchdog-
+Verläufen. Größtes Lesealter bei jeweils 127 Bytes 88, 356 und
+340 Takte. [Abhängigkeiten](link_consumers.md) über 512 Compilerlisten,
+alle 75 verwendeten Bibliotheksmitglieder und die 14 nativen
+0044-Berichte auf #3000 / #1436 geprüft. Die Programme ersetzen
+keine Push-Prüfung. Beide Prüfungen am späteren Bildpaar wiederholen.
