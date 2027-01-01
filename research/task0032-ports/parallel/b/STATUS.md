@@ -57,6 +57,12 @@ Bauwegen kostet der erste produktive Timer1 jetzt 1.749 eigene
 Takte. Kontrollläufe mit M221 über acht Lagen und mit grober
 E-Eingangsauflösung reproduzieren ihre jeweiligen Ergebnisse.
 
+[Erneute Prüfung beider Bilder](revised_check.md) bestätigt
+M400, die erste E-Anforderung ab Ruhe, die beiden Schlusszustände,
+den vorhaltgetriebenen Anschluss, die 375 Slots bei variablem Fluss
+und die Wirkung des erst geplanten Wiedervorschubs beim Z-Hub.
+Die früheren Wandzeitannahmen bleiben für jede Anwendung zu prüfen.
+
 ## Kandidat 28e18589 · Übergabe an A und D
 
 [Basiswechsel bei A](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/STATUS.md).
