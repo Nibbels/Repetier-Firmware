@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Vollständige Startlagen von N138 vor der Watchdog-Rückkehr
+
+[X mit auslaufendem ok 133](reloc_x_ack.md). Beide X44-Bilder
+stimmen für 21.246 dichte Starts und eine späte Kontrolle
+überein. 308.256 UDR-Lesungen je Bild, 422 Zweiergruppen,
+maximal 677 bis UDR, 726 bis RX-RETI und 810 bis zur zweiten
+Rückkehr. Alle drei X-Schritte, beide Heizfreigaben und WDR
+erreicht. Im Regler kein E-Puls und keine ADC-Publikation.
+Gilt für dieses gemeinsame Präfix bis Rückkehr, H2 bleibt offen.
+
 ## H1 · Korrektur der Restarbeit bei offener Positionsprobe
 
 [Zwischenziel S](reloc_drain_variation.md#korrektur-für-eine-noch-laufende-mesh-berechnung)
