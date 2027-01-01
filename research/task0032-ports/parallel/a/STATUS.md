@@ -62,10 +62,15 @@ Latenz bei geänderten Diensten bleibt bei D.
 
 [14 Berichte und vier Gegenproben](consumers.md) auf #3000 und
 #1436. Nur der isolierte Lookahead in einem der 14 nativen Läufe
-bezieht sich auf X44. Die 17 rückwärts gerichteten Pulse der langen
-Diagonale bei L30 stammen von RF1000. Ohne X44-Vergleich bleiben
-deren Ursache und Übertragbarkeit getrennt. Alle übernommenen
-Regressionen und die Kapazitätskontrollen bleiben erhalten.
+bezieht sich auf X44. Die native CI-Diagonale bei L30 stammt von RF1000.
+[Zusatzprüfung auf beiden X44-Programmen](diagonal.md) mit denselben
+256 E-Schritten/mm. Bei 1.000 G1 auf der 45°-Diagonalen liefern
+L0, L20 und L30 jeweils 512 Netto-Schritte. Bei L20 gehen alle drei
+Rückpulse auf den letzten G1 zurück. Bei L30 folgen die 17 Rückpulse
+aus der Abnahme des Vorhalts, zwölf davon innerhalb der Diagonalen.
+Vorhalt und Saldo enden bei null. Diese Bewegungen sind von den
+expliziten G1-Rückzügen des Slicers zu unterscheiden. Die CI-Prüfungen
+einschließlich der Kapazitätskontrollen bleiben erhalten.
 
 ## H3 · Timer0 und beide 32-Bit-Uhren
 
