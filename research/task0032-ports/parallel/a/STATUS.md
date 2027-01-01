@@ -204,6 +204,17 @@ Leerständen mindestens 7.923 Takte. Für diese sechs Verläufe
 entfällt der vorbereitete zweite Puls. Bei früherer Störung des
 Vorlaufs die Bedingungen erneut prüfen.
 
+## H2 · Alter der Messung bis zur Heizfreigabe
+
+[402 Paare](reloc_age.md) mit 804 positiven Freigaben ab der
+ersten Heizung in den sechs V1-Spuren. Einschließlich einer jeweils
+möglichen älteren Reservierung höchstens 2.223 von 6.250
+Timer3-Ticks ab Blockbeginn und 27 von 100 ms ab Veröffentlichung.
+Späteste Erneuerung oder Abschaltung 1.451.598 CPU-Takte vor der
+Schutzgrenze. Ab Reglereintritt bei der geprüften ADC-Folge genügen
+für das Alter 1.070.114 Takte bis zur Freigabe. Beobachtet höchstens
+69.156. Frist bis zum Reglereintritt davon unabhängig.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
