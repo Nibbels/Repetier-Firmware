@@ -6,6 +6,44 @@ Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
 ## Übergabe an A · H2 bleibt offen
 
+**Aktiver Auftrag ab f37aed6b.** A prüft Timer0 ab 17. D prüft
+den produktiven X-Weg auf #3006 und #1442. Das bisherige [grüne
+Kontrollpaar](revisions.md#25b4c05f) belegt die Rechenmethode. Die
+Simulation #1962 ist grün. Die Programmbilder der neuen Paarung
+werden gesondert abgeglichen. Der [16er-Pilot](pilot16.md)
+ist eine Folgerung aus veröffentlichten Prüfwerten.
+
+### Schnellzugriff zum Kontrollpaar #3005 und #1441
+
+Die Werte sind bedingte Grenzen in CPU-Takten für RF2000-X44
+Solo bei 16 MHz. Die Zeitnull und die E-Vorgeschichte gehören
+zur jeweiligen Zeile. Nur die zugehörigen Unterseiten definieren
+die vollständigen Eintrittsbedingungen.
+
+| Entscheidung | Ergebnis |
+|---|---|
+| [E-Freigabe im produktiven X-Schritt](x_pair.md) | Mindestens 932 Takte über die Grundbuchung, 1.008 über die ECMP-Zusatzbuchung oder 901 über Vorhalt. |
+| [Restmenge bei TX](x_required.md) | Bei 16 offenen Byteenden und erster Phase samt Pausen bis 640 genügen 6.529 Vordergrundtakte bis zur Heiz-CLI für höchstens zwei verbleibende Enden. |
+| [Schon vor TX vollständig](x_prior.md) | Ein früherer Queue-X-Weg, ein regulärer Folgedienst und F ≥ 6.680 reichen unter den dortigen Timerbedingungen für alle 16. |
+| [Erste Empfangslücke](x_heater.md) | Bei höchstens zwei Byteenden, anfangs freiem RX und erstem Ende während TX bis zur ersten Lücke höchstens 4.084 ab TX, regulär 3.876. Der Heizweg enthält alle geprüften Synchronisierungen. |
+| [Letztes sichtbares Byte](rx_early.md) | Mit höchstens einem älteren wartenden Byte bis RETI 11.555 ab 36 Timer0-Ticks, 12.366 ab 24. Bei [unbekannter ADC-Phase ab 15](rx_blocks.md) genügen 63.539. Alle positiven E-Reste müssen die jeweilige Untergrenze einhalten. |
+| [Timer0 mit frühen Rückwegen](floor15.md) | Bei 15 bis 254 einschließlich positiver Reste und höchstens einer TOV3-Quittung je B bis OCR0B ohne bzw. mit laufendem B 3.946 / 3.935 < 4.032. Bis Überlaufquittung 15.063 < 16.384. |
+| [ADC und Heizüberwachung](adc_start.md) | Erste 64 fristgerechte B binnen 286.504 ab Löschen von TOV3. Stempelalter bis 1.053.402. Unter den zusätzlichen Ausgangsbedingungen bis Softwareabschaltung 8.281 bei Timer3 bzw. 529.370 bei Timer5. |
+
+**Erreichbarkeit im Pilot.** [V2 bei N238](v2_cut.md) ist bei
+275 ms vollständig aus der UART gelesen, bevor der erste Test
+nur zwei Einträge sieht. Bei gleichem Vorlauf und mindestens
+305 ganzen Millisekunden beginnt N238 erst nach der Entnahme.
+[Später N58](refill_pair.md) hat mindestens 466 Takte bis zum
+nächsten Byteende nach RX2. Beide Aussagen verwenden As berichtete
+Pilotspuren, keine eigenständige Wiederholung von D. Die
+[Flagkollision](flag_replay.md) ist nur lokal aufgelöst.
+Eine unterbrechungsfreie 640er-Folge, der Empfang bei beliebiger
+Vorgeschichte, die Vordergrundabholung der Messwerte und die
+physische Abschaltung bleiben gesonderte Nachweise.
+
+### Weitere Klassen auf 1f6acee1
+
 **RF2000-X44 Solo, 16 MHz, 640 CPU-Takte pro Byte im Drahtmodell.**
 [1f6acee1 und 137bd167](recheck.md) haben pro Bauweg identische
 X44-Programme. Sämtliche Grenzen in dieser Übersicht sind bedingt.
@@ -37,25 +75,27 @@ UART-Fehler im Druck folgt daraus nicht.
   bitte je untersuchtem Übergang Saldo, Vorhalt, DIR, verbleibende Wartezeit,
   alten Vergleich, Zeitpunkt und Ursache der frühesten neuen
   Freigabe sowie die zulässige Folge bis zur Entleerung nachweisen. Für die
-  zwei engeren Endlagen den Abstand von 26.508 ab d = 1 belegen.
+  X-Wege bitte auch die aktive Queue-Linie, nominale Z-Zulassung und
+  erfolgreiche E-Aufnahme angeben. Für die zwei engeren Endlagen den Abstand von 26.508 ab d = 1 belegen.
   [D bestätigt](old_e.md) 1.378, R = 4.234 und F = 19.585 für
   die beschriebene Klasse mit fortbestehendem Bedarf. Ein gehaltener
   Gegenschritt allein hat keine allgemeine Frist.
 * [C auf 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/STATUS.md)
   bitte für denselben Lauf die alten FIFO- und Ringinhalte,
   alle relevanten Byteenden, Pausen, TX-Dauer, Status und ACK,
+  das erste Byteende und die aufsummierten Pausen ab Reglereintritt,
   den Zeitpunkt der nutzbaren Freigabe des Nachfolgers und die
   letzte sichere Planerentscheidung angeben. Ein G1 im Empfangsring
   allein belegt keinen möglichen Anschluss.
-* [A auf 9367c08c](https://github.com/Nibbels/Repetier-Firmware/blob/9367c08c9a30604aaa100855a8367547a91f3c04/research/task0032-ports/parallel/a/STATUS.md)
+* [A auf 72041683](https://github.com/Nibbels/Repetier-Firmware/blob/7204168310b3f5bd14f24242541a90a071e8dbdf/research/task0032-ports/parallel/a/STATUS.md)
   verknüpft die Eingaben mit Timer1, Flaglage, PWM-Nummer,
   ADC-Veröffentlichung und Heizweg an derselben Stelle ab Start.
-  [Prüfer für den X-Schritt](cut.py). Den ersten unerklärten
+  [Paarprüfung für den X-Schritt](x_pair.md). Den ersten unerklärten
   Übergang mit den früheren Bedienungen prüfen. Neue Programmbytes
   oder geänderte SRAM-Adressen erfordern eine neue Zuordnung.
   P0, Ressourcen, Gesamt-CI und Geräteabnahme bleiben getrennt.
 
-Die 70 lokalen D-Tests bestehen. Aus dem Forschungsordner mit
+Die 168 lokalen D-Tests bestehen. Aus dem Forschungsordner mit
 Python 3.12, Assertions aktiv und NetworkX 3.4.2.
 
 ```sh
