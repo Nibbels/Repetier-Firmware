@@ -9,6 +9,14 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Bedingte Vordergrundgrenze bei M400
+
+[Timer5 und Warteprüfung](reloc_drain_progress.md). Zwischen zwei
+Prüfungen bei regulärem M400 kann der periodische Dienst die
+Timer5-Frist höchstens einmal erneuern. Bis zur Prüfung oder zum
+Ablauf des Vergleichs höchstens 6.400.512 Takte. Kein Beleg
+für das Ausbleiben des Ablaufs. Beide ELF und acht Gegenproben.
+
 ## H2 · Aktive Bewegung mit auslaufender Bestätigung
 
 [TX und Kredit](reloc_tx_credit.md) auf sechs V1-Paaren. Von 402
