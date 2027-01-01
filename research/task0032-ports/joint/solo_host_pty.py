@@ -16,7 +16,8 @@ from solo_host_identity import M360
 
 ROOT=Path('/usr/local/Repetier-Server')
 STORE=Path('/var/lib/Repetier-Server')
-MODES=('ping','auto','six','resend')
+LOST=('lost-ping','lost-buffer','busy-control')
+MODES=('ping','auto','six','resend')+LOST
 
 
 def prepare(tmp):
@@ -37,7 +38,7 @@ def profile(device,mode):
     for s in (device,'<pingPong>true','<baudrate>250000','<inputBufferSize>127',
               '<maxParallelCommands>0','<scripts>'):
         assert s in xml,s
-    if mode!='ping':
+    if mode not in ('ping','lost-ping'):
         xml=xml.replace('<pingPong>true','<pingPong>false')
     if mode in ('six','resend'):
         xml=xml.replace('<maxParallelCommands>0','<maxParallelCommands>6')
@@ -98,6 +99,51 @@ def hold(fd,frame,n,buf,mode):
     # Each replayed original gets a regular numbered ACK. Verify the rest
     # as it arrives, even if the host retries the stream one line at a time.
     return copy[len(frame):],len(pending),after
+
+
+def window(raw,n,i):
+    """Validate all G1 and polls received before another host-side timeout."""
+    from peer import decode
+    assert raw and len(raw)<=127
+    cmds=[]
+    while raw:
+        frame,number,m=decode(raw)
+        assert number==n+len(cmds)
+        if m is None:
+            job.verify_move(frame,number,i)
+            i+=1
+        else:
+            assert m==105
+        cmds.append((number,len(frame),m))
+        raw=raw[len(frame):]
+    return cmds,i
+
+
+def lost_ack(fd,proc,mode,frame,n,buf,i):
+    """Consume the entire last window. Suppress every ACK, as if lost on return."""
+    consumed=frame+drain(fd,buf,1.10)
+    before,i=window(consumed,n,i)
+    assert len(before)==1 if mode=='lost-ping' else len(before)>1
+    print('ACK_DROP',mode,len(consumed),before)
+    # No RX bytes remain with this peer. Wait and busy have independent runs
+    # at identical spacing. Never pretend lost ACKs mean unread input.
+    control=b'busy: processing' if mode=='busy-control' else b'wait'
+    for k in range(1,4):
+        assert proc.poll() is None
+        start=time.monotonic()
+        send(fd,control+b'\r\n')
+        from peer import read
+        more=read(fd,1.10)
+        latency=time.monotonic()-start
+        if more:
+            raw=drain(fd,more,.20)
+            print('ACK_RAW',mode,k,round(latency,6),len(raw),raw.hex())
+            after,_=window(raw,n+len(before),i)
+            print('ACK_NEXT',mode,k,len(raw),after)
+            return
+        print('ACK_IDLE',mode,k,round(latency,6))
+    assert proc.poll() is None
+    print('ACK_NONE',mode)
 
 
 def is_move(frame):
@@ -162,6 +208,8 @@ def respond(fd,proc,mode):
                     print('MOVE',i+1,fmt,n,frame.hex())
                 packets.append(frame)
                 if i==32:
+                    if mode in LOST:
+                        return lost_ack(fd,proc,mode,frame,n,buf,i)
                     buf,hold_count,replay_tail=hold(fd,frame,n,buf,mode)
                 # Allow genuine periodic status traffic. Synthetic elapsed time.
                 time.sleep(.020)

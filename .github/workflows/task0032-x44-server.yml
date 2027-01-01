@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           python3 -I -B probe/solo_host_pty.py prepare "$RUNNER_TEMP"
           result=0
-          for mode in ping auto six resend; do
+          for mode in ping auto six resend lost-ping lost-buffer busy-control; do
             docker run --rm --network none --read-only --user 1000:1000 \
               --cap-drop ALL --security-opt no-new-privileges --pids-limit 192 \
               --tmpfs /tmp:rw,noexec,nosuid,size=64m,mode=1777 \
