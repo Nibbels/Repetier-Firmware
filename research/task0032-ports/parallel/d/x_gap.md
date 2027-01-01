@@ -36,6 +36,9 @@ für eine fortlaufende Bytefolge bleibt dafür maßgebend.
   die nächste nicht aus. Eine andere Fortsetzung benötigt
   mindestens den entsprechenden Nachweis über ihre ersten fünf
   Öffnungen ohne neue E-Buchung und ohne erneute Aktivierung.
+  [Für eine reguläre aktive E-Linie](x_stores.md) liegt dieser
+  Nachweis unabhängig von der nächsten X-Flanke vor, sofern die
+  nominale Z-Prüfung und die E-Aufnahme den Schritt zulassen.
 
 ## Zwei verschiedene Zeitnullen
 

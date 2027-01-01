@@ -87,6 +87,14 @@ RX-Auswahl. Dafür muss ein neues Byte aus einer zusätzlichen
 Hostfreigabe bis einschließlich +3.085 ausgeschlossen sein.
 Die strenge Altersgrenze für fortgesetzte Sendung bleibt getrennt.
 
+**Aktive E-Linie ohne weitere X-Vorgabe.**
+[Bei zugelassenem nominalem Z-Schritt und E-Aufnahme](x_stores.md)
+reichen für den Folgedienst fünf Öffnungen bis 516. Auch der
+Wartezweig ist enthalten. Für G ≤ 537 gilt damit RX2-RETI bis
+2.877 ab TX, ohne fälligen nominalen Z-Schritt bis 2.847.
+Bei abgewiesenem Schritt ist im Graph die Rückkehr schon nach
+vier Öffnungen möglich. B muss die Aufnahmebedingungen liefern.
+
 ## Gleichstand bei der ersten E-Freigabe
 
 Für [As ursprüngliches Paket auf bdf566d7](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
