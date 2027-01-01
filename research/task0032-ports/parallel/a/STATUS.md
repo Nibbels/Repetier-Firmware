@@ -288,3 +288,13 @@ bestehen in beiden Versionen. Vertauschte Erwartungen scheitern.
 Auch der neue Lebenszyklustest scheitert am alten Stand und besteht
 lokal mit dem neuen. Reiner Funktionsvergleich, keine Zeitannahme,
 keine Aussage über die Häufigkeit eines solchen Slicer-Ablaufs.
+
+## Erste Folge nach Sendepause · Arduino #3000
+
+[64.027.058 mögliche erste Byteenden](restart.md) auf drei
+V1-Vorgeschichten, mit echten Folgediensten bis zur ersten Lücke.
+Für 68.611 davon ist Byte zwei bei der ersten Lesung schon da.
+Sein Lesealter beträgt höchstens 548 Takte. Belegte Queue,
+freigegebenes COMPA und offenes Z kommen dabei in pause zusammen.
+Keine Übertragung auf die Zeit nach der ersten Empfangslücke
+oder auf das geänderte Programm.
