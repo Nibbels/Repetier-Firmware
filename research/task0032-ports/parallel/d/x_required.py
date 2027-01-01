@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import sys
 
-PAIRS={'3005':'b997fb39c2ecc98948ef816a22e2e83462f3dae2507c06e8c99c83c068ffd41b'}
+PAIRS={
+    '3006':'2a20de40bd3f1e77e1eed90b8de0013fa89c2c0fce76467c9c4e38f15ffc116f',
+    '3005':'b997fb39c2ecc98948ef816a22e2e83462f3dae2507c06e8c99c83c068ffd41b'}
 
 
 def clock(last,pwm):

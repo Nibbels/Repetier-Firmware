@@ -34,3 +34,12 @@ class RequiredTests(unittest.TestCase):
             r.required(16,16,640,901,82,232)
         with self.assertRaises(ValueError):
             r.derive(b'{}','3005')
+
+    def test_controller_budget_at_16_and_17_ends(self):
+        for phase in (815,816):
+            self.assertEqual(r.required(16,2,phase,901,82,232),6704+phase-815)
+        self.assertEqual([r.required(16,2,640,t,82,232) for t in (932,1008,901)],
+                         [6498,6422,6529])
+        self.assertGreater(r.required(17,2,640,901,82,232),6704)
+        with self.assertRaises(ValueError):
+            r.derive(b'{}','3006')

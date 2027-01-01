@@ -72,3 +72,32 @@ der Grenze.
 python3 -B -m parallel.d.x_required 3005 "$OUT/3005.json"
 python3 -B -m unittest parallel.d.x_required_test
 ```
+
+## Restzahl auf f37aed6b
+
+Die [neue Paarrechnung](x_pair.md#abschluss-auf-f37aed6b)
+liefert für die ungünstigste Aktivierung 901, RX-Veröffentlichung
+82 und COMPB mindestens 232 Takte. Für erste Phase samt Pausen
+bis 640 folgt bei leerer Hardware am TX-Schnitt und allen oben
+genannten Voraussetzungen diese Mindestarbeit F des Reglers.
+
+| Mögliche Enden ab Reglereintritt | Für höchstens zwei nach TX | Für höchstens eins | Für kein weiteres |
+|---|---:|---:|---:|
+| 10 | 3.413 | 3.971 | 4.529 |
+| 16 | 6.529 | 7.087 | 7.645 |
+| 17 | 7.087 | 7.645 | 8.203 |
+
+Für 16 und höchstens zwei reichen bei nachgewiesener Grundbuchung
+6.498, bei ECMP-Zusatzbuchung 6.422. Für Vorhalt gilt 6.529.
+Daher wäre F = 6.704 ohne zusätzliche Arbeit ausreichend für 16
+und erste Phase samt Pausen bis 815. Für 17 und 640 genügt diese
+Untergrenze allein nicht. Der [Nachweis früherer Aufrufe](x_prior.md)
+kann die Restzahl weiter einschränken. Die Rechnung umfasst keine
+zusätzliche Sendefreigabe hinter dem gezählten Fenster.
+
+```sh
+python3 -B -m parallel.d.x_required 3006 "$OUT/3006.json"
+```
+
+SHA-256 der sortierten JSON-Zeile mit LF
+`511520595c7652de9cd1ca8550b91bde8d129a57f11c85d33d34f9062e214b97`.
