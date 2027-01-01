@@ -118,3 +118,77 @@ Einzelantworten à 64 + 19 Byte zusammen in 249 Plätze, sofern keine
 sonstigen Bytes eintreffen. Bereits zwei verzögerte Antworten à 64 + 114
 übersteigen ohne Entnahmen die Kapazität um 101. Diese Gegenprobe setzt
 weder eine solche Serverreaktion voraus noch beweist sie deren Erreichbarkeit.
+
+## Drei Grenzen der Wiederholung
+
+[Prüfer](recovery_fault.py) mit [27 Quellfällen](recovery_fault.inc),
+derselbe Firmwarebestand wie oben. Die zehn zusätzlichen Zeitlagen
+verwenden das USART-Modell aus demselben Git-Objekt. Der Test hält
+die Ereignisfolge an der Schnittstelle zur Empfangs-ISR fest. Zeiten
+des Antwortbudgets sind vorgegebene Millisekunden der Testuhr.
+
+### Alte Bytes und Ablauf des Antwortbudgets
+
+Nach dem ersten angeforderten N58 wird die Übergabe der Anforderung
+beobachtet. Der Befehlspuffer bleibt aufnahmebereit. Vor 64 Nullbytes
+und dem richtigen M105 stehen 56 oder 57 alte Bytes, ein Ausschnitt
+aus drei N59 ohne hinreichende Nullfolge.
+
+| Alte Bytes | Erster Empfangsbesuch | Ergebnis |
+|---|---|---|
+| 56 | 1.999, 2.000 oder 2.001 ms | Alle 127 Bytes und Annahme mit einer Anforderung |
+| 57 | 1.999 ms | Letztes Byte beim zweiten Besuch bei 2.000 ms angenommen |
+| 57 | 2.000 oder 2.001 ms | Ein Byte fehlt im Parser, zweite Anforderung verwirft den Ringrest. Neue Antwort gelingt |
+
+Eine vollständige Belegung des Rings mit der richtigen Antwort genügt
+also nicht. Beim Ablauf der **Wartezeit** kommt es darauf an, ob der
+Empfangsbesuch den Befehl noch vor der Zeitprüfung zulässt. Getrennt
+davon muss in der **Sendephase** die Übergabe der Anforderung rechtzeitig
+beobachtet werden. Die [bestehende Festlegung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/docs/communication.md#L20-L25)
+bleibt unverändert. Eine falsche Nummer oder erneut fehlerhafte Antwort
+bei 1.999 ms startet keine neue Frist. Die dritte korrekte Antwort
+gelingt. Nach drei erfolglosen Anforderungen folgt der definierte Stopp.
+
+### Fehlendes M105 und Formatwechsel vor M400
+
+N57 ohne N58, danach N59, führt zur Anforderung von N58. Die
+synchronisierte Folge N58, N59 wird einmal zugelassen. Eine abweichende
+Nummer mit falscher Prüfsumme kann die erwartete Zeile nicht belegen.
+
+Im gesunden Strom ist die Reihenfolge V1 N227, V1 N228, ASCII N229 M400,
+V1 N230 M114 und V1 N231 M104 S0 zulässig. Die [Prüfung der Rohform](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/ResendEnvelope.h#L18-L28)
+verlangt für eine Nachforderung bereits dasselbe etablierte Format.
+Beim [Empfang einer Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/GCodeInput.cpp#L811-L831)
+bleibt diese Bedingung bestehen.
+
+* Fehlt N228 vor dem ASCII-M400, ist N229 selbst beschädigt oder
+  folgt ein beschädigtes N230 auf das intakte M400, endet der
+  Quelltest sofort mit Unreplayable.
+* Fehlt allein N229 und kommt N230 an, belegt ein gültiger Binärbefehl
+  die Lücke. Die Anforderung N229 ist zulässig. Das bytegleiche
+  ASCII-Original N229 wird jedoch in der binären Wiederholung verworfen.
+  Keine Ausführung ab N229, nach drei Versuchen Exhausted.
+  Der Test setzt voraus, dass N230 vor der Quittung von N229 eintrifft.
+  Ob der Server diese Reihenfolge im Fehlerfall erzeugt, ist offen.
+
+Die letzte Kombination grenzt den zugesicherten Reparaturumfang ein.
+Sie ist kein Nachweis eines unerkannten Fehlers oder eines UART-Verlusts.
+Eine Aufweichung der Formatbindung ist durch die Ergebnisse nicht begründet.
+
+### FIFO-Frist und Überlauf
+
+Zeitnull ist das Ende des ersten Bytes des V1-M105. Die vier
+Byteenden liegen 640 CPU-Takte auseinander, die Startdetektion jeweils
+608 Takte vor dem Ende. Eine erste UDR-Lesung bei +1.279 erfüllt die
+strenge Zwei-Platz-Bedingung. Bei +1.280 und +1.311 ist diese Bedingung
+verletzt, alle vier Zeichen bleiben hier erhalten. Bei +1.312 entscheidet
+die Reihenfolge im Gleichstand. Bei +1.313 geht in beiden Reihenfolgen
+das dritte Byte verloren, der vierte Wert trägt DOR. Die Folgelesungen
+werden im Prüfer früh genug angesetzt, um diesen einen Fall zu isolieren.
+
+Die Quellfälle prüfen DOR sowie getrennt FE und UPE bei gesundem Empfang,
+während der Sperre und nach Wiederöffnung. Jeder dieser Fehler bleibt
+gespeichert und verhindert weitere Befehlsausführung, auch mit späterem
+intaktem M105. Ohne Fehler gelingt die entsprechende Gegenprobe.
+Die Zeitlagen sind vorbereitet. Die Erreichbarkeit eines solchen
+Leseabstands im Druck ist eine gesonderte Frage für A und D.
