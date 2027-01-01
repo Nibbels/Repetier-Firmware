@@ -40,7 +40,10 @@ Keine Firmwareänderung durch B, kein Hardwareversuch.
    Anteil bleibt in der E-Summe. Der genaue Betrag im gemeinsamen
    Druck und seine Bewertung bleiben bei A. [Drei Vorgeschichten
    mit gleichem Planerstand](crossing.md) zeigen, welche zwei
-   Höhen für die Neuberechnung erhalten bleiben müssen.
+   Höhen für die Neuberechnung erhalten bleiben müssen. Beim
+   anschließenden Anheben um 320 reichen für einen [neuen gültigen
+   Abgleich](refresh.md) weniger als 793.728 Takte ab erster
+   Z-Fortschreibung, unter Rampenbedingungen 1.509.879.
 
 ## Für D · Altes und neues E auseinanderhalten
 
