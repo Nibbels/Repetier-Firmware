@@ -77,6 +77,18 @@ gleichzeitigem B und Überlauf. Die Diagnosen bleiben verschieden.
 A benötigt noch den Vergleich des Pilotbilds und die unveränderte
 Fortsetzung ab diesem Punkt.
 
+## Später N58 mit belegtem Ring
+
+[An As Pilot auf bdf566d7 nachgerechnet](refill_pair.md).
+Bei der Entnahme sind ein Byte in der UART und 30 im Ring. Bei der
+ersten RX-Auswahl sind zwei Byteenden erreicht. Bis RX2-RETI vergehen
+ab Entnahme höchstens 799 Takte, dann bleiben mindestens **466** bis
+zum nächsten Byteende. Keine Wiederholung der Pilotspur durch D.
+Für die dokumentierte Klasse auf #3002 mit q ≤ 252 genügt ein Alter
+bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
+durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
+spätestens nach RX3. Die Planungsentscheidung fällt separat.
+
 ## 40a98a21 · X44 im Originalprotokoll von #3004
 
 [Archivabgleich und tatsächliche Laufzeiten](revisions.md).
