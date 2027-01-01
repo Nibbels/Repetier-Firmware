@@ -53,15 +53,17 @@ def measured(d,rx,tx,window,plan):
     t=sel-last
     assert t>=BASE+RX*((t-1)//F)
     k=proof['retired']
-    assert k>=2
-    wk=tx['writes'][index+k-1]
-    kth,=[r[0] for r in tx['services'] if r[4]==wk]
-    assert s+proof['tx']<=tx['ends'][index+k-3]<=kth<wk<window['ack59'][4]
+    kth=None
+    if k:
+        assert k>=3
+        wk=tx['writes'][index+k-1]
+        kth,=[r[0] for r in tx['services'] if r[4]==wk]
+        assert s+proof['tx']<=tx['ends'][index+k-3]<=kth<wk<window['ack59'][4]
     ri=rx['irq'][window['rxIndex']+25][1]
     if s+F>PREVIOUS:
         assert [r for r in d['rows']['17'] if r[1]==plan['selected']][0][0]==FLAG
         if s>=proof['excludedFrom']:
-            assert max(kth,ri)>=FLAG and plan['decision']!='pair'
+            assert max(kth or 0,ri)>=FLAG and plan['decision']!='pair'
     return dict(**proof,firstTx=sel,requiredTx=kth,lastRx=ri,
                 beyondPrefix=s+F>PREVIOUS)
 

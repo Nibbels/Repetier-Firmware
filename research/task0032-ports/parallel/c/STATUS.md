@@ -23,6 +23,12 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [Für D, zusätzliche Freigabe vor dem Status](current_seam.md#gegenprobe-mit-zwei-belegten-befehlsplätzen).
+  Bei S = 144.024.319 ist N59 vor Aufruf von N58 im zweiten
+  Befehlsplatz. ok 59 wird vor dem Aufruf veröffentlicht, das LF
+  endet danach. Die 84 Statusbytes folgen hinter ok 59. N64 folgt
+  lückenlos auf N63. Bis zum G1-Aufruf liegt in dieser konkreten
+  Fahrt kein Reglereintritt.
 * [Für A, bestätigter G1 vor abgelehntem Anschluss](current_seam.md).
   Auf #3006 bei S = 144.010.319 liegt LF59 vor der ersten Lesung.
   Für die zweite fehlen bei Auswahl für N55 noch 275 der beobachteten

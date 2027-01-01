@@ -93,8 +93,45 @@ zum Ende noch nicht gelesen hat.
 | tx | Byte, Veröffentlichung, Auswahl, unterbrochener PC, äußerer Vektor, UDR, Ringentnahme, RETI, Drahtende, Belegung vor Entnahme |
 | cuts | Aufgezeichnete Zeitpunkte mit FIFO-Inhalten, Ringbytes in Lesereihenfolge, E-Saldo, Z, Timer0 und aktueller ADC-Nummer |
 
-Die Detailausgabe umfasst N58 bis N64 auf RX, ab ok 58 durch ok 59
+Die Detailausgabe umfasst N58 bis N64 auf RX, ab ok 58 durch ok 60
 auf TX. `regulators` und `n57` enthalten zusätzlich die jeweiligen
 lokalen Zeitfenster. `cuts` enthält den tatsächlichen PC des
 Programmbildes, die kürzere Liste `plan.guards` verwendet für die
 gemeinsame Entscheidungsprüfung die Ortsnummern der alten Prüfer.
+
+## Gegenprobe mit zwei belegten Befehlsplätzen
+
+Bei **S = 144.024.319** schiebt der Server N64 ohne Pause hinter
+N63. Der Start liegt 65.280 Takte nach S. Die vorher beobachteten
+84 Zwischenbytes fehlen zwischen ok 58 und ok 59 vollständig. Die
+Statuszeilen werden diesmal hinter ok 59 und vor ok 60 gesendet.
+SHA-256 `8c79cfd35a7c37b32a4e4f571a26fb16fcd4e3f2ea56bb6a9ca6c64119c6c42e`.
+
+| Ereignis | Takte ab S |
+|---|---:|
+| Annahme M105 in den ersten Platz | 12.634 |
+| Ende LF58 | 18.218 |
+| Annahme N59 in den zweiten Platz | 24.923 |
+| Veröffentlichung ok 59 | 25.986 |
+| Aufruf von M105 | 27.856 |
+| Ende LF59 | 30.519 |
+| Entnahme von M105 | 55.560 |
+| Ende N63 und Start N64 | 65.280 |
+| Aufruf G1 N59 | 76.312 |
+| Ende N64 | 77.440 |
+| Ende LF60 | 88.759 |
+| Auswahl I | 90.122 |
+| Erste Prüfung mit Tiefe zwei | 107.089 |
+
+Das ok steht vor dem Aufruf von M105 im TX-Ring. Sein LF endet
+erst danach. Das ändert die **nächste** Sendefreigabe. Bereits
+N65 benötigt ok 60. Die erste Prüfung wird trotz gelieferter und
+aufgerufener Bewegung zu spät erreicht. Nach N57 liegen 31 Plätze vor.
+Der Flankenabstand beträgt 48.924 Takte.
+
+Von S bis zum G1-Aufruf wird in dieser Fahrt kein Regler betreten.
+Die zusätzliche Freigabe ist bei anderen Eintrittszeiten zu
+berücksichtigen. Insbesondere wäre die Annahme, alle Byteenden
+seien mit N63 erschöpft, hier unzulässig. Der Prüfer fordert die
+zweite Befehlsaufnahme vor M105 bei fehlenden Zwischenbytes und
+prüft die vollständige Ausgabe bis zum LF von ok 60.

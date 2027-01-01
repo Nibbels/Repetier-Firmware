@@ -30,7 +30,11 @@ def send_window(d,rx,tx,marks):
     k=tx['ends'].index(n[6])+1
     assert tx['raw'][j-7:j]==windows_ack.ACK58 and tx['raw'][k-7:k]==windows_ack.ACK59
     status=tx['raw'][j:k-7]
-    assert status in (windows_ack.TEMP,windows_ack.TEMP+windows_ack.BUSY)
+    last=tx['ends'].index(marks[45][6])+1
+    assert tx['raw'][last-7:last]==b'ok 60\r\n'
+    after=tx['raw'][k:last-7]
+    assert status+after in (windows_ack.TEMP,windows_ack.TEMP+windows_ack.BUSY)
+    assert status in (b'',windows_ack.TEMP,windows_ack.TEMP+windows_ack.BUSY)
     gaps=[[a,b-a-FRAME] for a,b in zip(tx['ends'][j-1:k-1],tx['ends'][j:k]) if b>a+FRAME]
     assert n[6]==m[6]+(len(status)+7)*FRAME+sum(g for _,g in gaps)
     for mark,offset,floors in ((m,6,(5493,6380,6422,10902)),(n,25,(17810,18709,18751,23231))):
@@ -39,10 +43,14 @@ def send_window(d,rx,tx,marks):
         w=tx['writes'][tx['ends'].index(lf)-6]
         assert end<rx['udr'][ix]<rx['head'][ix]<rx['tail'][ix]<admit<ack<w<lf
         assert all(t-s>=f for t,f in zip((admit,ack,w,lf),floors,strict=True))
-    assert m[8]<n[3]
+    if not status:
+        assert m[3]<n[3]<n[4]<m[7]<m[8] and n[6]+FRAME<=s+65280
+    else:
+        assert m[8]<n[3]
     assert n[6]-s>=10902+(len(status)+7)*FRAME
     return dict(ack58=m,ack59=n,udr59=rx['udr'][i+25],head59=rx['head'][i+25],
                 tail59=rx['tail'][i+25],status=status.decode(),statusBytes=len(status),
+                ack60=marks[45],after59=after.decode(),prefetched=not status,
                 txGaps=gaps,end63=rx['ends'][e-1],start64=d['packets'][49][1],
                 rxIndex=i,statusIndex=j)
 

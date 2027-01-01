@@ -29,7 +29,7 @@ def events(d,rx,tx,at,marks,win,plan):
     assert all(r[-1]==0 for r in credited[1:])
     # Only the ACKs belonging to these responses may release an additional slot.
     sequence=[]
-    for k in range(j,tx['ends'].index(endAck59)+1):
+    for k in range(j,tx['ends'].index(win['ack60'][6])+1):
         w=tx['writes'][k]
         sel,=[r for r in tx['services'] if r[4]==w]
         assert sel[5]==tx['raw'][k] and sel[0]+42==w
