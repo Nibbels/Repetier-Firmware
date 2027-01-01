@@ -185,6 +185,14 @@ Aktualisierung der Quote stimmen auch nach vollständigem Neustart
 Erstaufnahmen überein. Alle 24 Veränderungen abgewiesen. Die
 ursprünglich getrennten Profilskripte sind dafür nicht erforderlich.
 
+## H2 · Empfänger und Planer am Quellstand f37aed6b
+
+[Erneute Prüfung mit C auf 0aaa5d15](reloc_contract.md) bestanden.
+Der aus der Firmware gebildete Planertest ist unverändert. Kein
+zweiter Auftrag bei 218 Duplikaten. Neun bedingte Stopps und neun
+Gegenfälle bei verzögerter Folge reproduziert. Alter Stand 25b4c05f
+am abweichenden Quellbaum abgewiesen. Keine Übertragung von IRQ-Zeiten.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
