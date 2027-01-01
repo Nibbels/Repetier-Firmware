@@ -18,9 +18,28 @@ Verschiebung des Ausblendfensters. Eine kleine Änderung in
 PrintLayers.h ist vorbereitet. Keine neuen Langläufe allein für
 den Übergangsstand einplanen. Den Wechsel melde ich hier.
 
+## Nachprüfung · 137bd167
+
+Der Z-Kettentest in [#3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159)
+erwartete für rückwärts gefahrene XY/E-Bahnen noch den alten
+Zuschlag. Er ist fehlgeschlagen. [Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172)
+hat den Bildvergleich bestanden. [137bd167](https://github.com/Nibbels/Repetier-Firmware/commit/137bd1678cc3a74fe0a9a078c19d10f6c8c6aee3)
+passt die Sollrechnung an den jeweiligen Programmstand an und prüft
+bei ausgeschlossener ECMP die unveränderten acht Bytes. Nur Prüfer
+geändert. [#3003](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083604)
+und [#1439](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083509)
+gehören zu diesem Zwischenstand. Beide Aufträge der [Simulation #1959](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53159083546)
+bestanden. [Lokaler Vergleich](simulation.py) der zwei Berichte,
+14 Eingangsdateien und drei historischen Git-Blobs ebenfalls bestanden.
+
+| Eingabe | Artefakt | SHA-256 des ZIP |
+|---|---:|---|
+| Vergleichsuhr | 18408868127 | `ae9fbc0717ec257f38e1b7ee5df2d001007799ffa4e2b5ca9294a6805f165ca6` |
+| Kosten | 18409880598 | `931c588af4fd193449f8e204f3aaab3dc307adca48ce47de2ff975984874844d` |
+
 ## Basiswechsel · 01.01.2027
 
-**B, C und D beachten.** Aktueller [Teststand 1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2),
+Früherer [Teststand 1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2),
 [Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159),
 [Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172)
 und [Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185).
