@@ -120,3 +120,37 @@ python3 -B -m unittest parallel.d.x_prior_test
 
 SHA-256 der sortierten JSON-Zeile mit LF
 `be27af5bfcccdf0bea4cd26039075ca28e4d3da025de654f3caa30f2bf3d89db`.
+
+## Frühere Timer1-Aufrufe auf f37aed6b
+
+Auf [Arduino #3006 und Native #1442](x_pair.md#abschluss-auf-f37aed6b)
+wurden die Aufrufpreise neu berechnet. Die Vordergrundprüfung
+des Arduino-Archivs einschließlich EEPROM ergibt 994 + 2 × 6 =
+1.006 Takte. Die fünf zugehörigen Stellen liegen bei 0xc45e,
+0xc470, 0xc47a, 0xc482 und 0xc484. Alle Tabellenzeilen oben
+bleiben für das neue Paar unter denselben Bedingungen gültig.
+TX mit Schreibzugriff kostet je nach Zweig 74, 78 oder 84 Takte.
+
+Wenn P0 und P1 jeweils höchstens 3.001 betragen, erfolgen die
+beiden Timer1-Auswahlen spätestens nach 4.011 und 6.336 Takten
+eigener Vordergrundarbeit. Für die zweite ist 6.336 das Maximum
+aus 5.017, 5.181 und 6.336. Bei nachgewiesenem früheren Queue-X
+und danach regulärem Aufruf kommen mindestens 680 + 285 Takte hinzu.
+Dann reichen für 16 Enden und erste Phase samt Pausen bis 640
+bereits **6.680** eigene Reglertakte bis zur Heiz-CLI. Alle Enden
+liegen spätestens bei TX vor und sind wegen der geforderten leeren
+Hardware bereits bedient. Für F = 6.704 erweitert sich die Grenze
+auf 664. Ein neues Sendefenster braucht einen eigenen Nachweis.
+
+Für A ist deshalb zuerst zu prüfen, ob diese Vorgeschichte vor
+0x2c07a vorliegt. Eine Zeitmessung auf dem Leerlaufweg bei 0x2c49e
+belegt weder den Typ der früheren Aufrufe noch den produktiven
+Eintritt. Bei unbekannter Vorgeschichte gilt die schwächere
+[Restzahlgrenze](x_required.md#restzahl-auf-f37aed6b).
+
+```sh
+python3 -B -m parallel.d.x_prior 3006 "$SOURCE" "$OUT/3006.json" 3006.zip 1442.zip
+```
+
+SOURCE ist f37aed6b. SHA-256 der sortierten JSON-Zeile mit LF
+`3b205fdee5819c4797cd4f4ada0a25a81c867c59e0aab08aeb98f7f7f95a9373`.
