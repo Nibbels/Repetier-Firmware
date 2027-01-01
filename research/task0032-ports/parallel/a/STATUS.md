@@ -215,6 +215,17 @@ Schutzgrenze. Ab Reglereintritt bei der geprüften ADC-Folge genügen
 für das Alter 1.070.114 Takte bis zur Freigabe. Beobachtet höchstens
 69.156. Frist bis zum Reglereintritt davon unabhängig.
 
+## H2 · Vom Timer3-Start zu den laufenden Freigaben
+
+[Startprüfung am Schichtpiloten](reloc_adc.md) nach [D auf b4158e80](https://github.com/Nibbels/Repetier-Firmware/blob/b4158e80e21b34e494b738421eeeebc49d2b100c/research/task0032-ports/parallel/d/adc_start.md)
+und der 17-Tick-Rechnung. Höchstens 286.504 Takte bis zum Ende
+der ersten 64 fristgerechten COMPB. In den sechs Spuren ist die
+Quittierung des ersten TOV3 und des ersten mit beiden aktiven
+Heizfreigaben über die Programmpfade und ihre Dauer belegt.
+Sechs Gegenproben. [Alter und erneute Freigabe](reloc_age.md)
+getrennt geprüft. Gesamtstart und beide offiziellen Programme
+bleiben separat zu qualifizieren.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
