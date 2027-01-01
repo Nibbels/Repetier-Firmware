@@ -69,6 +69,19 @@ Fällen endet die Entleerung bei genau 50 Nettoflanken. Allgemein
 für die V1-Geometrie mit variablen Faktoren unter den angegebenen
 Bedingungen jetzt −46 ≤ q ≤ 6 und h ≤ 46.
 
+## Nichtperiodische Mischfahrten · Eingrenzung der Aufnahme
+
+[Prüfer mit zwei Summen pro Linie](mixed_prefix.md) für
+unterschiedliche E-Dichten, Richtungen und Anteile bis zum
+ECMP-Deckel. 4.096 Vergleiche gegen sämtliche Teilfenster.
+Beispielsweise genügen nach bis zu 70 beliebig dichten
+Grundbuchungen je 166 weitere bei N/|E| ≥ 5. Für vollständige
+Linien gilt dann bei Wiederholung selbst bei wechselnder
+Aufteilung −L−57 ≤ q ≤ 60. L ist die obere Vorhaltgrenze.
+Diese Rechnung benötigt die angerechnete Arbeit von Timer1.
+Die physische Trennung der Richtungen und die tatsächliche
+Deckungszeit sind separat zu prüfen.
+
 ## Dienst und Richtungswechsel · Diagnose 28e18589
 
 Der [siebenteilige G1-Block](revised_mix.md) bestätigt mit beiden
