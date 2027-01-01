@@ -158,3 +158,14 @@ Die Alternative für dichtere Folgen benötigt konkrete Buchungsfenster.
 Beide [Originalprogramme](density_linked.py) liefern 801 anrechenbare
 Timer1-Takte je produktivem Slot unter den angegebenen Bedingungen.
 Die tatsächliche Interruptbedienung bleibt bei D.
+
+## Wiederholte Freigaben bei M400
+
+Im regulären [Processing-Pfad](drain_rounds.md) kosten zwei
+aufeinanderfolgende Durchläufe ab der ersten geprüften Öffnung
+mindestens 2.757 Takte. Das überdeckt die 2.688 Takte bis zum
+nächsten Vergleich. Bei wechselnder Z-Freigabe benötigt ein
+gehaltener Gegenschritt deshalb höchstens zwei zulässige Zugänge
+bis DIR und höchstens vier Aufrufe mit offenem Saldo bis STEP.
+Die Zeit zwischen zwei zulässigen Zugängen bleibt gesondert zu
+begrenzen. [Prüfer](drain_rounds.py) auf beiden Bildern.
