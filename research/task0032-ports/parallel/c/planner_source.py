@@ -7,8 +7,9 @@ import tempfile
 
 FILES = """Configuration.h GCodeInput.cpp Commands.cpp Printer.cpp Motion.h Motion.cpp
 MoveQueue.h MoveQueue.cpp MotionPlanner.h MotionPlanner.cpp MotionNumericDomain.h
-ManualMotion.h QueueTask.h PreparedDirectProfile.h StopTailEnergy.h StepExecutor.cpp""".split()
-DIGEST = "fb08be5fffb756cc4b095304778f8eb5dcdb64d1dd41a0565ab8359a060be7a2"
+ManualMotion.h QueueTask.h PreparedDirectProfile.h StopTailEnergy.h StepExecutor.cpp
+StepExecutor.h ExtrusionOutput.h HAL.cpp UsbSerial.cpp""".split()
+DIGEST = "7e204acfc010709400e6647da52db13444dec0d4bcb390d20b9c5b40335063e6"
 
 
 def fixture(folder):
@@ -45,7 +46,19 @@ def fixture(folder):
           "queue.storeRepeat()", "queue.publish(true)", "queue.extendLookahead();")
     order("StepExecutor.cpp", "uint32_t StepExecutor::initializeQueuedEnergy",
           "queuedExitEnergy=reserveQueuedExit(move);", "armQueuedEnergy(move);")
+    order("HAL.cpp", "ISR(TIMER1_COMPA_vect)", "cbi(TIMSK1, OCIE1A);",
+          "delay = StepExecutor::performQueueMove();", "sbi(TIMSK1, OCIE1A);")
+    order("UsbSerial.cpp", "inline void UsbSerial::receiveInterrupt()",
+          "rx_.bytes[head] = byte;", "rx_.head = next;")
+    order("StepExecutor.cpp", "long StepExecutor::performMove(",
+          "errors.value[E_AXIS] < move->delta[E_AXIS]", "errors.advanceQueued(E_AXIS",
+          "move->stepsRemaining--;", "if (pendingNominalExtrusion()) return 1000;",
+          "return finishQueuedSegment(*move,directAnchor);")
     return "\n".join((
+        part("StepExecutor.h", "struct StepErrors {", "enum class DirectionOwner"),
+        "struct Debt {bool advanceEnabled_; int16_t pendingSteps_;",
+        part("ExtrusionOutput.h", "bool nominalDebtLocked()", "bool blocked()"),
+        "};",
         part("Configuration.h", "#define GCODE_BUFFER_SIZE", "\n"),
         part("GCodeInput.cpp", "class CommandQueue {", "struct ReceiveFrame"),
         part("GCodeInput.cpp", "static bool receiveReady()", "static void discardUnadmittedFrame"),

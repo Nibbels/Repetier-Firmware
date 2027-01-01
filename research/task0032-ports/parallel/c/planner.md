@@ -2,7 +2,7 @@
 
 RF2000-X44 Solo, c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die
 [Quellenprüfung](planner_source.py) kompiliert die betreffenden Funktionen
-aus dem getrennten Firmwarestand. Sie bindet 16 Eingabedateien, prüft die
+aus dem getrennten Firmwarestand. Sie bindet 20 Eingabedateien, prüft die
 Aufrufreihenfolge und verwendet ein [Hostmodell](planner_source.cpp) mit
 vorbereiteten, bereits zugelassenen X/E- und Y/E-Zügen. Aufruf über Python 3
 mit dem Verzeichnis dieses Firmwarestands als einzigem Argument. Erforderlich
@@ -64,3 +64,57 @@ Die Reservierung gibt dann null zurück. Die zweite Gegenprobe zeigt
 die erforderliche Reihenfolge. Ob für beide Entnahmen in einem realen
 AVR-Ablauf Zeit wäre, bleibt davon offen. Sensoren, Motortreiber und
 Fehlerstatus sind vorgegeben. Keine Hardware- oder Freigabeaussage.
+
+## Spätes erstes Byte vor dem letzten Y-Schritt von N55
+
+Im gepufferten V1-Profil unterbricht N58 M105 die Folge N57, N59.
+N55 endet bei Y = 1,27 mm. Es folgen der Z-Zug N56 und der X/E-Zug
+N57. Sei **W** die Entnahme des abgeschlossenen N55, ab der N57 bei
+ausbleibendem Nachschub geschützt ist. Sei **I** die Auswahl des
+zuständigen Timer1-Interrupts. Zeitangaben in CPU-Takten bei 16 MHz,
+Nullpunkt Reset im AVR-Modell. Voraussetzung sind dieselbe Vorgeschichte,
+ein freier Empfänger und keine zusätzlichen oder vorgezogenen Bytes.
+
+* **Ab Startbit W − 639** kommt bei einer Zeichenzeit von 640 Takten
+  das erste Byteende frühestens bei W + 1. Damit bleibt die Entnahme
+  selbst unverändert. Bei W − 640 liegt Gleichstand vor.
+* **Ab Startbit I − 639** bleibt zumindest die Auswahl unverändert.
+  Unter den folgenden Bedingungen kann ein nachträglich eingeschobener
+  RX-Dienst die Entnahme zwar verschieben, aber zwischen Auswahl und
+  Entnahme keine neue Planungsgelegenheit schaffen. Für diese Grenze
+  wird die Zeit W der Referenz nicht auf geänderte Abläufe übertragen.
+
+Vorausgesetzt wird ein regulärer Abschluss des letzten Y-Schritts von
+N55 bei aktivem Advance, unveränderte Achsen- und Endschalterzustände,
+keine Fremdbewegung, kein Abbruch, keine verletzte Zeit- oder
+Speichergrenze und Fortschritt der beteiligten Interrupts. Der
+[Empfangsinterrupt](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/UsbSerial.cpp#L215-L233)
+veröffentlicht nur im Empfangsring. Während Timer1 sich selbst sperrt,
+kann kein weiterer Timer1 und kein Vordergrund planen. Es ist aber
+zusätzlich auszuschließen, dass Timer1 ohne Entnahme zurückkehrt.
+
+1. Von Y = 1,68 auf 1,27 mm fällt die Schrittposition von 256 auf 194.
+   Der Zug enthält weder nominales Z noch eine direkte Fahrt. Bei E
+   startet die [Fehlerphase](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/StepExecutor.h#L58-L81)
+   mit null. Für jede Grundmenge d von 0 bis 61 beträgt sie nach
+   61 Schritten (−61d) mod 62 = d. Die Bedingung für einen fehlenden
+   E-Platz verlangt Phase < d und ist im letzten Schritt falsch.
+   Der Quelltest prüft alle 62 Möglichkeiten. Mit d = 62 fällt
+   tatsächlich eine Buchung an, die Grenze gilt dort nicht.
+2. Die [letzte E-Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/StepExecutor.cpp#L1225-L1236)
+   kann bei aktiviertem Advance keinen Warteweg wählen.
+   [nominalDebtLocked](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/ExtrusionOutput.h#L17-L19)
+   liefert für alle 65.536 Salden falsch. Der Quelltest prüft auch den
+   Gegenfall ohne Advance. Eine Z-Korrektur neben der Y-Bewegung hat
+   hier keinen Rücksprung zur Wiederholung des nominalen Schritts.
+3. Dies ist das Ende des physischen Platzes, bei einer zusammengelegten
+   Wiederholung also bereits die letzte Kopie. N56 ohne Extrusion bildet
+   mit Advance eine stationäre Grenze. Die gespeicherte Auslaufenergie
+   bleibt null. [finishQueuedSegment](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/StepExecutor.cpp#L819-L885)
+   gibt den Platz im selben Aufruf frei. Die beiden verbleibenden Plätze
+   sind geschützt, bevor der Vordergrund erstmals N58 verarbeiten könnte.
+
+Beide Fenster sind hinreichend für die Ablehnung eines durchgehenden
+Anschlusses. Frühere Ankünfte können gleichfalls zu spät sein. Für den
+Zeitbedarf der Interrupts und die Gültigkeit ihrer Grenzen bleibt die
+gemeinsame Prüfung mit D erforderlich.

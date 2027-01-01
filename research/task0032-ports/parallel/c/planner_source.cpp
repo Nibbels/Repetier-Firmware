@@ -160,7 +160,29 @@ void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool lat
     assert(commandQueue.empty());
 }
 
+static void lastY(){
+    // N55 traverses 62 Y steps. Exercise every E phase implied by
+    // starting this slot at zero, plus the E-primary counterexample.
+    for(int e=0;e<=62;++e){
+        StepErrors errors;
+        errors.start(62);
+        int pulses=0;
+        for(int i=1;i<62;++i) pulses+=errors.advanceQueued(E_AXIS,e,62);
+        assert(errors.value[E_AXIS]==e%62);
+        assert((errors.value[E_AXIS]<e)==(e==62));
+        pulses+=errors.advanceQueued(E_AXIS,e,62);
+        assert(pulses==e && !errors.value[E_AXIS]);
+    }
+    for(int p=INT16_MIN;p<=INT16_MAX;++p){
+        Debt d{true,int16_t(p)};
+        assert(!d.nominalDebtLocked());
+        d.advanceEnabled_=false;
+        assert(d.nominalDebtLocked()==(p!=0));
+    }
+}
+
 int main(){
+    lastY();
     static_assert(MoveQueue::capacity==40 && GCODE_BUFFER_SIZE==2,"X44 capacities");
     unsigned first=0,second=0,open=0;
     for(unsigned offset=0;offset<40;++offset){
