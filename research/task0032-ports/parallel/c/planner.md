@@ -193,3 +193,30 @@ ist vorgegeben, es gibt keine gemeinsame Peripheriezeit. Aufruf ab
 `research/task0032-ports` über `python3 -B -m parallel.c.planner_guard`
 mit Quellverzeichnis von c48c392c, ZIP #3000 und ZIP #1436 in dieser
 Reihenfolge.
+
+### Eine notwendige Zeitbedingung im selben Ablauf
+
+Auf beiden Bildern ermittelt der [Bildtest](planner_guard.py) zusätzlich
+die kürzesten Wege im Programm von `updateLookahead`. Für die positive
+Entscheidung sind mindestens **73 eigene Takte** bis zum Beginn des
+ersten LDS, **584 weitere** bis zum zweiten LDS und **19 weitere** über
+den Erfolgsweg bis einschließlich SREG-Wiederherstellung nötig. Das
+sind 676 eigene Takte. Für jede Verzweigung lässt der Prüfer beide
+Wege zu, selbst wenn dies nicht für dieselbe Registerbelegung möglich
+ist. Für direkte CALLs zählt er nur den Aufrufbefehl. Die Helfer selbst
+und ihre Rückkehr kosten in dieser Untergrenze null.
+
+Im gesunden V1-Ablauf mit Startbit S von N58 ist die
+[Vormerkung der Quittung N59](binary.md) frühestens bei S + 17.853
+möglich. Erst danach kann der Vordergrund die Bewegung planen.
+Für eine positive zweite Prüfung von N57 → N59 ist also
+**I ≥ S + 18.529** notwendig. Beim zusammenhängenden Versand sind
+das mindestens 1.889 Takte ab Drahtende von N59. Die dazwischen
+liegenden Abläufe wie M105, TX, Bewegungsberechnung vor der Paarprüfung
+und zusätzliche Interrupts können mehr Zeit benötigen.
+
+I bezeichnet hier ausdrücklich die Auswahl im **selben** Ablauf.
+Ein früherer Sendestart kann auch die Auswahl verschieben. Darum wird
+dieser Wert nicht von I einer anderen Fahrt abgezogen. Für verschiedene
+Startzeiten bei unverändertem Vorlauf gelten die [beiden Grenzen am
+ersten Byte](#spätes-erstes-byte-vor-dem-letzten-y-schritt-von-n55).
