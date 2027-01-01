@@ -29,6 +29,8 @@ def line(c, number, x, e, n):
     assert c.get(addr+2)==(0 if travel else 3) and c.get(addr+58,2)==0
     assert (c.get(addr+4,4),c.get(addr+16,4))==((abs(n),0) if travel else (0,abs(n)))
     assert c.get(addr+60,4)==abs(n) and c.get(COUNT)==1
+    if not travel:
+        assert c.get(addr+52,2)==1400
     assert perform(c)>0 and c.get(ACTIVE,2)==addr and not c.edges
     net = 0
     sign = 1 if n>0 else -1
