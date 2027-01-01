@@ -57,3 +57,12 @@ A prüft den ersten durchgehenden RX-Rückstand bei verschobenem N58
 sowie N54 nach Antwort- und Paketverlust ab Programmstart. Die
 Bauwegprüfung deckt außerdem Timer0-Uhren und Masken ab. Die erreichbare
 Latenz bei geänderten Diensten bleibt bei D.
+
+## H4 · Abdeckung des integrierten Lookahead
+
+[14 Berichte und vier Gegenproben](consumers.md) auf #3000 und
+#1436. Nur der isolierte Lookahead in einem der 14 nativen Läufe
+bezieht sich auf X44. Die 17 rückwärts gerichteten Pulse der langen
+Diagonale bei L30 stammen von RF1000. Ohne X44-Vergleich bleiben
+deren Ursache und Übertragbarkeit getrennt. Alle übernommenen
+Regressionen und die Kapazitätskontrollen bleiben erhalten.
