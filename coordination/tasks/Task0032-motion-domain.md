@@ -1,7 +1,7 @@
 # Task0032 — Owner direction: motion operating domain and microstep trade-offs
 
 **RF2000 Solo update, 2027-01-01.** PR #117 was integrated for development.
-Use the [current working limits](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3000-and-native-1436)
+Use the [current working limits](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442)
 and [acceptance priorities](Task0032-abschluss.md#maßstab-für-den-solo-abschluss).
 The November source snapshot, hypothetical 100 steps/s table and former
 0.5 mm/s floor below document the starting point. The selected host

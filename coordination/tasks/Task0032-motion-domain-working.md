@@ -4,6 +4,38 @@ Status: working engineering contract, not final admission or release qualificati
 Owner direction: [Task0032-motion-domain.md](Task0032-motion-domain.md).
 The [earlier working record](https://github.com/Nibbels/Repetier-Firmware/blob/32208bbfc59bc8bbe969f8cae9f54385cf233ce6/coordination/tasks/Task0032-motion-domain-working.md) retains the floor decision and long-wait history. The original representation and pacing investigation used [#1621](Task0032-evidence-1621.md). The current stock calibration and nominal-rate table use the four S3.135 AVR images.
 
+## RF2000-X44 on Arduino 3006 and Native 1442
+
+[Source f37aed6b](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a)
+retains one physical primary step per productive invocation. Keep
+the single-step energy update, constant-period reuse, existing
+lookahead, short-queue pacing and checked numeric domain. Keep all
+nine XY/E mode pairs and Z16. No speed tuning or grouping change.
+The 512-clock floor and the 31,250 step/s ceiling constrain stored
+nominal values. Twice the rate fits unsigned 16 bits and twice its
+square fits signed 32 bits. Actual timer work also includes calls
+without a primary step, including split waits.
+
+[All 694 planner calls](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/reloc_speed.md) per executable
+agree with the original table. At 98 mm/s requested the central
+10,190 spacings of the 80 mm X+E probe take 18,327,822 clocks
+at 16 MHz, giving **58.379 mm/s**. Timer1 exclusive work alone
+takes 12,631,007 versus a nominal budget of 10,923,680. RX contributes
+zero there. Over the [full ramp and plateau](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/reloc_math.md)
+Timer1 itself takes 15,564,482 clocks. C27 and C28 take 70,265 and
+189,612 within that work. Do not count those functions twice.
+
+[Three 1,000-command diagonals](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/diagonal.md#wiederholung-auf-f37aed6b)
+retain 512 net E pulses for each lead setting. The separate
+[service conditions](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/reloc_debt.md) and [pure E interval
+36 case](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/reloc_capacity.md) cover different demands.
+For [six complete contours](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/reloc_cover.md) the last
+of 100 delayed bookings is covered within 26,157 clocks from its own
+booking, as are all the others. Each leaves at least 107,303 clocks
+until the next booking. This observed delay does not extend to an
+unbounded pause before a subsequent demand or access to draining.
+The next section records the earlier measurement for comparison.
+
 ## RF2000-X44 on Arduino 3000 and Native 1436
 
 On 2027-01-01 the [linked planner and 80 mm comparison](https://github.com/Nibbels/Repetier-Firmware/blob/1d46370b13dab51454a8eb7fe5d01e128ef60f9d/research/task0032-ports/joint/solo_speed_pair.md)
