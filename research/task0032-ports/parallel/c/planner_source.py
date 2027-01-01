@@ -42,12 +42,23 @@ def fixture(folder):
           "GCodeInput::readFromSerial();", "if (state == NotBusy &&", "GCodeInput::readFromSerial();")
     order("Printer.cpp", "bool Printer::queueGCodeCoordinates", "PrintLine::waitForFreeLine()",
           "MoveTarget draft=moveTarget;", "publishGCodeMove(draft,xyz,e,proposedFeedrate)")
-    order("Motion.cpp", "MotionPlanner::prepareCheckedMove(", "MotionPlanner::updateLookahead(queue);",
+    order("Printer.cpp", "PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,isXYZMove,0,true)")
+    order("Motion.cpp", "const bool warmup = !queue.count() && Printer::extrusionOutput.relaxDelayElapsed() && pathOptimize;",
+          "MotionPlanner::prepareCheckedMove(", "if (warmup) PrintLine::publishWarmup();",
+          "MotionPlanner::updateLookahead(queue);", "if (pathOptimize)", "Printer::extrusionOutput.postponeRelaxation();",
           "queue.storeRepeat()", "queue.publish(true)", "queue.extendLookahead();")
     order("StepExecutor.cpp", "uint32_t StepExecutor::initializeQueuedEnergy",
           "queuedExitEnergy=reserveQueuedExit(move);", "armQueuedEnergy(move);")
     order("HAL.cpp", "ISR(TIMER1_COMPA_vect)", "cbi(TIMSK1, OCIE1A);",
           "delay = StepExecutor::performQueueMove();", "sbi(TIMSK1, OCIE1A);")
+    order("HAL.cpp", "if (PrintLine::hasLines() && !Printer::printJob.stopBraking() && Printer::pause.allowsQueueAdvance())",
+          "delay = StepExecutor::performQueueMove();", "else {", "Printer::extrusionOutput.onIdleTick();")
+    order("Motion.h", "bool hasLines() { return queuedMoveCount() != 0; }")
+    order("StepExecutor.cpp", "long StepExecutor::performQueueMove()", "return startQueuedEnergy(*move);",
+          "uint32_t StepExecutor::startQueuedEnergy", "return initializeQueuedEnergy(move,0);",
+          "uint32_t StepExecutor::finishQueuedSegment(", "if (queuedExitEnergy && queuedRate &&",
+          "return initializeQueuedEnergy(*next,entry)+anchor;", "queuedRate=0;", "queuedExitEnergy=0;",
+          "updateAdvanceSteps(move,0);", "finishMove(move,true);", "return 1000;")
     order("UsbSerial.cpp", "inline void UsbSerial::receiveInterrupt()",
           "rx_.bytes[head] = byte;", "rx_.head = next;")
     order("StepExecutor.cpp", "long StepExecutor::performMove(",
@@ -58,6 +69,9 @@ def fixture(folder):
         part("StepExecutor.h", "struct StepErrors {", "enum class DirectionOwner"),
         "struct Debt {bool advanceEnabled_; int16_t pendingSteps_;",
         part("ExtrusionOutput.h", "bool nominalDebtLocked()", "bool blocked()"),
+        "};",
+        "struct Relax {uint8_t relaxTicks_; int16_t leadSteps_; void setLeadSteps(int16_t){assert(false);}",
+        part("ExtrusionOutput.h", "bool relaxDelayElapsed()", "// Cold publication"),
         "};",
         part("Configuration.h", "#define GCODE_BUFFER_SIZE", "\n"),
         part("GCodeInput.cpp", "class CommandQueue {", "struct ReceiveFrame"),

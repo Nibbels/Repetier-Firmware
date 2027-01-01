@@ -46,6 +46,7 @@ class StepExecutor {
     static PrintLine prepared(uint8_t axis, bool extrude=true);
 public:
     static void retire(unsigned n);
+    static void restart(unsigned offset, bool warm);
     static void test(unsigned offset, unsigned depth, unsigned removed, bool late, bool barrier, bool two=false);
 };
 static struct {uint32_t ticks,steps;} stepClocks[2];
@@ -161,6 +162,54 @@ void StepExecutor::test(unsigned offset,unsigned depth,unsigned removed,bool lat
     assert(commandQueue.empty());
 }
 
+// Synthetic counterfactual. Keep the same X/X/Y/Y ordering but vary the
+// number of leading warmup slots. Fill further behind both protected
+// slots, checking that an extended grid cannot open their stationary link.
+void StepExecutor::restart(unsigned offset,bool warm){
+    auto& q=PrintLine::queue;
+    q=MoveQueue{};
+    for(unsigned i=0;i<offset;++i){
+        assert(q.publish(true));
+        retire(1);
+    }
+    if(warm) for(unsigned i=0;i<MoveQueue::warmupLines;++i){
+        q.writeSlot().flags=FLAG_WARMUP;
+        assert(q.publish(true));
+    }
+    PrintLine* first[4]{};
+    for(unsigned i=0;i<=26;++i){
+        const auto axis=i<2?X_AXIS:i<4?Y_AXIS:((i&1)?Y_AXIS:X_AXIS);
+        auto& next=q.writeSlot();
+        next=prepared(axis);
+        if(i<4) first[i]=&next;
+        // Alternate E amounts so no accepted edge is stored as a repeat.
+        next.delta[E_AXIS]=4+(i&1);
+        next.lookahead.speedE=next.delta[E_AXIS]*50*Printer::mmPerStep(E_AXIS);
+        MotionPlanner::updateLookahead(q);
+        next.joinFlags|=FLAG_JOIN_HOST;
+        assert(!q.storeRepeat() && q.publish(true));
+        q.extendLookahead();
+        if(i==1 || i==2) assert(bool(next.stepProfile.vStart)==warm);
+        if(i==3) assert(next.stepProfile.vStart);
+        if(i==(warm?3u:0u)){
+            if(warm) retire(MoveQueue::warmupLines);
+            assert(q.activateFront()==first[0]);
+            assert(bool(reserveQueuedExit(*first[0]))==warm);
+        }
+        if(i==15 || i==26){
+            const unsigned j=i==15?0:1;
+            assert(q.count()==(i==15?16:26) && q.active()==first[j]);
+            // Re-evaluate the reservation even at this much later depth.
+            assert(bool(reserveQueuedExit(*first[j]))==warm);
+            assert(bool(first[j]->stepProfile.vEnd)==warm);
+            assert(bool(first[j+1]->stepProfile.vStart)==warm);
+            retire(1);
+            assert(q.activateFront()==first[j+1]);
+            assert(bool(reserveQueuedExit(*first[j+1]))==(warm || j==1));
+        }
+    }
+}
+
 static void lastY(){
     // N55 traverses 62 Y steps. Exercise every E phase implied by
     // starting this slot at zero, plus the E-primary counterexample.
@@ -204,7 +253,16 @@ int main(){
     lastY();
     static_assert(MoveQueue::capacity==40 && GCODE_BUFFER_SIZE==2,"X44 capacities");
     unsigned first=0,second=0,open=0;
+    Relax r{};
+    r.postponeRelaxation();
+    for(unsigned i=0;i<70;++i){
+        assert(!r.relaxDelayElapsed() && r.relaxTicks_==70-i);
+        r.onIdleTick();
+    }
+    assert(r.relaxDelayElapsed());
     for(unsigned offset=0;offset<40;++offset){
+        StepExecutor::restart(offset,false);
+        StepExecutor::restart(offset,true);
         for(unsigned n=1;n<=40;++n){
             unsigned before=std::min(n,39u);
             for(unsigned r=0;r<=(before>=3 ? before : 0);++r){
@@ -218,5 +276,5 @@ int main(){
         StepExecutor::test(offset,3,0,false,true);
         StepExecutor::test(offset,3,0,true,false);
     }
-    std::printf("first=%u second=%u pair=%u prefilled=40 barrier=40 late=40 releaseProof=False\n",first,second,open);
+    std::printf("first=%u second=%u pair=%u prefilled=40 barrier=40 late=40 restart=80 releaseProof=False\n",first,second,open);
 }

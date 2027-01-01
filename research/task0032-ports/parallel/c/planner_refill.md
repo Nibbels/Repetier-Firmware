@@ -93,3 +93,77 @@ Während eines solchen Abschnitts kommen bis zu 19 weitere RX-Bytes
 hinzu. Bis zu 95 Bytes stehen bei Freiwerden im Ring, der Verbrauch
 steht jeweils still. Die nächste Zeile gelangt in allen 117 Fällen
 erst nach Rückgabe des Kopfes in die Befehls-FIFO.
+
+### Zwei weitere Halte ohne erneuten Leerstand
+
+Der [Wiederanlaufprüfer](planner_restart.py) läuft als
+`parallel.c.planner_restart` mit denselben Zahlen-Dateien. Er verbindet
+die Schreiber und Leser aller 3.980 Auftragsbytes mit den nummerierten
+G1, den Entnahmen und den einzelnen STEP-Flanken.
+
+| Takt oder Zustand | N59 → N60 | N60 → N61 |
+|---|---:|---:|
+| Letztes Byte des Folgeauftrags im RX-Ring | 146.030.645 | 146.042.774 |
+| Vorgänger veröffentlicht und sofort geschützt | 146.109.327 | 146.146.677 |
+| Unverbrauchte Bytes im Ring zu diesem Zeitpunkt | 95 | 95 |
+| Erstes Byte des Folgeauftrags dem Ring entnommen | 146.117.079 | 146.151.095 |
+| Folgeauftrag in Befehls-FIFO | 146.120.628 | 146.154.530 |
+| Erste Prüfung des Folgeauftrags | 146.146.420 | 146.184.496 |
+| Belegung bei dieser Prüfung | 1 | 2 |
+| Folgeauftrag veröffentlicht | 146.146.677 | 146.184.823 |
+| Noch belegt nach Entnahme des Vorgängers | 15 | 25 |
+| Abstand der STEP-Flanken | 49.091 X → X | 48.926 X → Y |
+
+**Beide Pakete lagen vollständig und ungelesen im RX-Ring, bereits
+bevor N59 veröffentlicht wurde.** Beim Wiederanlauf ist N59 der
+erste, N60 der zweite Platz. Für diese beiden Vorgänger gibt es
+innerhalb des aktuellen Verfahrens überhaupt keinen Zeitpunkt mit
+einer änderbaren Endrate. Die Zeilen werden in Reihenfolge verarbeitet.
+Eine neue Entnahme von drei auf zwei musste hier nicht erst eintreten.
+Ein früherer Sendetermin allein behebt das bei unveränderter
+Platzreihenfolge nicht. Daraus folgt keine notwendige Verspätung des
+Senders für N60 oder N61.
+
+**Warum die vier Warmups fehlen.** N57 setzt bei der
+[optimierten Planung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/Motion.cpp#L220-L229)
+den [Relaxationszähler](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/ExtrusionOutput.h#L95-L106)
+auf 70. Während der langen Fahrt bleibt die Queue belegt.
+Im regulären Betrieb ohne Pause oder Stoppbremsung kann
+[Timer1](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/HAL.cpp#L849-L862)
+den Zähler erst wieder bei leerer Queue vermindern, höchstens einmal
+je Aufruf. In den 82.493 Takten Leerstand gibt es bis zur Veröffentlichung
+von N59 nur 28 Auswahlen, bei der [Warmup-Entscheidung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/Motion.cpp#L124-L131)
+also noch mindestens 42 Rest. Die Spur bestätigt genau eine
+Veröffentlichung für N59.
+
+**Stationäre Grenzen.** Bei N59 und N60 bleiben die Auslaufraten null.
+[Die Erweiterung](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/MoveQueue.cpp#L101-L136)
+kann eine geschlossene Grenze nicht neu öffnen. Ohne Wiederholung
+und ohne positive Endrate liefert die Reservierung null. Der
+[Abschluss](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/StepExecutor.cpp#L842-L886)
+setzt die Rate auf null, der Folgezug beginnt aus Ruhe. Die Pulsfolge
+bestätigt jeweils einen separaten Timer1-Aufruf zur Aktivierung zwischen
+den Aufrufen der beiden Flanken. Von dessen Fälligkeit zur nächsten
+Fälligkeit sind es jeweils 47.339 Takte. Das passt zum
+[Anlauf](../../joint/wait_activation.py) mit
+⌊√(2·228.570)⌋ = 676 und ⌈32.000.000 / 676⌉ + 1.
+Bei N61 → N62 gibt es hingegen keine gesonderte Aktivierung zwischen
+den beiden Flanken. Ihr Abstand beträgt 5.192 Takte. Bei beiden
+Prüfungen waren drei Plätze belegt. Die geplante positive Rate 3.967
+ist der Registerwert bei der Paarentscheidung. Die Ausführungsrate
+wurde nicht direkt gelesen. Auf mechanischen Stillstand kann aus
+STEP-Abständen allein nicht geschlossen werden.
+
+**Gegenprobe.** Der [Quelltest](planner_source.cpp) prüft 40
+Ringanfänge, jeweils mit und ohne vier vorbereitete Warmups. Auf
+synthetische X/X/Y/Y-Züge folgen weitere Züge. Ohne Warmups bleiben
+die ersten beiden Reservierungen selbst bei erneuter Prüfung mit
+16 bzw. 26 belegten Plätzen null. Mit vier vorangestellten Plätzen
+bei denselben Prüfungen sind sie positiv. Der Test variiert die
+E-Mengen, damit keine Wiederholung entsteht, und gibt die Entnahmen
+vor. Er beweist weder das Zeitverhalten der Gegenprobe noch die
+Notwendigkeit eines bestimmten anderen Verfahrens. Die Bewertung
+folgt dem [Abschlussplan](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-abschluss.md#L67-L84).
+Die verfügbare Planungsentscheidung erklärt den Halt im aktuellen
+Verfahren. Die beiden Folgehalte sind getrennt von der verspäteten
+Ankunft vor N57 und den früheren V2-Halten zu bewerten.
