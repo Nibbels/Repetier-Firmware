@@ -173,7 +173,12 @@ def ledger(d):
     outcome = warm.motion(d,first['at'])
     assert outcome['extrusion']['endDifference'] == 0 and sum(a-b for a,b in counts) == 842
     # Position before the first M105 comes from the same contour at either delay.
-    retire, = [r for r in d['retired'] if r[2:4] == [5134,194] and r[9] == 717]
+    # A restart may later retire warmup slots at the same coordinates.
+    published = [n for t,q,pc,n in d['depths'] if pc == 0x1707a]
+    assert len(published) == len(d['retired'])
+    rank = max(k for k,n in enumerate(published) if n == 57)
+    retire = d['retired'][rank]
+    assert retire[2:4] == [5134,194] and retire[9] == 717
     start, stop = zero, retire[0]
     assert start < stop and marks[42][8] < start and marks[43][0] == 58
     stats = dict(**wire,**sent,**warm.reports(d,first),**outcome,overflow=warm.bed.clocks(d),
