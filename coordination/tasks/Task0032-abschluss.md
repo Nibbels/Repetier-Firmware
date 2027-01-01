@@ -385,7 +385,7 @@ bleibt offen.
 | Bereich | Was bereits belegt ist | Woran der nächste Schritt gemessen wird |
 |---|---|---|
 | A · H2 · Zeitverhalten | [Beide direkten Sperren](Task0032-auto.md#zwei-direkte-sperren) bei TX an `0xe802` sind bedingt abgedeckt. Im Profil entfällt der Einstellungsfehler. Für den [Transportstopp](Task0032-auto.md#wann-ein-transportstopp-den-ersten-fehler-erklären-kann) sind die drei Auslöser bis zum ersten Fehler getrennt. | Die Erreichbarkeit des [vorbereiteten Empfangsfehlers](https://github.com/Nibbels/Repetier-Firmware/blob/6f3cbf840e8b77c43e691f8d4e201b11eb9a6398/research/task0032-ports/joint/wait_powered.md) im Druck prüfen. Die [128 Folgen](Task0032-auto.md#vier-eingänge-ab-n238) über gemeinsame Eingangsbedingungen abdecken. Nur entscheidende Lücken einzeln verfolgen. |
-| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle sechs Referenzfahrten erfüllen die [Ratenbedingung am Linienende](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | [Schichtbilanzen und Halte](#bewegung-und-maßhaltigkeit) bei geänderten Eingaben erneut bewerten. Die Verzögerung bis zur E-Entleerung, den fortgesetzten E-Dienst und die zulässigen [Bewegungsgrenzen](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3000-and-native-1436) belegen. |
+| B · H1 · Bewegung und Extruder | [Advance bei wechselndem Fluss](Task0032-auto.md#e-grundmenge-bei-wechselndem-fluss) begrenzt den Rückstand der Grundmenge auf elf Schritte. Für den gehaltenen Einzelschritt ist die Strecke bis zur Deckung bei fortgesetztem Profil begrenzt. Die vier E-Grundschritte von N15, [zwei Vorhaltspulse beim Richtungswechsel](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxjoinservice.md) und [sieben Freigaben in N16](https://github.com/Nibbels/Repetier-Firmware/blob/9d74f59de87b3301d059eef69725bbf35ecc082d/research/task0032-ports/joint/wait_rxn16.md) sind für die geprüfte Fahrt belegt. Am [stehenden X-Ende](Task0032-auto.md#e-pulse-am-stehenden-x-ende) sind ausführbare Schritte in 52.881 Takten erledigt. Alle sechs Referenzfahrten erfüllen die [Ratenbedingung am Linienende](Task0032-auto.md#letzter-e-schritt-bei-neutralem-fluss) bei neutralem Fluss. | [Schichtbilanzen und Halte](#bewegung-und-maßhaltigkeit) bei geänderten Eingaben erneut bewerten. Die [sechs V1-Konturen](#e-dienst-bis-m400-in-allen-sechs-fahrten) sind bis M114 geprüft. Für andere Mischfahrten die Verzögerung bis zur E-Entleerung, den fortgesetzten E-Dienst und die zulässigen [Bewegungsgrenzen](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3000-and-native-1436) belegen. |
 | C · H3 · Bauwege und Start | [P0, Stack, Recovery, vier Linkläufe und sechs Watchdog-Neustarts](Task0032-solo-audit.md) sind an #3000 und #1436 nachgeprüft. Der [lokale Neubau](Task0032-solo-audit.md#h3--lokaler-neubau-zu-native-1436) über das native Skript und CMake reproduziert das X44-HEX aus #1436. 720 Byte rechnerische SRAM-Reserve unter den geprüften Annahmen. | Die gesicherten Eingaben beibehalten und am Ende abgleichen, welche Aussagen das tatsächlich gewählte Bild tragen. |
 | C · H4 · Aufräumen und Übergabe | [Alle 255 Python-Einstiege, 512 Abhängigkeitslisten und 75 Bibliotheksmitglieder](Task0032-solo-audit.md#h4--welche-prüfungen-erhalten-bleiben) sind geprüft. Beide Originalarchive sind gesichert. | Benötigte Tests und Belege erhalten, jede Ablösung einzeln prüfen und die gemeinsame Abnahme mit [0039](Task0039.md) dokumentieren. |
 | D · Kaltstart vorbereiten | [Start, Bedienung und Sicherungsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/a004b764656af50fcb8c1368e579310c5bfbe67a/research/task0032-ports/joint/wait_coldpair.md) im Modell geprüft. | T0 am konkreten Gerät und Entscheidung über T1 bleiben offen. |
@@ -489,6 +489,31 @@ schon richtig eingestellt. Der getrennte [M400-Nachweis](Task0032-auto.md#letzte
 begrenzt auch den Fall eines nötigen Richtungswechsels unter den genannten
 Bedingungen. Der Zeitbedarf bis zur ersten passenden Prüfung ist damit
 noch nicht allgemein begrenzt.
+
+### E-Dienst bis M400 in allen sechs Fahrten
+
+Auf Arduino #3000 sind die [5.052 E-Buchungen und 14.146 COMPA-Aufrufe](https://github.com/Nibbels/Repetier-Firmware/blob/e97d2b16d0b516909433d9d7629df3aff6318cd1/research/task0032-ports/advance/solo_finish.md)
+im normalen Lauf, beim Prüfsummenfehler, nach den beiden Sendepausen
+sowie bei Antwort- und Befehlsverlust geprüft. Der Vergleich zieht
+auch spätere Rückschritte ab. 4.952 Buchungen sind sofort dauerhaft
+gedeckt. Bei den übrigen 100 fehlt zunächst ein Schritt. Das ist jeweils
+die erste Buchung der 96 Lagen und der vier zusätzlichen Wiederanläufe.
+Der Vorhalt wird mit der zweiten XY-Flanke wirksam. Der fehlende
+Schritt folgt vor der dritten und vor der nächsten Buchung. Die längste
+Zeit bis zur Deckung beträgt 26.198 Takte (1,638 ms).
+
+N229 M400 wartet schon vor der letzten Y-Flanke. Von dieser Flanke
+bis zum letzten E-Schritt vergehen höchstens 957 Takte (60 µs).
+Bei der ersten Prüfung mit leerer Queue sind Z ausgeglichen und das
+E-Soll erreicht. Die Wartefunktion kehrt binnen 0,351 ms zurück,
+die folgende Positionsabfrage M114 beginnt binnen 1,066 ms. Die
+E-Timer-Nachlaufzeit erzeugt keine zusätzliche Flanke.
+
+Damit sind die E-Versorgung und der Abschluss für diese sechs
+Konturfahrten geklärt. Andere Mischfahrten und Flussverläufe brauchen
+weiterhin eine gemeinsame Grenze für das nächste E-Angebot oder
+den Eintritt in die Entleerung. Die Zeitwerte setzen das bereits
+eingetroffene M400 voraus.
 
 ## Wann ein Punkt erledigt ist
 
