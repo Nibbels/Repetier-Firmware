@@ -8,6 +8,12 @@ from parallel.d import recheck
 
 # (commit, Arduino/Native, costs/clock). Each digest pins one complete ZIP.
 INPUTS = {
+    '3005': (
+        '25b4c05f56cc565847e700b24ff268916e51787f',
+        ('c0ececdb8568327de6972c4ee974e52b0837607b796666a97606d966b8f9aaa4',
+         '521aa5b8dd6c84c80913ad745515a6343512774cb1fcbb315e06403b652d724e'),
+        ('8c53be5dd86d6fbbf17acb1f709b32f4e4befa3f673841df582ca54405ab71f7',
+         '39e379e877ab1ed5b0b51737ed001a894bad4e6d0c705ae7777d005bffb1057a')),
     '3004': (
         '40a98a217828e93f432119ed5cdaab15132be397',
         ('05594bf661c809a6363dec737b05e9ec413be64c78ff79203fee709ff2920cee',

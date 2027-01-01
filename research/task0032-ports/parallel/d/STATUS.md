@@ -66,6 +66,16 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## 25b4c05f · Bestätigung am grünen X44-Paar
+
+[Originalarchive und Laufprotokoll](revisions.md#25b4c05f) der
+Push-Läufe #3005, #1441 und #1961 geprüft. Vier Boards mit je 48
+abgeschlossenen Fällen. X44 stimmt je Bauweg mit #3002 und #1438
+überein, einschließlich der sechs geprüften Annahmezeiten gegenüber
+#3004. Die X44-Grenzen des Diagnosepaars sind damit auch auf
+25b4c05f verwendbar. [f37aed6b](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a)
+ändert die Firmware und benötigt einen eigenen Abgleich.
+
 ## N238 bei spätem V2-Nachschub
 
 [Rechnung zu As Pilot auf b6828e22](v2_cut.md). Bei 275 ms war

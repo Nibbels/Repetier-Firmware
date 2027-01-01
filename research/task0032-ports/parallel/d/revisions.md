@@ -45,3 +45,36 @@ python3 -B -m parallel.d.revisions 3004 3002.zip 1438.zip 3004.zip 1440.zip 1960
 
 SHA-256 der sortierten Ausgabe mit LF
 `da8e24adf64c7f196ba308a4aa1738782128664801a9e59b87125fec290a829d`.
+
+## 25b4c05f
+
+Alle drei Push-Läufe auf
+[25b4c05f](https://github.com/Nibbels/Repetier-Firmware/commit/25b4c05f56cc565847e700b24ff268916e51787f)
+sind erfolgreich. Im Originalprotokoll des Linked-Laufs sind jetzt alle
+vier Boards einschließlich RF2000 mit 48 Fällen je Board abgeschlossen.
+Auf X44 stimmen die sechs oben beschriebenen Annahmewerte exakt überein.
+
+| Lauf | Artefakt | SHA-256 |
+|---|---:|---|
+| [Arduino #3005](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132626) | 18415680993 | `c0ececdb8568327de6972c4ee974e52b0837607b796666a97606d966b8f9aaa4` |
+| [Native #1441](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132608) | 18414443569 | `521aa5b8dd6c84c80913ad745515a6343512774cb1fcbb315e06403b652d724e` |
+| [Simulation #1961 Kosten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132663) | 18412831934 | `8c53be5dd86d6fbbf17acb1f709b32f4e4befa3f673841df582ca54405ab71f7` |
+| [Simulation #1961 Uhr](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132663) | 18412744471 | `39e379e877ab1ed5b0b51737ed001a894bad4e6d0c705ae7777d005bffb1057a` |
+
+Für X44 sind pro Bauweg die oben genannten Programme und geprüften
+Unterberichte zu #3002 und #1438 unverändert. Damit gelten die an
+diese Eingaben gebundenen Rechengrenzen auch hier, jeweils unter
+denselben Bedingungen. Die Gegenprobe ist der frühere Abbruch auf
+RF2000 in #3004 bei identischem X44-Programm. Die grüne CI belegt
+keine bestimmte Druckvorgeschichte.
+
+Der [neue Stand f37aed6b](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a)
+ändert unter anderem BedMesh.cpp, Motion.cpp und PrintLayers.h.
+Der Vergleich deckt dieses Bild nicht ab.
+
+```sh
+python3 -B -m parallel.d.revisions 3005 3002.zip 1438.zip 3005.zip 1441.zip 1961_1.zip 1961.zip
+```
+
+SHA-256 der sortierten JSON-Zeile mit LF
+`7ed93b105d6d42cb15592cd09f8620a8a3bf0f24f357a84e5bdcf244e712defe`.
