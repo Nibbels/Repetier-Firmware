@@ -68,8 +68,8 @@ static void resetEffects(){
 static void guardedEffects(){
     unsigned cases=0;
     for(bool queued:{false,true})for(bool forward:{false,true})for(bool extra:{false,true})
-    for(unsigned guard=0;guard<6;++guard){
-        resetEffects();PrintLine move;move.dir=uint8_t(128+(forward?8:0));move.delta[E_AXIS]=1;
+    for(unsigned xyz=0;xyz<8;++xyz)for(unsigned guard=0;guard<6;++guard){
+        resetEffects();PrintLine move;move.dir=uint8_t(128+(xyz<<4)+(forward?8:0));move.delta[E_AXIS]=1;
         if(extra)Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::unitsPerStep);
         Printer::extrusionOutput.inhibited=guard==1;if(guard==2)assert(Printer::printJob.beginMechanicalStop());HAL::leaseFault=guard==3;
         if(guard==4){InterruptProtectedBlock lock;assert(Printer::printJob.beginMotionEmergency());}
@@ -77,7 +77,8 @@ static void guardedEffects(){
         StepErrors errors;errors.start(1);
         if(queued)slot<true>(&move,errors,1);else slot<false>(&move,errors,1);
         const bool admitted=guard==0||(!queued&&guard==5);
-        const unsigned expected=admitted?1+unsigned(queued&&extra):0;
+        const bool deposit=queued&&forward&&(xyz&3);
+        const unsigned expected=admitted?1+unsigned(deposit&&extra):0;
         assert(Printer::extrusionOutput.forward==(forward?expected:0));
         assert(Printer::extrusionOutput.reverse==(forward?0:expected));
         assert(forwardSeen==(admitted&&queued&&forward));
@@ -85,8 +86,35 @@ static void guardedEffects(){
         assert(errors.value[E_AXIS]==0); // direct accounts its phase before admission, too
         assert(interruptsEnabled);++cases;
     }
-    assert(cases==48);
+    assert(cases==384);
     std::printf("Task0043 actual E admission: %u queued/direct/direction/ECMP/guard cases PASS\n",cases);
+}
+// Same neutral-flow base amounts at different heights of the mesh.
+// Keep an unfinished deposition fraction across repeated travel pairs.
+static void travelPairs(){
+    constexpr int32_t U=ExtrusionCompensation::unitsPerStep;
+    const auto valley=ExtrusionCompensation::prepareRatio(.05f);
+    for(int steps:{112,280})for(bool fromValley:{false,true}){
+        resetEffects();
+        auto& cmp=Printer::extrusionCompensation;
+        cmp.restoreRemainderUnits(U-1);
+        auto line=[&](uint8_t dir,int n,int32_t ratio){
+            cmp.publishRatio(ratio);
+            PrintLine move;move.dir=dir;move.delta[E_AXIS]=n;
+            StepErrors errors;errors.start(n);
+            for(int i=0;i<n;++i)slot<true>(&move,errors,n);
+        };
+        for(unsigned i=1;i<=20;++i){
+            line(128,steps,fromValley?valley:0);
+            line(136,steps,fromValley?0:valley);
+            assert(Printer::extrusionOutput.reverse==i*steps);
+            assert(Printer::extrusionOutput.forward==i*steps);
+            assert(cmp.remainderUnits()==U-1);
+        }
+        line(136|32,1,valley);
+        assert(Printer::extrusionOutput.forward==Printer::extrusionOutput.reverse+2);
+        assert(cmp.remainderUnits()==valley-1);
+    }
 }
 namespace {
 #include "fresh-block.inc"
@@ -98,7 +126,7 @@ static void run(unsigned e,unsigned phase,bool wrap,bool extra,Totals& totals){
     if(extra)Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(.05f));
     const uint32_t origin=wrap?UINT32_MAX-400:1000;
     constexpr int primary=1024;
-    PrintLine move;move.delta[E_AXIS]=int32_t(e);
+    PrintLine move;move.dir=136|16;move.delta[E_AXIS]=int32_t(e);
     StepErrors errors;StrainGauge gauge;adc.readyAt=origin+phase;gauge.begin(origin+phase);
     FreshBlock baseline,strict;
     bool open=false,blockSeen=false;
@@ -154,7 +182,7 @@ static void run(unsigned e,unsigned phase,bool wrap,bool extra,Totals& totals){
 }
 }
 int main(){
-    guardedEffects();
+    guardedEffects();travelPairs();
     for(unsigned e:{1U,4U,8U,64U}){
         Totals totals;
         for(bool extra:{false,true})for(bool wrap:{false,true})for(unsigned phase=0;phase<125;++phase)run(e,phase,wrap,extra,totals);

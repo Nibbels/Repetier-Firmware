@@ -28,35 +28,26 @@ int main() {
         assert(e.ratio()==oldPrepare(raw));
     }
     unsigned long long cases=0;
-    // Every normalized remainder, both directions, for zero, one-unit,
+    // Every normalized remainder, two consecutive deposition steps, for zero, one-unit,
     // a non-binary original ratio, quarter/half, near-full and full ratio.
     for(int32_t r:{0,1,E::prepareRatio(0.048f),N/4,N/2,N-1,N}) {
         e.publishRatio(r);
         const float ratio=float(r)*U;
         for(int32_t initial=0;initial<N;++initial) {
-            for(bool forward:{false,true}) {
-                e.restoreRemainderUnits(initial);
-                float ref=float(initial)*U;
-                ref += forward?ratio:-ratio;
-                const bool expected=forward?ref>=1.0f:ref<0.0f;
-                const bool actual=e.addBaseStep(forward);
-                assert(actual==expected);
-                if(expected) {
-                    ref+=forward?-1.0f:1.0f;
-                    e.consumeExtraStep(forward);
-                }
+            e.restoreRemainderUnits(initial);
+            float ref=float(initial)*U;
+            for(int step=0;step<2;++step) {
+                ref += ratio;
+                const bool expected=ref>=1.0f;
+                assert(e.addDepositionStep()==expected);
+                if(expected)ref-=1.0f;
                 assert(float(e.remainderUnits())*U==ref);
                 assert(e.remainderUnits()>=0&&e.remainderUnits()<N);
-                // Reverse with the same ratio: exact remainder and pulse parity.
-                const bool back=e.addBaseStep(!forward);
-                assert(back==actual);
-                if(back)e.consumeExtraStep(!forward);
-                assert(e.remainderUnits()==initial);
                 ++cases;
             }
         }
     }
-    std::printf("ECMP exact grid: %llu paired forward/reverse cases\\n",cases);
+    std::printf("ECMP exact grid: %llu deposition steps\n",cases);
 }
 '''
 with TemporaryDirectory() as d:

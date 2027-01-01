@@ -464,6 +464,17 @@ def source_anchors(z,root):
         "RF2000.h":("#define EXT0_STEPS_PER_MM (8.0 * RF_MICRO_STEPS_E)",
             "#define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)"),
     }
+    # Current deposition-only ECMP is a subset of the signed upper
+    # envelope. Retain the old anchors for historical archived inputs.
+    if "bool addDepositionStep()" in z.read(root+"ExtrusionCompensation.h").decode():
+        original=expected["StepExecutor.cpp"]
+        expected["StepExecutor.cpp"]=original[:2]+(
+            "if (forQueue && forward) {",
+            "if (move->isXOrYMove() && Printer::extrusionCompensation.addDepositionStep())",
+        )+original[4:]
+        expected["ExtrusionCompensation.h"]=("unitsPerStep = INT32_C(8388608)",
+            "const Units sum = remainder_ + ratio;", "const bool extra = sum >= unitsPerStep;",
+            "remainder_ = extra ? sum - unitsPerStep : sum;", "return extra;")
     # Historical archives used integer geometry or a strict substep
     # threshold. Both guarded forms have 0 < eSteps <= 1 and raw >= 1,
     # so the projected gain is at most 16384 even at equality.

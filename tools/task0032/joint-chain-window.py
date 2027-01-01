@@ -482,8 +482,13 @@ def review_prepared_queue_source(root):
          "\n// Isolate completion from step scheduling.","50f71778c83d2b14de6766eae96e6061f1166a3b42ed1d1941c574cb4bcde597"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
+        # ECMP eligibility narrows to queued forward XY deposition.
+        # Base and optional extra remain under the same interrupt lock
+        # before the next anchor. One normalized Q23 addition gives at
+        # most one extra. Require fresh linked costs for every image.
+        ("ExtrusionCompensation.h",None,None,"e4532dffbd2ffce74b481ca51168d4bbf7992992ed5caac1c9c7e1b07cef3ecd"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","c53b5a54f63e310e47d9275d970818b883bf889bf10b279016afc90238b98093"),
+         "\n    // The remaining path is a fixed-rate scan","9eb460202c7919180af91ccc9ac20e79935b183c14353e22418018d17adf6fb9"),
         # Task0043 observes activation/base slots and revokes learning only.
         # Its new bit32 is disjoint from the existing profile/intent flags;
         # geometry, rate limits, base stores and queue retirement stay owned

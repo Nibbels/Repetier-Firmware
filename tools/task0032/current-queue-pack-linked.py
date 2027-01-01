@@ -99,7 +99,10 @@ def main():
                     zapplied=c.symget("Printer::zMotion",4,16,signed=True)
                     assert znominal==sign*nominal_expected[2], (board,name,phase,n,znominal)
                     assert zmotor==znominal+zapplied, (board,name,phase,n,zmotor,znominal,zapplied)
-                    extra=(nominal_expected[3]//4 if not negative else (nominal_expected[3]+3)//4) if ratio else 0
+                    ecmp_sign=mod.ecmp_sign(board,sign,bool(delta[0] or delta[1]))
+                    extra=abs(ecmp_sign*nominal_expected[3]//4) if ratio else 0
+                    if ratio and not ecmp_sign:
+                        assert c.symget("Printer::extrusionCompensation",4,4)==0
                     for axis,pin in enumerate(("X","Y","Z","E0")):
                         edges=[(s,t) for pn,s,t in c.edges if pn==pin]
                         assert [s for s,t in edges]==[1,0]*(len(edges)//2)

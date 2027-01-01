@@ -90,7 +90,7 @@ static unsigned envelopes(){
         for(unsigned j=0;j<count;++j){
             const int32_t r=j%3==0?a:j%3==1?b:c;
             actual.publishRatio(r);++pending;
-            if(actual.addBaseStep(true)){actual.consumeExtraStep(true);++extras;++pending;}
+            if(actual.addDepositionStep()){++extras;++pending;}
             // Abstract signed E delivery and lead changes, not physical timing.
             const int32_t nextLead=(j+schedule)%5;
             pending+=nextLead-lead;lead=nextLead;
@@ -125,7 +125,7 @@ static unsigned primeZero(){
             const auto result=BedCompensation::calculate(geometry,[=]{return depth;});
             assert(result.extraExtrusionPerStep==0.0f&&actual.ratio()>0);
             actual.publishRatio(ExtrusionCompensation::prepareRatio(result.extraExtrusionPerStep));
-            assert(!actual.ratio()&&!actual.addBaseStep(true));
+            assert(!actual.ratio()&&!actual.addDepositionStep());
             ++cases;
         }
     }
@@ -134,7 +134,7 @@ static unsigned primeZero(){
 static void negatives(){
     constexpr int32_t U=ExtrusionCompensation::unitsPerStep;
     ExtrusionCompensation actual;actual.publishRatio(U);
-    assert(actual.addBaseStep(true));actual.consumeExtraStep(true);actual.publishRatio(0);
+    assert(actual.addDepositionStep());actual.publishRatio(0);
     // Ratio and remainder return to their old endpoints; endpoint-only
     // inference misses a real extra step. Here all two steps are delivered.
     assert(actual.ratio()==0&&actual.remainderUnits()==0);

@@ -203,8 +203,10 @@ def audit_direct_values(board,dump,boot,terminal,decoded=None):
             definition=previous[definition]
         return definition
 
-    def no_alternate_entry(begin,end,entry_call=None):
+    def no_alternate_entry(begin,end,entry_call=None,allowed_skip=None):
         def check(dest,source=None):
+            if allowed_skip == (source,dest):
+                return
             assert not begin<dest<=end,(board,hex(dest),"alternate Timer0 mask entry")
             if entry_call is not None and dest == begin:
                 assert source == entry_call, (board, hex(begin), "unexpected terminal caller", source)
@@ -311,6 +313,13 @@ def audit_direct_values(board,dump,boot,terminal,decoded=None):
         if not m or int(m[1],16)!=start:continue
         if op(pc-6,"lds",("r22","0x006e")) and op(pc-2,"sbrs",("r22","1")):
             pass
+        elif op(pc-8,"lds",("r22","0x006e")) and op(pc-4,"sbrc",("r22","1")):
+            # ECMP extra pulse. A clear OCIE0A skips the first RJMP
+            # and enters the CALL. Both exits rejoin the same earlier code.
+            assert opcode=="call" and ins[pc][0]==4
+            assert ins[pc-2][1]==ins[pc+4][1]=="rjmp"
+            assert target(pc-2)==target(pc+4)<pc-8
+            no_alternate_entry(pc-8,pc+4,allowed_skip=(pc-4,pc))
         else:
             assert op(pc-10,"lds",("r22","0x006e")) and op(pc-6,"sbrc",("r22","1"))
             assert ins[pc-4][1]=="rjmp" and target(pc-4)==pc+ins[pc][0]

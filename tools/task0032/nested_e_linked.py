@@ -1023,8 +1023,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 assert period>0;periods.append(period)
                 minimum_periods[idx]=period if minimum_periods[idx] is None else min(minimum_periods[idx],period)
                 if due:
-                    extra,remainder=divmod(remainder+sign*ratio_units,units)
-                    assert extra in (0,sign);base_add=sign+extra
+                    ecmp_sign=mod.ecmp_sign(img.board,sign)
+                    extra,remainder=divmod(remainder+ecmp_sign*ratio_units,units)
+                    assert extra in (0,ecmp_sign);base_add=sign+extra
             elif old_active and left and before_pending and not advance and not c.symget("stepperWait",4):
                 retries+=1
                 assert bytes(c.mem[img.addr("StepExecutor::stepErrors")+16:img.addr("StepExecutor::stepErrors")+32])==before_errors
@@ -1158,7 +1159,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     assert c.symget("Printer::xyMotion",4,8,signed=True)==1000+sum(slots)
     assert lead==0
     assert net_base==sum(e*sign for _,e,sign,_ in segments)+(
-        sum(e*sign for _,e,sign,_ in segments)*ratio_units)//units
+        sum(e*mod.ecmp_sign(img.board,sign) for _,e,sign,_ in segments)*ratio_units)//units
     assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==remainder
     if pending:
         assert advance and abs(pending)==1 and c.symget(OUTPUT,1,13,signed=True)!=pending

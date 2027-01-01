@@ -78,9 +78,15 @@ bool heaterLeaseFault(){++leaseChecks;return leaseFault;}''',1)
             bool nominalDebtLocked()const{return debt!=0;}
             bool canAcceptBaseSteps(bool,uint8_t=2)const{return debt==0;}
             void addSteps(int step){assert(!interruptsEnabled && !HAL::leaseFault);debt+=step;++publications;}''',1)
-        base=base.replace('struct {bool addBaseStep(bool){assert(false);return false;}void consumeExtraStep(bool){assert(false);}}extrusionCompensation;',
-            '''struct {unsigned base=0,extra=0;bool addBaseStep(bool){++base;return true;}
-            void consumeExtraStep(bool){++extra;}}extrusionCompensation;''',1)
+        stub='struct {bool addBaseStep(bool){assert(false);return false;}void consumeExtraStep(bool){assert(false);}}extrusionCompensation;'
+        assert base.count(stub)==1
+        if 'extrusionCompensation.addDepositionStep()' in e:
+            base='#define ECMP_DEPOSITION_ONLY 1\n'+base
+            base=base.replace(stub,'''struct {unsigned base=0,extra=0;
+            bool addDepositionStep(){++base;++extra;return true;}}extrusionCompensation;''')
+        else:
+            base=base.replace(stub,'''struct {unsigned base=0,extra=0;bool addBaseStep(bool){++base;return true;}
+            void consumeExtraStep(bool){++extra;}}extrusionCompensation;''')
         base=base.replace('void reset(uint8_t a,int32_t origin){','''void reset(uint8_t a,int32_t origin){
  HAL::leaseFault=false;HAL::leaseInjectAt=HAL::leaseVisits=HAL::leaseChecks=0;
  Printer::extrusionOutput.debt=0;Printer::extrusionOutput.publications=0;

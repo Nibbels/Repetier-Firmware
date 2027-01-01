@@ -198,6 +198,13 @@ def timers(code, symbols, ins, tables, target, mask, irq):
     assert len(entries[start]) == 6 and length == 204
     for p in entries[start]:
         assert ins[p][1] in ('call', 'jmp')
+        if word(code, p-4) == 0xfd61:
+            # ECMP extra pulse. SBRC r22,1 skips the first RJMP only
+            # when OCIE0A is clear. Both exits return to the same block.
+            straight(p-8, '60916e00 61fd 29cf')
+            assert absolute(code, p, 0x940e) == start and word(code, p+4) == 0xcf26
+            assert entries[p] == {p-4} and not entries.get(p+4)
+            continue
         offset = 6 if word(code, p-2) == 0xff61 else 10
         straight(p-offset, '60916e00 61ff' if offset == 6 else '60916e00 61fd 03c0 ce01')
         assert p not in entries

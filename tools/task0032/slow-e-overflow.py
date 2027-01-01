@@ -133,7 +133,11 @@ PINS = {
     # remain unchanged. No linked cycle costs carry over.
     # Only the exhausted queued E wait changes, beyond the settled
     # interior plateau. No plateau timing is inherited across links.
-    "StepExecutor.cpp": "7bf73b0e4f44b9bd6160ab53aebdf1ccbdfd6197",
+    # Only queued forward XY steps can now receive an ECMP pulse.
+    # The mixed X/XY plateau retains its single shared Q23 extra in
+    # two slots. Pure E receives none. Keep the original bounds and
+    # evaluate the changed executor on each linked image.
+    "StepExecutor.cpp": "420f1e14643003d2037bd4f963ddef811aacf4c7",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
@@ -180,7 +184,7 @@ PINS = {
     # Task0043 adds only the read-only applied/target equality query.
     "ZMotion.h": "6d5f0cd98c18780f5736e4b10227b33378f66c3b",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
-    "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",
+    "ExtrusionCompensation.h": "a03ddc9f4796f8b4ea546708d5554a86d0d7f3ed",
     # Pin the shared period dispatcher dependencies and physical clock.
     "ComparePhaseClock.h": "a8f6269d428eebe3012a20e744eabcf1a5d28152",
     "ExactQueuedPeriod.h": "60198c5c5dfe0792520af6942f5db4a1cbb8b4bc",

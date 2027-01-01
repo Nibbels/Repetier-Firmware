@@ -553,9 +553,10 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                 if due:
                     assert advance or not before_pending
                     # Independent signed fixed-point conservation oracle.
-                    signed_ratio_sum+=sign*ratio_units
-                    extra,ecmp_remainder=divmod(ecmp_remainder+sign*ratio_units,units)
-                    assert extra in (0,sign)
+                    ecmp_sign=mod.ecmp_sign(img.board,sign)
+                    signed_ratio_sum+=ecmp_sign*ratio_units
+                    extra,ecmp_remainder=divmod(ecmp_remainder+ecmp_sign*ratio_units,units)
+                    assert extra in (0,ecmp_sign)
                     base_add=sign+extra
                 elif before_pending and not advance:overlap+=1
             elif old_active and before_pending and not advance and not wait:
@@ -643,7 +644,8 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     assert len(joins)==len(segments)-1 and len(base_times)==sum(nominal)
     signed_nominal=sum(e*sign for _,e,sign,_ in segments)
     if not ratio_changes:
-        assert signed_ratio_sum==initial_remainder+signed_nominal*initial_ratio_units
+        eligible=sum(e*mod.ecmp_sign(img.board,sign) for _,e,sign,_ in segments)
+        assert signed_ratio_sum==initial_remainder+eligible*initial_ratio_units
     extra,remainder=divmod(signed_ratio_sum,units)
     assert net_base==signed_nominal+extra and ecmp_remainder==remainder
     assert c.symget("Printer::xyMotion",4,0,signed=True)==1000+sum(slots)

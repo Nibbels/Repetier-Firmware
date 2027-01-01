@@ -3646,7 +3646,7 @@ void cartesianPlanning() {
 
 void ecmpStepping() {
     PrintLine move;
-    move.moveE = move.positiveE = true;
+    move.moveXY = move.moveE = move.positiveE = true;
     move.delta[E_AXIS] = 1;
     Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.25f));
 
@@ -3659,7 +3659,8 @@ void ecmpStepping() {
     assert(Extruder::stepPulses == 6 && Extruder::trailingEdges == 6);
     assert(Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.0f));
 
-    auto replayReversal = [&](bool advance, float ratio, float remainder, unsigned count, int expectedSteps) {
+    move.moveXY = false;
+    auto replayReversal = [&](bool advance, float ratio, float remainder, unsigned count) {
         Printer::extrusionOutput.setAdvanceEnabled(advance);
         Printer::extrusionOutput.clearSteps();
         Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(ratio));
@@ -3674,6 +3675,8 @@ void ecmpStepping() {
         const unsigned afterRetract = Extruder::stepPulses;
         const int retracted = advance ? -Printer::extrusionOutput.pendingSteps() : int(afterRetract - before);
 
+        assert(Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(remainder));
+        Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.05f));
         move.positiveE = true;
         for (unsigned i = 0; i < count; ++i) {
             if (advance) executeExtrusionStep(&move, true);
@@ -3681,7 +3684,7 @@ void ecmpStepping() {
         }
         const int returned = advance ? Printer::extrusionOutput.pendingSteps() + retracted
                                       : int(Extruder::stepPulses - afterRetract);
-        assert(retracted == expectedSteps && returned == retracted);
+        assert(retracted == int(count) && returned == retracted);
         assert(Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(remainder));
         assert(Printer::extrusionOutput.pendingSteps() == 0);
         if (advance)
@@ -3689,9 +3692,10 @@ void ecmpStepping() {
     };
 
     for (bool advance : {false, true}) {
-        replayReversal(advance, 0.25f, 0.75f, 1, 1); // Original regression.
-        replayReversal(advance, 0.25f, 0.125f, 1, 2); // Crossing the whole-step boundary.
-        replayReversal(advance, 0.048f, 0.0f, 100, 105); // Non-binary ECMP rate.
+        replayReversal(advance, 0.25f, 0.75f, 1);
+        replayReversal(advance, 0.25f, 0.125f, 1);
+        replayReversal(advance, 0.048f, 0.0f, 100);
+        replayReversal(advance, 0.0f, 0.0f, 280);
     }
 }
 

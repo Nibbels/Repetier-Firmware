@@ -164,24 +164,17 @@ void task0043RunMixedModel() {
         assert(std::fclose(task0043ContextTrace)==0);task0043ContextTrace=nullptr;
         const auto after=captureOutput();checkOutputBalance(before,after);
         // Independent rational trajectory total: no sum of planner slots.
-        // ECMP's normalized carry makes signed net extra equal floor
-        // ((old remainder + ratio * signed nominal) / Q23 unit).
+        // The two pure E moves cancel. Exactly the remaining 1750
+        // base steps deposit along XY and contribute to the ECMP carry.
         assert(nominal==1750&&xSteps==14400);
         const int64_t combined=int64_t(initialRemainder)+int64_t(ratio)*nominal;
         const int64_t extra=combined/units;
         const int64_t expected=nominal+extra;
         assert(after.discarded==before.discarded);
         assert(int64_t(task0043BaseForward-fwd)-int64_t(task0043BaseReverse-rev)==expected);
-        // Net alone could conceal matching missing or surplus retract/reprime
-        // steps. Independently derive signed demand from the rational
-        // commands before, during and after the single retract, not the
-        // observed queue/edge count. For negative ECMP use Euclidean floor
-        // via a nonnegative numerator (C++ division truncates toward zero).
-        constexpr int64_t preRetractNominal=35*(8+10+20);
-        constexpr int64_t retractNominal=2*35;
-        const int64_t preRetractCarry=(int64_t(initialRemainder)+int64_t(ratio)*preRetractNominal)%units;
-        const int64_t extraReverse=(int64_t(ratio)*retractNominal+units-1-preRetractCarry)/units;
-        const int64_t expectedReverse=retractNominal+extraReverse;
+        // Count each direction independently so a matching excess on
+        // both sides of the stationary retract/prime cannot go unnoticed.
+        constexpr int64_t expectedReverse=2*35;
         assert(int64_t(task0043BaseReverse-rev)==expectedReverse);
         assert(int64_t(task0043BaseForward-fwd)==expected+expectedReverse);
         assert(extruder[1].deliveredSteps-delivered==expected);

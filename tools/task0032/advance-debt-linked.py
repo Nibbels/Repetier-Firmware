@@ -88,8 +88,9 @@ def trial(mod,el,img,negative,lead,reverse,prefix,resume):
     sign=-1 if negative else 1
     # Carry-in debt permits either two complete individual slots or none.
     # A third compare must reject the entire E+ECMP+XYZ transaction.
-    initial_q=((-32763 if prefix else -32766) if negative else
-               (16380 if prefix else 16383))
+    amount=sign+mod.ecmp_sign(img.board,sign)
+    boundary=-32766 if negative else 16384
+    initial_q=boundary-2*amount if prefix else (-32766 if negative else 16383)
     c,move,errors,o=fixture(mod,el,img,negative,initial_q,lead,reverse)
     snap=lambda:el.sl.lt.snapshot(c,move,errors,o)
     initial_cycles=0
@@ -114,7 +115,7 @@ def trial(mod,el,img,negative,lead,reverse,prefix,resume):
         initial_cycles+=vector(c,17)
         after=snap()
         assert before["remaining"]-after["remaining"]==1
-        assert debt(c)==initial_q+2*sign*(done+1)
+        assert debt(c)==initial_q+amount*(done+1)
         assert not any(p.startswith("E") for p,s,t in c.edges)
         assert sum(p=="X" and s for p,s,t in c.edges)==1
         expected_y=((done+1)*61+49)//100-(done*61+49)//100
@@ -128,7 +129,7 @@ def trial(mod,el,img,negative,lead,reverse,prefix,resume):
     assert before==after,(img.board,negative,lead,reverse,prefix,resume,before,after)
     assert not c.edges
     q=debt(c)
-    assert q==initial_q+2*sign*done
+    assert q==initial_q+amount*done
     # Opposite direction needs one alignment compare, then an E pulse.
     # Execute every service on the exact linked ISR, retaining state.
     services=0;service_cycles=0
@@ -145,7 +146,7 @@ def trial(mod,el,img,negative,lead,reverse,prefix,resume):
     now=snap()
     delivered=old["remaining"]-now["remaining"]
     assert delivered==1,(img.board,negative,lead,reverse,prefix,resume)
-    assert debt(c)==q+2*sign
+    assert debt(c)==q+amount
     assert not any(p.startswith("E") for p,s,t in c.edges)
     assert sum(p=="X" and s for p,s,t in c.edges)==1
     return dict(negative=negative,lead=lead,reverse=reverse,prefix=prefix,resume=resume,
@@ -156,7 +157,8 @@ def trial(mod,el,img,negative,lead,reverse,prefix,resume):
 def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
     """Actual T1 publication and serial T0 GPIO execution with wall timestamps.
 
-    The test intentionally suspends further T1 dispatch while draining E.
+    Each publication drains before the next unless Advance holds a
+    direction-mismatch singleton, which requires a second T1 slot.
     This is an isolated output chronology, not a simultaneous IRQ schedule.
     No software test-side publication of individual pulses.
     """
@@ -194,15 +196,26 @@ def physical_trial(mod,el,img,negative,advance,interval,late,tool=0):
         assert c.sp==0x21ff and not c.return_stack
         return serial_e_deadline(c, number, epoch, prior_mask, prior_ocr, None)
 
-    old=el.sl.lt.snapshot(c,move,errors,o)
-    due=run_at(17,0)
-    assert due is not None
-    now=el.sl.lt.snapshot(c,move,errors,o)
-    assert old["remaining"]-now["remaining"]==1
-    assert not any(pin.startswith("E") for pin,state,t in c.edges)
-    assert c.symget(OUTPUT,2,0,signed=True)==2*sign
-    end=c.cy; rises=[];falls=[];services=0;worst=0;dir_at=None
-    while due is not None:
+    # Without a reverse ECMP extra, exercise two real nominal slots.
+    # Preserve the physical pair and both cooldown checks in every case.
+    amount=sign+mod.ecmp_sign(img.board,sign)
+    slots=2//abs(amount)
+    end=-1; rises=[];falls=[];services=0;worst=0;dir_at=None
+    due=None;published=0
+    while due is not None or published<slots:
+        if due is None:
+            epoch=end+1
+            old=el.sl.lt.snapshot(c,move,errors,o)
+            pending=c.symget(OUTPUT,2,0,signed=True)
+            assert pending==(sign if advance and published else 0)
+            due=run_at(17,epoch)
+            published+=1;end=epoch+c.cy
+            now=el.sl.lt.snapshot(c,move,errors,o)
+            assert old["remaining"]-now["remaining"]==1
+            assert not any(name.startswith("E") for name,state,t in c.edges)
+            assert c.symget(OUTPUT,2,0,signed=True)==pending+amount
+            assert (due is None)==(advance and published<slots)
+            continue
         # The foreground is an ideal NOP stream, including the required
         # single resumed instruction after the preceding top-level RETI.
         epoch=max(end+1,due)+late
@@ -258,6 +271,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         False,rate=rate,ratio=ratio,e_steps=e_steps)
     assert img.sizes[OUTPUT]==17
     sign=-1 if negative else 1
+    per_base=1+abs(mod.ecmp_sign(img.board,sign))*ratio
     c.put(move+pl.ADVANCE,gain,2)
     c.symput(OUTPUT,int(advance),1,15)
     c.symput(OUTPUT,interval,4,5)
@@ -407,7 +421,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
                     period=c.symget("StepExecutor::stepIntervalTicks",4)
                     assert 0<period<=640000000,(img.board,period)
                     armed_next_periods.append(period)
-                base_add=sign*new_base*(1+ratio)
+                base_add=sign*new_base*per_base
                 # Retain the historical edge-referenced metric for gain=0.
                 # For nonzero gain use vector entry, which precedes both
                 # actual publications and conservatively overstates their age.
@@ -484,7 +498,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
                 net_delivered+=pulse_sign
             else:
                 assert not any(v for _,v in debt_publications)
-        assert after_pending==sign*base_requested*(1+ratio)+after_lead-initial_lead-net_delivered
+        assert after_pending==sign*base_requested*per_base+after_lead-initial_lead-net_delivered
         assert len(pending_since)==len(exact_pending_since)==abs(after_pending)
         assert exact_cancelled==cancelled
         if pending_since:
@@ -500,7 +514,7 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
         # delivered, or claim a finite tracking-lag bound for it.
         assert gain and advance and abs(after_pending)==1
         assert c.symget(OUTPUT,1,13,signed=True)!=(1 if after_pending>0 else -1)
-    if not gain:assert delivered==e_steps*(1+ratio) and not held
+    if not gain:assert delivered==e_steps*per_base and not held
     if e_edges:assert now-e_edges[-1]>=interval*64
     gaps=[b-a for a,b in zip(x_edges,x_edges[1:])]
     assert len(base_publication_times)==len(base_primary_times)==e_steps

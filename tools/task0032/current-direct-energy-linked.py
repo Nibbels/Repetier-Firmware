@@ -28,6 +28,7 @@ def load_interpreter(evidence):
     mod=sl.lt.load_interpreter()
     original=mod.setup
     q23={}
+    deposition_only={}
     mod.direct_rise={}
     for board in sl.lt.BOARDS:
         h=(evidence/board/'build/sketch/ExtrusionCompensation.h').read_text()
@@ -35,8 +36,16 @@ def load_interpreter(evidence):
         floating='volatile float ratio_' in h
         assert integer != floating,(board,'unknown ECMP representation')
         q23[board]=integer
+        deposition_only[board]='bool addDepositionStep()' in h
+        assert not deposition_only[board] or integer
         limits=evidence/board/'build/sketch/PreparedDirectProfile.h'
         mod.direct_rise[board]=limits.is_file() and "uint32_t rise;" in limits.read_text()
+    # The current executor charges only forward XY deposition. Archived
+    # candidates used both signs, including stationary E movements.
+    def ecmp_sign(board,sign,xy=True):
+        assert sign in (-1,1)
+        return int(sign>0 and xy) if deposition_only[board] else sign
+    mod.ecmp_sign=ecmp_sign
     def setup(img,**kw):
         c,pc,move,errors,o=original(img,**kw)
         if q23[img.board]:

@@ -167,8 +167,7 @@ struct {
     void addSteps(int) { assert(false); }
 } extrusionOutput;
 struct {
-    bool addBaseStep(bool) { assert(false); return false; }
-    void consumeExtraStep(bool) { assert(false); }
+    bool addDepositionStep() { assert(false); return false; }
 } extrusionCompensation;
 struct { void recordDirectExtrusion(int8_t) { assert(false); } bool blocksCalibration() const { return false; } bool allowsQueueAdvance() const { return true; } } pause;
 struct {

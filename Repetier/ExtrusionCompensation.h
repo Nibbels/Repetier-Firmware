@@ -32,25 +32,17 @@ public:
         remainder_ = 0;
     }
 
-    bool addBaseStep(bool forward) {
+    // The executor reserves both pulses before admitting the base step.
+    // 0 <= remainder < unitsPerStep and 0 <= ratio <= unitsPerStep,
+    // so one subtraction suffices and the sum fits in int32_t.
+    bool addDepositionStep() {
         const Units ratio = ratio_;
-        if (ratio == 0)
+        if (!ratio)
             return false;
-
-        // Starting with 0 <= remainder < unitsPerStep and
-        // 0 <= ratio <= unitsPerStep, the transient range is
-        // [-unitsPerStep, 2*unitsPerStep-1], safely inside int32_t.
-        if (forward) {
-            remainder_ += ratio;
-            return remainder_ >= unitsPerStep;
-        }
-        remainder_ -= ratio;
-        return remainder_ < 0;
-    }
-
-    // The executor normalizes after accounting/emitting the extra pulse.
-    void consumeExtraStep(bool forward) {
-        remainder_ += forward ? -unitsPerStep : unitsPerStep;
+        const Units sum = remainder_ + ratio;
+        const bool extra = sum >= unitsPerStep;
+        remainder_ = extra ? sum - unitsPerStep : sum;
+        return extra;
     }
 
 private:

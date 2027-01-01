@@ -27,6 +27,7 @@ def main():
     errors = section((fw / "StepExecutor.h").read_text(), "    struct StepErrors {", "    enum class DirectionOwner")
     motion = (fw / "Motion.h").read_text()
     axes = section(motion, "    inline bool isEPositiveMove()", "    inline bool isENegativeMove()") + section(motion, "    inline bool isEMove()", "    inline bool isEOnlyMove()")
+    axes += section(motion, "    inline bool isXOrYMove()", "    inline bool isZMove()")
     header, driver = ((fw / "StrainGauge.h").read_text(), (fw / "StrainGauge.cpp").read_text())
     driver = adc["instrument"](driver[driver.index("namespace {"):])
     device = replace((tests / "strain-gauge-device.h").read_text(), "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")

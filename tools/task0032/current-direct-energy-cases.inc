@@ -391,6 +391,16 @@ static void queueJoinTrial(bool ready,bool blocked,uint16_t scale,bool brake,int
     PrintLine::queue.next=nullptr;candidateMotorReady=true;Printer::pause.running=true;
     Printer::digitCompensation.scale=0;
 }
+// The stub requests one extra pulse for every eligible XY base step.
+// Preserve the signed expectation only for archived executor snapshots.
+static unsigned queueEPulses(bool negative){
+#ifdef ECMP_DEPOSITION_ONLY
+    return negative?1U:2U;
+#else
+    (void)negative;
+    return 2U;
+#endif
+}
 #ifdef CURRENT_SHARED_E_OWNER
 static void queueLeasePublicationTrial(unsigned inject,bool negative){
     reset(X_AXIS,100);armed=false;
@@ -411,10 +421,11 @@ static void queueLeasePublicationTrial(unsigned inject,bool negative){
     assert(HAL::leaseChecks>0);
     assert(HAL::leaseFault==bool(inject));
     auto& output=Printer::extrusionOutput;
-    assert(output.debt==(inject?0:negative?-2:2));
-    assert(output.publications==(inject?0U:2U));
-    assert(Printer::extrusionCompensation.base==(inject?0U:1U));
-    assert(Printer::extrusionCompensation.extra==(inject?0U:1U));
+    const unsigned pulses=inject?0U:queueEPulses(negative);
+    assert(output.debt==(negative?-int(pulses):int(pulses)));
+    assert(output.publications==pulses);
+    assert(Printer::extrusionCompensation.base==unsigned(pulses==2));
+    assert(Printer::extrusionCompensation.extra==unsigned(pulses==2));
     // No claim that this source fixture models terminal Timer1 arbitration:
     // it specifically tests the atomic E admission after an IRQ-open window.
     reset(X_AXIS,100);
@@ -434,13 +445,15 @@ static void queueSparseETrial(bool negative){
     {InterruptProtectedBlock lock;HAL::allowInterrupts();assert(StepExecutor::startQueuedEnergy(m));}
     auto& output=Printer::extrusionOutput;
     auto slot=[&](){InterruptProtectedBlock lock;return StepExecutor::performMove<FOR_QUEUE>(&m);};
-    for(int n=1;n<=4;++n){assert(slot());assert(m.stepsRemaining==8-n && physical[X_AXIS]==100+n);assert(output.debt==(negative?-2:2)&&output.publications==2);}
+    const unsigned pulses=queueEPulses(negative);
+    const int debt=negative?-int(pulses):int(pulses);
+    for(int n=1;n<=4;++n){assert(slot());assert(m.stepsRemaining==8-n && physical[X_AXIS]==100+n);assert(output.debt==debt&&output.publications==pulses);}
     const auto phase=StepExecutor::stepErrors[FOR_QUEUE];const auto clock=StepExecutor::stepClocks[FOR_QUEUE];
     const auto rate=StepExecutor::queuedRate;const auto period=StepExecutor::stepIntervalTicks;
-    for(int retry=0;retry<3;++retry){assert(slot());assert(m.stepsRemaining==4 && physical[X_AXIS]==104);assert(output.debt==(negative?-2:2)&&output.publications==2);for(int a=0;a<4;++a)assert(StepExecutor::stepErrors[FOR_QUEUE].value[a]==phase.value[a]);assert(StepExecutor::stepClocks[FOR_QUEUE].ticks==clock.ticks&&StepExecutor::stepClocks[FOR_QUEUE].peak==clock.peak&&StepExecutor::queuedRate==rate&&StepExecutor::stepIntervalTicks==period);}
+    for(int retry=0;retry<3;++retry){assert(slot());assert(m.stepsRemaining==4 && physical[X_AXIS]==104);assert(output.debt==debt&&output.publications==pulses);for(int a=0;a<4;++a)assert(StepExecutor::stepErrors[FOR_QUEUE].value[a]==phase.value[a]);assert(StepExecutor::stepClocks[FOR_QUEUE].ticks==clock.ticks&&StepExecutor::stepClocks[FOR_QUEUE].peak==clock.peak&&StepExecutor::queuedRate==rate&&StepExecutor::stepIntervalTicks==period);}
     // Explicit host-only physical-service credit, linked compare replay owns actual E pulses.
     output.debt=0;
-    for(int n=5;n<=8;++n){assert(slot());assert(m.stepsRemaining==8-n&&physical[X_AXIS]==100+n);assert(output.debt==(negative?-2:2)&&output.publications==4);}
+    for(int n=5;n<=8;++n){assert(slot());assert(m.stepsRemaining==8-n&&physical[X_AXIS]==100+n);assert(output.debt==debt&&output.publications==2*pulses);}
     assert(queueOccupied); // final E suffix must finish before retirement
     output.debt=0;reset(X_AXIS,100);
 }

@@ -75,7 +75,7 @@ As `C(x,y,z)` changes during fade-out, the true vertical separation between succ
 
 ## E: logical coordinate is not physical filament pushed
 
-For absolute-E G-code, the slicer's **logical E timeline** gives a requested change in filament length. `ExtrusionPlanner` compares the requested position with its last queued logical E, applies the flow multipliers and computes base E steps with fractional carry in `[-0.5, 0.5)`. The motion planner initializes each segment's pulse accumulator, including reused queue slots. Motion direction and distance use the resulting integer step count. ECMP can add signed extra demand in Timer1 and Advance changes the pressure lead. Neither changes the slicer's logical E timeline. Both Advance modes emit physical E through the same ExtrusionOutput / Timer0 COMPA writer; see [physical E ownership](../motion-timing.md#step-and-direction-ownership). [Extrusion quantization](../../Repetier/ExtrusionPlanner.h)
+For absolute-E G-code, the slicer's **logical E timeline** gives a requested change in filament length. `ExtrusionPlanner` compares the requested position with its last queued logical E, applies the flow multipliers and computes base E steps with fractional carry in `[-0.5, 0.5)`. The motion planner initializes each segment's pulse accumulator, including reused queue slots. Motion direction and distance use the resulting integer step count. ECMP can add forward demand for [positive queued XY deposition](z-compensation-and-ecmp.md#geometric-material-compensation-ecmp) in Timer1 and Advance changes the pressure lead. Neither changes the slicer's logical E timeline. Both Advance modes emit physical E through the same ExtrusionOutput / Timer0 COMPA writer; see [physical E ownership](../motion-timing.md#step-and-direction-ownership). [Extrusion quantization](../../Repetier/ExtrusionPlanner.h)
 
 `G92 E` sets both the destination and queued logical E coordinates and clears their millimetre remainders. The fractional motor-step carry survives, so setting a fractional E origin followed by a move to the same E value produces zero new base pulses. A push followed by an equal undo at an exact half-step also returns to the same count with constant flow. [G92 dispatch](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/GCodeCommands.cpp#L36) · [logical position](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/GCodeMotion.cpp#L90-L110)
 
@@ -119,7 +119,7 @@ Both remainders are saved and restored on settled M3912 completion; authoritativ
 
 M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at entry and exit. At its nominal 0.35 mm priming height the valid mesh is followed fully, and geometric fade ECMP is zero. The separate DMS speed/E brake remains active; the retired Digit-Z term contributes no force-following Z demand. This statement concerns the normal priming height, not arbitrary approach/output moves. Physical first-layer quality remains unverified.
 
-[ECMP percent during fade](../../Repetier/BedCompensation.h) · [additional E-step admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903) · [fractional E rounding](../../Repetier/ExtrusionPlanner.h).
+[ECMP percent during fade](../../Repetier/BedCompensation.h) · [additional E-step admission](../../Repetier/StepExecutor.cpp) · [fractional E rounding](../../Repetier/ExtrusionPlanner.h).
 
 ## Elastic Digit-Z correction during priming
 

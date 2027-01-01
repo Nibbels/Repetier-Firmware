@@ -740,11 +740,13 @@ def main():
     anchor = "Printer::extrusionOutput.addSteps(dir);"
     if executor.count(anchor) != 2:
         raise ValueError("review Task0043 actual base/ECMP admission anchors")
-    executor = executor.replace(anchor, anchor +
-        " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
-    executor = replace_once(executor, "\n                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;",
-        "\n                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;\n"
-        "                task0043TagDemand(forQueue==FOR_QUEUE,forward);")
+    # Keep both observations inside the actual admission branch, even
+    # for the single-statement extra-pulse conditional.
+    counted = "{ " + anchor + " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0; }"
+    executor = executor.replace(anchor, counted)
+    first = "\n                " + counted
+    executor = replace_once(executor, first,
+        first + "\n                task0043TagDemand(forQueue==FOR_QUEUE,forward);")
     executor = replace_once(executor, "        ++completed;\n",
         "        ++completed;\n"
         "        task0043TagEffect(move,forQueue==FOR_QUEUE);\n"

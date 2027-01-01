@@ -1011,15 +1011,15 @@ long StepExecutor::performMove(PrintLine* move) {
                 const bool forward = move->isEPositiveMove();
                 const int8_t dir = forward ? 1 : -1;
                 Printer::extrusionOutput.addSteps(dir);
-                if (forQueue && forward)
+                if (forQueue && forward) {
                     Printer::senseOffsetControl.positiveBaseStepLocked();
+                    // Only material laid along an XY path spans a layer.
+                    // A retract or stationary prime must leave the carry intact.
+                    if (move->isXOrYMove() && Printer::extrusionCompensation.addDepositionStep())
+                        Printer::extrusionOutput.addSteps(dir);
+                }
                 if (!forQueue)
                     Printer::pause.recordDirectExtrusion(dir);
-
-                if (forQueue && Printer::extrusionCompensation.addBaseStep(forward)) {
-                    Printer::extrusionOutput.addSteps(dir);
-                    Printer::extrusionCompensation.consumeExtraStep(forward);
-                }
             }
         }
 

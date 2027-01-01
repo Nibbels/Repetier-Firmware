@@ -49,7 +49,11 @@ The multiplier **20 is a fixed design constant**, not a runtime, EEPROM, menu or
 
 Following an uneven first-layer surface then gradually printing flat upper layers alters the *physical layer thickness* at a given XY location. To maintain material deposition, the firmware computes an extra extrusion ratio from the interpolated mesh, `g_min`, `g_max` and the accepted current and previous layer heights. First and last layers crossing a fade boundary have special interpolation.
 
-The foreground rounds the ratio to integer units of 2⁻²³ and limits it to one extra pulse per base step. The timer uses signed 32-bit integer arithmetic on that same grid, adding the published units for each forward queued E step and subtracting them for each reverse step. This avoids binary32 helper calls under the step-output mask; the LCD alone converts the ratio back to float. Crossing a whole-step boundary admits an extra signed step to ExtrusionOutput through Timer1 and leaves a remainder in `[0, 1)`. Physical E pulses are delivered by Timer0 COMPA in both Advance modes; the base/extra pair is subject to shared E admission and inhibit. See [common E writer](../motion-timing.md#step-and-direction-ownership). Equal opposite base moves at the same ratio therefore restore the original remainder and cancel all extra steps exactly. [ECMP accumulator](../../Repetier/ExtrusionCompensation.h)
+The foreground rounds the ratio to units of 2⁻²³ and caps it at one extra pulse per base step. [Timer1](../../Repetier/StepExecutor.cpp) applies ECMP to **positive queued E steps on a segment with X or Y motion**. The check is per segment, so an E slot between two XY edges still contributes. A simultaneous Z move does not disable compensation. Pure E moves, Z/E moves without XY, negative E even during a wipe, and direct moves leave the [fractional carry](../../Repetier/ExtrusionCompensation.h) unchanged.
+
+A slicer retract relieves nozzle pressure during a travel move. Its stationary reprime can occur at a different mesh depth. Applying the two local ratios to these moves would change the material balance on each repetition. The slicer's base amounts, flow factors and Advance retain their separate roles. Positive E while moving in XY is treated as deposition because a G1 carries no independent signal for the end of a reprime.
+
+For each eligible step the executor adds the published ratio to the carry under the existing lock. If the sum reaches a whole step, it subtracts one unit step and books one extra forward step. The carry stays in [0, 1). The joint admission still reserves up to two pulses. Both Advance modes use the [same physical E writer](../motion-timing.md#step-and-direction-ownership) in Timer0 COMPA.
 
 [Digit Flow](coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override) reacts to force; it is not ECMP and does not change the mesh geometry.
 
@@ -64,7 +68,7 @@ An untested fork's RF2000v2-only reset-after-M3912 is not backed by model-specif
 - [Layer detector and dynamic boundaries](../../Repetier/PrintLayers.h)
 - [Fade interpolation and material correction](../../Repetier/BedCompensation.h)
 - [Offset composition and publication](../../Repetier/BedMesh.cpp)
-- [Stepper E compensation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903)
+- [Stepper E compensation](../../Repetier/StepExecutor.cpp)
 - [M3912 reset](../../Repetier/StartLine.cpp)
 - [Z-stepper and position owner](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/ZMotion.h) · [Z homing](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Homing.cpp#L213-L288)
 - [RF1000](../../Repetier/RF1000.h) · [RF2000 family](../../Repetier/RF2000.h)

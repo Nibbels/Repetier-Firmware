@@ -333,7 +333,7 @@ struct {void setAxisSteps(uint8_t,int32_t){}} cartesianPlanner;
 struct {void setMachineMM(uint8_t,float){}} moveTarget;
 struct {int32_t effectiveSteps(){return 0;}int manualMicrometers(){assert(false);return 0;}} zOffset;
 float axisMMPerSteps_[3]{};
-struct {bool addBaseStep(bool){assert(false);return false;}void consumeExtraStep(bool){assert(false);}} extrusionCompensation;
+struct {bool addDepositionStep(){assert(false);return false;}} extrusionCompensation;
 struct {uint16_t intervalScale(){return 0;}} digitCompensation;
 bool movementUnlocked_=false;
 uint8_t flag0=0,flag1=0;
