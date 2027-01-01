@@ -20,6 +20,68 @@ umfasst beide neuen Original-ZIPs. [H3](Task0032-solo-audit.md#h3-für-rf2000-x4
 ist für diese Programme erfüllt. Alle nachfolgenden historischen
 Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 
+### Nachschub bis zur letzten Planerentscheidung
+
+[Die 16 zusätzlichen Folgen von C](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current.md)
+verwenden dieselben X44-Programme wie die [sechs Grundverläufe](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_native_pair.md).
+Beide Bauwege liefern je Folge gleiche Aufzeichnungen. Es gelten
+16 MHz, V1, fünf offene Befehle, 640 CPU-Takte pro Byte und
+640 Takte angesetzte Hostreaktion nach der nummerierten Antwort.
+Verändert ist der Beginn S von M105 an N58.
+
+* Bei den sechs frühen Starts läuft G1 N59 schon vor der Auswahl
+  für N55 und die Antwort ist auf der Leitung abgeschlossen. Zwei
+  Anschlüsse gelingen, drei scheitern an der zweiten und einer an
+  der ersten Prüfung. Für S = 144.010.319 reichen die verbleibenden
+  9.380 Takte selbst unter günstiger Interruptlage für den bereits
+  betretenen Weg nicht aus. [D](https://github.com/Nibbels/Repetier-Firmware/blob/cba02d1b960f84ca32a2f83df1a748c66e188fcc/research/task0032-ports/parallel/d/seam_irq.md)
+  benötigt 8.989 eigene Takte, mindestens zwei COMPB zu je 232 und
+  19 für die positive Entscheidung. Damit fehlen mindestens 92,
+  im [beobachteten Ablauf](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current_seam.md) des Modells 294.
+* In den übrigen zehn Fällen beginnt die Sendung erst hinter der
+  relevanten Auswahl. Selbst bei [N59 im Ring vor Leerstand](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current.md)
+  ist der Anschluss dann nicht mehr möglich. Bei der Entnahme
+  von N57 sind dort schon 19 Bytes von N59 und elf von N60
+  veröffentlicht. Die zwei folgenden Bytes werden trotz voller
+  Empfangshardware intakt gelesen. Die zweite Rückkehr liegt 466
+  Takte vor dem nächsten Ende.
+
+### Empfang während der Statusausgabe
+
+R ist der Eintritt in den Regler, H₁ und H₂ sind die ersten
+Interruptsperren zur Heizfreigabe von Hotend und Bett. In
+[fünf Verläufen nach Leerstand](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current_reg.md)
+stehen bei R noch 4, 11, 17, 20 bzw. 9 Byteenden aus. Beim
+längsten Rest liegen 19 Bytes im TX-Ring und zwei in der Hardware.
+Die letzte RX-Rückkehr liegt bei R + 12.380 und damit 1.159 Takte
+vor H₁. Die nächste Sendung beginnt in allen fünf Fällen mehr als
+18.000 Takte nach H₂. Eine pauschale Grenze von 16 Restenden ab R
+ist widerlegt.
+
+Bei [44 Enden in laufendem TX](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current_overlap.md)
+erfolgt die erste RX-Rückkehr mindestens 355 Takte vor dem
+nächsten Ende. Bei 13 davon ist auch Timer1 aktiv. Die [einzelne
+TX-Auswahl vor 0x2c07a](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current_x.md)
+überträgt die Ziffer 5 von ok 85 ohne gemeinsamen Heizweg und
+neue E-Freigabe. Damit ist die Kombination aller drei Dienste
+in diesen 16 Ausschnitten nicht belegt.
+
+Für einen anderen Verlauf mit dieser Kombination gilt [Ds
+bedingte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/cba02d1b960f84ca32a2f83df1a748c66e188fcc/research/task0032-ports/parallel/d/STATUS.md). Sie verlangt
+unter anderem reguläre Timer1-Perioden bis 3.001, mindestens
+84 veröffentlichte Statusbytes hinter der maßgeblichen Antwort,
+davon höchstens 15 im Ring und zwei in der Hardware. Ohne weitere
+Drahtpause oder Fehler genügen für höchstens zwei verbleibende Enden
+bei der produktiven TX-Auswahl [6.585 eigene Reglertakte nach ok 58](https://github.com/Nibbels/Repetier-Firmware/blob/cba02d1b960f84ca32a2f83df1a748c66e188fcc/research/task0032-ports/parallel/d/credit_tx.md)
+bzw. [6.638 nach ok 59](https://github.com/Nibbels/Repetier-Firmware/blob/cba02d1b960f84ca32a2f83df1a748c66e188fcc/research/task0032-ports/parallel/d/credit_shift.md).
+Bei einem oder zwei Restenden und allen 84 Statusbytes vor der
+nächsten Antwort liegt das erste Ende des neuen Pakets frühestens
+bei +5.389 bzw. +5.558, jeweils hinter +4.084.
+[Gemessen](https://github.com/Nibbels/Repetier-Firmware/blob/d17b11fd836d6e6b262f6b4625e7af523d892d26/research/task0032-ports/parallel/a/reloc_fg.md)
+sind 6.690 bis 6.734 bei 402 positiven Paaren. Ob der jeweilige
+Reglerweg und die Sendevoraussetzungen zusammentreffen, ist für die
+Anwendung entscheidend. Der Leerlauf vor 0x2c49e ist ein anderer Weg.
+
 ## Schichtstand f37aed6b
 
 [Integriert](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a) für den RF2000-X44 Solo.
