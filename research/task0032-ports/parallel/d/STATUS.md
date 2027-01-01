@@ -89,6 +89,16 @@ bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
 durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
 spätestens nach RX3. Die Planungsentscheidung fällt separat.
 
+## Kurze E-Abstände auf 1f6acee1
+
+[Reguläre Timer1-Eintritte](wrap18.md), durchgehend 18 bis 254
+Timer0-Ticks einschließlich positiver Reststücke und die dort
+belegten Timer3- und Speicherbedingungen. Vom sichtbaren B bis
+OCR0B höchstens 3.952 Takte, mit laufendem B 3.271. Bis zur
+Überlaufquittung höchstens 15.334. Für kürzere Schlussstücke
+weiterhin die [gesonderten Voraussetzungen ab 30](wrap_current.md)
+beachten. Die Rechnung ist keine Freigabe beliebiger Intervalle.
+
 ## 40a98a21 · X44 im Originalprotokoll von #3004
 
 [Archivabgleich und tatsächliche Laufzeiten](revisions.md).
