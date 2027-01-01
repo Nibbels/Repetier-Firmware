@@ -16,7 +16,8 @@ from solo_host_identity import M360
 
 ROOT=Path('/usr/local/Repetier-Server')
 STORE=Path('/var/lib/Repetier-Server')
-LOST=('lost-ping','lost-buffer','busy-control')
+GAP=('gap-ping','gap-buffer')
+LOST=('lost-ping','lost-buffer','busy-control')+GAP
 MODES=('ping','auto','six','resend')+LOST
 
 
@@ -38,7 +39,7 @@ def profile(device,mode):
     for s in (device,'<pingPong>true','<baudrate>250000','<inputBufferSize>127',
               '<maxParallelCommands>0','<scripts>'):
         assert s in xml,s
-    if mode not in ('ping','lost-ping'):
+    if mode not in ('ping','lost-ping','gap-ping'):
         xml=xml.replace('<pingPong>true','<pingPong>false')
     if mode in ('six','resend'):
         xml=xml.replace('<maxParallelCommands>0','<maxParallelCommands>6')
@@ -119,20 +120,56 @@ def window(raw,n,i):
     return cmds,i
 
 
+def replay_gap(fd,n,originals):
+    """The printer last accepted N-1. Ask for N after the first higher number."""
+    from peer import decode,read
+    start=time.monotonic()
+    send(fd,b'\r\nResend:%d\r\nok\r\n'%n)
+    buf=b''
+    sync=0
+    recovered=[]
+    first=None
+    while originals and time.monotonic()-start<2:
+        if not recovered:
+            sync+=len(buf)-len(buf.lstrip(b'\0'))
+            buf=buf.lstrip(b'\0')
+        entry=decode(buf)
+        if not entry:
+            buf+=read(fd,.02)
+            continue
+        frame,number,m=entry
+        print('GAP_FRAME',number,len(frame),m)
+        if not recovered:
+            first=time.monotonic()-start
+        assert sync>=31 and number==n+len(recovered) and originals.startswith(frame)
+        recovered.append(number)
+        originals=originals[len(frame):]
+        buf=buf[len(frame):]
+        send(fd,b'ok %d\r\n'%number)
+    print('GAP_RESULT',n,'sync',sync,'first',first,'recovered',recovered,'missing bytes',len(originals))
+    assert not originals and first is not None and first<2
+
+
 def lost_ack(fd,proc,mode,frame,n,buf,i):
-    """Consume the entire last window. Suppress every ACK, as if lost on return."""
-    consumed=frame+drain(fd,buf,1.10)
+    """Distinguish a missing window from a consumed one with lost replies."""
+    from peer import read
+    if mode in GAP:
+        # Everything since N-1 vanished in transit. Idle starts before N.
+        consumed=frame+drain(fd,buf,1.10)
+    else:
+        # Wait a whole idle interval after the *last* input, including a late M105.
+        consumed=frame+buf
+        while more:=read(fd,1.10):
+            consumed+=more
+            assert len(consumed)<=127
     before,i=window(consumed,n,i)
-    assert len(before)==1 if mode=='lost-ping' else len(before)>1
+    assert len(before)==1 if mode in ('lost-ping','gap-ping') else len(before)>1
     print('ACK_DROP',mode,len(consumed),before)
-    # No RX bytes remain with this peer. Wait and busy have independent runs
-    # at identical spacing. Never pretend lost ACKs mean unread input.
     control=b'busy: processing' if mode=='busy-control' else b'wait'
     for k in range(1,4):
         assert proc.poll() is None
         start=time.monotonic()
         send(fd,control+b'\r\n')
-        from peer import read
         more=read(fd,1.10)
         latency=time.monotonic()-start
         if more:
@@ -140,10 +177,13 @@ def lost_ack(fd,proc,mode,frame,n,buf,i):
             print('ACK_RAW',mode,k,round(latency,6),len(raw),raw.hex())
             after,_=window(raw,n+len(before),i)
             print('ACK_NEXT',mode,k,len(raw),after)
+            if mode in GAP:
+                replay_gap(fd,n,consumed+raw)
             return
         print('ACK_IDLE',mode,k,round(latency,6))
     assert proc.poll() is None
     print('ACK_NONE',mode)
+    assert mode=='busy-control'
 
 
 def is_move(frame):
