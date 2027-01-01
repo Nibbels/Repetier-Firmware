@@ -103,6 +103,18 @@ Beim Schichtpiloten 18 PROGMEM-Abschnitte mit 19.689 Bytes,
 Reserven von 256 und 5.560 Bytes. 712 SRAM-Bytes bleiben unter
 den bisherigen Stackannahmen. Strenge Paarprüfung dafür noch offen.
 
+## H2 · V2 vor N238 und Moduswechsel am M400
+
+[Drei vollständige Pilotfahrten](reloc_v2.md). Bei 275 ms zwei
+Halte mit jeweils zwei geschützten Einträgen beim ersten Test.
+Bei 500 ms vorheriger Leerstand. Endstand X/Y/Z/E jeweils
+7.802/0/254/896. Alle 39 Gegenproben abgewiesen. Der gesunde
+Wechsel über ASCII-M400 gelingt. Getrennt im Empfängerquelltest
+alle sechs Fehler im einheitlichen V2-Strom repariert. Am Wechsel
+vier unreparierbare Eingaben und eine Erschöpfung der drei
+Anforderungen. Die Bindung an das geprüfte Format bleibt erhalten.
+Grundlage [C auf 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/recovery.md).
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
