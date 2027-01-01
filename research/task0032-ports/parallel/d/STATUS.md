@@ -4,6 +4,68 @@
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
+## Übergabe an A · H2 bleibt offen
+
+**RF2000-X44 Solo, 16 MHz, 640 CPU-Takte pro Byte im Drahtmodell.**
+[1f6acee1 und 137bd167](recheck.md) haben pro Bauweg identische
+X44-Programme. Sämtliche Grenzen in dieser Übersicht sind bedingt.
+Die Unterseiten nennen die jeweilige Zeitnull und die vollständigen
+Voraussetzungen. Die Zeilen dürfen nicht über verschiedene
+Druckvorgeschichten hinweg kombiniert werden.
+
+| Entscheidung für A | Nachweis in CPU-Takten |
+|---|---|
+| [Erste neue E-Freigabe](arm_current.md) | Beim produktiven inneren X-Schritt mit Rest null ist COMPA bei TX bereits bedient. Auch die Zusatzbuchung kann erstmals freigeben. Für I = 36, TCNT1 ≤ 1.803, Z-Basis + TCNT1 ≤ 4.805, Heizweg ≤ 537 und späte B- und Überlaufflags liegen ab TX bis zur ersten UDR0-Lesung höchstens 1.141, bis RX2-RETI 1.274. Der Empfänger ist anfangs frei. Das erste Byte endet während TX. |
+| [Früher PWM-Dienst](cut.md) | Bei Z-Termin, den Obergrenzen für warme PWM, Heizweg ≤ 392 und frühester neuer Timer1- bzw. A-Auswahl ab 1.532 sind 12.132 von 16.384 Timer0-Phasen für alle ersten Abschlüsse im TX gedeckt. Für die übrigen 4.252 tatsächliche Lage und [PWM-Ereignisse](pwm_short.md) einsetzen. Das ist keine Fehlerrate. |
+| [Nachschub vor Leerstand](before_current.md) | Bei Startbit ab −771 relativ zur ungestörten Entnahme genügt im Einpulsfall die ursprüngliche COMPA-Auswahl bis +401. [Bei möglichem DIR-Wechsel](old_e.md) können dagegen zwei Pulse offen bleiben. [Zweite Empfangslücke](follow_before.md) und [Fortsetzung über die Heiz-CLI](finish_arm.md) jeweils mit eigenen Zugangsbedingungen. |
+| [Laufende Interruptlast](wrap_current.md) | Bei regulären Timer1-Eintritten und E-Intervallen ab 30 Timer0-Ticks einschließlich kurzer Reststücke bis OCR0B ≤ 3.946 < 4.032, Überlauf bis Quittung ≤ 14.473 < 16.384. COMPA ab freigegebenem sichtbarem Flag bis Auswahl ≤ 3.963, samt Dienst und Freigabe ≤ 4.234. |
+| [Heizüberwachung](wrap_current.md#adc-und-ausgänge) | Stempelalter bis 1.053.812, Softwareabschaltung ab Vergleich unter den dortigen Zusatzbedingungen binnen 8.281 bei Timer3 bzw. 529.699 bei Timer5. Ein rechtzeitiges Abholen durch den Vordergrund bleibt nachzuweisen. |
+
+**Erreichbarkeit.** Der [vorbereitete frühe B](early_current.md)
+verdrängt im Modell ein F-Byte von N59. Die genaue Z-Lage fehlt
+im unveränderten alten Pausenverlauf. [23 tatsächliche Gutschriften](quiet_z.md)
+zu je 3.001 ohne neue Flanke schließen seine gespeicherte Basis
+unabhängig von der Motorposition aus. Für den Reglerweg mit 6.698
+Vordergrundtakten schließt [die gemeinsame Rechnung](grant_prior.md)
+auch bei 16 Restenden ohne weitere Drahtpause alle ersten Phasen
+für diese Verdrängung aus. Ein genereller Ausschluss aller
+UART-Fehler im Druck folgt daraus nicht.
+
+## Noch benötigte gemeinsame Eingaben
+
+* [B auf d9390045](https://github.com/Nibbels/Repetier-Firmware/blob/d9390045f541f077a711130020d97b95c3238bcf/research/task0032-ports/parallel/b/STATUS.md)
+  bitte je untersuchtem Übergang Saldo, Vorhalt, DIR, verbleibende Wartezeit,
+  alten Vergleich, Zeitpunkt und Ursache der frühesten neuen
+  Freigabe sowie die zulässige Folge bis zur Entleerung nachweisen. Für die
+  zwei engeren Endlagen den Abstand von 26.508 ab d = 1 belegen.
+  [D bestätigt](old_e.md) 1.378, R = 4.234 und F = 19.585 für
+  die beschriebene Klasse mit fortbestehendem Bedarf. Ein gehaltener
+  Gegenschritt allein hat keine allgemeine Frist.
+* [C auf 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/STATUS.md)
+  bitte für denselben Lauf die alten FIFO- und Ringinhalte,
+  alle relevanten Byteenden, Pausen, TX-Dauer, Status und ACK,
+  den Zeitpunkt der nutzbaren Freigabe des Nachfolgers und die
+  letzte sichere Planerentscheidung angeben. Ein G1 im Empfangsring
+  allein belegt keinen möglichen Anschluss.
+* [A auf 9367c08c](https://github.com/Nibbels/Repetier-Firmware/blob/9367c08c9a30604aaa100855a8367547a91f3c04/research/task0032-ports/parallel/a/STATUS.md)
+  verknüpft die Eingaben mit Timer1, Flaglage, PWM-Nummer,
+  ADC-Veröffentlichung und Heizweg an derselben Stelle ab Start.
+  [Prüfer für den X-Schritt](cut.py). Den ersten unerklärten
+  Übergang mit den früheren Bedienungen prüfen. Neue Programmbytes
+  oder geänderte SRAM-Adressen erfordern eine neue Zuordnung.
+  P0, Ressourcen, Gesamt-CI und Geräteabnahme bleiben getrennt.
+
+Die 70 lokalen D-Tests bestehen. Aus dem Forschungsordner mit
+Python 3.12, Assertions aktiv und NetworkX 3.4.2.
+
+```sh
+python3 -B -m unittest discover -s parallel/d -p '*_test.py'
+```
+
+Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
+mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
+kein Hardwareversuch und keine Freigabe durch D.
+
 ## 40a98a21 · Gegenprüfung am ursprünglichen Bild
 
 [A auf 9367c08c](https://github.com/Nibbels/Repetier-Firmware/blob/9367c08c9a30604aaa100855a8367547a91f3c04/research/task0032-ports/parallel/a/STATUS.md)
