@@ -61,7 +61,11 @@ eins. Bis UDR folgen 33 weitere Takte.
 
 Die letzte RX-Rückkehr von N237 ist bei 143.577.245. Die Antwort
 zu N233 lässt den Beginn des Rahmens N238 ab 143.644.506 zu. Der
-Empfänger ist frei. Auf der unveränderten Vorgeschichte der
+Empfänger ist frei. Wie bei [N45](reloc_cruise.md) gelten gleiche
+Timerphasen und fehlerfreie Zeichen. Die Annahme exklusiver
+USART-Zugriffe durch den Treiber bleibt erforderlich. Die Aufzeichnung
+prüft RXEN und RXCIE an den offenen Stellen. Auf der unveränderten
+Vorgeschichte der
 500-ms-Fahrt gilt die letzte Tabellenzeile für **alle 8.000.001
 ersten Byteenden** von 143.645.146 bis 151.645.146 einschließlich.
 Damit wird das erste Byte vor dem frühesten dritten gelesen.
