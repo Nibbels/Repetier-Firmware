@@ -1,11 +1,29 @@
 # Chat B · Bewegung und Extrusion · RF2000-X44 Solo
 
-**H1 bedingt belegt, Gesamtfreigabe offen · 01.01.2027.**
+**H1 offen · E-Dienst für die angegebenen Profile bedingt belegt · 01.01.2027.**
 [Aufteilung](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-parallel.md)
 und Forschungsbasis `da1be9862c0d32691a700fae8f18ca82482cea24`.
 B bearbeitet die Bewegungskette, den E-Dienst und die Maßbilanz.
 A integriert allein und verknüpft C und D auf derselben Zeitachse.
 Keine Firmwareänderung durch B, kein Hardwareversuch.
+
+## Stand der Übergabe
+
+[A auf 589326b0](https://github.com/Nibbels/Repetier-Firmware/blob/589326b0ea542d09cdbaf20fb2b6e11184daf24a/research/task0032-ports/parallel/a/STATUS.md)
+bestätigt die neutrale Bilanz der vier G1 mit M400 auf #3003 und
+#1439. Je 280 E zurück und vor, Rest null. Im getrennten
+**lokalen Versuch** mit gespeicherten Schichthöhen erhalten beide
+Planfolgen 293 E-Pulse und auf der nächsten Bahn 280. Die
+Aktualisierung vor der zweiten Bahn ist dort vorgegeben. Im
+geprüften Programm von 137bd167 sind der Z-Hub und die vorzeitige
+Änderung des letzten Zuschlags weiterhin offen.
+
+[D auf bdbf1089](https://github.com/Nibbels/Repetier-Firmware/blob/bdbf108998ed16dc2a3ecd4fd42e96527ab59cad/research/task0032-ports/parallel/d/old_e.md)
+verwendet beide unten eingegrenzten Endzustände. Am dortigen
+TX-Schnitt ist der erste alte Dienst bereits erfolgt. Ein zweiter
+Fall mit noch zwei ausstehenden Pulsen bleibt möglich. Die
+Zuordnung zur konkreten V1-Vorgeschichte und die gemeinsame
+Erreichbarkeit mit C bleiben bei A und D.
 
 ## Entscheidende Befunde für A
 
@@ -41,9 +59,10 @@ Keine Firmwareänderung durch B, kein Hardwareversuch.
    Druck und seine Bewertung bleiben bei A. [Drei Vorgeschichten
    mit gleichem Planerstand](crossing.md) zeigen, welche zwei
    Höhen für die Neuberechnung erhalten bleiben müssen. Beim
-   anschließenden Anheben um 320 reichen für einen [neuen gültigen
-   Abgleich](refresh.md) weniger als 793.728 Takte ab erster
-   Z-Fortschreibung, unter Rampenbedingungen 1.509.879.
+   anschließenden Anheben um 320 Z-Schritte stehen ab erster
+   Z-Fortschreibung für einen [neuen gültigen Abgleich](refresh.md)
+   mindestens 793.728 Takte zur Verfügung, unter Rampenbedingungen
+   mindestens 1.509.879.
 
 ## Für D · Altes und neues E auseinanderhalten
 
@@ -187,3 +206,22 @@ ECMP-Vorlaufs auf echter Folgeschicht und die physische Toleranz.
 Für eine geänderte Bewegungsfolge die tatsächlich vorbereiteten
 Werte einsetzen. Eine reine Reservierungsgrenze beweist keine
 mechanische Nachführung.
+
+## Prüfpunkte beim nächsten Firmwarewechsel
+
+1. Tatsächlich ausgewähltes Archivpaar mit SHA-256 sowie die neuen
+   Symboladressen, RAM-Felder und Timerpfade prüfen. Kein Übertrag
+   aufgrund gleicher Quellzeilen oder einer gleich gebliebenen
+   Anzahl von Flanken allein.
+2. [Fünf Planfolgen](onlyxy.md) einschließlich Wiedervorschub
+   mit und ohne Z sowie beider echten XY-Gegenproben. Bei gleichem
+   Ausblendbereich frühe und späte [Folgeplanung bis M400](revised_span.md)
+   und [Teilüberlappungen](crossing.md) vergleichen. Zeitpunkt der
+   tatsächlichen Neuberechnung sowie Faktor und Rest vor der
+   ersten folgenden positiven Grundbuchung ausweisen.
+3. [Gekürzte Arbeit](revised_credit.md), [X-Pfade](x_credit.md),
+   [Neustart](final_arm.md), [E-Dienst bis M400](revised_check.md)
+   und [Mischfahrten](revised_mix.md) auf Änderungen prüfen.
+   In der gemeinsamen Spur zählt die früheste neue Anforderung.
+   Die Änderung des tatsächlichen Bewegungsprogramms erfordert
+   eine neue Zuordnung zu den gemeinsamen Konturen.
