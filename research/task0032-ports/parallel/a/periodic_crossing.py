@@ -125,7 +125,7 @@ class Observe:
             self.emit('periodic')
         return act
 
-def run(case,source,previous,native,objdump,control,app,out):
+def run(case,source,previous,native,objdump,control,app,out,*,official=None):
     assert case in ('early','delayed','rejected')
     class Profile(Observe,Bed if case=='delayed' else Print):
         mode_name=case
@@ -134,14 +134,20 @@ def run(case,source,previous,native,objdump,control,app,out):
     assert __debug__ and not out.exists()
     site.tools_for(previous,native,objdump)
     site.VERIFY(control,site.model.ARDUINO)
-    img,meta,pins,_=site.load_image(app,objdump)
-    assert app.is_dir() and pins['ELF']==PILOT
+    img,meta,pins,own_gates=site.load_image(app,objdump)
     conf=site.layout(img)
-    with ZipFile(control) as z:
-        gates=json.loads(z.read('task0032/irq-cpu.json'))['boards'][site.BOARD]['17']['pendingAdvanceGate']
+    if official is None:
+        assert app.is_dir() and pins['ELF']==PILOT
+        with ZipFile(control) as z:
+            gates=json.loads(z.read('task0032/irq-cpu.json'))['boards'][site.BOARD]['17']['pendingAdvanceGate']
+    else:
+        # refresh_bind has checked both original archives, tools and bootloader.
+        bound,expected,gates=official
+        assert app.is_file() and meta==bound and pins==expected
+        assert own_gates is None or own_gates==gates
     def image(target,tools,ref,constructor):
         assert (target,tools,constructor)==(app,objdump,conf['constructor'])
-        details=site.preflight(ref,img,gates,pilot=True)
+        details=site.preflight(ref,img,gates,pilot=official is None)
         print('MAP',details,flush=True)
         img.flash=pair.CheckedFlash(img.flash)
         return img

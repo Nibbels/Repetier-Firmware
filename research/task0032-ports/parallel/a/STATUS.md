@@ -66,6 +66,13 @@ Buchungen mit Quote null und gleichem Rest geprüft, je zwölf Gegenproben
 abgewiesen. Die unveränderte früheste Eingabe trifft im Vorlauf einen
 Gleichstand beim Flaglöschen. Dieser Modellabbruch bleibt separat offen.
 
+[Archivabgleich für den periodischen Versuch](refresh_bind.md)
+vorbereitet. Der Pilot besteht die erneute Kontrolle und elf
+Gegenproben zur Bildidentität. Bei abweichendem Flash, Befehlen,
+Symbolen, Pins oder Anfangsdaten verlangt der Prüfer eine neue
+Aufnahme für das jeweilige Bild. Die historischen Originale
+#3000/#1436 scheiden bereits im Strukturvergleich aus.
+
 ## H2 · Erste Lücke bei verändertem letztem E-Dienst
 
 [Graph und gemeinsame Zeitrechnung](reloc_tail.md) im Modell
