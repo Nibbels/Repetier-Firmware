@@ -66,6 +66,16 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## Letzte zwei Bytes mit unbekannter Timer0- und ADC-Phase
+
+[Periodischer Schnitt](rx_blocks.md) über alle 16.384 Phasen,
+einschließlich früher Timer1-Rückwege. Ab 15 Timer0-Ticks bei
+jedem wirksamen Intervall und positiven Rest, gültiger Vorgeschichte
+und höchstens einer TOV3-Quittung pro B genügen ab letztem Byte bis
+RETI 47.155 CPU-Takte, mit höchstens einem älteren Byte 63.539.
+Beide Bytes müssen lesbar bleiben und in den Ring passen. Die
+nächste Hostfreigabe darf bis dahin kein weiteres Byteende erzeugen.
+
 ## Frist für das letzte sichtbare Byte mit frühen Rückwegen
 
 [Gemeinsame Grenze](rx_early.md) mit gültiger Timer3-Vorgeschichte.
