@@ -19,3 +19,18 @@ Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
   B liefert Saldo, Vorhalt und Richtung aus derselben Bewegung, C die
   möglichen RX-Ankünfte und noch sendbaren Bytes einschließlich Status.
   Kein Befund hier ersetzt die gemeinsame Zeitachse von A.
+
+## Direkte Übernahme nach Stillstand
+
+[Beleg und Gegenproben](first_e.md) auf beiden Archiven. Ab TX bei
+`0xec26` mit wartendem regulärem Eintrag und direkter Übernahme,
+ohne alten RX-Rückstand, x = 1 bis TX-Ende, Folgeabstand ≥ 640.
+Wenn B nach dem alten Puls Saldo, Vorhalt und Restzeit null bestätigt,
+beginnt die neue E-Arbeit frühestens im späteren produktiven Timer1.
+RX1 bis **1.272**, RX3-RETI bis **1.490** bei fortdauerndem Rückstand
+auf allen 16.384 Timer0-Phasen, selbst mit leerem A und langer
+Synchronisierung in B. Mit altem Puls statt leerem A liefert
+dieselbe Rechnung 1.358 bis RX1 und reicht nicht mehr für jedes x.
+Dies betrifft die direkte Übernahme, weder den Wartezweig noch eine
+weiterhin leere Queue. Bei zusätzlichem Endschaltertest gelten
+die getrennten Werte im Beleg. Drei Gegenprüfungen bestanden.
