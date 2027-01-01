@@ -1,6 +1,6 @@
-"""Verify #1956 or #1957 from the two archives or regenerate both reports.
+"""Verify #1956, #1957 or #1958 from the two archives or regenerate both reports.
 
-Python 3.11+. Pass the clean c48c392c or 28e18589 checkout and the
+Python 3.11+. Pass the clean checkout of a listed commit and the
 same SHA or a local documentation successor in that repository. Optional: phase ZIP, linked-cost ZIP.
 The two tests are host models. Neither one measures X44 interrupt latency.
 """
@@ -23,6 +23,9 @@ BUILDS = {
     '28e1858993da11ef2d3a5470f8c3ee63fc26de21': (
         '06e942916d8098a215e7a376f1599f4c23b88c58042824b27bc13d4a36db3585',
         '736a508ab5db809c16a4074411cea69b554ef924f0660f6e739cd8524d6b6e56'),
+    '1f6acee1620b7bbcfa29eea233b76f39011e60a2': (
+        '96a4386db6f60dcb25dd09f4b82fc7c631ac172ce0a85dec0d43c6df0493aae0',
+        'ded6b7e227986030c02dae5ff37c05610a2bab0e666ed0160bc976f369f3d446'),
 }
 
 

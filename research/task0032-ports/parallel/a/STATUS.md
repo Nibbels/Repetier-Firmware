@@ -234,3 +234,16 @@ und der vorbereitete Bootübergang sind erfolgt. Für den neuen
 Kandidaten den echten Arduino-IRQ-Bericht als Referenz für beide
 Bilder verwenden. Die Ausgaben von [contour_capture.py](contour_capture.py)
 bleiben bis zur unabhängigen Auswertung ungeprüfte Rohspuren.
+
+## Simulation #1958 · 1f6acee1
+
+Beide Aufträge erfolgreich. Erneut lokaler Vergleich der beiden
+Berichte samt aller 14 Eingangsdateien und drei historischen Git-Blobs
+mit [simulation.py](simulation.py). 3.200.000 Modelloperationen und
+1.440 historische Kostenzeilen, Ergebnisse bytegleich zu #1956 und
+#1957. Die ursprüngliche IRQ-Frage bleibt davon unabhängig.
+
+| Eingabe | Artefakt | SHA-256 des ZIP |
+|---|---:|---|
+| Vergleichsuhr | 18409110790 | `96a4386db6f60dcb25dd09f4b82fc7c631ac172ce0a85dec0d43c6df0493aae0` |
+| Kosten | 18408063154 | `ded6b7e227986030c02dae5ff37c05610a2bab0e666ed0160bc976f369f3d446` |
