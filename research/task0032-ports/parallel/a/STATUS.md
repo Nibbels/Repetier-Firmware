@@ -9,6 +9,16 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Watchdog-Eigenzeit und sieben RX-Randbytes
+
+[Watchdog-Kosten](reloc_watchdog_cost.md): 203 PC-Adressen,
+keine Zyklen im direkten Aufrufgraph, auf beiden Bildern
+331 eigene Takte inkl. RET, 5 für CALL. Bei wieder
+zulässigem RX und keinen höheren Diensten spätestens nach
+dem Folge-LDS ergibt die Rechnung für das älteste der
+sieben offenen Bytes <=552 Takte bis RX-RETI. Bedingt,
+nicht die beobachtete Fortsetzung oder Nachweis des Feeds.
+
 ## H2 · 13 spätere Reglereintritte ab N59-Aufruf
 
 [Spätere Regler](reloc_reg_late.md), erneuter Paarabgleich aller
