@@ -33,6 +33,19 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H2 · Erste Lücke bei verändertem letztem E-Dienst
+
+[Graph und gemeinsame Zeitrechnung](reloc_tail.md) im Modell
+9c95d83b. Beim unveränderten Leerstand von pause und aligned ist
+der einzelne Rückpuls mit passender Richtung belegt. Bei Beginn
+des Nachschubs ab −771 bezogen auf diese Entnahme und veränderter
+Pulsbedienung beträgt das Lesealter des ersten Bytes höchstens 403,
+danach bis zum zweiten Abschluss mindestens 188 Takte. Für ack mit
+noch offener Z-Korrektur sind es 400 und 191. Je sechs Änderungen
+an den Voraussetzungen abgewiesen. Der frühere Beginn mit bereits
+gefülltem RX-Ring im nächsten Abschnitt liegt außerhalb dieser
+Rechnung. Keine allgemeine Aussage über die weiteren Byteenden.
+
 ## H2 · Wiederaufnahme vor dem Leerstand auf 9c95d83b
 
 [Gemeinsamer Verlauf](reloc_refill.md) mit denselben Abständen
