@@ -59,7 +59,7 @@ def batches(names):
     return tuple(names[i:i+2] for i in range(0,len(names),2))
 
 
-def run(source,previous,loader,objdump,arduino,native,out,names=()):
+def verified_gates(loader,objdump,arduino,native):
     verify=pair.pair.solo_compare.verify
     verify(arduino,ARDUINO)
     verify(native,NATIVE)
@@ -72,12 +72,17 @@ def run(source,previous,loader,objdump,arduino,native,out,names=()):
     assert objdump.name=='avr-objdump' and irq['testedMerge']==BUILD
     vector=irq['boards'][pair.pair.BOARD]['17']
     assert vector['conditionalOwnCpuBudget']['elfSha256']==IMAGES[0]['ELF']
+    return vector['pendingAdvanceGate']
+
+
+def run(source,previous,loader,objdump,arduino,native,out,names=()):
+    gates=verified_gates(loader,objdump,arduino,native)
     assert len(pins)==6
     groups=batches(names)
     out.mkdir()
     with patch.multiple(pair.Branch,out=out,reference=None,batches_to_run=groups,create=True), \
             patch.object(pair,'PINS',pins), \
-            patch.object(route.base,'image',partial(image,vector['pendingAdvanceGate'])), \
+            patch.object(route.base,'image',partial(image,gates)), \
             patch.object(route.start,'synthetic',partial(pair.bank.commissioned,archive=previous)):
         try:
             route.simulate(source,previous,loader,objdump,native,'mesh',out/'unexpected',
