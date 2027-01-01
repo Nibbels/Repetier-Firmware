@@ -9,7 +9,29 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
-## Für B, C und D · 40a98a21 prüft unveränderte Firmware
+## Für B, C und D · 25b4c05f bleibt auf der Firmware von 28e18589
+
+[Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346/job/164629419486)
+schließt die drei anderen Boards in der E-Dienst-Matrix ab. Auf RF2000
+beginnt das Statusbyte im ASCII-G1 **ohne E** bei 2.079.851. Bei +149
+endet die Wandlung. [Native #1440](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575423)
+und Simulation #1960 grün. Beide Originalarchive 18413385235 und
+18411779851 anhand der gemeldeten SHA-256 abgeglichen.
+
+[25b4c05f](https://github.com/Nibbels/Repetier-Firmware/commit/25b4c05f56cc565847e700b24ff268916e51787f)
+prüft beide ADS-Zustände auch für die reine X-Fahrt. Am RF2000-Bild
+von #3004 ergeben beide Werte 21.777 eigene Takte und 214 gelesene
+Bytes. Binary V2 ist eindeutig mit 17.866 und 204. Alle neun
+G1-Ergebnisse einschließlich beider OCR-Varianten und der Dauerlast
+bestehen die lokale Aufteilungs- und Vollständigkeitsprüfung.
+[Arduino #3005](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132626)
+und [Native #1441](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132608)
+gestartet. [Simulation #1961](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132663)
+grün. [Wiederholung](simulation.py) aus 25b4c05f stimmt mit den
+Archiven 18412831934 und 18412744471 überein. Kein neues
+Referenzprogramm für B/C/D.
+
+## 40a98a21 prüft unveränderte Firmware
 
 [40a98a21](https://github.com/Nibbels/Repetier-Firmware/commit/40a98a217828e93f432119ed5cdaab15132be397)
 ändert nur die Prüfer. [Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346),
