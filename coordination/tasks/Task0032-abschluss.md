@@ -125,6 +125,35 @@ Ende von N254 liegt vor X8170. COMPA hat nach den beiden ersten
 Pulsen bereits 6.635 Takte vorher abgeschaltet. Die früheren
 Bedingungen zu X8108 und X8171 sind für diese Bilder überholt.
 
+### Temperaturdienst und veränderte Sendepause in V2
+
+[Die vier neuen Aufzeichnungen auf Native #1443](https://github.com/Nibbels/Repetier-Firmware/blob/1812336867ae2820fd5a2ef80fda8ae66b3832ce/research/task0032-ports/parallel/a/reloc_short_clock.md)
+stimmen in allen schon erfassten Daten mit den ursprünglichen
+Fahrten überein. Das Hotend hat 96 positive Freigaben, das Bett
+bleibt aus. In 357 Temperaturdurchgängen bleiben bis zur jeweiligen
+Schutzgrenze mindestens 1.495.367 Takte bei Timer3 und 1.457.779
+bei Timer5. PA7 fällt im Modell 1.123 Mal mit höchstens 512.196
+Takten Abstand. Die global offenen Stellen liegen höchstens 661
+Takte auseinander, die für RX nutzbaren höchstens 1.098.
+
+Damit ist bei freiem Empfänger und der unveränderten Vorgeschichte
+bis zur ersten abweichenden Auswahl **jede Verkürzung der 500-ms-Pause
+vor N238 für die erste Lesung** abgedeckt. Bei 16 MHz sind das
+8.000.001 mögliche erste Byteenden. Bis UDR genügen 1.130 der 1.280
+Takte vor dem frühesten dritten Ende. Voraussetzung ist insbesondere,
+dass ausschließlich der Treiber auf die USART-Register zugreift.
+
+[Für einen ganzen Rahmen](https://github.com/Nibbels/Repetier-Firmware/blob/1812336867ae2820fd5a2ef80fda8ae66b3832ce/research/task0032-ports/parallel/a/reloc_slack.md)
+trifft dagegen bei jeder der 4 × 259 Sendungen wenigstens eine
+Auswahl genau das Byteende. Schon ein zusätzlicher Takt Verzögerung
+des Rahmens ändert die Auswahl. Bei Vorziehen der Folge N238–243
+begrenzen die bekannten TX-Auswahlen den möglichen Spielraum
+bei 200, 275 und 500 ms auf höchstens 89, 57 und 164 Takte.
+Das sind notwendige Bedingungen für dieselbe Auswahlfolge.
+Eine andere Folge kann ebenfalls rechtzeitig bedient werden.
+Ab der ersten Änderung müssen die übrige Arbeit und die neuen
+Timerlagen für die weiteren Bytes begrenzt werden.
+
 ### Nachschub bis zur letzten Planerentscheidung
 
 [Die 16 zusätzlichen Folgen von C](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/current.md)
