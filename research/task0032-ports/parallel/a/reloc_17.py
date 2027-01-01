@@ -74,7 +74,7 @@ def minimum(img):
             g.add_edge(p,q,weight=1+int(img.code[p][1] in ('push','pop','lds','sts')))
     assert img.code[finish][1]=='reti'
     elapsed=nx.shortest_path_length(g,start,finish,weight='weight')+5
-    assert elapsed+101>=175
+    assert elapsed==110 and elapsed+101>=175
     print('COMPA body floor',elapsed,flush=True)
 
 
@@ -136,6 +136,7 @@ def bound(bmax,raw,switched,fg,fragment,prefix,suffix):
     deadline=4032-112
     assert first+2*grid>deadline
     assert 101+17*64+1+2*1280<=deadline  # I=16 fails this sufficient test
+    observed={}
     for h,b,tail,shift in ((4032,0,112,0),(8128,1,112,4096),(16384,4,74,0)):
         a=2+(h+262-first)//grid
         j=timer.hold.bounded_returns(raw,b)
@@ -154,6 +155,8 @@ def bound(bmax,raw,switched,fg,fragment,prefix,suffix):
             four=direct(4,base-111+left+3*236)
             assert (three,four)==(3946,3967)
             result=max(held,three,four)
+            without_fourth=max(held,three)
+            gap_work=6+direct(4,0)
         else:
             regular=max(fg)+404
             stop=max(switched)+j*306
@@ -161,7 +164,19 @@ def bound(bmax,raw,switched,fg,fragment,prefix,suffix):
             result=max(held,base+a*236+max(max(fragment),total))
         assert result=={4032:3967,8128:3453,16384:15851}[h]
         assert result<(4032 if b<4 else 16384)
+        observed[h]=result
         print('E17',h,'held',held,'max',result,'conditional releaseProof=False')
+    # D's pilot16 argument at d89b364c, applied to this image's curves.
+    first=101+17*64+1
+    after=first-101-48
+    later=min(175+17*64+1,119+41*64+1,110+first)
+    assert (first,after,later)==(1190,1041,1264)
+    assert bmax+2<after and max(fragment)<2*after
+    assert gap_work==3020<3*after and without_fourth==3946<4032
+    for h,n,value in ((8128,7,observed[8128]+4096),(16000,13,observed[16384])):
+        assert 2+(h+262-first)//later==n and value<h
+    assert 2+(16384+262-first)//later==14
+    print('E16',without_fourth,observed[8128],observed[16384],'conditional releaseProof=False')
 
 
 def main():

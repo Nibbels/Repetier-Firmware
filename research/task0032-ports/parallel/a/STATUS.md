@@ -275,6 +275,15 @@ offenen Schritten je Richtung. Mit zwei laufenden Timern
 erreichten beide Fahrten über je 2.800 Pulse höchstens zwei.
 Die Hüllkurve ist keine Vorgabe für die Länge des Rückzugs.
 
+## H2 · Regulärer Timer0 ab 16 im Schichtpiloten
+
+[Ds engeres Zeitfenster](https://github.com/Nibbels/Repetier-Firmware/blob/d89b364c5ff0cdd96b0241b20f4a5a99b0e0c271/research/task0032-ports/parallel/d/pilot16.md)
+ist jetzt unmittelbar [mit den Graphen von A geprüft](reloc_17.md#erweiterung-ab-16-im-selben-lauf).
+Bis OCR0B 3.946 direkt oder 3.453 mit laufendem B.
+Bis zur Überlaufquittung 15.851 unter den Voraussetzungen
+zum Timer3-Vorlauf und zu den positiven Reststücken ab 16.
+Standardintervall 36. Unter 16 erfolgt keine Übertragung.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte

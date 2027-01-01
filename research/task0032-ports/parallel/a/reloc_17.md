@@ -147,6 +147,33 @@ Der Ausschluss vier neuer A gelingt damit nicht. Eine reale
 Überschreitung ist daraus nicht ableitbar. Der Nachweis ist lokal,
 bedingt und ohne Freigabe. `releaseProof=False`.
 
+## Erweiterung ab 16 im selben Lauf
+
+[D hat die vierte autonome COMPA im direkten Fenster ausgeschlossen](https://github.com/Nibbels/Repetier-Firmware/blob/d89b364c5ff0cdd96b0241b20f4a5a99b0e0c271/research/task0032-ports/parallel/d/pilot16.md).
+Der zusätzliche Test am Ende von `bound` übernimmt diese Rechnung
+direkt für die jeweils berechneten Kosten. Die bisherige Rechnung
+für 17 bleibt als Gegenprüfung erhalten. Dieselben Voraussetzungen
+für TOV3 und das reguläre B-Raster gelten weiter. Jedes positive
+autonome Reststück muss ebenfalls wenigstens 16 Ticks betragen.
+
+Nach einem freien A bleiben bis zum nächsten mindestens
+17 × 64 + 1 − 48 = 1.041 ab RETI. Ein B mit höchstens einer
+Timer3-Quittierung und zwei Fortsetzungen benötigt bis zu 994.
+Zwei Lücken übersteigen mit 2.082 bereits das alte Timer1-Fragment.
+Drei Lücken zwischen vier freien A benötigen mindestens 3.123.
+Nach Abzug der bezahlten freien Dienste trägt das direkte Fenster
+höchstens 3.020 für diese Lücken. Damit reichen drei freie A
+und 3.946 bis OCR0B.
+
+Für die Fenster mit einem alten B oder mit Überlauf ergeben sich
+ab Auswahl mindestens 1.190 bis zum nächsten freien Flag und dann
+mindestens 1.264 je weiterem. Der erneute Start nach einer bereits
+berechneten COMPA hat den Mindestanteil 110 für den Rumpf.
+Im Fenster von 8.128 genügen sieben und in 16.000 dreizehn A.
+Die errechneten Zeiten 3.453 + 4.096 und 15.851 schließen beide
+Fenster. Die ungekürzte Größe 16.384 ließe vierzehn A zu.
+Für I unter 16 bleibt diese Folgerung offen.
+
 ## Wiederholung
 
 Wie [reloc_timer](reloc_timer.md), mit aktiven Assertions. Der erste
