@@ -28,6 +28,7 @@ Die Flanken zählen vorzeichenrichtig, Rückzug negativ.
 | 0,5 mm | oben → Tal | 0 | +13 | 8.388.496 |
 | 0,5 mm | Tal → oben | 0 | −14 | 112 |
 | 0,5 mm | Tal → Tal | 0 | 0 | 0 |
+| 2,25 mm | oben → Tal | 0 | +13 | 8.388.496 |
 | 2,5 mm | oben → Tal | 0 | 0 | 0 |
 | 2,5 mm | oben → oben, Vorschub mit halbem Fluss | −140 | −140 | 0 |
 
@@ -64,8 +65,10 @@ letzte Kontrolle.
   0 und −128. Erste bestätigte Schicht 320, vorherige und aktuelle
   Schicht 320 und 640. Das Ausblendende liegt bei 320 + 20 · 128 =
   2.880. Im Tal sind Z-Ziel −112 und ECMP 128/2.560, gerundet
-  419.430 Einheiten. Bei 3.200 Schritten mit vorheriger Schicht
-  2.880 entfällt der Zuschlag. Während der reinen E-Bewegungen
+  419.430 Einheiten. An der Grenze 2.880 gilt bei vorheriger Schicht
+  2.560 noch der volle Zuschlag trotz Z-Ziel null. Diese Probe deckt
+  vertauschte aktuelle und vorige Schichten in der RAM-Vorbereitung
+  auf. Bei 3.200 mit vorheriger Schicht 2.880 entfällt der Zuschlag. Während der reinen E-Bewegungen
   bleiben Ausblendung, XY und Z unverändert, auch bei einer erneuten
   Veröffentlichung. Keine weitere Z-Anforderung im Planervorlauf.
 * [MotionPlanner.cpp](https://github.com/Nibbels/Repetier-Firmware/blob/c48c392c0f0d8cd2fa074e57079126c48d5ed70c/Repetier/MotionPlanner.cpp#L398)
@@ -81,7 +84,7 @@ letzte Kontrolle.
   RAM-Zustände an den Endpunkten, gelinkter M400-Zweig ab `0xb346`,
   einschließlich `recalculateZCompensation`, gelinktes
   `prepareSteps`, E-Buchung ab `0x2d42c` und COMPA bis zur Ruhe.
-  Die Probe prüft alle 20 Fälle gegen den ganzzahligen Ausdruck und
+  Die Probe prüft alle 24 Fälle gegen den ganzzahligen Ausdruck und
   liest DIR und STEP. Sie setzt erfolgreiche Zulassung, unveränderte
   Zuständigkeit, ungestörte Bedienung und korrekte Positionierung
   voraus. Die XY-Fahrt, der Upload der Messwerte und die Zeit zwischen

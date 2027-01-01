@@ -37,15 +37,16 @@ def prepared(img, advance, z):
     c.put(mesh + 298, 1)
     c.symput('Printer::zMotion', 1, offset=42)  # compensation enabled
     c.symput('Printer::zMotion', z, 4, offset=4)
-    for i, value in enumerate((0, z-320, z, 320)):
+    # PrintLayers storage: pending, current, previous, fade start.
+    for i, value in enumerate((0, z, z-320, 320)):
         c.symput('Printer::layers', value, 4, offset=4*i)
     return c
 
 
 def endpoint(c, x, z):
     """Prepare a settled Travel endpoint. Let M400 publish the actual ratio."""
-    slope = x == BOTTOM and z == 640
-    correction = -112 if slope else 0
+    slope = x == BOTTOM and z in (640, 2880)
+    correction = -112 if slope and z == 640 else 0
     for i, pos in enumerate((x, 4571, x, 4571)):
         c.symput('Printer::xyMotion', pos, 4, offset=4*i)
     for offset, value in ((0, z + correction), (12, correction), (16, correction)):
@@ -113,7 +114,8 @@ def check(img, advance):
     for z, left, right, flow, expected in (
             (640, TOP, BOTTOM, 1, 13), (640, BOTTOM, TOP, 1, -14),
             (640, BOTTOM, BOTTOM, 1, 0), (3200, TOP, BOTTOM, 1, 0),
-            (3200, TOP, TOP, 0.5, -140)):
+            (3200, TOP, TOP, 0.5, -140),
+            (2880, TOP, BOTTOM, 1, 13)):  # Exactly one final fade crossing.
         c = prepared(img, advance, z)
         total = motor = units = 0
         for x, target, multiplier in ((left, -1, 1), (right, 0, flow)):
