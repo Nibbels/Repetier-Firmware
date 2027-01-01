@@ -9,6 +9,20 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## 0039 und gemeinsame Zeitrechnung
+
+[Wiederholung der vier Gegenlinks und des Starts](reloc_native_pair.md)
+sowie [CLI und CMake](reloc_cmake.md#x44-auf-64cd6eef) auf dem
+neuen Paar bestanden. Beide [Archive sind gesichert](https://github.com/Nibbels/Repetier-Firmware/blob/e79b66ee4483fa6b14a9860da6cffc5121c2d849/coordination/tasks/Task0032-auto.md#dauerhafte-eingaben-für-den-schichtstand).
+[Reglerarbeit](reloc_fg.md) in allen 402 positiven Durchgängen
+6.690 bis 6.734 Takte. 6.704 ist keine allgemeine Untergrenze.
+Mit den dortigen Zusatzbedingungen genügen 6.637. Die
+[zusätzliche Rechnung von D](https://github.com/Nibbels/Repetier-Firmware/blob/5449b48074777ca7f955a09fc1194378ac5d1f62/research/task0032-ports/parallel/d/credit_tx.md)
+mit 6.585 bei anderen Voraussetzungen und
+[die erste N64-Freigabe](https://github.com/Nibbels/Repetier-Firmware/blob/5449b48074777ca7f955a09fc1194378ac5d1f62/research/task0032-ports/parallel/d/credit_next.py)
+auf 5449b480 mit sieben Tests wiederholt. Beide Anwendungen
+verlangen einen Nachweis der Ausgabe und Belegung am selben R.
+
 ## Für B, C und D · 64cd6eef bestätigt beide X44-Bilder
 
 [Arduino #3007](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846585), [Native #1443](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846530)
@@ -154,14 +168,14 @@ unveränderte Firmware. Die [Abhängigkeiten](link_consumers.md#aktuelles-progra
 für #3006 und #1442 sind gegen die Ausgangsarchive geprüft.
 [Arduino #3007](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846585)
 und [Native #1443](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846530)
-laufen. [Simulation #1963](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626)
+bestanden. [Simulation #1963](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626)
 ist grün. [Wiederholung](simulation.py) und beide Originalarchive stimmen
 überein. 3.200.000 Operationen ohne verfrühte Freigabe.
 
 [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a6004bb531f66d9b732378776d3b13ee9c2/research/task0032-ports/parallel/d/STATUS.md)
 hat den produktiven X-Weg auf #3006 und #1442 neu geprüft.
-A gleicht die Voraussetzungen mit den vollständigen Abläufen ab
-und prüft das Folgepaar mit [reloc_pair.py](reloc_pair.py).
+A hat die Voraussetzungen mit den vollständigen Abläufen abgeglichen
+und das Folgepaar mit [reloc_pair.py](reloc_pair.py) verglichen.
 Für B, C und D ist wegen der Prüfmodule keine neue Fahrt erforderlich.
 
 ## Für D · Programm und Archivpaar f37aed6b

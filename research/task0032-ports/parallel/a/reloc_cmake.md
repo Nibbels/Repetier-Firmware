@@ -56,3 +56,17 @@ das von Debug-Informationen befreite Programm.
 | Anwendungs-HEX | `29edb6ecd394d81ed64cf595401eda3211c029630eba67da44236d56fe3102ae` |
 | ELF ohne Debug-Informationen | `263bb6b48219508e154ac4139bfdc88a6a7db2c8173e8dd907d28d66d79926ae` |
 | Vollständiges ELF der beiden lokalen Bauten | `cec653da2d91abd10499464478297a790ba15307ed2533d7e2d57055e54217fa` |
+
+## X44 auf 64cd6eef
+
+[Arduino #3007 und Native #1443](reloc_pair.md#f37aed6b-und-64cd6eef)
+mit den dort angegebenen Eingaben unter CMake 3.31.6 wiederholt.
+Alle vier Konfigurationsgegenproben bestanden. Je 51 Befehle,
+220 Abhängigkeiten, fünf Bibliotheks- und Startobjekte und 74
+Eingaben stimmen überein. Nach erneutem Bau keine Änderung.
+Die vollständigen lokalen ELF aus CLI und CMake haben beide
+SHA-256 `6bca64644aaddc8e206b65d8de726345e90da913db526a21a038a1446c91a9b9`.
+Das ELF mit Debug-Informationen in CI hat eine eigene Prüfsumme.
+Das Anwendungs-HEX und das von Debug-Informationen befreite Programm
+sind in allen drei Fällen bytegleich und haben die beiden oben für
+#1442 genannten Prüfsummen.

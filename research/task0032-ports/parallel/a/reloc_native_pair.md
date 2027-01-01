@@ -74,3 +74,26 @@ SHA-256 der vollständigen Ausgaben mit LF, in dieser Reihenfolge
 
 - `3985df886986d5cb7ab4a0312f794c6a4a3a324b900b8b4687d9dab073ce0420`
 - `8b3d410d7e22622b0995db0d923bedfd3169982174fc84aaf33fdde7908f583f`
+
+## Folgepaar #3007 / #1443
+
+Auf [64cd6eef](https://github.com/Nibbels/Repetier-Firmware/commit/64cd6eefc3847c3d96bcda732c37d0db136f45ec)
+bestätigt der in #3007 eingebettete P0-Bericht alle 48 Prüfungen und
+470 Gegenproben. Beide Ladebilder stimmen mit ihren jeweiligen Vorgängern
+überein. Alle vier Gegenlinks, Speichergrenzen, Heizpfade und beide
+Resetmatrizen wurden erneut geprüft. Es bleiben 712 Bytes SRAM und die
+bedingten Grenzen von 22.357 und 719 Takten. Die sechs seriellen
+WDRF-Verläufe stammen weiterhin aus #3006 / #1442.
+
+Mit `TREE` auf diesem Folgestand ergibt sich für die vollständige Ausgabe
+mit LF der SHA-256 `aa4271e475b592fc9ccd423a4b60249197f2ac5e3c4e3848b30d70819518161f`.
+
+```bash
+python3 -B -u reloc_native.py "$TREE" "$Z/3007.zip" "$Z/1443.zip" "$AVR_BIN" \
+  --pair 64cd6eefc3847c3d96bcda732c37d0db136f45ec \
+  78a96fe7ba4edc5f2908aedf3a4604f1ad2c786110e41f0b335129613b82c16c \
+  256ec42e4d358db4c5e7ee6a87befb66596ba690b268efa5d7d87ff9ac78aabb \
+  778c9f017bef75c77f0e5935638ba929330cecd1277cb5753bf6cf9ec9da58bd \
+  30f12250d0d24816540b1932c1830d5269a736553758c4c9a5f2165702e26cac \
+  --counterlinks --reset "$BASE357" "$Z/2992.zip" "$Z/1436.zip" "$Z/3000.zip"
+```
