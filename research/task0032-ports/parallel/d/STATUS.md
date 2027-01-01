@@ -196,6 +196,25 @@ Dazwischen reichen alternativ der Abstand zur letzten A-Auswahl
 oder ein erstes Byteende ab S + 58 für die strikte Frist.
 Beide Fälle benötigen die tatsächliche Vorgeschichte ab d = 1.
 
+### Kurze B-Dienste und Anschluss über die Heizfreigabe
+
+* [B-Preise nach Ereignissen](pwm_short.md) auf beiden Bildern
+  von 1f6acee1. Ohne ADC-Veröffentlichung, Heizrahmen, Ping und
+  Tastenscan genügen 280, solange 39er- und 391er-Tick nicht
+  zusammentreffen. Ohne beide Ticks und bei beiden bewiesenen
+  Ungleichheiten der Heizwerte zur Phase genügen 264, mit
+  Tastenscan 333. Die vorbereitete Gegenprobe nutzt genau
+  diesen letzten Weg bei B Nummer 33.631.
+* [Fortsetzung ab der letzten geeigneten Öffnung P](finish_arm.md)
+  im Übernahme-Timer1. G ≤ 392, nächster Timer1 ab P + 1.532,
+  kein TX an P und A aus. Die Klasse 264 / 333 deckt auch
+  bei früherem RX vor der Heiz-CLI alle 16.384 Timer0-Phasen.
+  Mit TX und breiten warmen Preisen sind 12.076 Phasen bei A aus,
+  11.152 bei leerem A abgedeckt. Bei sofortigem regulärem
+  Folge-Timer1, spätem B und Überlauf genügen ohne A bis RX1
+  1.212 und bis RX3-RETI 1.429. Neue Rückstände nach der ersten
+  folgenden Lücke haben eigene Voraussetzungen.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
