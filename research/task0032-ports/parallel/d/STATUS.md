@@ -6,6 +6,29 @@ Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
 ## Übergabe an A · H2 bleibt offen
 
+### Für A · Timer0, letzte Bytes und Temperaturtick auf f37aed6b
+
+[Anschluss an A, ab23e7fe](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/STATUS.md).
+Auf den beiden offiziellen X44-Bildern neu geprüft. Gültige Heizprüfung bei
+COMPA und lückenlose Timer-Vorgeschichte vorausgesetzt. In den ersten
+beiden Zeilen maximal eine TOV3-Quittierung je COMPB. Zeiten in CPU-Takten.
+
+| Frage | Bedingte Grenze |
+|---|---|
+| [Timer0 ab 16](solo6.md) einschließlich positiver Reste | Ab sichtbarem B bis OCR0B ohne / mit laufendem B 3.946 / 3.378. Überlauf bis Quittung 14.962 < 16.384. |
+| [Ab 15](solo6.md) unter denselben Zusatzbedingungen | 3.946 / 3.935 für B, Überlauf bis Quittung 15.063. Ein veröffentlichendes B zwischen zwei A ist hier eigens eingerechnet. |
+| [Letztes Byte nach erster Lücke](tail_rx.md) mit allen autonomen Abständen ab 36 | Ab eigenem Byteende bis RX-RETI 11.571, mit einem älteren wartenden Byte 11.967. Keine weiteren Abschlüsse in diesem Fenster. |
+| [ACK für N+1](next_ack.md) im Fünfermodell | Steht das LF für N−4 nach TX noch aus, ist kein neues Byte daraus bis zur ersten Lücke möglich. Schreibt genau dieser TX das LF, folgt das nächste Ende frühestens bei +1.962. [Pilotlagen](next_ack_pilot.md) getrennt prüfen. |
+| [Erster Temperaturtick](heat_age_boot.md) | Alle drei Positionen spätestens B255 erstmals mit Anfangsstempel, erster regulärer Tick B391. Für die erste vollständige Timer5-Erneuerung genügt +1.584.067 ab dessen sichtbarem Flag. |
+| [Regler im laufenden Betrieb](heat_age.md) mit bis zu 64 B je Charge | Ab sichtbarem B-Flag des Temperaturticks die Probe bis +819.199 reservieren, nach gesperrtem Lesen binnen 547.590 auf Alter prüfen und bis +1.597.184 alle Freigaben erneuern. Für SenseOffset gilt eine zusätzliche Altwertprüfung. |
+
+Die Heizzeiten sind Anforderungen an den realen Vordergrund. A benötigt
+je Tick die zugehörigen Lese-, Prüf- und Schreibzeitpunkte. Eine
+spätere Folgeübertragung nach der ersten Lücke braucht ihre eigene
+Prüfung. Das Aktualisieren der P0-Werkzeuge liegt gemäß
+[Aufteilung](https://github.com/Nibbels/Repetier-Firmware/blob/90826b4d3dcf898eb095367e968201fe09729d12/coordination/tasks/Task0032-parallel.md)
+bei A.
+
 ### Produktiver X-Weg auf f37aed6b abgeschlossen
 
 [Auftrag von A](https://github.com/Nibbels/Repetier-Firmware/blob/fb7d15d81f09d7dcf3bfaae0f1b4ca9e015e5db9/research/task0032-ports/parallel/a/STATUS.md)
@@ -49,9 +72,9 @@ erst nach der Entnahme. Die Pilotdaten wurden rechnerisch geprüft.
 Die Zuordnung zum Programm und ein Lauf ab Start bleiben bei A.
 
 Die [gemeinsamen Eingaben](#noch-benötigte-gemeinsame-eingaben)
-von B, C und A sind für die Erreichbarkeit erforderlich. Die alte
-15er-Grenze, spätere RX-Lücken und Abschaltfristen unten sind
-standgebunden. Sie werden hier nicht auf f37aed6b übertragen.
+von B, C und A sind für die Erreichbarkeit erforderlich. Für die
+früheren Programme gelten die folgenden standgebundenen Kontrollen.
+Die Neuberechnung für f37aed6b steht oben.
 
 ### Schnellzugriff zum Kontrollpaar #3005 und #1441
 
@@ -135,7 +158,7 @@ UART-Fehler im Druck folgt daraus nicht.
   oder geänderte SRAM-Adressen erfordern eine neue Zuordnung.
   P0, Ressourcen, Gesamt-CI und Geräteabnahme bleiben getrennt.
 
-Die 169 lokalen D-Tests bestehen. Aus dem Forschungsordner mit
+Lokaler Testlauf für D aus dem Forschungsordner mit
 Python 3.12, Assertions aktiv und NetworkX 3.4.2.
 
 ```sh
