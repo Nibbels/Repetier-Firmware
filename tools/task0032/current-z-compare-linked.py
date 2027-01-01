@@ -82,6 +82,10 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     c.put(0x88,3000,2);c.mem[0x36]=0
     img.step_pins[(0x10b,1)]="DIR_Z"
     sign=-1 if negative else 1
+    # Archived executors also apply ECMP on reverse moves. The current
+    # executor leaves the accumulator untouched outside XY deposition.
+    weight=mod.ecmp_sign(img.board,sign,any(delta[:2]))
+    assert ratio in (0,0.25)
     epoch=done=calls=deferred=service_only=scale_changes=0
     max_cycles=max_mask=own_cycles=0
     last_dir=last_z=last_fall=None
@@ -233,7 +237,9 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         z_applied=c.symget("Printer::zMotion",4,16,signed=True)
         assert z_motor==z_net==z_nominal+z_applied
         assert z_nominal==sign*wanted[2]
-        extra=(wanted[3]//4 if not negative else (wanted[3]+3)//4) if ratio else 0
+        extra=sign*((weight*wanted[3])//4) if ratio else 0
+        if not weight:
+            assert after["ecmp_bytes"]==before["ecmp_bytes"]
         if common_e and not advance:
             assert not any(pin.startswith("E") for pin,state,t in c.edges)
             assert c.symget("Printer::extrusionOutput",2,2,signed=True)==0
