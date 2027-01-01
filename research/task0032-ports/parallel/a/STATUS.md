@@ -66,6 +66,14 @@ Mit anderen einzeln gültigen EEPROM-Werten entstehen im Teilversuch
 auch 1 bis 16. Hier fehlen eine gemeinsame Erreichbarkeitsprüfung
 und die Frist. Daraus folgt kein beobachteter Ausfall.
 
+## H1 · Geschwindigkeit der 80-mm-Gerade auf dem Pilotprogramm
+
+[Bei F5880](reloc_speed.md) 58,379 mm/s im selben Fenster wie
+#3000. Alle 694 Planerproben gleich. Die 10.190 X-Abstände kosten
+18.327.822 Takte, davon 6.114.713 für Timer1 zwischen Auswahl
+und X. Keine RX-Dienste im Fenster. Voller Weg 896 E netto,
+höchstens zwei offen, fünf Gegenproben. Paarabgleich steht aus.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
