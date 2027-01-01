@@ -114,6 +114,29 @@ Aufteilung verwendet fünf alte, vier und vier neue offene Befehle
 und 13 im Vordergrund. Die Auswahl liegt 17 Takte vor dem Horizont.
 Ab der Auswahl bleibt der Vektor bis RETI ununterbrochen.
 
+## Zwei wartende Rahmen
+
+Für zwei bereits sichtbare, intakte Rahmen ab dem Ende des zweiten
+Bytes gilt eine gröbere Folgerung. Beide müssen noch in der FIFO
+stehen, die Reihenfolge muss erhalten bleiben und der Ring muss
+beide aufnehmen können. Für den vordersten Rahmen beginnt die
+Einzelrechnung beim Sichtbarwerden des zweiten. Das spätere Byte
+kann ihn nicht überholen und erzeugt vor seiner Auswahl keinen
+weiteren Dienst. Der Preis für die Aufnahme eines Bytes gilt
+auch bei weiter gesetztem RXC. Ab dem ersten RX-RETI beginnt die
+Einzelrechnung erneut für das verbleibende Byte. Die vorige
+RX-Auswahl liegt außerhalb der neuen rückwärts bestimmten
+Belegung, da bei ihrer Auswahl kein B oder Überlauf warten
+konnte. Ein während RX neu fälliges B oder ein Überlauf
+darf den Beginn des neuen Abschnitts vor das erste RETI legen.
+
+Damit reichen höchstens **2 × 12.353 = 24.706 Takte** ab dem
+sichtbaren Ende des zweiten Bytes. Die Eingangsvoraussetzungen
+müssen über beide Abschnitte fortbestehen. Insbesondere kommt
+kein drittes Byte bis einschließlich dieser Grenze hinzu. Bei
+mindestens 16 Ticks ist die [gemeinsame Rechnung](tail_shared.md)
+für zwei Rahmen enger.
+
 ## Wiederholung
 
 Wie bei [tail_rx](tail_rx.md#wiederholung) mit den dort gebundenen
