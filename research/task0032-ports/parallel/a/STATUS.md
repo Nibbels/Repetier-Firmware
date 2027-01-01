@@ -9,6 +9,15 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Vier V2-Fahrten auf Native #1443
+
+[Temperatur, Watchdog und Öffnungen](reloc_short_clock.md).
+357 von 357 Erneuerungen rechtzeitig, mindestens 1.495.367
+Takte vor der Timer3- und 1.457.779 vor der Timer5-Grenze.
+Bei Verkürzung der 500-ms-Pause wird das erste Byte von N238
+in höchstens 1.130 Takten gelesen. Die folgende Auswahl kann
+abweichen. Alle vier bisherigen Rohspuren bleiben bytegleich.
+
 ## H2 · Grenze für die Übertragung auf andere Paketzeiten
 
 [Alle vier V2-Fahrten](reloc_slack.md) bei fünf offenen Rahmen
