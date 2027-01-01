@@ -113,3 +113,26 @@ Draht geht im Modell Byte drei des Rückstaus 28 Takte vor der
 Lesung verloren. Die Rechnungsprobe gilt ab dem angegebenen
 Schnitt. Gemeinsame Erreichbarkeit von Z-Rest, Timerständen,
 Heizaufruf und Drahtlage im Druck offen.
+
+[Verknüpfte Gegenprobe und Ausschluss im alten Präfix](early_b.md)
+mit [Prüfer](early_b.py) auf **beiden** Originalen. Ab CALL
+`0x9ed4`, E vollständig ruhig, Entspannungszähler null, Bereitschaft
+beider Heizungen, N58 bis N62 als zusammenhängende V1-Folge.
+Bei +13.265 gewinnt Timer1 vor `0xe438`. Nach 18 intakten Bytes
+führt der **frühe COMPB ohne TX und ohne E-Dienst** im Modell zum
+Verlust von Index 20 in N59. Lesealter des ältesten Bytes
+**1.341 bzw. 1.339**, Verlust 29 bzw. 27 Takte vor Leseende.
+DOR bei Index 21, Verlustmerker 8, Ringpräfix 20. Beide Heizfristen
+und Timer5 sind trotzdem erneuert. Bei Entspannungszähler null
+dauert der alte Rückweg einen Takt länger als in der separaten
+Rechnung oben. 16 Durchläufe und vier Z-Gegenproben je Bild.
+
+**Kein Erstfehler im belegten Druck.** Der Modellstart 148.082.040
+liegt zwar innerhalb der N58-Pause. Die Motorposition der Probe
+716 ist im unveränderten V1-Präfix ab Leerstand 146.025.721 bis
+zum neuen Start ohne Z-Flanke ausgeschlossen. Mit ausgeglichener
+Z-Probe höchstens 354 Takte Lesealter im Kontrolllauf. Für andere
+Vorgeschichten braucht A eine echte Z-Flanke mit erneutem Rest,
+die gemeinsame Lage von Tick, Timer1 und COMPB sowie von C einen
+zulässigen Burst einschließlich früherer Freigaben. Der Hardwarefehler
+ist von einer reparierbaren Prüfsummenabweichung zu trennen.
