@@ -23,6 +23,20 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## Für A · #3002 rot bei der alten Rückzugserwartung
+
+[Job 164609065961](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159/job/164609065961)
+auf `1f6acee1` bricht bei
+[current-z-compare-linked.py Zeile 241](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/tools/task0032/current-z-compare-linked.py#L236-L246)
+ab. Zeile 236 fordert bei negativem E schon zur ersten Buchung
+einen Zusatz. Die neue Regel lässt den Rest unverändert. Bei
+Versuchsfaktor 0,25 und Rest null gelten für 23 negative Buchungen
+23 Rückpulse, für 23 positive mit XY dagegen 28 Vorwärtspulse
+und 3/4 Rest. Dieselbe Erwartung ist für den Saldo mit Advance
+maßgeblich. Nur A ändert die gemeinsame Prüfung. Native #1438 und
+Simulation #1958 erfolgreich, keine gemeinsame Freigabe. X44-ELF
+und HEX von Arduino #3002 stimmen bytegenau mit #3001 überein.
+
 ## Für A · 20 mm Druckweg im Ausblendbereich · Diagnose 28e18589
 
 **280 statt 293 E-Flanken** bei G1 X85 E1 F150 von X65 Y40 Z2,25.
