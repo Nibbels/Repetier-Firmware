@@ -51,7 +51,20 @@ des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
   genannten Voraussetzungen verpasst. I bezeichnet die Auswahl des
   letzten Timer1 von N55 ohne vorherigen Nachschub. Ab W − 639 bleibt
   sogar die Freigabe des Platzes bei W unverändert.
-  [Zwei neue Modellzeiten](refill.py) für N58 vor dem Leerstand in Prüfung.
+  [Zwei neue Modellzeiten](refill.md) für N58 vor dem Leerstand in Prüfung.
+  40 [vorbereitete Bildtests](planner.md#messpunkte-im-verlinkten-avr-programm)
+  bestätigen auf beiden Bauwegen auch das Zurücksetzen des positiven
+  Anlaufs beim zwischenzeitlichen Wechsel von drei auf zwei Plätze.
+* [LF59 vor dem vierten Start](windows_ack.md). Die vorbereitete
+  TX2-Dauer 74 verlangt ein weiteres bereits veröffentlichtes Zeichen
+  hinter LF59. Bei leerem Ring dauert TX2 nur 61 Takte. Für das
+  V1-Fünfermodell sind die Antwortfolge, das Ende von N63 und die
+  Freigabe von N64 gemeinsam zu prüfen.
+* [Bedingte V2-Gegenprobe](recovery.md#nur-als-gegenprobe-mit-größeren-v2-paketen)
+  mit 381 zusätzlichen Quellfällen. Bei fünf G1 zu 22 Byte und voller
+  Wiederholung genügen 255 Plätze nur mit mindestens sieben vorher
+  verworfenen oder gelesenen Zeichen aus einem maximalen Altbestand.
+  Keine solche V2-Folge am Server gemessen.
 * [Regelmäßiger Nachschub](windows.md) auf beiden Bildern. Unter den
   genannten Zeitbedingungen und 640 Takten Modellreaktion endet der nächste
   G1 oder M400 mindestens 6.688 Takte vor der letzten XY-Flanke, bei

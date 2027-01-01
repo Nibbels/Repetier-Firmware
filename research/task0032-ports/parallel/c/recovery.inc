@@ -7,7 +7,8 @@ static void recoveryWindow(const std::string& scenario) {
     const auto pos = scenario.rfind(':');
     const auto mode = scenario.substr(2, pos-2);
     const auto keep = std::stoul(scenario.substr(pos+1));
-    const unsigned start = uint8_t(w[1][2]);
+    const bool v2 = uint8_t(w[1][1]) & 16;
+    const unsigned start = uint8_t(w[1][v2 ? 4 : 2]);
     auto ack = [](unsigned n){ return "ok "+std::to_string(n)+"\r\n"; };
     rxFeed("N"+std::to_string(start-2)+" M110\n");
     readReply("ok\r\n");
@@ -71,9 +72,9 @@ static void recoveryWindow(const std::string& scenario) {
         }
         readReply(ack(n));
         auto* p = GCodeInput::peekCurrentCommand();
-        assert(p && p->hasN() && p->N==n && !p->isV2());
-        if (w[i][4]==105) { assert(p->hasM() && p->M==105); ++status; }
-        else { assert(p->hasG() && p->G==1); ++moves; extruding += w[i].size()==19; }
+        assert(p && p->hasN() && p->N==n && bool(p->isV2())==v2);
+        if (w[i][v2 ? 6 : 4]==105) { assert(p->hasM() && p->M==105); ++status; }
+        else { assert(p->hasG() && p->G==1); ++moves; extruding += bool(uint8_t(w[i][0])&64); }
         assert(recovery.phase()==ReplayPhase::Healthy && !GCodeInput::dispatchDeferred());
         Commands::executeGCode(p);
         GCodeInput::popCurrentCommand();

@@ -230,3 +230,38 @@ Eingriffe an N228, N229 und N230 gelangen. V1 und V2 haben gemeinsamen
 ReplayMode Binary. Das bestätigt die Ursache am Wechsel zu ASCII.
 Diese Variante ist keine gemessene Serverausgabe, keine Änderung der
 Firmware und keine Empfehlung zur Änderung der Vertrauensregeln.
+
+## Nur als Gegenprobe mit größeren V2-Paketen
+
+Der [V2-Prüfer](recovery_v2.py) erzeugt zu denselben V1-Feldern und
+Nummern eine zweite Feldmaske null und 16-Bit-G/M. M105 umfasst
+jetzt 10, der betrachtete G1 mit E 22 Byte. Es gilt dieselbe
+[Ringprobe](recovery.inc) wie oben mit höchstens 127 Kreditbytes,
+beschädigtem Fletcher-Endbyte und sofortiger Vollwiederholung nach
+64 Nullbytes. Das ist eine vorbereitete Variante. Der gemessene
+Server verwendete hier V1.
+
+| V2-Fenster | Offen | Alt maximal | Bedarf vor Entnahmen | Nötige Entnahmen | Erstes gefährdetes Wiederholungsbyte |
+|---|---:|---:|---:|---:|---|
+| M105 und vier G1 ab N58 | 98 | 88 | 250 | 0 | keines |
+| M105 und fünf G1 ab N58 | 120 | 110 | 294 | 39 | 146 bei +93.440 |
+| Fünf G1 ab N91 | 110 | 88 | 262 | 7 | 168 bei +107.520 |
+
+Gezählt wird ab dem ersten Startbit der Nullfolge bei 640 Takten pro
+Zeichen. Selbst fünf V2-Bewegungen verlangen im ungünstigsten Fall
+sieben verworfene oder gelesene Bytes. Dafür reicht in der
+[Markerrechnung](#zeitfenster-für-a-und-d) eine Gesamtpause bis
+zum neunten Altbyte von höchstens 15.359 Takten. Bei der Sechserfolge
+mit M105 garantiert die Rechnung selbst ohne Pause nur 30 statt
+39 verworfener Zeichen. Bei den dann noch höchstens 80 alten Bytes
+genügen neun weitere Entnahmen vor dem 176. neuen Byte. Sechs G1
+zu 22 Byte wären mit 132 Byte bereits außerhalb des Sendekredits.
+
+Alle 289 Aufteilungen und 92 Gegenproben der V2-Variante sowie die
+570 V1-Fälle wurden gemeinsam geprüft. Bei den 46 künstlichen
+Überfüllungen in V2 bleibt das Ringverlustbit gesetzt. In allen
+46 Fällen helfen sowohl die Entnahme des alten Rests vor der
+Wiederholung als auch die erste Wiederholungszeile einzeln bis
+zur nummerierten Antwort. Kein erreichbarer Verlust im Druck belegt.
+Aufruf ab `research/task0032-ports` über `parallel.c.recovery_v2` mit
+dem separaten c48c392c-Git-Verzeichnis als einzigem Argument.
