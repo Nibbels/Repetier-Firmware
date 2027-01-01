@@ -266,6 +266,15 @@ Normalfall wie bei dichtem Schluss 112.931 Takte Abstand zwischen
 spätester Abschaltung und nächster Buchung. Das ist eine
 bedingte Profilgrenze auf dem lokalen Programm.
 
+## H1 · Reine E-Bewegungen auf f37aed6b
+
+[Beide Richtungen](reloc_capacity.md) mit 280 Schritten/mm,
+I = 36 und Vorhalt null. Unter den geprüften Warte- und
+Öffnungsbedingungen bleibt die Folge bei höchstens vier
+offenen Schritten je Richtung. Mit zwei laufenden Timern
+erreichten beide Fahrten über je 2.800 Pulse höchstens zwei.
+Die Hüllkurve ist keine Vorgabe für die Länge des Rückzugs.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
