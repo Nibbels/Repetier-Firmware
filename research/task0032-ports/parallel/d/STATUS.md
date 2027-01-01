@@ -215,6 +215,20 @@ Beide Fälle benötigen die tatsächliche Vorgeschichte ab d = 1.
   1.212 und bis RX3-RETI 1.429. Neue Rückstände nach der ersten
   folgenden Lücke haben eigene Voraussetzungen.
 
+### Heiz-CLI bei 16 Restenden
+
+[Mindestkosten auf vier Bildern](grant_min.md). Zum
+[16-Byte-Schnitt von C auf b11710a5](https://github.com/Nibbels/Repetier-Firmware/blob/b11710a5aea7b376d91e70b502fd03f94952ecaf/research/task0032-ports/parallel/c/early_b.md)
+genügt ein früherer regulärer Timer1. 285 bis RETI plus 219
+im unterbrechenden Timer1 ergeben 504 statt der benötigten 494.
+Bei 6.698 Vordergrund, 82 je normalem RX und mindestens 232 für
+B können ab dem kritischen Schnitt keine drei weiteren Byteenden
+verbleiben. Erste Phase plus Drahtpausen höchstens 180, bei zwei
+früheren Leerlaufaufrufen 689. **Kein TX-Preis benötigt.**
+Die Alternative von [A auf b714b0ed](https://github.com/Nibbels/Repetier-Firmware/blob/b714b0ede9354745024061aa04d510eb72ee56d7/research/task0032-ports/parallel/a/grant_bound.md)
+zählt TX. Dort im neuen Pilot nur zehn Restenden. Keine allgemeine
+Aussage für früheren Reglereintritt oder längere Restfolge.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
