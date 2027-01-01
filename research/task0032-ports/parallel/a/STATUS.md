@@ -83,6 +83,15 @@ gleiches ELF ohne Debug-Daten. 51 Übersetzungsaufrufe und
 Das rot gebliebene Bewegungsreplay #3004 und die geplante Änderung
 der Schichtbestätigung sind davon getrennt.
 
+## H3 und 0039 · Linken ohne Arduino-Core
+
+[Drei Gegenlinks am lokalen X44-Programm](reloc_coreless.md)
+bestätigen die 177 Sprungziele, den Konstruktor und 269 Einträge
+der 13 Tabellen. Mit 52 Objekten und geprüft leerem Archiv alle
+248.392 Ladebytes gleich. #3000/#1436 besteht alle vier Links.
+#3004/#1440 besteht die Linkvergleiche und scheitert wie vorgesehen
+am offenen P0. Neue offizielle Paarprüfung steht aus.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
