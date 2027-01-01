@@ -75,6 +75,17 @@ Fällen endet die Entleerung bei genau 50 Nettoflanken. Allgemein
 für die V1-Geometrie mit variablen Faktoren unter den angegebenen
 Bedingungen jetzt −46 ≤ q ≤ 6 und h ≤ 46.
 
+## Beide Betriebsarten · Blockade durch E
+
+[Höchstens zwei Pulse bis zur Wiederzulassung](pressure_limit.md)
+bei festem Vorhaltmodus und intaktem Dienst. Unter F und B
+genügen 26.507 Takte ab Ablehnung, die nächste Timer1-Prüfung
+zählt extra. Ohne Advance gilt −1 ≤ p ≤ 2. Bei positiver
+Übergaberate von 2.018 bleibt der Nachfolger bis zum letzten
+Puls der aktuellen Linie gesperrt. Mit Advance wird bei sehr
+hoher übernommener Schuld die Reservierung frei, eine allgemeine
+Grenze für den mechanischen Nachlauf folgt daraus nicht.
+
 ## Nichtperiodische Mischfahrten · Eingrenzung der Aufnahme
 
 [Prüfer mit zwei Summen pro Linie](mixed_prefix.md) für
