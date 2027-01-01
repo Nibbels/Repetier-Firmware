@@ -76,3 +76,94 @@ verknüpft jeden Eintrag mit dem passenden Interrupt und jede Annahme mit
 dem letzten entnommenen Byte. Sie kontrolliert alle Quittungen auf dem
 Draht, auch wenn der Befehl bereits vor dem Ende seines LF aufgerufen
 wird. Das bedeutet noch keine abgeschlossene Bewegung.
+
+## Späte Ankunft · Startbit 146.001.721
+
+**N59 war vollständig im Empfangsring, bevor die Queue leer wurde.**
+Die letzte Planungsgelegenheit lag erheblich früher. Die absolute
+Zeit der maßgeblichen Timer1-Auswahl war 144.146.698. Nach der
+letzten Y-Flanke von N55 fiel die Belegung bei 144.147.895 auf zwei.
+Die Entnahme geschah bereits 1.853.826 Takte vor dem ersten Startbit
+des M105. [Einzelheiten zur Planergrenze](planner.md).
+
+Native #1436, [Abgleich](transition.py) als Modul
+`parallel.c.transition` mit der Zahlen-Datei 146001721.
+SHA-256 einschließlich abschließendem LF
+`8c106bb72f0a25e410a53f772e35e8af23906d6c007177d299cbc309b20422e4`.
+Alle folgenden Zeiten relativ zum Startbit, sofern nicht anders angegeben.
+Die letzte alte Zeile wait war absolut bei 140.846.852 auf dem Draht
+fertig. Ihr letzter leerer TX-Dienst kehrte schon bei 140.846.273 zurück.
+Am neuen Start ist ein Bewegungsplatz belegt, beide UARTs, beide
+Software-Ringe und die Befehls-FIFO sind leer.
+
+| Vorgang | N58 M105 | N59 G1 |
+|---|---:|---:|
+| Erstes Startbit | 0 | 4.480 |
+| Ende des letzten Bytes | 4.480 | 16.640 |
+| Letzte UDR-Lesung | 4.513 | 16.673 |
+| Letztes Byte im RX-Ring | 4.535 | 16.695 |
+| Letzte Entnahme aus RX | 6.089 | 71.345 |
+| Aufnahme in Befehls-FIFO | 7.170 | 72.422 |
+| Veröffentlichung ok | 8.554 | 73.321 |
+| Aufruf | 9.735 | 76.124 |
+| LF der Quittung vollständig auf dem Draht | 13.087 | 77.854 |
+| Erste Anschlussprüfung | entfällt | 107.349 |
+| Bewegungsplatz veröffentlicht | entfällt | 107.606 |
+
+Vom Ende N59 bis zur leer werdenden Queue vergehen **8.473 Takte**,
+von der Speicherung des letzten Bytes noch 8.418. N58 befindet sich
+bis +42.966 in der Befehls-FIFO. Das erste Byte von N59 wird erst
+bei +68.361 entnommen. Schon die erste Anschlussprüfung sieht null
+Bewegungsplätze. Es gibt keine zweite. Bei N60 und N61 liegen die
+letzten Bytes schon bei +28.924 und +41.053 im Ring. Die Prüfungen
+sehen nur einen bzw. zwei belegte Plätze. Eine erneute Verspätung des
+Senders erklärt diese beiden stationären Übergänge nicht. Beide
+Vorgänger waren bereits bei Veröffentlichung geschützt.
+
+### Letzter X-Schritt und Statusausgabe
+
+T ist jetzt die **tatsächliche** Entnahme von N57 bei 146.026.834.
+Gegenüber dem alten Leerstand beträgt die Verschiebung +1.113.
+Die letzte X-Flanke liegt bei T − 1.569. Der letzte E-Rückschritt
+liegt bei T − 413, COMPA-RETI bei T − 297. Beim Leerwerden stehen
+X/Y/Z auf 5.134/194/717, E netto 163, Saldo und Vorhalt null, Z
+ausgeglichen. Der E-Puls bei +355 **nach** dem alten Leerstand
+ist hier kein zulässiger Bezugspunkt.
+
+* Bei T sind vom neuen Block 39 Byteenden eingetreten. Die 32
+  ungelesenen RX-Bytes entsprechen dem ganzen N59 und 13 Bytes
+  von N60. Kein Byte wartet in der Empfangshardware. N60 Byte 12
+  endet bei T − 793. Nach dem E-Dienst wird es bei T − 262 gelesen.
+  Mit 531 Takten ist das die längste Latenz der ersten 102 Bytes.
+  Byte 13 endet bei T − 153, das nächste bei T + 487.
+* Zu diesem Zeitpunkt sind noch 16 Bytes des Temperaturberichts
+  im TX-Ring und zwei in der UART. Die zwei Hardwarewerte sind
+  Leerzeichen und B. Die 66 Berichtsbytes und 18 Bytes busy
+  zwischen beiden Quittungen sowie 6.527 Takte Sendepausen auf
+  der Leitung erklären den Abstand von 64.767 zwischen LF58 und
+  LF59. Keine Heiz-CLI zwischen 32.000 Takten vor S und Aufruf N63.
+  Die [vorbereitete Überlagerung](windows_ack.md) trifft hier nicht zu.
+* LF58 erlaubt N63. Es endet bei +65.280, N64 beginnt erst bei
+  +78.494 wegen LF59. Bei Aufnahme von N59 warten 76 Byte im Ring.
+  Der erste neue E-Grundschritt wird bei 146.159.101 gebucht, die
+  erste X-Flanke folgt bei 146.159.382. Der erste neue positive
+  E-Puls erscheint bei 146.183.092. Keine obere Schranke für den
+  Zeitpunkt einer neuen Vorhaltsanforderung aus diesem Einzelwert.
+
+### Vollständiger Auftrag
+
+Alle 218 Nummern ab N15 werden einmal bestätigt und aufgerufen.
+179 Quittungen enden erst nach dem Aufruf. Vier M105 ergeben drei
+Temperaturzeilen. Drei busy, ein wait. Höchststände 95 RX- und 27
+TX-Softwarebytes, ein Befehl und 40 Bewegungsplätze. Längstes
+UDR-Lesealter 740 Takte. Längste Zeit von Timer0-Überlauf bis
+Quittung 812. Das längste Warten im Software-Ring betrifft das
+erste Byte von N230 mit 18.401.961 Takten bis nach M400. Der
+Sendekredit bleibt erhalten. Dies ist keine UART-Leselatenz.
+
+Ein innerer Leerstand. 64 geprüfte Ecken über 16 Schichten.
+Lage vier hat 71 Vor- und 18 Rückpulse, also netto 53.
+Gegenüber [steady](../../joint/solo_focus.md) sind es sieben
+zusätzliche Paare ohne zusätzlichen Nettoschritt. Nach M400
+netto 842, davon 840 Grund- und zwei ECMP-Schritte. Kein Rest,
+keine Verlustmeldung oder Terminalsperre, beide Heizkanäle aus.

@@ -18,6 +18,18 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
 
 ## Für A und D
 
+**Nachschub vor Leerstand ab Reset belegt.** [Native #1436, späte
+Fahrt](refill.md#späte-ankunft--startbit-146001721). Letzte
+Vordergrundgelegenheit vor Timer1 bei 144.146.698. N58 beginnt
+146.001.721. N59 endet noch 8.473 Takte vor dem tatsächlichen
+Leerstand 146.026.834. Bei Entnahme von N57 stehen noch 32 Bytes
+im RX-Ring, 16 im TX-Ring und zwei TX-Bytes in Hardware. Der letzte
+E-Rückschritt liegt **413 Takte davor**, Z ausgeglichen. N59 wird
+erst bei 146.074.143 angenommen. N60 und N61 sind vor dem Neustart
+vollständig im Ring, scheitern aber an den bei Veröffentlichung sofort
+geschützten Vorgängern. 218 Quittungen, maximal 740 Takte bis UDR,
+netto 842 E ohne Rest. Weitere Startlage und Bildvergleich in Arbeit.
+
 **Grenze am Formatwechsel N229 M400.** [Quelltest](recovery_fault.py)
 und [Fälle](recovery_fault.inc) mit Nummern und Bytes der
 [gepufferten Folge](../../joint/solo_host_pty.md) auf da1be986.
