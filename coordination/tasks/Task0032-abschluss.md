@@ -20,6 +20,26 @@ umfasst beide neuen Original-ZIPs. [H3](Task0032-solo-audit.md#h3-für-rf2000-x4
 ist für diese Programme erfüllt. Alle nachfolgenden historischen
 Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 
+### Abnahmeentscheidung für Solo
+
+| Kriterium | Belegt | Rest bis zur Abnahme |
+|---|---|---|
+| **H1 offen** | [Rückzug und Schichtübergang](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b) korrigiert. Sechs V1-Konturen und vier V2-Fahrten erreichen ihre jeweiligen XYZ- und E-Ziele. Die [0044-Entscheidung](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442) behält Einzelpulse und die vorhandene Planung bei. 58,379 mm/s im mittleren 80-mm-Messabschnitt bei 98 mm/s Soll sind durch die Timer1-Arbeit begrenzt. | Dienst bei geändertem Fluss und unterbrochener Fortsetzung bis zur nächsten wirksamen E-Anforderung oder [Entleerung](#ende-der-bewegung-und-m400) verknüpfen. Bei neuem Z-Ziel vor DIR die erneute Freigabe und den Vordergrund abdecken. Grenzen der [Schichtregel](#schichtstand-f37aed6b) beachten. |
+| **H2 offen** | [32.241 RX-Wartezeiten](#empfang-ab-g28-auf-den-aktuellen-programmen) in den festgelegten Folgen. [Heizdienst und Watchdog](#gemeinsame-zeitachse-der-sechs-v1-aufträge), [V2-Pausen](#temperaturdienst-und-veränderte-sendepause-in-v2) und [Halte](#nachschub-bis-zur-letzten-planerentscheidung) sind auf derselben Uhr ausgewertet. Für die [Wiederholung beim Formatwechsel](#entscheidung-zur-wiederholung-am-formatwechsel) gilt die dokumentierte Begrenzung. | Für eine geänderte Auswahl die Kosten von Timer1, TX und Vordergrund sowie die Timerphasen ab der ersten Abweichung bis zur erneuten Aufnahme oder zum geschützten Stopp begrenzen. Den vorbereiteten Verlustfall nur mit einer zusammenhängenden erreichbaren Vorgeschichte bewerten. |
+| **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
+| **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
+
+**Nächster gemeinsamer Fall.** Bei Nachschub im laufenden X-Weg
+die [beiden Reihenfolgen nach M105](#empfang-während-der-statusausgabe)
+an die erste neue E-Anforderung bei offenem Z binden. Entscheidend
+ist die gleichzeitig erreichbare Belegung von RX und TX während des
+Reglerlaufs. Sobald diese Eingangslage feststeht, gelten die
+nachgewiesenen Dienstgrenzen oder es bleibt ein konkreter Fall
+mit abweichender Auswahl. Die 16 zusätzlichen Folgen von C trennen
+die bisher beobachteten Fälle. Eine weitere Wiederholung derselben
+Fahrten oder die ältere Aufteilung in 128 V2-Sendefolgen bringt
+dafür keinen neuen Nachweis.
+
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
 Auf den [beiden X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/94e8b6c2f2a0d49f29d2ed6c1322576319540e15/research/task0032-ports/parallel/a/reloc_native_pair.md)
@@ -1123,10 +1143,10 @@ bleibt offen.
 
 ### Nächste Entscheidungen
 
-Diese ältere Liste bezieht sich auf #3000 und #1436.
-[Für das gewählte Paar](#gewähltes-paar-auf-64cd6eef)
-sind Bauwege und Start abgenommen. Die gemeinsamen
-Bedingungen bei anderen Timerlagen bleiben relevant.
+Dieser historische Arbeitsplan bezieht sich auf #3000 und #1436.
+Für das ausgewählte Paar gilt die [Abnahmeentscheidung für Solo](#abnahmeentscheidung-für-solo)
+mit 129 V2-Sendefolgen ab N238 und den übernommenen Ergebnissen
+von B, C und D.
 
 1. **Empfang unter Heizlast.** Bei neuer Statusausgabe kurz vor
    oder nach dem Leerstand zuerst klären, wann Sendeinterrupt und
