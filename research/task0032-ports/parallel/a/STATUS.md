@@ -33,6 +33,28 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H1 und H4 · Materialbilanz und Programmverweise
+
+[Neue Rückzugsprobe](reloc_retract.py) im selben lokalen Bild
+wie die [20-mm-Probe](verify-crossing.md), mit denselben Eingaben
+einschließlich [Bs Fahrbefehl](https://github.com/Nibbels/Repetier-Firmware/blob/61e546562e0679ed42ed247eb7c1147041e6436b/research/task0032-ports/parallel/b/mesh_pair.py).
+Der Prüfer führt M400 über den normalen Dispatcher zwischen
+den G1 aus. Im aktiven Ausblendbereich wechselt der Faktor von
+null auf 419.430 Q23 und zurück. 0,4 mm liefern 112 Schritte
+zurück und vor, 1 mm je 280. Die beiden Wege über X35 und X55
+haben je 3.048 X-Pulse, kein Saldo und kein ECMP-Zuwachs.
+Es geht um wiederholte ortsabhängige Zugaben. Die Filamentlänge
+bleibt eine Vorgabe des Slicers.
+
+Der [Verbrauchervergleich](link_consumers.py) verlangt für die
+fünf geänderten Gerätequellen den Aufruf von bedMeshFadeEndSteps
+aus Anzeige und Bewegungsplanung. Im Pilot befindet sich der
+Multiplikationsaufruf in dieser gemeinsamen Funktion bei 0xf28c.
+Er war in #3000 in die Anzeige eingebettet. Alle anderen direkten
+Bibliotheksverweise bleiben nach Zuordnung identisch. 75 Mitglieder
+und 1.464 Verweise insgesamt. Vollständiger Altvergleich mit #3003
+und #1439 erneut bestanden. Neue CI-Archive stehen aus.
+
 ## H2 und H3 · Erster Durchlauf auf 9c95d83b
 
 [Neustart](reloc_reset.md) im Diagnosebild bei 32 Ursachen geprüft.

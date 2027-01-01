@@ -29,6 +29,7 @@ REPO='/home/runner/work/Repetier-Firmware/Repetier-Firmware/'
 TOOLS='/home/runner/work/_temp/avr-toolchain/'
 DEPOSITION={'Repetier/StepExecutor.cpp','Repetier/ExtrusionCompensation.h'}
 HOP='Repetier/PrintLayers.h'
+CROSSING=DEPOSITION | {HOP,'Repetier/BedMesh.cpp','Repetier/Motion.cpp'}
 
 
 def digest(body):
@@ -179,6 +180,28 @@ def native_inputs(n,summary,local,external,sources):
     return {'avr/'+p[len(TOOLS):]:sha for p,sha in (libs|{k:deps[k] for k in external}).items()}
 
 
+def check_fade_calls(board,z):
+    # The linker can now share the fade-end multiplication between display
+    # and motion. Bind both direct callers in each actual machine listing.
+    api=board.__globals__
+    labels,code=api['listing'](z.read(X+'/disassembly.txt').decode())
+    fade,=[at for at,name in labels.items() if name=='bedMeshFadeEndSteps()']
+    mul,=[at for at,name in labels.items() if name=='__muluhisi3']
+    assert (fade,mul)==(0xf228,0xc48a)
+    sites=[]
+    for pc,(size,op,arg) in code.items():
+        if op not in ('call','rcall','jmp','rjmp'):
+            continue
+        if not re.search(r';\s*0x[0-9a-f]+\s*<|^0x[0-9a-f]+',arg):
+            continue
+        target=api['target'](arg)
+        if target==fade:
+            assert (size,op)==(4,'call')
+            sites.append((pc,labels[max(at for at in labels if at<=pc)].split('(')[0]))
+    assert sorted(sites)==[(0x1960c,'UIDisplay::parse'),(0x29464,'PrintLine::prepareQueueMove')]
+    assert code[0xf28c][:2]==(4,'call') and api['target'](code[0xf28c][2])==mul
+
+
 def library(root,a,n,targets,revision,arduino):
     # Rebuild just the link ownership. Clock measurements are separate.
     board=runpy.run_path(str(root/'tools/task0039-linked-inventory.py'))['board']
@@ -193,6 +216,8 @@ def library(root,a,n,targets,revision,arduino):
             assert linked.pop('clock') is None
             expected=report['boards'][X]
             equal_owners(linked,expected)
+            if 'crossingCurrentSteps_' in (root/HOP).read_text():
+                check_fade_calls(board,z)
             entries.append(linked)
     assert entries[0]==entries[1]
     result=entries[0]
@@ -358,18 +383,28 @@ def pair(paths,pins):
 
 
 def compare(old,new):
-    for k in ('dependencies','commands','external','members','edges','jobs','silent','tools'):
+    for k in ('dependencies','commands','external','members','jobs','silent','tools'):
         assert old[k]==new[k],k
     def changed(key):
         a,b=old[key],new[key]
         assert a.keys()==b.keys()
         return [k for k in sorted(a) if a[k]!=b[k]]
     sources=changed('sources')
-    assert set(sources) in (DEPOSITION,DEPOSITION|{HOP})
+    assert set(sources) in (DEPOSITION,DEPOSITION|{HOP},CROSSING)
+    expected=old['edges'].copy()
+    if set(sources)==CROSSING:
+        def entry(caller):
+            return ('libgcc.a(_muluhisi3.o)',caller,'__muluhisi3','compiler-runtime-or-other')
+        uid=entry('UIDisplay::parse(char const*, bool) [clone .constprop]')
+        fade=entry('bedMeshFadeEndSteps()')
+        assert expected[uid]>=1 and not expected[fade]
+        expected[uid]-=1
+        expected[fade]=1
+    assert expected==new['edges']
     logs=changed('logs')
     print(json.dumps(dict(changedSources=sources,changedHostLogsRaw=logs,
                      dependencyListsMatched=512,linkedMembersMatched=75,transfersMatched=new['edges'].total(),
-                     withHop=HOP in sources,releaseProof=False),sort_keys=True),flush=True)
+                     withHop=HOP in sources,sharedFade=set(sources)==CROSSING,releaseProof=False),sort_keys=True),flush=True)
 
 
 if __name__=='__main__':

@@ -348,7 +348,7 @@ def controls(seed):
     return rows
 
 
-def main(controls_only=False):
+def arguments():
     if not __debug__:
         raise RuntimeError('Assertions required')
     parser=argparse.ArgumentParser(description=__doc__)
@@ -361,7 +361,11 @@ def main(controls_only=False):
         parser.error('A directory is accepted only as the known pilot, without CI pins')
     if not args.image.is_dir() and not (args.build and args.sha256):
         parser.error('Pass both --build and --sha256 for an Arduino ZIP')
-    seed,meta=setup(args)
+    return args
+
+
+def main(controls_only=False):
+    seed,meta=setup(arguments())
     report=dict(image=meta,controls=controls(seed),releaseProof=False)
     if not controls_only:
         preface=pending(seed)
