@@ -69,7 +69,7 @@ Die Fahrten reichen nicht bis M400. Die bisherigen
 
 ## Späte Sendung während der letzten Bewegung
 
-Erster vollständiger Ausschnitt auf Native #1442, S = 145.966.040,
+Bytegleicher Ausschnitt auf Native #1442 und Arduino #3006, S = 145.966.040,
 SHA-256 `985c4a3dde1fc9974343f5563b93739f0714c5a9b920918ed068f419560600b5`.
 Die Auswahl I für N55 lag bei 144.113.997. Damals hatte der Host
 N58 noch gar nicht begonnen. Kein erreichbarer Paaranschluss von

@@ -23,6 +23,13 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [Später N58 ab Reset auf beiden Bildern](current.md#späte-sendung-während-der-letzten-bewegung)
+  bytegleich. Bei tatsächlichem Leerstand sind N59 vollständig und
+  weitere elf Bytes im Ring. N60 Byte 12 wartet in der UART. Die
+  nächste RX-Lücke beträgt 466 Takte ab der zweiten Rückkehr.
+  [Unabhängige Zeitgrenze](current_cut.md) aus dem letzten bereits
+  programmierten Vergleich. Bei 84 Zwischenbytes und den dortigen
+  Bedingungen ist das Paar ab S = 144.086.209 ausgeschlossen.
 * [Planer auf beiden Bildern](current_guard.md). Für den positiven
   N57→59-Anschluss muss die zweite CLI spätestens bei I−20 beginnen,
   die zweite LDS bei I−19. I ist die Auswahl für die Entnahme von
