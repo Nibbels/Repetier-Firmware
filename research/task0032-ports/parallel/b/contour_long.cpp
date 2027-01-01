@@ -101,10 +101,14 @@ void replay(bool high, bool relative, bool changing, bool ahead) {
                 if(phase.advanceQueued(3,proposal.steps,n)) {
                     base++;
                     weighted += ratio;
+#ifdef DEPOSITION_ONLY
+                    if(cmp.addDepositionStep()) extra++;
+#else
                     if(cmp.addBaseStep(true)) {
                         extra++;
                         cmp.consumeExtraStep(true);
                     }
+#endif
                 }
             }
             for(int a=0;a<2;a++) assert(emitted[a]==expected(xy[a]));

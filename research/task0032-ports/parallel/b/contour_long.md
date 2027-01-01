@@ -94,3 +94,17 @@ Achsschritte und E-Buchungen. Ein ausgeregeltes Z-Ziel ist keine
 Messung der physischen Z-Flanken. Timing, DIR-Einstellung, Vorhalt und
 Motorpositionen sind im [separaten AVR-Vergleich](contour.md)
 nur für dessen eigene Eingaben beobachtet.
+
+## Nach der Umstellung auf positive XY-Deposition
+
+Der Prüfer akzeptiert zusätzlich den Pfad zum Originalarchiv
+[Arduino #3002](deposition.md) und die Laufnummer 3002 als
+zweites Argument. Er verwendet dann die Header von `1f6acee1`
+mit `addDepositionStep()`. Alle im Versuch tatsächlich gebuchten
+Grundschritte sind positive XY-Ablage. Die 16 Ergebniszeilen
+einschließlich der Endreste stimmen exakt mit dem Wiederholungslauf
+auf #3000 überein. Das prüft auch den Wechsel der ECMP-Rechnung
+im Inneren der langen Folge. Die Bestätigung der Lagen ist in diesem
+Versuch als jeweils echter XY-Druck vorgegeben. Ein stationärer
+Wiedervorschub kommt hier nicht vor. #3002 war im separaten
+Z-Kettentest fehlgeschlagen.
