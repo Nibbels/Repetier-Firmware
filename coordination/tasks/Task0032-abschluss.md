@@ -370,6 +370,20 @@ Fall fehlt der kombinierte TX-Schnitt. Keine Behauptung,
 die sechs gekürzten X-Aufnahmen hätten beide Heiz-CLI
 vollständig beobachtet. Andere Eintrittszustände offen.
 
+### Watchdog-Eigenzeit nach dem Reglerschnitt
+
+[Verknüpfte CPU-Kosten](https://github.com/Nibbels/Repetier-Firmware/blob/a18cb3b9bfd154d2a0b899019d42efdac60709d7/research/task0032-ports/parallel/a/reloc_watchdog_cost.md):
+203 erreichbare PC-Adressen, direkter azyklischer Aufrufgraph
+auf beiden Bildern. Durchgehend höchstens 331 eigene Takte
+einschließlich RET, zusätzlich 5 für CALL. Bei gesicherter
+erneuter RX-Zulassung spätestens nach dem ersten Folge-LDS
+und ohne höherpriorisierten Dienst reicht damit für die
+sieben ältesten RX-Randbytes die bedingte Grenze 552 Takte
+bis RETI. Nicht aus dem Eigenzeitpreis auf tatsächlichen
+WDR-Feed oder Wiederherstellung der Interruptfreigabe
+schließen. Die Fortführung der konkreten sieben Phasen
+ist getrennt zu prüfen.
+
 ### Endliche Restarbeit nach regulärem Queue-Retirement
 
 [H1 Restarbeit](https://github.com/Nibbels/Repetier-Firmware/blob/725d3b5fafeb269baa377f385605f371aebc2827/research/task0032-ports/parallel/a/reloc_drain_variation.md):

@@ -28,15 +28,23 @@ H1 und H2 bleiben für die dort genannten Zeitlagen offen. H4
 behält die benötigten Belege und wartet auf die gemeinsame Abnahme.
 Vor weiteren Arbeiten das gewählte Paar #3007/#1443 verwenden.
 
-**Arbeitsvorrat.** [A ec855dad](https://github.com/Nibbels/Repetier-Firmware/blob/ec855dad7b5b17ff5d5777c330a7e672dbe6a7ac/research/task0032-ports/parallel/a/reloc_reg_head.md)
-bestimmt sämtliche 45 Reglereintritte der Anfangsgeschichten
-vor N59: reines Z oder leer, kein produktiver X-Weg. Im ersten
-Regler ab R0 ohne vorherigen N58-Empfang ist auch eine neue
-TX-Freigabe ausgeschlossen. Die offen gebliebene RX-Frist bei
-abweichender Auswahl und die späteren Regler mit X/E werden
-auf A bearbeitet. Die Befunde von B/C/D werden bei Bedarf
-aus ihren gepinnten Branches erneut ausgewertet. Aktueller
-[gemeinsamer Fall](Task0032-abschluss.md#abnahmeentscheidung-für-solo).
+**Arbeitsvorrat.** Die neueren Ergebnisse sind im
+[Abschlussplan](Task0032-abschluss.md#reglerkopf-vor-n59) und
+[A-Status](https://github.com/Nibbels/Repetier-Firmware/blob/task/Task0032-rf2000-single/research/task0032-ports/parallel/a/STATUS.md)
+gesichert. Von 58 Reglereintritten der 16 C-Folgen liegen
+45 vor N59-Aufruf (aktives reines Z oder leer), 13 ab N59
+(6 Z, 7 X). Die spätere X/TX-Kombination fehlt in allen
+diesen konkreten Eintrittszuständen. Der erste R0-Regler ist
+über die 640 einzelnen Startphasen bis zum Watchdog-Aufruf
+erneut ausgeführt; die einzige kleine Fortsetzung ist der
+RX-Schnitt mit sieben Pufferbytes. Andere Reglereintritte
+und Sender-/ADC-Lagen verbleiben als H2-Arbeit. Für H1
+ist nach regulärem Retirement die Zahl der Z-Zieländerungen
+und E-Restpulse begrenzt; offen bleibt die gemeinsame
+Vordergrund- und Freigabezeit einschließlich eines noch
+nicht übernommenen Lower. H4 bleibt bis zur gemeinsamen
+Abnahme offen. Nicht wieder in getrennte Chats aufteilen;
+die gepinnten B/C/D-Befunde weiter verwenden.
 
 ## Gemeinsamer Start
 
