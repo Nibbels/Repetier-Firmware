@@ -23,6 +23,17 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## Für A · 20 mm Druckweg im Ausblendbereich · Diagnose 28e18589
+
+**280 statt 293 E-Flanken** bei G1 X85 E1 F150 von X65 Y40 Z2,25.
+[Reichweite und Prüfer](revised_span.md) für die vorgezogene
+Bestätigung der Folgelage. 279 betroffene positive XY-Buchungen
+ergeben je nach Eingangsrest 13 oder 14 Schritte Unterschied.
+Alle 280 Grundbuchungen kommen an, p und h enden auf null.
+Die neue ECMP-Regel für den Rückzug greift bei dieser Drucklinie
+nicht. Die zeitliche Projektion reicht bis zur ersten Änderung
+des Faktors, die Funktionsprobe über die ganze Linie.
+
 ## Für D · Altes E vor dem Leerstand · Diagnose 28e18589
 
 [Erste Auswahl bei 0x312b6](final_arm.md). 26.508 Takte ab
