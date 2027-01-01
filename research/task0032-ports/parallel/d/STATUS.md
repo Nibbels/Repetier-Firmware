@@ -77,6 +77,16 @@ bis 251 höchstens einer. Bei einem früheren vollständigen X-Aufruf
 und höchstens 373 bleibt kein Abschluss übrig. Wiederaufnahme und
 weitere Hostfreigaben gesondert beurteilen.
 
+**Erste Lücke bei höchstens zwei verbleibenden Enden.**
+[Alle 16.384 Timer0-Lagen](x_gap.md) einschließlich frühem PWM,
+Überlauf, A und einem möglichen neuen Timer1 mit X-Flanke.
+Bei G ≤ 537 gilt RX1-RETI bis 2.868 und bei durchgehendem
+Rückstand RX2-RETI bis 3.085 ab TX. Der Abstand zur zweiten
+autonomen A-Auswahl beträgt mindestens 52 bei der letzten benötigten
+RX-Auswahl. Dafür muss ein neues Byte aus einer zusätzlichen
+Hostfreigabe bis einschließlich +3.085 ausgeschlossen sein.
+Die strenge Altersgrenze für fortgesetzte Sendung bleibt getrennt.
+
 ## Gleichstand bei der ersten E-Freigabe
 
 Für [As ursprüngliches Paket auf bdf566d7](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
