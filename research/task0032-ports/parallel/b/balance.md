@@ -90,3 +90,44 @@ letzte Kontrolle.
   voraus. Die XY-Fahrt, der Upload der Messwerte und die Zeit zwischen
   den Aufrufen sind nicht simuliert. Kein Nachweis einer Fehlfunktion
   im Referenzdruck, einer mechanischen Toleranz oder einer IRQ-Frist.
+
+## Zusammenhängende G1-Folge auf beiden Bildern
+
+[mesh_pair.py](mesh_pair.py) verwendet dieselben drei Eingaben wie
+[der Wiederanlauf](restart.md#nachprüfung-und-gegenfall) und läuft
+als Python-Modul `parallel.b.mesh_pair`. Zeitnull ist die ruhende
+Position X = 35, Y = 30, Z = 2,25 mm, E = 0 am letzten vollen
+Schichtübergang der Ausblendung. Die vorherige Höhe ist 2 mm. Hier
+ist Z bereits überall ausgeglichen. Der E-Faktor hängt noch vom Ort
+ab. Eine neue Schicht wird nicht vorgeplant.
+
+Je Bild werden ab diesem vorbereiteten Zustand vier dekodierte
+G1 durch die echte Befehlsverarbeitung und Planung geschickt. Die
+Wartefunktion mit Endpunktberechnung läuft am Start und nach jeder
+Linie. Zwischen den Bewegungen wird keine Position, kein Verhältnis
+und kein Rest neu eingesetzt. Die beiden X-Fahrten enthalten kein
+E-Feld. Eingestellte E-Geschwindigkeit 5 mm/s, X 50 mm/s, Advance 20 ms.
+
+| Nach Abschluss | X nominell und Motor | E-Flanken dieser Linie | ECMP danach in Q23 |
+|---|---:|---:|---:|
+| Rückzug um 1 mm | 5.333 | −280 | 0 |
+| Fahrt nach X = 55 | 8.381 | 0 | 419.430 |
+| Vorschub um 1 mm | 8.381 | +293 | 419.430 |
+| Rückfahrt nach X = 35 | 5.333 | 0 | 0 |
+
+Die Rechnung prüft alle 6.096 X-Pulse sowie DIR und Breite aller
+573 E-Pulse. Nach M400 sind E-Ziel und Grundschrittrest, Vorhalt und
+offener Saldo null. ECMP behält 8.388.496 Einheiten Rest. Die
+Differenz von **+13** ist damit auch bei regulärer G1-Planung
+reproduzierbar. Da ECMP die höhere Schichtdicke bei der Ablage
+ausgleichen soll, ist seine Wirkung auf diesen Vorgang ohne
+Materialablage gesondert zu beurteilen. Ein Eingriff in die
+allgemeine Vorzeichenrechnung würde auch die geprüfte Gegenbuchung
+bei gleichem Verhältnis betreffen.
+
+Dieses Funktionsmodell setzt den angegebenen Mesh- und Schichtzustand,
+kalibrierte Achsen, wache Motoren und vollständige Bedienung voraus.
+Die COMPA-Vektoren laufen seriell, jeweils bis zur Abschaltung oder
+bis zum gehaltenen Einzelschritt. Das belegt keine konkrete IRQ-Lage
+oder Druckwirkung. Der Gesamtbetrag nach Entleerung folgt unabhängig
+vom genauen Zeitabstand, wenn die gebuchten Verhältnisse gleich bleiben.

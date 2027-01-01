@@ -86,8 +86,8 @@ def command(c, number, axis, mm, e, feed=5880):
     fields = [0.0]*3
     if axis:
         fields['XYZ'.index(axis)] = mm
-    flags = 0x1c5 | ((8 << 'XYZ'.index(axis)) if axis else 0)
-    struct.pack_into('<HHHHHfffff15x', c.mem, PTR, flags, 0, number, 0, 1, *fields, e, feed)
+    flags = 0x185 | (64 if e is not None else 0) | ((8 << 'XYZ'.index(axis)) if axis else 0)
+    struct.pack_into('<HHHHHfffff15x', c.mem, PTR, flags, 0, number, 0, 1, *fields, e or 0., feed)
     old = planner.tx_state(c)
     cpu = linked.CPU(c.img)
     cpu.mem = c.mem
@@ -95,7 +95,8 @@ def command(c, number, axis, mm, e, feed=5880):
     cpu.sreg = 128
     cpu.run(c.img.symbols['Commands::executeGCode(GCode*)'], 300000)
     assert not cpu.edges and cpu.minsp>PTR+45 and planner.tx_state(c)==old
-    assert planner.floats(c,'Printer::extrusionPlanner',2) == [f(e), 0.]
+    if e is not None:
+        assert planner.floats(c,'Printer::extrusionPlanner',2) == [f(e), 0.]
     assert c.get(COUNT) and c.get(E+4)==70
     return Q+65*((c.get(COUNT-1)-1)%40)
 

@@ -49,7 +49,13 @@ der unterschiedliche ECMP-Faktor innerhalb der Ausblendung. Die
 vorzeichenrichtige Buchung erklärt alle Pulse. Bei gleich orientierter
 Wiederholung wächst die Abweichung zur logischen E-Summe weiter.
 [Regression](balance.py) auf beiden Bildern mit und ohne Advance, mit
-vorbereiteten Endpunkten. Die vollständige Kette prüfe ich separat.
+vorbereiteten Endpunkten. Auch [die Kette mit echten G1](balance.md#zusammenhängende-g1-folge-auf-beiden-bildern)
+liefert auf beiden AVR-Programmen **−280 / +293**, X und logisches
+E kehren genau zurück. Gegenprobe nach Ausblendung null. Im Test
+sind Start, Mesh und Schicht vorbereitet. Die früheste Fassung
+vertauschte aktuelle und vorige Schicht im RAM. In der korrigierten
+Fassung sind alle 24 Fälle geprüft, einschließlich der entscheidenden
+Grenze bei Z = 2,25 mm.
 
 ## Für A und D · Entleerung
 
