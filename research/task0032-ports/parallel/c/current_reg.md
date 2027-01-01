@@ -77,3 +77,48 @@ Enden und die folgenden 4.084 Takte, `nested` je verschachteltem TX
 den unterbrochenen PC und den dortigen Pufferstand. Diese Zeitspanne
 ist nur ein Sichtfenster für [Ds bedingte Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a6004bb531f66d9b732378776d3b13ee9c2/research/task0032-ports/parallel/d/x_pair.md).
 Die dort benötigte Eintrittsstelle ist separat zu prüfen.
+
+## Nach Entleerung, Status und Nachkredit
+
+Fünf Verläufe auf Arduino #3006 nach Entnahme von N57 bei
+145.990.040. Alle fünf starten mit vier Vorstarteinträgen.
+Bei R ist jeweils die UART-Empfangshardware leer, im Sender
+liegen neben den gezeigten Ringbytes zwei weitere Hardwarebytes.
+g zählt tatsächlich gesendete Bytes hinter dem jeweiligen LF.
+x ist der Abstand des ersten ausstehenden Endes zu R. Es gibt
+**keine zusätzliche Pause** bis zum letzten gezählten Ende. Somit
+ist x zugleich die erste Phase plus Summe der Pausen.
+
+| S | R | Letztes ok | g | RX-Ring | TX-Ring | Rest bis einschließlich | x |
+|---:|---:|---:|---:|---:|---:|---|---:|
+| 156.002.758 | 156.066.079 | 58 | 67 | 91 | 15 | 4 bis N63 | 39 |
+| 156.008.758 | 156.079.318 | 59 | 64 | 84 | 18 | 11 bis N64 | 480 |
+| 156.011.558 | 156.066.517 | 58 | 63 | 78 | 19 | 17 bis N63 | 81 |
+| 156.013.158 | 156.066.141 | 58 | 63 | 75 | 19 | 20 bis N63 | 137 |
+| 156.015.558 | 156.075.402 | 58 | 65 | 86 | 17 | 9 bis N63 | 316 |
+
+**D kann hier keine pauschale Grenze von 16 ansetzen.** In den
+beiden längeren Restfolgen sind erst 63 Statusbytes gesendet.
+Sie fallen außerhalb der [Bedingung g ≥ 67](credit_bound.md).
+Die zweite Zeile zeigt die [vorgezogene Quittung](credit_pre.md)
+mit tatsächlich folgendem Reglereintritt. Der Start von N64 liegt
+bei R − 5.280. Als nächster Kredit ist LF60 für N65 erforderlich.
+
+Zeitpunkte als Abstände ab R. Die Kosten für TX und Vordergrund
+beziehen sich auf R bis H₁ und sind in dieser Zeit bereits enthalten.
+
+| S | Letztes Ende | Letztes UDR | Letztes RX-RETI | H₁ | H₂ | Nächster Paketstart | TX | Vordergrund |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 156.002.758 | 1.959 | 2.047 | 2.096 | 11.364 | 21.330 | 41.201 | 1.171 | 6.704 |
+| 156.008.758 | 6.880 | 6.923 | 6.972 | 13.149 | 22.448 | 42.494 | 1.393 | 6.698 |
+| 156.011.558 | 10.321 | 10.387 | 10.436 | 13.916 | 23.315 | 43.519 | 1.467 | 6.704 |
+| 156.013.158 | 12.297 | 12.331 | 12.380 | 13.539 | 23.561 | 43.765 | 1.467 | 6.704 |
+| 156.015.558 | 5.436 | 5.470 | 5.519 | 12.522 | 21.890 | 42.094 | 1.319 | 6.698 |
+
+Im engsten Fall sind 1.159 Takte zwischen letzter RX-Rückkehr
+und erster Heiz-CLI. Alle fünf nächsten Starts liegen über 18.000
+Takte hinter H₂. 6.704 ist keine gemeinsame Mindestzeit. Die
+niedrigeren Werte treten bei neun bzw. elf Restenden auf.
+In keinem dieser fünf Abläufe wird unmittelbar vor `0x2c49e`
+ein TX ausgewählt. Die Messungen belegen daher weder den kritischen
+Eintritt noch seinen generellen Ausschluss.

@@ -23,6 +23,12 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [Für D, bis zu 20 ausstehende Enden nach M105](current_reg.md#nach-entleerung-status-und-nachkredit).
+  Bei S = 156.013.158 und R = 156.066.141 ist g = 63,
+  der TX-Ring enthält 19 Bytes, x = 137 ohne Zusatzpause.
+  Letztes RX-RETI bei R + 12.380 und erste Heiz-CLI bei +13.539.
+  Kein TX direkt vor 0x2c49e. Bei S = 156.008.758 reicht das
+  Sendefenster bis N64, elf Enden, x = 480.
 * [Für A und D, Nachschub mit offener Z-Korrektur](current_reg.md).
   Bei S = R = 144.860.601 endet N60 ein Takt nach Beginn der
   zweiten Heiz-CLI. UDR bei +423, RETI bei +472 und nächste Ankunft
