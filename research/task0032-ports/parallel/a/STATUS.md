@@ -11,12 +11,23 @@ erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Rep
 
 ## Basiswechsel · 01.01.2027
 
-**B, C und D beachten** — [28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21)
-auf ai-firmware-review ist der **neue Kandidat**. Die drei
+**B, C und D beachten.** Aktueller [Teststand 1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2),
+[Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159),
+[Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172)
+und [Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185).
+Die Programmquellen sind identisch mit [28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21)
+auf ai-firmware-review. Die drei ersten
 Push-Prüfungen [#3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556),
 [#1437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858572)
 und [#1957](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858540)
-sind angelaufen. Bis zur Prüfung der neuen Archive bleibt
+haben #1957 bestanden, #3001 und deshalb #1437 nicht bestanden.
+Bei #3001 beanstandete nur der Hosttest zur verspäteten Nachlieferung
+die zwei geänderten Quellprüfsummen. Der breitere Test mit
+vorzeichenbehafteten Zusatzmengen deckt das neue Verhalten mit
+effektivem Verhältnis null auf ausgeschlossenen Schritten ab.
+Beide Buchungen bleiben vor dem Anker. Mit dem aktualisierten
+Quellbezug bestehen lokal 168 Befehlsfolgen, zweimal 21.504
+Fenster und drei Gegenproben. Bis zur Prüfung der neuen Archive bleibt
 c48c392c die letzte qualifizierte Vergleichsbasis.
 Nur StepExecutor.cpp und ExtrusionCompensation.h sind im Gerät
 geändert. Neue ECMP-Regel wie unten. Keine Änderung an Protokoll,
