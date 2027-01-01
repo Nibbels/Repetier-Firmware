@@ -40,6 +40,54 @@ den unveränderten Planerausschnitt, die Empfängergrenzen und die
 675 Fälle mit verzögertem Eingang. Die Zuordnung der neuen
 Programmbilder, P0 und der gemeinsame Zeitnachweis bleiben offen.
 
+### Gemeinsame Rechnung zum Schichtstand
+
+[Ausgangsbild 9c95d83b](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/STATUS.md) ist ein lokaler X44-Bau
+der 200 Sketchquellen von f37aed6b. Alle Zeiten in diesem Abschnitt
+sind CPU-Takte bei 16 MHz. Die Abläufe mit laufenden Timern und
+die bedingten Obergrenzen haben unterschiedliche Voraussetzungen.
+
+* [Versatz und Wiedervorschub](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_retract.py) bei 0,4 und 1 mm
+  ergeben 112 und 280 Flanken je Richtung. Der Rückzug dient dem
+  Druckabbau während der Fahrt zur nächsten Bahn. Seine Länge ist
+  materialabhängig und kommt in diesen Fällen aus dem G-Code.
+  [Alle drei Z-Hub-Folgen](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_ewait.md) halten beim stehenden
+  Vorschub dieselbe Schicht und liefern auf der Bahn 36 Flanken.
+  [Der 20-mm-Versuch mit periodischer Neuberechnung](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/periodic_crossing.md)
+  trifft bei frühem und spätem Folgeauftrag zuerst 293 netto.
+  Die Neuberechnung liegt jeweils vor dem ersten E-Zugriff oben.
+* [Reines E bei I = 36](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_capacity.md) bleibt unter den
+  genannten Bedingungen zwischen −4 und +4 offenen Schritten.
+  Bei regulären Timer1-Eintritten und anstehendem, freigegebenem
+  COMPA gelten [3.963 bis zur Auswahl und 4.234 einschließlich
+  Bedienung und Freigabe](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_timer.md). Damit trennt die
+  [Rampenrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_debt.md) die 70 Rückbuchungen beider
+  Mischfolgen vom anschließenden Vorschub mit mindestens 112.931
+  Takten Reserve. Die [Arbeitsgrenzen](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_credit.md)
+  behandeln auch die Fälle ohne feste globale Auswahlfrist.
+* [Gerade über 80 mm](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_speed.md) bei Vorgabe 98 mm/s.
+  Im mittleren Messabschnitt 58,379 mm/s. 12.631.007 von
+  18.327.822 Takten benötigt Timer1 selbst. Vor- und Nachlauf
+  sowie [Planerkosten und C27/C28](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_math.md) sind getrennt
+  ausgewiesen. Die Schrittfolge bleibt unverändert.
+* [Sechs V1-Konturen](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_six.md) ab Reset enden mit
+  übereinstimmenden XYZ und 842 Nettoflanken einschließlich
+  zweier ECMP-Schritte. An [100 Abschlüssen](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_endings.md)
+  ist der einzelne noch offene Rückpuls vor der nächsten TX-Auswahl
+  erledigt. [Beim späten N59](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_refill.md) liegt der Befehl
+  bei 145.982.736 vollständig im Ring. Der Aufruf erfolgt erst
+  bei 146.041.097 nach dem Leerstand bei 145.990.375. Der frühe
+  Verlauf schließt dagegen bei laufender Bewegung an.
+* [Alter der Messwerte](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_age.md) bis 2.223 von 6.250
+  Timer3-Ticks in diesen Fahrten. [ADC ab Start](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_adc.md)
+  und [der gemeinsame Timer3-Vorlauf](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_heater.md) begrenzen
+  die Folge TX, Heizfreigabe und Empfang, sofern höchstens zwei
+  Byteenden im angegebenen Fenster liegen. Die vier tatsächlich
+  verbleibenden [Enden von N63](https://github.com/Nibbels/Repetier-Firmware/blob/686c508044d01d72e50906301c048a71469c9fab/research/task0032-ports/parallel/a/reloc_grant.md) liegen vor der
+  ersten Heizsperre. [D](https://github.com/Nibbels/Repetier-Firmware/blob/d89b364c5ff0cdd96b0241b20f4a5a99b0e0c271/research/task0032-ports/parallel/d/STATUS.md) bearbeitet den produktiven
+  X-Weg auf der neuen Paarung. Bei mehr gleichzeitig eintreffenden
+  Bytes ist die gemeinsame Vorgeschichte weiter entscheidend.
+
 ## Entscheidung zum Materialauftrag am 01.01.2027
 
 **Die Korrektur ist im [Kandidaten 28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21) enthalten.** Im
