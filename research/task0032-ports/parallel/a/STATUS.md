@@ -119,6 +119,13 @@ gelesen. E-Buchungen und Ringbelegung im selben Lauf überprüft,
 20 Gegenproben. Keine Verschiebung von Zeitwerten aus anderen Läufen.
 Beide Aussagen betreffen das lokale Modell.
 
+## H3 und 0039 · Scan-Auswahl auf 9c95d83b
+
+[Vergleich mit #3000](reloc_scan.md) für 65.540 Uhrwerte, 1.481
+Einstellungen und 6.400 Positionsentscheidungen. Die Auswahl der
+Messpunkte und ihre Laufzeit stimmen vollständig überein. Alle 16
+Gegenproben greifen. Neue Originale stehen noch aus.
+
 ## H2 und H3 · Neu berechnete Timergrenzen auf 9c95d83b
 
 [Timer0 und frühe Rückwege aus Timer1](reloc_timer.md) im lokalen
