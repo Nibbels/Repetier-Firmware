@@ -87,3 +87,19 @@ Timer0-Ticks weiter. Bei Übertrag ist der erste Slot bereits
 ausführbar. [48 Fälle je Bild](restart.py). Das gilt bei
 Z-Zwischenvergleichen mit intakter Restzeitführung, nicht für einen
 durchgehenden Anschluss.
+
+## Für A · Nachschub ändert das Material auf identischer Kontur
+
+**Reproduzierbare Abweichung am Ausblendende.** Bei gleicher XY-Kontur,
+identischen vier Queue-Plätzen, Z = 2,25 mm und konstantem Fluss
+ergeben sich **35 statt 36 E-Nettoflanken**, wenn bereits die erste
+positive E-Linie auf Z = 2,50 mm geplant wurde. Der nur geplante
+Z-Wechsel allein genügt nicht. Bei der Neuberechnung wird das
+geplante Schichtpaar bereits für die laufende Kontur verwendet.
+Der Unterschied einschließlich Rest beträgt rund 1,75 Schritte bei
+35 Grundschritten. Vorhalt und Saldo enden bei null. Siehe
+[Planer und vier Ecken](contour.md) und [Regression](contour.py)
+auf beiden Bildern. Vorbereitete Schicht und getrennte Aufrufe.
+Für den Gesamtlauf sind Schichtbestätigung, Neuberechnung und
+betroffene Buchungen gemeinsam zu prüfen. Bei monotonen Schichten
+ist die letzte Ausblendgrenze einmal betroffen.
