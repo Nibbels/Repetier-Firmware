@@ -1,6 +1,7 @@
 """X44 Native #1436. Compare six traces to Arduino #3000 including UART recovery.
 Linux, PyPy 3.11+. Pass 35798809, #2992, boot HEX, avr-objdump, #3000,
-#1436 and a fresh output directory. No generated data belongs in Git.
+#1436 and a fresh output directory. Optionally select individual names after it.
+Without names every profile runs in pairs. No generated data belongs in Git.
 """
 from functools import partial
 import json
@@ -24,7 +25,6 @@ class Window(admit.Measure,window.Trial):
 
 
 class Native(pair.Branch):
-    batches_to_run=(tuple(pins),)
 
     def replay(self,pc,name):
         out=self.out
@@ -52,7 +52,14 @@ def image(gates,archive,objdump,ref,constructor):
     return img
 
 
-def run(source,previous,loader,objdump,arduino,native,out):
+def batches(names):
+    names=tuple(names or pins)
+    if not set(names)<=pins.keys() or len(set(names))!=len(names):
+        raise ValueError('Specify unique profile names from '+', '.join(pins))
+    return tuple(names[i:i+2] for i in range(0,len(names),2))
+
+
+def run(source,previous,loader,objdump,arduino,native,out,names=()):
     verify=pair.pair.solo_compare.verify
     verify(arduino,ARDUINO)
     verify(native,NATIVE)
@@ -65,9 +72,10 @@ def run(source,previous,loader,objdump,arduino,native,out):
     assert objdump.name=='avr-objdump' and irq['testedMerge']==BUILD
     vector=irq['boards'][pair.pair.BOARD]['17']
     assert vector['conditionalOwnCpuBudget']['elfSha256']==IMAGES[0]['ELF']
-    assert len(pins)==6 and sorted(n for ns in Native.batches_to_run for n in ns)==sorted(pins)
+    assert len(pins)==6
+    groups=batches(names)
     out.mkdir()
-    with patch.multiple(pair.Branch,out=out,reference=None,create=True), \
+    with patch.multiple(pair.Branch,out=out,reference=None,batches_to_run=groups,create=True), \
             patch.object(pair,'PINS',pins), \
             patch.object(route.base,'image',partial(image,vector['pendingAdvanceGate'])), \
             patch.object(route.start,'synthetic',partial(pair.bank.commissioned,archive=previous)):
@@ -75,12 +83,12 @@ def run(source,previous,loader,objdump,arduino,native,out):
             route.simulate(source,previous,loader,objdump,native,'mesh',out/'unexpected',
                            IMAGES[1]['PINS'],0x3b2ec,Native)
         except pair.Finished:
-            print('X44 Native 6 matched, releaseProof=False')
+            print('X44 Native matched',groups,'releaseProof=False')
         else:
             raise AssertionError('missing profile fork')
 
 
 if __name__=='__main__':
-    if not __debug__ or len(sys.argv)!=8:
+    if not __debug__ or len(sys.argv)<8:
         raise SystemExit(__doc__)
-    run(*(Path(p).resolve() for p in sys.argv[1:]))
+    run(*(Path(p).resolve() for p in sys.argv[1:8]),names=sys.argv[8:])
