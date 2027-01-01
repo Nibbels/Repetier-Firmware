@@ -206,3 +206,14 @@ Richtung scharf. Nach dem letzten Y bleiben vier Rückpulse.
 Ohne Advance und bei künstlich voller ECMP erzeugen 259 Wiederholungen
 keine weiteren Achsflanken. [Prüfer](density_mix.py) mit laufenden
 Zählern und verschachteltem COMPA. Andere Interruptlast ist ausgenommen.
+
+## Tatsächliche Achsflanken in acht Lagen mit M221
+
+[Mehrlagenprobe](contour_edges.md) mit 75, 125, 50 und 100 %,
+einmal durchgehend und einmal mit M400 nach der zweiten Ecke jeder
+Schicht. Alle 40 XYZ-Ziele je Lauf und sämtliche E-Grundmengen
+stimmen auf beiden Bildern. An 15 von 32 Ecken unterscheidet sich
+der Motorstand um bis zu drei E-Schritte, vollständig im jeweiligen
+Vorhalt enthalten. Nach Entleerung jeweils 61 Nettoflanken und
++0,25 Rest. [Prüfer](contour_edges.py) mit DIR an der steigenden
+Flanke und sequentieller Bedienung, ohne mechanische Bewertung.
