@@ -1,6 +1,13 @@
 # Task0032 — Owner direction: motion operating domain and microstep trade-offs
 
-2026-11-30. ACTIVE within the combined Task0032/0039 scope on PR #117, not a new task or worker. Resolve the domain now, before final E scheduling, grouping, and performance admission are fixed. Derive the final technical upper boundary after the architecture and optimizations are measured. No premature compiler/hardware work or release. This direction supplements TASKS.md; all P0, ownership and exact-image gates remain binding.
+**RF2000 Solo update, 2027-01-01.** PR #117 was integrated for development.
+Use the [current working limits](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3000-and-native-1436)
+and [acceptance priorities](Task0032-abschluss.md#maßstab-für-den-solo-abschluss).
+The November source snapshot, hypothetical 100 steps/s table and former
+0.5 mm/s floor below document the starting point. The selected host
+floor is one nominal primary step/s. Speed optimization is deferred.
+
+**Original direction, 2026-11-30.** Resolve the domain now, before final E scheduling, grouping, and performance admission are fixed. Derive the final technical upper boundary after the architecture and optimizations are measured. No premature compiler/hardware work or release. This direction supplements TASKS.md; all P0, ownership and exact-image gates remain binding.
 
 ## 1. Owner intent and design priorities
 

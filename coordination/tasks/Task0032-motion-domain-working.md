@@ -4,6 +4,34 @@ Status: working engineering contract, not final admission or release qualificati
 Owner direction: [Task0032-motion-domain.md](Task0032-motion-domain.md).
 The [earlier working record](https://github.com/Nibbels/Repetier-Firmware/blob/32208bbfc59bc8bbe969f8cae9f54385cf233ce6/coordination/tasks/Task0032-motion-domain-working.md) retains the floor decision and long-wait history. The original representation and pacing investigation used [#1621](Task0032-evidence-1621.md). The current stock calibration and nominal-rate table use the four S3.135 AVR images.
 
+## RF2000-X44 on Arduino 3000 and Native 1436
+
+On 2027-01-01 the [linked planner and 80 mm comparison](https://github.com/Nibbels/Repetier-Firmware/blob/1d46370b13dab51454a8eb7fe5d01e128ef60f9d/research/task0032-ports/joint/solo_speed_pair.md)
+confirmed the [Solo single-axis table](Task0032-solo.md#einzelachsen-am-rf2000-solo)
+on both current images. The 694 planner calls per image give the
+same report as #2992. This includes all nine XY/E combinations
+of 16, 32 and 64 microsteps. Z stays at 16. The host checks of
+6,816 coupled DMS profiles and 156,250 rate cases also passed
+on the current source.
+
+The [planner](../../Repetier/MotionPlanner.cpp) applies one nominal
+primary step/s to ordinary positive host requests after M220 and
+integer geometry. A stricter axis limit cannot be raised to this floor.
+The modal feed is unchanged. The retained 512-clock interval allows
+at most 31,250 nominal steps/s. Measured execution can be slower.
+For short moves below ten queued entries include the existing pacing
+term. A valid supply estimate can also lower the rate for a continuing
+short run without Z. The isolated pacing analysis below holds its
+inputs fixed and does not model this feedback.
+
+At XY32 and 98 mm/s, the pure X probes with sufficient supply give
+14,939 nominal steps/s and a 1,072-clock period. The single 80 mm
+X+E job reaches 58.457 mm/s centrally in both executables. Its
+Timer1 work alone exceeds that period budget. Use the measured
+single-step path for this assessment. The [grouping trials](Task0032-solo-groups.md)
+do not establish an alternative operating limit. General mixed-axis,
+flow and joint service bounds remain open.
+
 ## Separate domains
 
 1. Calibration/geometry: mm, mm/s, mm/s², binary32 modal coordinates plus compensated residuals; exact signed integer axis deltas; primary N=max(abs(axis deltas)), ties E/Z/X/Y. Physical path metric L=max(abs(E mm), norm(XYZ mm)).
