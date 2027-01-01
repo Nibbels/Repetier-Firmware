@@ -9,6 +9,19 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Vollständige 640er-Phase an R0
+
+[Reglerphasen](reloc_reg_phase.md): echte AVR-Wiederholungen
+auf beiden ELF-identischen Bauwegen für S=R0..R0+639,
+640 identische Rohdatenpaare. 30.618 UDR-Lesungen, sieben am
+Watchdog-Schnitt noch nicht gelesene Bytes, kein Verlust.
+Maximal 566 bis UDR und 615 bis RETI; 29.345 vollständige
+Fenster mit bedingter Grenze <=900 (380 Reserve). 1.273
+Randlesungen ohne 1280er Zusatzhorizont. Kein COMPA/TX,
+keine neue X/E-Buchung bis zum Schnitt. Keine Verallgemeinerung
+auf spätere Regler, frühere/längere Sendefolgen oder Barrieren
+nach dem Watchdog-Aufruf.
+
 ## H1 · Endliche Z/E-Restarbeit nach regulärem Retirement
 
 [Restarbeit und Gegenproben](reloc_drain_variation.md): Nach
