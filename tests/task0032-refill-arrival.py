@@ -288,12 +288,19 @@ PINS = {
     # Reuse of the same armed period now precedes the call into the
     # energy calculation. Nominal base counts and E admission are unchanged.
     # A positive horizon <= remaining AFTER the slot leaves the cap unbounded.
-    'Repetier/StepExecutor.cpp': 'cca05985c4baa87340793813a384e02ac5b1e6d030e9bcb4480792c108675516',
+    # 28e18589 preserves Bresenham, the base store and the period anchor.
+    # An excluded slot (reverse or no XY) is exactly a zero ratio in the
+    # signed model below. On positive XY the Q23 sum is in [0,2*UNIT),
+    # and its single subtraction precedes the optional extra store under
+    # the same lock. Both stores still precede the anchor. Keep the wider
+    # signed input domain and both split-store allowances in base_upper.
+    # No linked duration, pulse time or pressure debt transfers.
+    'Repetier/StepExecutor.cpp': '14afefda89d8d8bebd5d199831a4582f22d73e20045d8e344451435f210408de',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
-    'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',
+    'Repetier/ExtrusionCompensation.h': 'e4532dffbd2ffce74b481ca51168d4bbf7992992ed5caac1c9c7e1b07cef3ecd',
 }
 
 
