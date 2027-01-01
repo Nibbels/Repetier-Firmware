@@ -8,8 +8,10 @@ Die älteren Tabellen im Abschlussplan gliedern die Arbeit anders.
 
 **Stand der Integration.** Vor neuen Programmläufen den
 [A-Status](https://github.com/Nibbels/Repetier-Firmware/blob/task/Task0032-rf2000-single/research/task0032-ports/parallel/a/STATUS.md)
-abgleichen. Die [ECMP-Änderung und der Befund zum Z-Hub](Task0032-abschluss.md#entscheidung-zum-materialauftrag-am-01012027)
-erfordern erneute Prüfung der betroffenen Zeit- und Schichtbelege.
+abgleichen. [f37aed6b](Task0032-abschluss.md#schichtstand-f37aed6b) enthält
+die ECMP-Korrektur, die Bestätigung nach Z-Hub und den gespeicherten
+Übergang. Es braucht neue Zeit- und Schichtbelege für die
+Programmbilder zu #3006 und #1442.
 Die Eingaben unter Punkt 2 bleiben als Vergleich erhalten.
 
 ## Gemeinsamer Start

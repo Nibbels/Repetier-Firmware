@@ -11,6 +11,35 @@ Die [Übergabe an vier Chats](Task0032-parallel.md) trennt die Prüfaufträge
 für Bewegung, Transport und Interrupts. Chat A führt die Ergebnisse
 zusammen und übernimmt die alleinige Integration von 0032/0039.
 
+## Schichtstand f37aed6b
+
+[Integriert](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a) für den RF2000-X44 Solo.
+Erst eine positive E-Bewegung auf einer X- oder Y-Bahn bestätigt
+nach einem Z-Hub die neue Schichthöhe. Ein zusätzliches Paar aus
+zwei Z-Höhen erhält den letzten teilweise korrigierten Auftrag,
+wenn der Planer schon die nächste Schicht kennt. Acht statische
+SRAM-Bytes zusätzlich. Bei einer absteigenden bestätigten Schicht
+oder Rücksetzung wird das Paar verworfen. Die genaue Zuordnung
+steht in [PrintLayers](../../Repetier/PrintLayers.h) und der
+[Beschreibung des Materialauftrags](../../docs/first-layer-control/z-compensation-and-ecmp.md).
+
+Die Entscheidung gilt für die aufsteigende Schichtfolge mit
+bekanntem Ausblendbereich. Eine vorab geplante Rückkehr zu einem
+tiefer beginnenden weiteren Objekt und die rechtzeitige periodische
+Neuberechnung in jedem beliebigen Profil bleiben gesonderte
+Fragen. Bei positiver E-Bewegung auf XY kann der Slicer einen
+Wiedervorschub mit der Ablage verbinden. Es gibt im Segment keine
+getrennte Angabe des dafür verwendeten Anteils.
+
+[Arduino #3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433)
+und [Native #1442](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335457)
+gestartet. [Simulation #1962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335484)
+grün und [beide Berichte reproduziert](https://github.com/Nibbels/Repetier-Firmware/blob/20e403a231155df3e771c62289ee92412264e893/research/task0032-ports/parallel/a/simulation.py).
+[Der neue Quelltest mit C](https://github.com/Nibbels/Repetier-Firmware/blob/20e403a231155df3e771c62289ee92412264e893/research/task0032-ports/parallel/a/reloc_contract.md) bestätigt
+den unveränderten Planerausschnitt, die Empfängergrenzen und die
+675 Fälle mit verzögertem Eingang. Die Zuordnung der neuen
+Programmbilder, P0 und der gemeinsame Zeitnachweis bleiben offen.
+
 ## Entscheidung zum Materialauftrag am 01.01.2027
 
 **Die Korrektur ist im [Kandidaten 28e18589](https://github.com/Nibbels/Repetier-Firmware/commit/28e1858993da11ef2d3a5470f8c3ee63fc26de21) enthalten.** Im
@@ -66,8 +95,7 @@ ist ebenfalls eine Bahn mit positiver E-Bewegung und X oder Y
 erforderlich. Die vorgeschlagene Höhe bleibt bis zur Druckbahn oder
 Rückkehr auf die bisherige Höhe offen. Echte XYZ-Ablage und ein
 neuer Druck in geringerer Höhe bleiben erkennbar. Ein neuer
-Regressionstest scheitert am bisherigen Planer. Diese Korrektur ist
-getrennt nach dem Nachschubtest zu qualifizieren.
+Regressionstest scheitert am bisherigen Planer. Die Korrektur ist mit dem [gespeicherten Übergang](#schichtstand-f37aed6b) integriert.
 
 ### Nachprüfung des Kandidaten
 
@@ -144,10 +172,14 @@ dieselbe kontrollierte Überlappung. Das strenge OCR-Verhalten ohne
 E bleibt erhalten. [Lokal auf #3004](https://github.com/Nibbels/Repetier-Firmware/blob/8a99d3a2df6b174102f48d1f848743c3a69d37e3/research/task0032-ports/parallel/a/STATUS.md)
 ergeben beide Zweige 21.777 eigene Takte und 214 übernommene Bytes.
 [Simulation #1961](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132663)
-ist grün und beide Berichte sind reproduziert. Der vollständige
-Lauf auf 25b4c05f steht noch aus.
+ist grün und beide Berichte sind reproduziert.
+[Arduino #3005](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132626)
+und [Native #1441](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132608)
+sind ebenfalls grün. Die vier Arduino-ELF sind identisch mit
+#3004, das native X44-ELF mit #1440. Der geänderte Prüfer
+deckt die zuvor fehlende ADS-Kombination ab.
 
-Für den Schichtwechsel laufen [zwei durchgehende Versuche](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
+Für den Schichtwechsel bestehen [zwei durchgehende Versuche](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
 auf dem lokalen X44-Piloten mit gespeichertem Übergang. Der frühe
 Fall benutzt das Hotend, der verzögerte zusätzlich das Bett und
 keinen M400 im Messabschnitt. Der Regler setzt die Quote nach 11
