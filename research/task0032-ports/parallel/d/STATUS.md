@@ -95,6 +95,18 @@ Wartezweig ist enthalten. Für G ≤ 537 gilt damit RX2-RETI bis
 Bei abgewiesenem Schritt ist im Graph die Rückkehr schon nach
 vier Öffnungen möglich. B muss die Aufnahmebedingungen liefern.
 
+## Letztes Byte nach der Lücke
+
+[Ab sichtbarem letztem Byte](rx_last.md) reichen bei I = 36 bis
+RETI 12.246 Takte, bei höchstens einem älteren Rahmen davor
+12.337. Einschließlich regulärer später Z- oder E-Wiederholung,
+mit den dortigen Betriebs- und Aufnahmebedingungen. Die absolute
+Lage der Heizfreigabe und eine folgende X-Flanke sind dafür
+entbehrlich. Bei einzelnen letzten Bytes mit Abständen ab 30 bzw.
+ab 18 unter den Timer3-Zusatzbedingungen gelten 13.752 bzw. 15.086.
+Gilt für endliche Folgen. Vor einem weiteren Hostfenster die
+Drahtlücke und Ringreserve belegen.
+
 ## Gleichstand bei der ersten E-Freigabe
 
 Für [As ursprüngliches Paket auf bdf566d7](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
