@@ -20,6 +20,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from joint import solo_native_contours as model
 
 route, pair = model.route, model.pair
+# An optional observer subclass also defines read(), but only the
+# original admission observer contains the two post-LDS sites.
+ADMISSION = model.admit.Measure
 BOARD = pair.pair.BOARD
 BASE = '12c017339219d0682102cfa3cb3b3b8d0138366c6fbb161957244952fe1542a1'
 ELF = 'build/Repetier.ino.elf'
@@ -159,7 +162,7 @@ def observers(table):
     with ExitStack() as stack:
         def update(fn,*keys):
             replace(stack,fn,{key:table[key] for key in keys})
-        update(model.admit.Measure.read,0x29f80,0x29f84)
+        update(ADMISSION.read,0x29f80,0x29f84)
         update(pair.focus.warm.host.contour.Run.write,0x28484,0x2d454,0x2d4f4)
         update(pair.focus.warm.heat.Bed.boundary,0xe3de,0xe438,0x2b740)
         update(pair.focus.Focused.boundary,0xe438,0x2b740)

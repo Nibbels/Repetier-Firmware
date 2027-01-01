@@ -317,3 +317,15 @@ Sein Lesealter beträgt höchstens 548 Takte. Belegte Queue,
 freigegebenes COMPA und offenes Z kommen dabei in pause zusammen.
 Keine Übertragung auf die Zeit nach der ersten Empfangslücke
 oder auf das geänderte Programm.
+
+## X44 mit Schichtbestätigung auf XY · Vorbereitung
+
+[Konturpaar](contour_check.md) und [Timer0](timer_after.md)
+für die gemeinsame Prüfung. Der lokale Z-Hop-Pilot besteht die
+Start- und Adressprüfung mit 97.818 dekodierten Befehlen,
+25 Timer0-Schreiben und 25 Änderungen als Gegenproben. Das
+Bootmodell erreicht die Übergabe. Das Programm hat 247.216
+Textbytes und 680 initialisierte Datenbytes im Flash. Statisch
+belegt es mit BSS 5.594 Bytes SRAM. Die neuen Aufnahmen sichern
+jedes abgeschlossene Profil mit eigener Quellzuordnung. Kein
+Ersatz für die qualifizierten Archive und das zweite Programm.

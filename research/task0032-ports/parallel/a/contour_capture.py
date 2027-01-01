@@ -75,6 +75,8 @@ def run(source,previous,original,objdump,control,app,out,names):
                     files=(name,name+'.gaps')
                     details['profiles'][name]={key:sha256((out/key).read_bytes()).hexdigest()
                                               for key in files}
+                    (out/(name+'.capture.json')).write_text(
+                        json.dumps(details,indent=2,sort_keys=True)+'\n')
                     print('UNREVIEWED',name,details['profiles'][name],flush=True)
                 raise pair.Finished
             return super(pair.Branch,self).boundary(pc)
