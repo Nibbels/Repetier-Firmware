@@ -134,6 +134,29 @@ das noch ausstehende Ende des letzten NACK. [Simulation #1960](https://github.co
 ist auf dem neuen Prüfstand grün. Die [lokale Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/28b727665bb8f538be793b40cf8d47acb118437f/research/task0032-ports/parallel/a/simulation.py)
 liefert beide Berichte unverändert.
 
+[Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346/job/164629419486)
+schließt die drei anderen Boards in der E-Dienst-Matrix ab. RF2000
+erreicht die ADS-Grenze im **ASCII-G1 ohne E** bei 2.079.851 + 149.
+[Native #1440](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575423)
+ist grün. [25b4c05f](https://github.com/Nibbels/Repetier-Firmware/commit/25b4c05f56cc565847e700b24ff268916e51787f)
+bindet die beiden Sensorzustände für alle drei G1-Gruppen an
+dieselbe kontrollierte Überlappung. Das strenge OCR-Verhalten ohne
+E bleibt erhalten. [Lokal auf #3004](https://github.com/Nibbels/Repetier-Firmware/blob/8a99d3a2df6b174102f48d1f848743c3a69d37e3/research/task0032-ports/parallel/a/STATUS.md)
+ergeben beide Zweige 21.777 eigene Takte und 214 übernommene Bytes.
+[Simulation #1961](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53168132663)
+ist grün und beide Berichte sind reproduziert. Der vollständige
+Lauf auf 25b4c05f steht noch aus.
+
+Für den Schichtwechsel laufen [zwei durchgehende Versuche](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
+auf dem lokalen X44-Piloten mit gespeichertem Übergang. Der frühe
+Fall benutzt das Hotend, der verzögerte zusätzlich das Bett und
+keinen M400 im Messabschnitt. Der Regler setzt die Quote nach 11
+bzw. 2 der 320 Z-Schritte auf null. In beiden Fällen zuvor 293 E
+netto, danach noch über 100 ms bis zum ersten Auftrag für E auf der
+Folgebahn. Der unveränderte früheste Start trifft vor der Messung
+einen ungeklärten Timer0-Gleichstand. Kein allgemeiner Nachweis
+für kurze Hübe, absteigende Objekte oder andere Zeitlagen.
+
 Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
 verschiebt den zweiten E-Beobachter im lokalen X44-Programm um
 vier Bytes. Hinter der Normalisierung steht eine andere Verzweigung
