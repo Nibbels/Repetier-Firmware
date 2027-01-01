@@ -10,8 +10,11 @@ Die älteren Tabellen im Abschlussplan gliedern die Arbeit anders.
 [A-Status](https://github.com/Nibbels/Repetier-Firmware/blob/task/Task0032-rf2000-single/research/task0032-ports/parallel/a/STATUS.md)
 abgleichen. [f37aed6b](Task0032-abschluss.md#schichtstand-f37aed6b) enthält
 die ECMP-Korrektur, die Bestätigung nach Z-Hub und den gespeicherten
-Übergang. Es braucht neue Zeit- und Schichtbelege für die
-Programmbilder zu #3006 und #1442.
+Übergang. A hat [die drei Übergaben](Task0032-abschluss.md#abgleich-der-drei-übergaben)
+auf den neuen Programmstand bezogen und übernimmt die Zuordnung
+von #3006 und #1442 zum Folgelauf mit den aktualisierten
+P0-Prüfwerkzeugen. Für den Werkzeugwechsel sind keine weiteren
+Druckfahrten von B, C oder D beauftragt.
 Die Eingaben unter Punkt 2 bleiben als Vergleich erhalten.
 
 ## Gemeinsamer Start

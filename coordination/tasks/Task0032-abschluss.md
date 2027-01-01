@@ -33,12 +33,49 @@ getrennte Angabe des dafür verwendeten Anteils.
 
 [Arduino #3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433)
 und [Native #1442](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335457)
-gestartet. [Simulation #1962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335484)
+sind grün. [Simulation #1962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335484)
 grün und [beide Berichte reproduziert](https://github.com/Nibbels/Repetier-Firmware/blob/20e403a231155df3e771c62289ee92412264e893/research/task0032-ports/parallel/a/simulation.py).
 [Der neue Quelltest mit C](https://github.com/Nibbels/Repetier-Firmware/blob/20e403a231155df3e771c62289ee92412264e893/research/task0032-ports/parallel/a/reloc_contract.md) bestätigt
 den unveränderten Planerausschnitt, die Empfängergrenzen und die
-675 Fälle mit verzögertem Eingang. Die Zuordnung der neuen
-Programmbilder, P0 und der gemeinsame Zeitnachweis bleiben offen.
+675 Fälle mit verzögertem Eingang. Der eingebettete P0-Bericht
+in #3006 erfüllt 20 von 48 Bedingungen. Die erneute
+[strenge Prüfung mit 64cd6eef](Task0032-solo-audit.md#p0-und-h3-für-den-übergang-am-oberen-ausblendende)
+erfüllt alle 48 mit 470 negativen Kontrollen. Die Paarung des
+neuen CI-Laufs und die gemeinsame Zeitrechnung bleiben getrennt.
+
+### Abgleich der drei Übergaben
+
+* [B d9390045](https://github.com/Nibbels/Repetier-Firmware/blob/d9390045f541f077a711130020d97b95c3238bcf/research/task0032-ports/parallel/b/STATUS.md) hat die Unterschiede am
+  Rückzug und der Schichtgrenze eingegrenzt. [A auf beiden
+  X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/STATUS.md#h1--bewegung-auf-beiden-programmen-f37aed6b)
+  bestätigt die Korrekturen und die bedingten E-Grenzen. Für das
+  [80-mm-Profil](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/reloc_speed.md) stimmen die beiden
+  Fahrten einschließlich der Periodenrechnung überein.
+* [C 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/STATUS.md) trennt Draht, Ring,
+  vollständige Annahme und nutzbaren Anschluss. [Der von A neu
+  geprüfte Transport](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/reloc_contract.md) behält diese
+  Unterscheidung bei. Das Fünferfenster in den folgenden
+  V1-Fahrten ist jeweils durch die konkreten Quittungen bestimmt.
+* [D 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a6004bb531f66d9b732378776d3b13ee9c2/research/task0032-ports/parallel/d/x_pair.md)
+  bestätigt die bedingte Grenze von 4.084 Takten auf dem
+  produktiven X-Weg bis zur ersten Empfangslücke. Hier müssen
+  insbesondere die Hardware leer und bis zur Grenze höchstens
+  zwei Byteenden möglich sein. Die Eingangslage ist an genau
+  dieser Stelle zu prüfen. Der Leerlaufweg des späten N63 hat
+  eine andere Rückkehrstelle.
+
+Zwei [neue E-Freigaben mit offener Z-Korrektur](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/reloc_arms.md)
+zeigen, warum die Eingangslage zählt. Bei N91 wartet das letzte
+Byte während des Reglerlaufs 66 Takte bis zur Lesung. Für das
+nächste muss der Server die Quittung N87 abwarten. Bei N107
+läuft der Sendeinterrupt 14 Takte nach der E-Freigabe an. Er
+schaltet den leeren Sendering ab. Erst 1.934 Takte nach der
+E-Freigabe kann das erste neue Byte vollständig sein. Der
+Regler ist dann außerhalb des betrachteten Abschnitts.
+[Bei N58](https://github.com/Nibbels/Repetier-Firmware/blob/ab23e7fe76b222171d66e0271a93d3067024d883/research/task0032-ports/parallel/a/reloc_burst.md) kann eine geänderte
+Ankunft die Reihenfolge von E und RX umkehren. Die ersten
+beiden Bytes und die Fortsetzung nach der ersten Lücke werden
+separat ausgewertet.
 
 ### Gemeinsame Rechnung zum Schichtstand
 
@@ -104,7 +141,12 @@ Nach Entscheidung des Eigentümers korrigiert ECMP künftig nur
 positive Materialablage mit X oder Y im Queue-Segment. Ein Rückzug
 auch während einer XY-Bewegung und ein reiner E-Vorschub lassen
 den ECMP-Rest bestehen. Basisschritte, Fluss und Advance behalten
-ihre eigenen Regeln. Bei der [einzelnen Abweichung am Ausblendende](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/contour.md)
+ihre eigenen Regeln. Ein Retract reduziert den Düsendruck für die
+Versatzfahrt. Der Vorhalt verändert die Ansteuerung bei wechselnder
+Förderrate. Wie groß der jeweilige Effekt ist, hängt von Material,
+Profil und Einstellung ab. 0,4 mm ist eine Testeingabe.
+
+Bei der [einzelnen Abweichung am Ausblendende](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/contour.md)
 erklärt der Vorlauf der Schichtplanung die 35 statt 36 Flanken
 der kurzen Testkontur. Alle Buchungen wurden bedient. Für diesen
 kleinen Einzelunterschied allein war kein Umbau begründet.
