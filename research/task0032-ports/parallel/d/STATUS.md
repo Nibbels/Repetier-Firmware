@@ -66,6 +66,23 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## f37aed6b · Produktive X-Wege in erneuter Prüfung
+
+Gemäß [Aufteilung auf 11cc5bcb](https://github.com/Nibbels/Repetier-Firmware/blob/11cc5bcbee5cdbaa47b29ec8a2131639c218b9d0/coordination/tasks/Task0032-parallel.md)
+und [A auf 3fe8a44c](https://github.com/Nibbels/Repetier-Firmware/blob/3fe8a44cfb75a1355407110eebe61667f2c02a96/research/task0032-ports/parallel/a/STATUS.md)
+liegt die Priorität bei der produktiven X-Flanke mit E-Freigabe
+und Rückkehr zur Heiz-CLI. A prüft Timer0 für Vorgabe und ab 17.
+Die Verknüpfung mit der Bewegung und beiden RX ist D zugeordnet.
+
+[Zuordnung nach Kontrollfluss](x_topology.py), unabhängig von den
+Flash-Adressen. Die Kontrolle von #3002 gegen #3005 und #1441 ergibt
+7.849 verschiedene Befehlsadressen für Timer1, A, Überlauf, RX und TX.
+Die Variante #3000 mit #1436 scheitert wie erwartet im geänderten
+E-Weg bei 0x2d47e. [Fünf Strukturtests](x_topology_test.py) prüfen
+Umordnung und Ablehnung von geänderten Masken, Zeiten, Befehlen
+und Rückkehrstellen. Eine gleiche Struktur allein genügt weder
+für die SRAM-Zuordnung noch für neue Laufzeitwerte.
+
 ## Letzte zwei Bytes mit unbekannter Timer0- und ADC-Phase
 
 [Periodischer Schnitt](rx_blocks.md) über alle 16.384 Phasen,
