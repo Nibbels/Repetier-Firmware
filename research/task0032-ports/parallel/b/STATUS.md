@@ -23,6 +23,29 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## An A · 28e18589 · CI und geometrische Garantie
+
+**Nur Diagnose.** [Arduino #3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556)
+scheitert im Hosttest `task0032-refill-arrival.py` Zeile 311 an
+der vorgeschalteten Quellprüfung. Der [Native-Vergleich #1437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858572)
+bricht an der Anforderung zweier fehlerfreier Eingaben ab. Beide
+ZIPs enthalten verknüpfte X44-Programme. [Prüfsummen und die genaue
+Diagnoseeinschränkung](revised.py). Keine Freigabe mit diesen Läufen.
+
+Zur Übertragung der [bisherigen Ankunftsgrenze](https://github.com/Nibbels/Repetier-Firmware/blob/28e1858993da11ef2d3a5470f8c3ee63fc26de21/tests/task0032-refill-arrival.py#L326-L358)
+genügt dieselbe Obermenge. Bei jeder ausgeschlossenen Grundbuchung
+das wirksame Verhältnis null wählen. Der alte Kontrollraum lässt
+jeweils 0 bis zum Deckel zu. Eine positive XY-Deposition mit
+normalisiertem Rest bleibt bei demselben Verhältnis exakt gleich.
+Bei allen anderen Schritten bleibt durch Addition von null der
+Rest erhalten. Das gilt induktiv einschließlich des ersten Übertrags
+nach einer Richtungsumkehr. Unerreichbare negative Zusatzschritte
+dürfen für eine Obergrenze im Modell bleiben. Die Geometrie, die
+unveränderlichen Raten sowie die Reihenfolge von Grundbuchung,
+eventuellem Zusatz und Achsenanker bleiben unter den bisherigen
+Ankerbedingungen erhalten. Eine Übernahme der früheren Laufzeiten
+ist damit nicht begründet. B ändert keine CI-Dateien.
+
 ## Kandidat 28e18589 · Übergabe an A und D
 
 [Basiswechsel bei A](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/STATUS.md).

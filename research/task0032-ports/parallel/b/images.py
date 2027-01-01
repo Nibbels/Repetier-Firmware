@@ -38,7 +38,7 @@ def lead_open(img):
     return pc
 
 
-def verified(path, pins, source, move, drain):
+def verified(path, pins, source, move, drain, failures=()):
     if not __debug__:
         raise RuntimeError('Assertions required')
     expected, elf, ihex = pins
@@ -47,7 +47,7 @@ def verified(path, pins, source, move, drain):
         with ZipFile(f) as z:
             assert len(z.namelist()) == len(set(z.namelist()))
             info = json.loads(z.read('summary.json'))
-            assert info['sha'] == source and not info['failures']
+            assert info['sha'] == source and tuple(info['failures'])==failures
             assert info['targets'][hand.BOARD]['elf_sha256'] == elf
             for ext, digest in [('elf', elf), ('hex', ihex)]:
                 data = z.read(f'{hand.BOARD}/build/Repetier.ino.{ext}')
