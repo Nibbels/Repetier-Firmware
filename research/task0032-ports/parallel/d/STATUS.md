@@ -89,6 +89,13 @@ erfassen 8.032 Befehlsadressen einschließlich der Heizfunktion.
 Das zugehörige RX-Paar verwendet das vollständige Heizmaximum
 und neu ermittelte Vektorpreise.
 
+**Bedingung an die Druckspur.** [Direkte Umkehr](x_required.md)
+auf #3005 und #1441. Bei 16 offenen Byteenden am Reglereintritt
+und erster Phase samt Pausen bis 640 genügen 6.529 eigene
+Vordergrundtakte, um höchstens zwei Abschlüsse nach TX zu behalten.
+Bei 17 Enden braucht dieselbe Abschätzung 7.087. Die Zahl der
+Restbytes und die Arbeit müssen zum selben Verlauf gehören.
+
 ## Vollständiger Heizweg und erste RX-Lücke auf 25b4c05f
 
 [Alle untersuchten Zweige](x_heater.md) einschließlich dreier
