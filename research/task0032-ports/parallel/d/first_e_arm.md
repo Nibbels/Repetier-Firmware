@@ -18,7 +18,7 @@ mit wirklicher X-Flanke, noch laufender Bewegung, ohne Abbruch,
 Pause, Direktfahrt oder Bremsanforderung. `D` beträgt mindestens
 3.000, der nächste Auftrag ist gültig. Letzte **neue** Aktivierung
 von OCIE0A im betrachteten Timer1 durch Grundbuchung, ECMP oder
-Advance, Schrittintervall 36, Restwartezeit null bei der Aktivierung.
+Advance, Schrittintervall 36, Restwartezeit null vor dem Abzug an der TCNT0-Probe.
 Kein Eingriff in die Uhren, keine fremden E-Schreiber, keine
 Heizstörung oder andere Schutzabschaltung. Timer1 sperrt sich
 selbst, die übrigen Vektoren laufen bis RETI. Register, Speicher,

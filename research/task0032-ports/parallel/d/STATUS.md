@@ -68,3 +68,23 @@ Lücke ab RX-RETI bei mindestens **188** Takten. Verschiebt es sogar
 die Entnahme, gelten **139** und **452**. Sonst liefert der Schnitt
 nur den Pulsausschluss. Der vorgezogene Start bei ack/gap ist
 hypothetisch, solange der Host auf das zweite wait wartet.
+
+## Timer0 und Heizüberwachung über die erste Empfangslücke hinaus
+
+[Graph, Bildvergleich, Annahmen und Gegenproben](wrap.md).
+Bei zulässigen E-Intervallen ab 30 Timer0-Ticks inklusive der
+geprüften Sperrpfade genügen **14.779 < 16.384** Takte vom
+Umschlag bis zur Quittung. Das COMPB-Ziel ist nach spätestens
+3.946 < 4.032 Takten ab Flag fortgeschaltet. Bei durchgehend
+regulärem I = 36 ohne kurzen Rest 10.076 bis Überlaufquittung,
+unter zusätzlichen warmen PWM-Bedingungen 7.982. Die Kurven
+wurden auf Arduino #3000 neu berechnet und der Transfer auf
+Native #1436 geprüft. Neun Tests bestanden.
+
+Im warmen ADC-Modell bleiben mindestens **546.188** Takte vom
+Lesen der jüngsten abgeschlossenen Charge zur Altersprobe beim
+Verbrauch. Ab Ablaufvergleich an Timer3 bzw. Timer5 bis beide
+Heizausgänge low ergeben sich unter den im Beleg genannten
+P0- und Timer0-Annahmen höchstens 8.281 bzw. 529.699 Takte.
+A braucht weiter den Fortschritt im Vordergrund einschließlich
+Abholung des Temperaturticks und vollständiger Erneuerung.
