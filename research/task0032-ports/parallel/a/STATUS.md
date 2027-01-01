@@ -9,6 +9,17 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Grenze für die Übertragung auf andere Paketzeiten
+
+[Alle vier V2-Fahrten](reloc_slack.md) bei fünf offenen Rahmen
+und unveränderter Pause vor N238. Je Rahmen trifft mindestens
+eine RX-Auswahl genau das Byteende. Damit erzwingt bereits ein
+einziger Takt zusätzlicher Verzögerung des ganzen Rahmens
+eine andere Auswahl. Die [gemeinsame Fristrechnung](reloc_stream.md)
+braucht für diesen Fall eine neue Begrenzung der übrigen Arbeit
+und der Timerzustände. Eine andere Auswahl für sich ist kein
+Empfangsfehler.
+
 ## H2 · Gemeinsame RX-Frist der sechs V1- und vier V2-Aufträge
 
 [Gesamter Empfang ab G28](reloc_stream.md) mit 24.179 V1- und
