@@ -23,6 +23,10 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [TX vor 0x2c07a tatsächlich erreicht](current_x.md) bei
+  S = 144.812.601, TX bei 146.424.939. Die Ziffer 5 von ok 85
+  wird gesendet. 76 Bytes im Ring, keine fertigen Hardwarebytes.
+  Erst N90 bei +3.840. Kein gemeinsamer Heiz- oder neuer E-Dienst.
 * [Für D, bis zu 20 ausstehende Enden nach M105](current_reg.md#nach-entleerung-status-und-nachkredit).
   Bei S = 156.013.158 und R = 156.066.141 ist g = 63,
   der TX-Ring enthält 19 Bytes, x = 137 ohne Zusatzpause.

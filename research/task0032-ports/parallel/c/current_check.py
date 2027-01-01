@@ -13,12 +13,14 @@ from .current_tail import at_end
 from .current_cut import measured
 from .current_events import events
 from .current_budget import segment
+from .current_x import sites,scan
 import reloc_refill_check as linked
 
 
 def verify_map(objdump,control,app,path):
     img,meta,pins,gates,_=cap.load(objdump,control,app)
     placed=linked.machine(img)
+    sites(img)
     mapping=json.loads((path/'map.json').read_text())
     assert mapping['program']==meta and mapping['pins']==pins
     assert {int(k):v for k,v in mapping['guards'].items()}==placed[3]
@@ -52,6 +54,7 @@ def check(d,placed,detailed=False):
     summary=dict(start=s,stop=d['stop'],checks=checks,window=win,plan=guard,
                 exclusion=measured(data,rx,tx,win,guard),
                 budget=segment(data,at,guard,win),
+                txSites=scan(data,rx,tx,at,pubs),
                 n57=at_end(data,rx,tx,at,guard,win),
                 regulators=phase(data,rx,tx,at,win),
                 maxUdr=worst,releaseProof=False)
