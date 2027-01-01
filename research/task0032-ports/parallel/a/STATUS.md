@@ -117,7 +117,8 @@ Grundlage [C auf 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aa
 
 ## H1 · Rechenverfahren C27 und C28
 
-[80-mm-Fahrt](reloc_speed.md) liefert fünf Routinen und drei Tabellen. Diese sind im [getrennten Vergleich mit #2995](reloc_math.md)
+Fünf Rechenroutinen und drei Tabellen der [80-mm-Fahrt](reloc_speed.md)
+sind im [getrennten Vergleich mit #2995](reloc_math.md)
 bis auf zwölf Adressbytes gleich. Drei Extremfälle und sieben
 Profilpaare bestätigt. Die 17.081 Registerbeobachtungen lassen
 die ursprüngliche Pilotspur unverändert. Von Auswahl vor dem ersten
@@ -126,6 +127,15 @@ bei 14.114.208 Solltakten. Davon entfallen 557.379 Takte auf die
 979 Aufrufe von `armQueuedEnergy`. Enthalten sind 70.265 für C27
 und 189.612 für C28. Fünf Gegenproben bestanden. Noch kein neues
 offizielles Programm.
+
+## H2 · Wiederholbarkeit der drei V2-Fahrten
+
+[Der Archivvergleich](reloc_v2_bind.md) prüft Maschine und
+Beobachter vor der Zuordnung der V2-Spuren. Das alte Paar
+#3000/#1436 scheitert unter CPython und PyPy an den verschobenen
+Timer1-Grenzen. Die vier Auswertungszeilen des Piloten stimmen
+bytegenau. Für jede abweichende Maschine ist eine neue Aufnahme
+erforderlich.
 
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
