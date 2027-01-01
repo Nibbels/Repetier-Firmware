@@ -16,6 +16,15 @@ verknüpft #3006/#1442 mit den identischen Programmen in #3007/#1443. Für den W
 Druckfahrten von B, C oder D beauftragt.
 Die Eingaben unter Punkt 2 bleiben als Vergleich erhalten.
 
+**Gemeinsame Entscheidung.** A hat [B d9390045](https://github.com/Nibbels/Repetier-Firmware/blob/d9390045f541f077a711130020d97b95c3238bcf/research/task0032-ports/parallel/b/STATUS.md),
+[C 8602cc7f](https://github.com/Nibbels/Repetier-Firmware/blob/8602cc7fa1dae243e10ff3ad468abf8cb02908a9/research/task0032-ports/parallel/c/STATUS.md) und [D cba02d1b](https://github.com/Nibbels/Repetier-Firmware/blob/cba02d1b960f84ca32a2f83df1a748c66e188fcc/research/task0032-ports/parallel/d/STATUS.md)
+im [aktuellen Abschlussplan](Task0032-abschluss.md#abnahmeentscheidung-für-solo)
+zusammengeführt. [A 687eefb2](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/STATUS.md) enthält
+die gemeinsame Zeitrechnung einschließlich der zehn Enden bei M400.
+H1 und H2 bleiben für die dort genannten Zeitlagen offen. H4
+behält die benötigten Belege und wartet auf die gemeinsame Abnahme.
+Vor weiteren Arbeiten das gewählte Paar #3007/#1443 verwenden.
+
 ## Gemeinsamer Start
 
 1. Im Repository `Nibbels/Repetier-Firmware` den aktuellen Stand von
@@ -70,8 +79,8 @@ Die Eingaben unter Punkt 2 bleiben als Vergleich erhalten.
   Forschungsbranches als Ganzes in die Integration übernehmen.
 * Ziel ist RF2000-X44 mit einem Hotend, Volcano und Repetier-Server.
   Keine Geschwindigkeitsoptimierung und keine Mindestdatenrate.
-  Bei 98 mm/s Soll sind im Modell 58,46 mm/s auf der Geraden mit E
-  erklärt. Die [sechs V1-Konturen](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/solo_native_contours.md)
+  Bei 98 mm/s Soll sind im Modell [58,379 mm/s auf dem gewählten Paar](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442)
+  erklärt. Die [sechs früheren V1-Konturen](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/solo_native_contours.md)
   sind ausgewertet. Wiederholen bei neuen Eingaben, konkreten
   Widersprüchen oder geändertem Programm. Einzelne Schritte nur verfolgen,
   wenn davon eine Grenze, ein Fehler oder eine kumulative Abweichung abhängt.

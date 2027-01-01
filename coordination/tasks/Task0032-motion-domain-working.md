@@ -6,6 +6,8 @@ The [earlier working record](https://github.com/Nibbels/Repetier-Firmware/blob/3
 
 ## RF2000-X44 on Arduino 3006 and Native 1442
 
+The [selected 64cd6eef pair](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef)
+reproduces these executable images on #3007 and #1443.
 [Source f37aed6b](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a)
 retains one physical primary step per productive invocation. Keep
 the single-step energy update, constant-period reuse, existing
@@ -112,7 +114,15 @@ Candidate monotone conservative majorant: for q=0/1 use max(T, 3*250000/(q+1)); 
 
 ## Open qualification
 
-Exact linked Timer0 wrap-to-ack, final P0, physical E consolidation and lag/thermal priority, profile grouping, finite-window joint service and minimum useful CPU headroom, all four board/mode numeric min/max tables and final exact-image gates remain open. No merge, hardware experiment, compiler upgrade or reserve change.
+For the selected RF2000-X44 pair, H3 including strict P0 is complete.
+The [linked Timer0 bound](Task0032-abschluss.md#gemeinsame-zeitachse-der-sechs-v1-aufträge)
+applies under its stated service assumptions. The [M400 calculation](Task0032-abschluss.md#ende-der-bewegung-und-m400)
+includes a stable residual correction and sustained drain permission.
+For a changing target or interrupted demand, establish renewed access,
+foreground progress and the joint deadlines on the same history.
+The [current Solo decision](Task0032-abschluss.md#abnahmeentscheidung-für-solo)
+keeps the existing grouping, cadence, pacing and factor domains. Qualification
+of the other boards and physical acceptance remain separate.
 
 ## Local deterministic pacing diagnostic (2026-11-30)
 
