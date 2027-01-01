@@ -137,6 +137,16 @@ bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
 durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
 spätestens nach RX3. Die Planungsentscheidung fällt separat.
 
+## COMPB nach ADC-Weg getrennt
+
+[Über alle 61.243 Zustände des verfeinerten B-Graphen](b_once.md)
+von #3002 und mit Programmabgleich #1438 sind ohne Veröffentlichung
+632 Takte ausreichend. Mit Veröffentlichung gelten bei null, einer
+oder zwei TOV3-Quittierungen 863, 992 oder 1.132 einschließlich
+Eintritt. Bei gültigem warmem ADC-Vorlauf und durchlaufendem
+Timer3 /256 kann die Zahl der Quittierungen auf eine begrenzt
+werden. Ohne Vorlauf die längere Grenze beibehalten.
+
 ## Überlauf und frühe Timer1-Rückwege
 
 [Auch die frühen Rückwege](wrap_early.md) sind an beide Bilder
