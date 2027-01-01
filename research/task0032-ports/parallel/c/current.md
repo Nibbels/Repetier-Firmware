@@ -66,3 +66,43 @@ S + 3.400.000 hält unerwartete Abweichungen zur Diagnose fest.
 Eine so beendete unvollständige Fahrt darf nicht als Nachweis zählen.
 Die Fahrten reichen nicht bis M400. Die bisherigen
 [kompletten Aufträge](refill.md) gehören zu c48c392c.
+
+## Späte Sendung während der letzten Bewegung
+
+Erster vollständiger Ausschnitt auf Native #1442, S = 145.966.040,
+SHA-256 `985c4a3dde1fc9974343f5563b93739f0714c5a9b920918ed068f419560600b5`.
+Die Auswahl I für N55 lag bei 144.113.997. Damals hatte der Host
+N58 noch gar nicht begonnen. Kein erreichbarer Paaranschluss von
+N57 zu N59 in diesem Ablauf. Der Timer1-Dienst für das Ende von N57
+wurde erst bei 145.988.598 ausgewählt.
+
+| Ereignis | Takt ab Reset |
+|---|---:|
+| N59 vollständig auf der Leitung | 145.982.680 |
+| Letzte Lesung aus UDR / RX-Ring vollständig | 145.982.714 / 145.982.736 |
+| Letztes X von N57 / Entnahme N57 | 145.989.608 / 145.990.375 |
+| N59 vom Parser vollständig entnommen | 146.036.419 |
+| Aufnahme in die Befehls-FIFO / ok 59 veröffentlicht | 146.037.496 / 146.038.659 |
+| G1 aufgerufen / LF59 auf der Leitung fertig | 146.041.097 / 146.043.192 |
+| Erste Prüfung abgelehnt / Bewegungsplatz veröffentlicht | 146.072.390 / 146.072.647 |
+| Auswahl für Wiederanlauf / erstes X von N59 | 146.074.708 / 146.122.852 |
+
+Am Leerstand liegen die 19 Bytes von N59 und 11 Bytes von N60
+im Ring. N58 ist noch in der Befehls-FIFO. 15 TX-Bytes warten im
+Ring. In der Empfangshardware liegt N60 Byte 12 (0x1c), fertig bei
+145.990.360. Byte 13 (0x3f) endet bei 145.991.000. Die beiden
+Lesungen folgen bei 145.991.042 und 145.991.125, die Rückkehr bei
+145.991.091 und 145.991.174. Nächste TX-Auswahl 145.991.175.
+Der letzte E-Schritt erfolgt bei 145.990.727 in negativer Richtung.
+Die RX-Belegung erreicht tatsächlich zwei, beide Werte gelangen
+unverändert in den Ring. Die beiden Empfänge sind kein Resend.
+
+Die [Auswertung](current_check.py) verwendet dieselben Suchpfade wie
+die Aufnahme, CPython 3.12 mit NumPy und NetworkX. Parameter sind
+avr-objdump, ZIP #3006, ZIP #1442 und der Native-Ordner. Für einen
+Einzelfall folgt `--starts 145966040`. Für die Paarprüfung folgt
+stattdessen der Arduino-Ordner. [Ereignisabgleich](current_ledger.py),
+[Stichproben](current_samples.py), [Anschluss](current_join.py)
+und [Regler](current_reg.py) arbeiten auf derselben Aufzeichnung.
+Die letzte Speicherung kann auf die letzte Modellzeit fallen. Ein
+noch laufender Interrupt am Ende ist keine abgeschlossene Rückkehr.
