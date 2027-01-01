@@ -54,8 +54,8 @@ def returns(raw, rivals):
     raise ValueError('fourth mechanical return')
 
 
-def window(proof, costs, ticks, horizon, older, heavy, ordinary, charges=RESERVE):
-    """From the continuous higher-priority busy interval, without an ISR B carry."""
+def _parts(proof, costs, ticks, horizon, older, heavy, ordinary, charges=RESERVE):
+    """Candidate costs only. The caller must close the selection horizon."""
     if not 16 <= ticks <= 36 or not 1 <= horizon < 16384-64 or older not in (0, 1):
         raise ValueError('unsupported window')
     raw, switched, fg, fragment, prefix, suffix = proof
@@ -95,11 +95,18 @@ def window(proof, costs, ticks, horizon, older, heavy, ordinary, charges=RESERVE
                          regular=core+fg[kf]+FINAL, switch=core+switched[ks]+j*EARLY))
     end = max(stays, *(u['end'] for u in active),
               *(max(u['regular'], u['switch']) for u in rows))
-    if end >= horizon:
-        raise ValueError(('selection horizon open', end, horizon))
-    return dict(ticks=ticks, horizon=horizon, older=older, services=charges,
+    return dict(ticks=ticks, horizon=horizon, older=older, services=charges, common=common,
                 first=first, later=later, free=free, rivals=rivals, stays=stays,
                 active=active, rows=rows, selection=end, reti=end+rx)
+
+
+def window(proof, costs, ticks, horizon, older, heavy, ordinary, charges=RESERVE):
+    """From the continuous higher-priority busy interval, without an ISR B carry."""
+    row = _parts(proof, costs, ticks, horizon, older, heavy, ordinary, charges)
+    if row['selection'] >= horizon:
+        raise ValueError(('selection horizon open', row['selection'], horizon))
+    del row['common']
+    return row
 
 
 def limits(report, pair):
