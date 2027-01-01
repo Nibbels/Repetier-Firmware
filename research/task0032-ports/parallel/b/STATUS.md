@@ -182,3 +182,15 @@ Bis einschließlich Abschaltung reichen 40.351 Takte. Bis zum ersten
 neuen Auftrag aus Ruhe sind es mindestens 47.338. Das trennt die
 E-Aufträge bei weiterhin stehendem Ende, lässt den RX-Fall während
 des alten Nachlaufs und den fließenden Übergang getrennt.
+
+## Kleinerer Auslöser für die abweichende E-Summe
+
+**Eine einzelne laufende X-Linie genügt.** Beide Fälle buchen zuerst
+mit ECMP 419.430. Nach der ersten Buchung ändert ein regulärer
+periodischer Aufruf bei bereits geplanter E-Folgelage den Faktor
+auf null. Das ergibt auf beiden Programmen 35 statt 36 Nettoflanken
+bei X65,25 E0,125 F150, anschließendem Z2,50 und früher oder später
+geplantem X65,50 E0,25 F150. [Zeitfenster und Eingaben](contour_period.md),
+[Prüfer mit Timer1, COMPB und echtem periodischem Aufruf](contour_period.py).
+Die Fenster reichen in der angegebenen Projektion. Die reale Verteilung
+der gesamten Last erfordert eine gemeinsame Rechnung.
