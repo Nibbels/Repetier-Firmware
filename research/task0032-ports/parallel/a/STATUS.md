@@ -33,6 +33,18 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H1 · 20 mm Druckweg mit erhaltener Ausblendgrenze
+
+[Versuch, Eingaben und Gegenprüfung](verify-crossing.md) nach der
+[Vorlage von B](https://github.com/Nibbels/Repetier-Firmware/blob/61e546562e0679ed42ed247eb7c1147041e6436b/research/task0032-ports/parallel/b/revised_span.md).
+Lokales Bild 9c95d83b mit Z-Hub-Korrektur und gespeichertem
+Schichtpaar. Beide Reihenfolgen 293 E-Pulse, danach 280.
+Auch die halbe Überlappung bleibt erhalten. Gezieltes Löschen der
+acht Bytes reproduziert in beiden Geometrien den Ausfall.
+Kurzprüfung mit den Helfern von 40a98a21 und der neuen Typbindung
+erneut bestanden. Ein vorbereiteter Übergang, keine durchgehende
+Zeitmessung. CI und Neuberechnung im Druck noch offen.
+
 ## H2 und H3 · Vorbereitung für das neue Schichtpaar
 
 [Strukturprüfung](reloc_check.py), [Speicherbezüge](reloc_ram.py),
