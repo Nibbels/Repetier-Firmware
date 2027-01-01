@@ -46,6 +46,17 @@ eventuellem Zusatz und Achsenanker bleiben unter den bisherigen
 Ankerbedingungen erhalten. Eine Übernahme der früheren Laufzeiten
 ist damit nicht begründet. B ändert keine CI-Dateien.
 
+## Diagnose 28e18589 · Laufende Druckbahn
+
+**Weiterhin 35 statt 36 E-Flanken.** Die periodische Aktualisierung
+bei vorzeitig bestätigter nächster Lage trifft hier eine echte
+[positive XY-Drucklinie](revised_period.md). Die Beschränkung der
+ECMP-Buchung auf diese Linien löst den separaten Fall der
+Schichtbestätigung nicht. Im [Prüfer](revised_period.py) auf beiden
+Bauwegen kostet der erste produktive Timer1 jetzt 1.749 eigene
+Takte. Kontrollläufe mit M221 über acht Lagen und mit grober
+E-Eingangsauflösung reproduzieren ihre jeweiligen Ergebnisse.
+
 ## Kandidat 28e18589 · Übergabe an A und D
 
 [Basiswechsel bei A](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/STATUS.md).
