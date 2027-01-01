@@ -241,6 +241,28 @@ ersten Heizfreigabe. Gemessen wurden 6.698. Der vorbereitete Verlust
 braucht drei Byteenden. Ein sechster offener Befehl oder frühere
 Quittung kann diese Rechnung verändern.
 
+### Letzter E-Schritt bei verschobener Ankunft
+
+Für beide Pausen vor N58 und beide Verluste ab N48 gilt auf
+Arduino #3000 dieselbe [Grenze für den Wiederanlauf](https://github.com/Nibbels/Repetier-Firmware/blob/da1be9862c0d32691a700fae8f18ca82482cea24/research/task0032-ports/joint/solo_restart_idle.md).
+Beim Leerstand fehlt ein Rückschritt. Nach höchstens 471 Takten
+ist sein Interrupt beendet. Das früheste Byteende
+bei einem Sendebeginn genau zum Leerstand liegt bei 640 Takten.
+Selbst ein Start 168 Takte davor lässt noch einen Takt Abstand.
+Vorausgesetzt sind der unveränderte Vorlauf, ein freier Empfänger
+und ein Start spätestens zum ursprünglichen Zeitpunkt.
+
+Bis zur neuen Bewegung bleiben im regulären Leerlauf E-Saldo und
+Vorhalt null. Es kann nur noch ein leerer E-Dienst folgen. Damit
+entfällt der frühe E-Puls aus dem vorbereiteten Verlustfall an der
+Heizfreigabe. Bei der untersuchten TX-Auswahl und freier Heizprobe
+genügen bis zur ersten Lesung bedingt **1.143 Takte mit ausgeglichenem
+Z** oder **1.251 mit offenem Z**. Im zweiten Fall reichen TCNT1
+bis 1.609 und Z-Zeitbasis plus TCNT1 bis 4.611. Die jeweiligen
+Timerbedingungen gelten bis zur ersten Empfangslücke. In den
+vier Fahrten war Z beim Leerstand ausgeglichen. Der zweite Wert
+beschreibt die zusätzliche Rechnung bei ausstehender Korrektur.
+
 ### Abgleich mit dem früheren Serverprofil
 
 Der damalige Server lieferte G1 mit X, E und F als Binary V1.
@@ -425,9 +447,11 @@ bleibt offen.
    neuer Empfang noch mit einem Heizabschnitt zusammenfallen können.
    Für bis zu sieben ältere Bytes gelten die [bestehenden Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_column.md).
    Die [17 Bytes im konkreten Wiederanlauf](#welche-pause-vor-n58-abgedeckt-ist)
-   sind abgearbeitet. Offen bleibt die gemeinsame Grenze für andere
-   Zeitlagen mit E-Dienst oder ausstehender Z-Korrektur. Den ersten
-   abweichenden Empfang und seine Folge bis zur Erholung trennen.
+   sind abgearbeitet. Bei den [vier Halten](#letzter-e-schritt-bei-verschobener-ankunft)
+   entfällt der frühe E-Puls für Nachschub ab Leerstand. Als Nächstes
+   den Nachschub bei noch laufender Bewegung und die erste erneute
+   E-Anforderung bei offenem Z betrachten. Den ersten abweichenden
+   Empfang und seine Folge bis zur Erholung trennen.
 2. **Programmstand.** [Arduino #3000 und Native #1436](Task0032-auto.md#eingaben-für-die-gemeinsame-abnahme-von-0032-und-0039)
    sind als Kandidaten gesichert. Die belegten [Bau-, Start- und
    Ressourcenprüfungen](Task0032-solo-audit.md) bei unveränderten
@@ -486,7 +510,7 @@ Referenzlauf auf #2995 die 149 Planerbytes und die erste Entnahme.
 Die statischen Grenzen bleiben bildgebunden. Die [frühere Auswertung der sieben Fahrten](https://github.com/Nibbels/Repetier-Firmware/commit/de42bd6eb2abc4232cf2fac324de171d53304227)
 lieferte bei Wiederholung denselben Bericht.
 
-Am 01.01. bestanden 2.125 lokale Tests in `joint`, 27 in `advance`
+Am 01.01. bestanden 2.129 lokale Tests in `joint`, 27 in `advance`
 und 58 in `solo_auto`. Auf der Integration bestand der Quellentest
 [serieller Empfang](../../tests/serial-protocol.py) bei `c56201a0`.
 Bei `3a0e3b63` bestanden die drei Prüfungen
