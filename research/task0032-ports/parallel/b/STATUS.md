@@ -194,3 +194,15 @@ geplantem X65,50 E0,25 F150. [Zeitfenster und Eingaben](contour_period.md),
 [Prüfer mit Timer1, COMPB und echtem periodischem Aufruf](contour_period.py).
 Die Fenster reichen in der angegebenen Projektion. Die reale Verteilung
 der gesamten Last erfordert eine gemeinsame Rechnung.
+
+## E-Wiederaufnahme bei laufendem Timer1 und COMPA
+
+[Fünf Ausführungen je Bild](density_mix.md) des Siebenerblocks
+ergeben in beiden Bauwegen dieselben 14 Grenzstellen pro Lauf.
+Mit Advance liegt vor dem Wiedervorschub der vorhergesagte
+Ausgangszustand vor. Nach dem ersten Timer1 ist der Auftrag
+entweder einzeln gehalten oder bei ECMP-Übertrag bereits mit neuer
+Richtung scharf. Nach dem letzten Y bleiben vier Rückpulse.
+Ohne Advance und bei künstlich voller ECMP erzeugen 259 Wiederholungen
+keine weiteren Achsflanken. [Prüfer](density_mix.py) mit laufenden
+Zählern und verschachteltem COMPA. Andere Interruptlast ist ausgenommen.
