@@ -9,6 +9,21 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1/H2 · Reglereintritt vor N59, keine neue X/E-Freigabe
+
+[45 Eintritte der 16 C-Folgen auf beiden Bildern](reloc_reg_head.md)
+mit erneut geprüften Rohdaten. Acht haben TX aktiv: drei mit
+reiner Z-Fahrt N56 und fünf im Leerlauf. Bei N56 liegen mindestens
+110.000 Takte bis zum möglichen Ende, gegenüber maximal 28.799
+bis H₂ in den vier Eingangslagen. Die einzelne Differenz beträgt
+mindestens 84.170. Die neue Planerprobe prüft die 154 Z-Schritte
+bei allen 41 Belegungen. Vor N58 ab R0 = 144.860.601 ist TX aus;
+unter unveränderter Vorgeschichte kann auch kein späteres
+N58-Byte TX im selben Reglerdurchgang aktivieren. Die offene
+Frage betrifft nun vorgezogene Eingänge mit einer anderen
+Queue bei R, späteren Regler beim aktiven N57 oder nach N59
+sowie RX ohne TX. Keine allgemeine Frist aus der Messung ableiten.
+
 ## H2 · Der Regler kann keinen neuen X-Auftrag veröffentlichen
 
 [Beide Programme und alle sieben IRQs](reloc_reg_queue.md).
