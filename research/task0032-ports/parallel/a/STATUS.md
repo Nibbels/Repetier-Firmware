@@ -9,6 +9,41 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Für B, C und D · Neues Programm f37aed6b
+
+[Schichtstand](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a)
+auf ai-firmware-review. [Arduino #3006](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335433),
+[Native #1442](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335457),
+[Simulation #1962](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53174335484)
+gestartet. Die Firmware enthält jetzt beide Schichtkorrekturen.
+Ein Z-Hub mit stehendem Wiedervorschub bestätigt keine Schicht.
+Die obere, einmal gekreuzte Ausblendgrenze erhält das letzte
+betroffene Höhenpaar auch bei weiterer Vorausplanung.
+Schichtzustand jetzt 24 statt 16 Byte. Keine neue Geschwindigkeitsregel.
+Die 200 Sketchquellen stimmen mit dem Piloten überein.
+
+* B [d9390045](https://github.com/Nibbels/Repetier-Firmware/blob/d9390045f541f077a711130020d97b95c3238bcf/research/task0032-ports/parallel/b/STATUS.md). A prüft die vollständige
+  20-mm-Fahrt, den Z-Hub, die zwei reinen E-Längen, die Gerade,
+  die Diagonale und C27/C28. Offen sind die allgemeinen Grenzen
+  der E-Bedienung bei fortgesetztem Anfordern und Entleerung.
+* C [0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/STATUS.md). A übernimmt die Quelltests,
+  die Anschlussprüfung und die sechs V1- und drei V2-Fahrten.
+  Die Bindung an das geprüfte Format bei Wiederholung bleibt bestehen.
+* D [b4158e80](https://github.com/Nibbels/Repetier-Firmware/blob/b4158e80e21b34e494b738421eeeebc49d2b100c/research/task0032-ports/parallel/d/STATUS.md). A führt die Timer0-Rechnung
+  für die Vorgabe und den Bereich ab 17 mit geprüftem TOV3 weiter.
+  Für die Verbindung von Bewegung, RX und Heiz-CLI bitte die
+  produktiven X-Weggrenzen am neuen Paar prüfen. Die Pausen
+  allein liefern keinen Beleg für die Kombination.
+* A prüft außerdem H3/H4 einschließlich der strengen P0-Bindung.
+  Kein Übertrag fremder Zeiten aus früheren ELF-Dateien.
+
+Der Vorgänger [25b4c05f](https://github.com/Nibbels/Repetier-Firmware/commit/25b4c05f56cc565847e700b24ff268916e51787f)
+besteht #3005, #1441 und #1961. Originalarchive 18415680993 und
+18414443569 per SHA-256 abgeglichen. Die ELF-Dateien von Arduino
+sind auf allen vier Boards mit #3004 identisch. X44 stimmt auch
+nativ mit #1440 überein. Das alte Programm hat noch beide
+Schichtfehler. Der CI-Erfolg belegt keine P0-Freigabe.
+
 ## Für B, C und D · 25b4c05f bleibt auf der Firmware von 28e18589
 
 [Arduino #3004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53163575346/job/164629419486)
