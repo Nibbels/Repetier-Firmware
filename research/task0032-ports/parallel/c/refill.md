@@ -26,6 +26,24 @@ von Git. Aufruf jeweils ab `research/task0032-ports` als Python-Modul.
 3. `parallel.c.windows_ack` erhält den Quellbaum c48c392c und dann die
    Zahlen-Dateien. Der zusätzliche Prüfer rekonstruiert Drahtpausen und
    Folgebytes an den ersten beiden neuen Quittungen.
+4. [Gemeinsame Nachprüfung](handoff.py) als Modul `parallel.c.handoff`
+   erhält die beiden getrennten Ausgabeordner, zuerst Arduino und
+   dann Native. Der Prüfer fordert je Start bytegleiche Rohdaten und
+   den festgelegten SHA-256, prüft die drei Zuordnungen von Draht,
+   Planung und Wiederanlauf und vergleicht den E-Zähler an jeder
+   XY-Flanke. Er gibt die beiden ersten Übergänge samt RX-/TX-Lagen,
+   die 176 Anschlussentscheidungen je Fahrt als Anzahl mit Liste der
+   Ausnahmen und die lokalen Abweichungen kompakt in JSON aus.
+   SHA-256 der Ausgabe mit LF unter CPython 3.12
+   `2648e64b9daba260da1ab02fbf98807d753cb1860c724d59cd1a78aa99e51046`.
+
+Die Arduino-Aufnahme schrieb zur Diagnose in Abständen eine zusätzliche
+Kopie des Zustands außerhalb von Git. Sie lief ab Reset ohne Rückladen.
+Die Native-Aufnahme lief unabhängig davon. Die Herkunft der Ordner ist
+beim Aufruf des Prüfers sicherzustellen, da die Rohdaten absichtlich
+keinen Bauweg enthalten. Die vollständigen Fahrten sind auf beiden
+Bauwegen bytegleich. Die [elf kürzeren Aufnahmen](nearby.md)
+zu einzelnen Entscheidungszeitpunkten sind auf Native beschränkt.
 
 ## Einzige Änderung am Ablauf
 
@@ -170,7 +188,7 @@ keine Verlustmeldung oder Terminalsperre, beide Heizkanäle aus.
 
 ## Frühe Ankunft · Startbit 144.000.000
 
-Native #1436, Datei 144000000 mit SHA-256
+Arduino #3000 und Native #1436, Datei 144000000 mit 6.385.196 Bytes und SHA-256
 `43641a8784050942f293efcfbe9e39b27e676fb5d90878fd293ffc65fa2dbe64`.
 [Prüfer](transition.py) als Modul `parallel.c.transition` mit beiden
 Zahlen-Dateien. Die Eingaben sind durch ihre Prüfsummen gebunden.

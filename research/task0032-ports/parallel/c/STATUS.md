@@ -14,6 +14,25 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
 * Keine Freigabe, keine Geräteprüfung. Die am virtuellen Anschluss beobachteten
   Serverfolgen legen keine allgemeine USB-Latenz oder feste Zahl offener Zeilen fest.
 
+## Stand der Übergabe
+
+* **Geprüfte Nachschublagen auf c48c392c abgeschlossen.** Beide
+  vollständigen Fahrten sind je Start auf Arduino und Native exakt
+  gleich. [Gemeinsamer Prüfer](handoff.py) und [Eingaben](refill.md).
+  Die [elf kurzen Native-Fahrten](nearby.md) grenzen beide
+  Planerprüfungen ein. Zu keinem der beobachteten Halte liegt eine
+  rechtzeitig positiv abgeschlossene Paarprüfung vor.
+* **H2 bleibt offen.** Für weitere Pausen, verschobene M105, früheren
+  RX und andere Reglerlagen braucht A die gemeinsame Vorgeschichte
+  und die Dienstzeiten von D. Die Versuche mit sechs offenen Zeilen
+  belegen keinen universellen Kredit. Bei gemischtem Binary/ASCII
+  ist die Modusgrenze vor M400 zu entscheiden. Weder beliebige
+  Serverzeiten noch eine Reparatur jedes Fehlers sind belegt.
+* **Geänderter Programmstand.** Die Zeitlagen und Beobachtungsstellen
+  müssen mit As nächsten Bildern neu ermittelt werden. Dieselben
+  ursprünglichen Starttakte können dann zu anderen Zuständen gehören.
+  Die Quellprüfung unten ist davon unabhängig.
+
 ## Getrennte Quellprüfung für A
 
 Auf [As Auftrag](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md#basiswechsel--01012027)
@@ -43,7 +62,11 @@ gebundenen Bäume und kompiliert die Quelltests separat.
   bestätigen das Protokollverhalten. Sie messen keine IRQ-Zeit
   des neuen Bildes. Die neuen Konturbeobachter koordiniert A.
   [Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159/job/164609065961)
-  scheiterte beim verlinkten Bewegungs- und Transporttest.
+  scheiterte im Z-Kettentest an der veralteten Erwartung für
+  rückwärts gefahrene XY/E-Bahnen, siehe [A auf b714b0ed](https://github.com/Nibbels/Repetier-Firmware/blob/b714b0ede9354745024061aa04d510eb72ee56d7/research/task0032-ports/parallel/a/STATUS.md#nachprüfung--137bd167).
+  [137bd167](https://github.com/Nibbels/Repetier-Firmware/commit/137bd1678cc3a74fe0a9a078c19d10f6c8c6aee3)
+  ändert diesen Test. Die Eingaben von C in Repetier, tests und den
+  beiden UART-Modulen sind gegenüber 1f6acee1 bytegleich.
   [Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172)
   und [Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185)
   bestanden. 1f6acee1 bleibt ein [Zwischenstand laut A](https://github.com/Nibbels/Repetier-Firmware/blob/bbbf52e86004b43ee74d3a4cdaa1f857096a21a4/research/task0032-ports/parallel/a/STATUS.md#aktueller-befund--rückkehr-nach-z-hub).
