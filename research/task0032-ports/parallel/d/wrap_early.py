@@ -47,31 +47,31 @@ def registers(source,z,aliases):
     assert sha256(header).hexdigest()=='f447f1b6dc4189d4bbe3efcf36b2c488cd79ae1694802bf4f8d7eab59b9e64f1'
 
 
-def bypass(graph,root,ins,target):
+def bypass(graph,root,ins,target,loc=lambda x:x):
     # Inspect all exits before the gate. The two TOP bytes, and the
     # TIMSK1 read/AND/write, must not have a second predecessor in mid-sequence.
-    gate, = (u for u in graph if u[0]==0xe7a0)
+    gate, = (u for u in graph if u[0]==loc(0xe7a0))
     before = nx.subgraph_view(graph,filter_node=lambda u:u!=gate)
     nodes = nx.descendants(before,root) | {root}
-    assert len(nodes)==280 and not any(u[-1] or u[0]==ARM for u in nodes)
+    assert len(nodes)==280 and not any(u[-1] or u[0]==loc(ARM) for u in nodes)
     g = graph.subgraph(nodes)
     flags = {}
     for u in nx.topological_sort(g):
         prior = {0} if u==root else set().union(*(flags[v] for v in g.pred[u]))
-        kind = {0xe618:1,0xe65e:2}.get(u[0],0)
+        kind = {loc(0xe618):1,loc(0xe65e):2}.get(u[0],0)
         flags[u] = {state|kind for state in prior}
-        if u[0]==0xe618:
+        if u[0]==loc(0xe618):
             assert {ins[v[0]][1] for v in nx.descendants(g,u)} <= {'rjmp','pop','out','reti'}
     assert {v for u in g if ins[u[0]][1]=='reti' for v in flags[u]} == {1,2}
     assert all(flags[u]=={0} for u in graph.pred[gate])
-    for seq in ((0xe612,0xe616,0xe618,0xe61c),(0xe656,0xe658,0xe65a,0xe65e)):
+    for seq in ((loc(0xe612),loc(0xe616),loc(0xe618),loc(0xe61c)),(loc(0xe656),loc(0xe658),loc(0xe65a),loc(0xe65e))):
         for a,b in zip(seq,seq[1:]):
             assert {v[0] for u in g if u[0]==b for v in g.pred[u]} == {a}
-    assert target(ins[0xe61c][2])==0xe666
+    assert target(ins[loc(0xe61c)][2])==loc(0xe666)
 
 
-def owners(ins,contexts):
-    """Repeat solo_timer_fences.owners with actual 1f6acee1 addresses."""
+def owners(ins,contexts,pc=lambda value:value):
+    """Check ownership using 1f6acee1 names and the supplied PC mapping."""
     def hits(pc):
         found = [(ctx,u) for ctx in contexts.values() for u in ctx['graph'] if u[0][0]==pc]
         assert found
@@ -94,42 +94,44 @@ def owners(ins,contexts):
             todo.extend(g[u])
         assert pc in {u[0][0] for u in seen} and nx.is_directed_acyclic_graph(g.subgraph(seen))
 
-    for ctx,u in hits(0x33018):
-        masked_to(ctx,u,0x33026,0x1ec84)
-    for ctx,u in hits(0x116a0):
-        masked_to(ctx,u,0x116a8,0x246ba)
-    for pc in (0x246ba,0x1ec84):
-        ctx = contexts[pc,0]
-        masked_to(ctx,ctx['entry'],0x1eca0,0x1ec1e)
-    ctx = contexts[0x1ec1e,0]
-    masked_to(ctx,ctx['entry'],0x1ec6e)
-    for ctx,target in hits(ARM):
+    for ctx,u in hits(pc(0x33018)):
+        masked_to(ctx,u,pc(0x33026),pc(0x1ec84))
+    for ctx,u in hits(pc(0x116a0)):
+        masked_to(ctx,u,pc(0x116a8),pc(0x246ba))
+    for entry in (pc(0x246ba),pc(0x1ec84)):
+        ctx = contexts[entry,0]
+        masked_to(ctx,ctx['entry'],pc(0x1eca0),pc(0x1ec1e))
+    ctx = contexts[pc(0x1ec1e),0]
+    masked_to(ctx,ctx['entry'],pc(0x1ec6e))
+    for ctx,target in hits(pc(ARM)):
         g = ctx['graph']
         assert not target[1]
-        cut = g.subgraph(u for u in g if u[0][0]!=0x2ed78)
+        cut = g.subgraph(u for u in g if u[0][0]!=pc(0x2ed78))
         assert not nx.has_path(cut,ctx['entry'],target)
-        assert all(not u[1] for u in nx.ancestors(g,target) if 0x2ed78<=u[0][0]<ARM)
-    assert ins[0x2ed7c][1]=='cpse' and ins[0x2ee10][1]=='ret'
+        assert all(not u[1] for u in nx.ancestors(g,target) if pc(0x2ed78)<=u[0][0]<pc(ARM))
+    assert ins[pc(0x2ed7c)][1]=='cpse' and ins[pc(0x2ee10)][1]=='ret'
 
 
-def extra_curves(cumulative,ins,contexts,cost,closed):
+def extra_curves(cumulative,ins,contexts,cost,closed,*,pc=lambda value:value,
+                 shape=(680,107545)):
     # Called on wrap_current.foreground's first marked run. Retain all
     # five EEPROM costs, replace the arm charge, then reprice closed calls.
-    assert len(contexts)==680 and len(closed)==60
-    assert {pc for pc,(_,op,_) in ins.items() if getattr(op,'extra',0)==w.A} == {ARM}
+    switch=set(map(pc,SWITCH))
+    assert len(contexts)==shape[0] and len(closed)==60
+    assert {site for site,(_,op,_) in ins.items() if getattr(op,'extra',0)==w.A} == {pc(ARM)}
     assert sum(getattr(op,'extra',0)==4 for _,op,_ in ins.values()) == 5
-    owners(ins,contexts)
+    owners(ins,contexts,pc)
 
     def price(weights):
         class Mark(str):
             pass
         marked = ins.copy()
-        for pc in SWITCH | {ARM,RETREAT}:
-            n,op,arg = ins[pc]
+        for site in switch | {pc(ARM),pc(RETREAT)}:
+            n,op,arg = ins[site]
             assert getattr(op,'extra',0)!=4
             name = Mark(op)
-            name.extra = weights.get(pc,0)
-            marked[pc] = (n,name,arg)
+            name.extra = weights.get(site,0)
+            marked[site] = (n,name,arg)
         charged = {}
         for key in closed:
             g,calls = contexts[key]['graph'],contexts[key]['calls']
@@ -139,11 +141,11 @@ def extra_curves(cumulative,ins,contexts,cost,closed):
                 path[u] = sub+cost(marked[u[0][0]][1])+max((path[v] for v in g.pred[u]),default=0)
             charged[key] = max(path.values())
         row = cumulative(marked,contexts,cost,charged,limit=w.LIMIT)
-        assert row['states']==107545
+        assert row['states']==shape[1]
         return row['maxForegroundClocksByOpenInstructionCount']
 
     raw = price({})
-    marked = price({**dict.fromkeys(SWITCH,hold.MARK),ARM:hold.PENALTY,RETREAT:hold.PENALTY})
+    marked = price({**dict.fromkeys(switch,hold.MARK),pc(ARM):hold.PENALTY,pc(RETREAT):hold.PENALTY})
     switched = [n-hold.MARK for n in marked]
     assert min(switched)>=0 and max(switched)==1041<hold.PENALTY<hold.MARK
     assert raw[0]==994 and raw[-1]==1349
