@@ -193,6 +193,17 @@ zweiter Auftrag bei 218 Duplikaten. Neun bedingte Stopps und neun
 Gegenfälle bei verzögerter Folge reproduziert. Alter Stand 25b4c05f
 am abweichenden Quellbaum abgewiesen. Keine Übertragung von IRQ-Zeiten.
 
+## H1/H2 · Zweiter Rückpuls beim späteren TX
+
+[Alle 384 Ecken auf dem Schichtpiloten](reloc_endings.md) geprüft.
+Bei den 96 Schichtenden und vier Zwischenhalten jeweils ein alter
+Rückpuls bei bereits passender Richtung. Der Puls und der leere
+Folgedienst sind vor der nächsten TX-Auswahl nach letzter XY-Flanke
+erledigt. Abstand mindestens 1.309 Takte, bei den zehn wirklichen
+Leerständen mindestens 7.923 Takte. Für diese sechs Verläufe
+entfällt der vorbereitete zweite Puls. Bei früherer Störung des
+Vorlaufs die Bedingungen erneut prüfen.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
