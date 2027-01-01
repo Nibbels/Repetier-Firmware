@@ -103,3 +103,15 @@ auf beiden Bildern. Vorbereitete Schicht und getrennte Aufrufe.
 Für den Gesamtlauf sind Schichtbestätigung, Neuberechnung und
 betroffene Buchungen gemeinsam zu prüfen. Bei monotonen Schichten
 ist die letzte Ausblendgrenze einmal betroffen.
+
+## Für D · Fortgesetzter Anschluss ohne Grundbuchung
+
+[Zwei geplante X-Linien mit E-Rundung auf null](pressure.md)
+erreichen bei Übergaberate 990 und Q16-Faktor 150 bereits vor der
+ersten neuen X-Flanke p = h = 2 bei DIR rückwärts, COMPA an.
+Nach der Entspannung können bei Queue null p = −2 und h = 0
+mit DIR vorwärts übrig sein. Die Gegenprobe bei 869 bleibt mit
+einem Schritt gehalten und endet ohne Puls. [Prüfer](pressure.py)
+ab gerundetem Rückzug auf beiden Bildern. Für die gemeinsame
+Zeitachse ist die Vorhaltänderung im letzten Timer1 des Vorgängers
+als mögliche erste Anforderung einzubeziehen.
