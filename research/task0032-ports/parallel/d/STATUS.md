@@ -6,6 +6,52 @@ Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
 ## Übergabe an A · H2 bleibt offen
 
+### Für A und C · Entscheidung bei N55 und beide Statusfolgen
+
+**[9.472 CPU-Takte für den beobachteten Planerweg](seam_irq.md).**
+Von der ersten geschützten Lesung bis zur Timer1-Auswahl für N55
+standen in [Cs späterer Fahrt](https://github.com/Nibbels/Repetier-Firmware/blob/264901115f1be948b1ebb990144fc832ab2a9346/research/task0032-ports/parallel/c/current_seam.md)
+bei S = 144.010.319 nur 9.380 zur Verfügung. Selbst zwei minimale COMPB kosten 464
+bei höchstens 372 verfügbaren IRQ-Takten. Es fehlen also mindestens
+92. Die 275 fehlenden Takte der Spur betreffen den Weg bis zur zweiten Lesung,
+weitere 19 braucht die positive Entscheidung. Die Pflicht zu zwei B
+gilt für alle Phasen mit intaktem Raster und den dort belegten
+8.989 eigenen Takten zwischen den Lesungen. Der Halt ist bei
+dieser Zeitlage erklärt. Der G1 war zuvor schon angenommen.
+
+**[Reihenfolge der Quittungen](credit_next.md).** Für die erste
+neue E-Freigabe an der produktiven X-Stelle gilt folgende Auswahl.
+RF2000-X44 Solo, f37aed6b, gesunder V1-Fünferfall ohne weitere
+Hostpause, P0 und P1 bis 3.001 und reguläre Timer1-Aufrufe.
+Mindestens 84 Statusbytes nach dem genannten LF bis zum Regler
+veröffentlicht, davon höchstens 15 im TX-Ring und zwei in
+der Hardware. Für die letzte Spalte liegen alle 84 vor der
+nächsten Quittung. Die übrigen Bedingungen der verlinkten
+Rechnungen gelten weiter.
+
+| Letztes ok vor Status | Eigene Reglertakte ausreichend für höchstens zwei verbleibende Enden bei TX | Bei einem oder zwei verbleibenden Enden ab TX frühestens |
+|---|---:|---|
+| [58, bis N63](credit_tx.md) | 6.585 | Erstes Ende N64 ab +5.389 |
+| [59, bis N64](credit_shift.md) | 6.638 | Erstes Ende N65 ab +5.558 |
+
+Damit ist in diesen Klassen die [4.084-Takt-Grenze](x_pair.md#abschluss-auf-f37aed6b)
+gegen die nächste Freigabe abgesichert. Schon 81 Zwischenbytes
+schließen ein drittes Ende bis dahin aus. Die Aufteilung wurde
+durch [Cs tatsächliche Umkehrung](https://github.com/Nibbels/Repetier-Firmware/blob/264901115f1be948b1ebb990144fc832ab2a9346/research/task0032-ports/parallel/c/credit_pre.md)
+erforderlich. Dort fehlt ein Reglereintritt vor LF60. In den
+[vier anderen Lagen mit offenem Z](credit_shift.md#welche-kombinationen-c-ab-reset-beobachtet-hat)
+kommt dreimal kein Restende und einmal der Regler vor dem Status.
+Ein pauschaler Mindestwert von 6.704 ist durch 6.702 widerlegt.
+
+**[Abgleich mit A auf 89b1857e](https://github.com/Nibbels/Repetier-Firmware/blob/89b1857e14f9076eac7a0a5f9411bf32baa34f80/research/task0032-ports/parallel/a/STATUS.md).**
+A hat Timer0, die letzten beiden Zeichen, Messalter, Start und
+die Einteilung der 734 ersten Positionen nachgerechnet und die
+gleichen Bilder für #3007 und #1443 bestätigt. In As
+[sechs Fahrten mit 793 Temperaturticks](https://github.com/Nibbels/Repetier-Firmware/blob/89b1857e14f9076eac7a0a5f9411bf32baa34f80/research/task0032-ports/parallel/a/reloc_service.md)
+halten alle 402 positiven Paare die geprüften Altersbedingungen
+bis TIMSK3 ein. Die Fortschrittsbestätigung auf Timer5 ist
+getrennt nachzuweisen.
+
 ### Für A · N58 mit offenem Z und neuem E auf f37aed6b
 
 **[Bis zu 18 Byteenden am Reglereintritt](credit_x.md).** Bei
@@ -60,8 +106,9 @@ beiden Zeilen maximal eine TOV3-Quittierung je COMPB. Zeiten in CPU-Takten.
 | [Erster Temperaturtick](heat_age_boot.md) | Alle drei Positionen spätestens B255 erstmals mit Anfangsstempel, erster regulärer Tick B391. Für die erste vollständige Timer5-Erneuerung genügt +1.584.067 ab dessen sichtbarem Flag. |
 | [Regler im laufenden Betrieb](heat_age.md) mit bis zu 64 B je Charge | Ab sichtbarem B-Flag des Temperaturticks die Probe bis +819.199 reservieren, nach gesperrtem Lesen binnen 547.590 auf Alter prüfen und bis +1.597.184 alle Freigaben erneuern. Für SenseOffset gilt eine zusätzliche Altwertprüfung. |
 
-Die Heizzeiten sind Anforderungen an den realen Vordergrund. A benötigt
-je Tick die zugehörigen Lese-, Prüf- und Schreibzeitpunkte. Eine
+Die Heizzeiten sind Anforderungen an den realen Vordergrund. Weitere
+Fahrten brauchen je Tick Lese-, Prüf- und Schreibzeitpunkte oder
+entsprechende Schranken. Eine
 spätere Folgeübertragung nach der ersten Lücke braucht ihre eigene
 Prüfung. Das Aktualisieren der P0-Werkzeuge liegt gemäß
 [Aufteilung](https://github.com/Nibbels/Repetier-Firmware/blob/90826b4d3dcf898eb095367e968201fe09729d12/coordination/tasks/Task0032-parallel.md)
@@ -74,7 +121,7 @@ und [Paarprüfung von D mit Archiven und Prüfsummen](x_pair.md#abschluss-auf-f3
 Arduino #3006, Native #1442 und Simulation #1962 sind grün.
 Die folgenden Zahlen wurden für die beiden X44-Programme auf
 `f37aed6bc53913fe7100cc0869e352e302e53b6a` neu bestimmt.
-A prüft Timer0 ab 17 sowie die Übereinstimmung mit dem P0-Prüfstand.
+Zum Abgleich mit dem P0-Prüfstand siehe den aktuellen Eintrag oben.
 
 **Zuerst die Stelle zuordnen.** Der produktive X-Schritt führt
 über 0x37022 zur TX-Auswahl vor 0x2c07a und anschließend zur
@@ -191,6 +238,9 @@ UART-Fehler im Druck folgt daraus nicht.
   [Cs Fünferfall auf 6572c9a9](https://github.com/Nibbels/Repetier-Firmware/blob/6572c9a95fcb93bba5cb89c29f26a87e9952becd/research/task0032-ports/parallel/c/STATUS.md)
   insbesondere die 67 Zeichenzeiten nach LF58, die Restbelegung
   bei Reglereintritt und den Schreibzeitpunkt von LF59 für N64 prüfen.
+  Bei [vorgezogenem ok 59 auf 26490111](https://github.com/Nibbels/Repetier-Firmware/blob/264901115f1be948b1ebb990144fc832ab2a9346/research/task0032-ports/parallel/c/credit_pre.md)
+  stattdessen ab LF59 zählen und LF60 für N65 prüfen. Die Anzahl
+  zwischen den Quittungen und die Belegung bei R getrennt liefern.
 * [A auf 369b9577](https://github.com/Nibbels/Repetier-Firmware/blob/369b95775afe29a0e075dbd70b8b4e542c30eb9b/research/task0032-ports/parallel/a/STATUS.md)
   verknüpft die Eingaben mit Timer1, Flaglage, PWM-Nummer,
   ADC-Veröffentlichung und Heizweg an derselben Stelle ab Start.
@@ -199,7 +249,7 @@ UART-Fehler im Druck folgt daraus nicht.
   oder geänderte SRAM-Adressen erfordern eine neue Zuordnung.
   P0, Ressourcen, Gesamt-CI und Geräteabnahme bleiben getrennt.
 
-Alle 215 lokalen D-Tests bestehen. Wiederholung aus dem Forschungsordner mit
+Alle 228 lokalen D-Tests bestehen. Wiederholung aus dem Forschungsordner mit
 Python 3.12, Assertions aktiv und NetworkX 3.4.2.
 
 ```sh
