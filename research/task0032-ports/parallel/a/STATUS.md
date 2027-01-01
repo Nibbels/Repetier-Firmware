@@ -31,3 +31,29 @@ A prüft die gemeinsame Vorgeschichte, den ersten Fehler und seine
 Folgen sowie Bauwege, Ressourcen, Tests und Aufbewahrung. Ein
 vorbereiteter Registerzustand oder getrennte Extremwerte belegen
 keinen vom Programmstart erreichbaren Fehler. Keine Gerätefreigabe.
+
+## H3/H4 · CI und Arbeitsstand
+
+[simulation.py](simulation.py) prüft den sauberen Quellstand c48c392c und
+alle 72 Übergänge bis 971deb03. Nur elf Markdown-Dateien in
+`coordination/tasks` waren betroffen, auch zwischen den Endpunkten.
+Mit den beiden ZIPs von [#1956](https://github.com/Nibbels/Repetier-Firmware/actions/runs/52395577929)
+stimmen die 14 Werkzeugprüfsummen und die Ergebnisse der lokal neu
+ausgeführten Programme byteweise überein. Alle drei Git-Objekte der
+Kosteneingaben stimmen. Die 1.440 Zeilen beruhen auf historischen
+Einzelmessungen. Die 3.200.000 Modelloperationen ohne verfrühte
+Freigabe ersetzen keine Interruptfrist des X44.
+
+Der Prüfer nimmt den sauberen Quellbaum und die volle
+Dokumentations-SHA, optional anschließend die unveränderten
+Artefakte 18090354435 und 18090253761 in dieser Reihenfolge.
+SHA-256 der nacherzeugbaren Ausgaben mit LF, zuerst Phasenprotokoll,
+dann Kostenbericht:
+
+* `4cf9963f04b8a15daa0fc9a151856541a710af51d3a200966105e46b537c9e4e`
+* `e8bebb7bef53d93d0fc5915c34b12147cf4bdcc492f4e151c9776ea08b9d8056`
+
+A prüft den ersten durchgehenden RX-Rückstand bei verschobenem N58
+sowie N54 nach Antwort- und Paketverlust ab Programmstart. Die
+Bauwegprüfung deckt außerdem Timer0-Uhren und Masken ab. Die erreichbare
+Latenz bei geänderten Diensten bleibt bei D.
