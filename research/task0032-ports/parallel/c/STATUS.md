@@ -47,6 +47,13 @@ des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
   wurden repariert. Ausnahmen nur bei N15 und um den Formatwechsel.
   Alle 218 unmittelbar wiederholten Duplikate blieben ohne Zweitannahme.
   Mit hypothetischem V2-M400 gelangen die sechs Gegenproben bei N228–230.
+* [Sendeprüfung zum frühen COMPB](early_b_host.md) bei
+  [D auf 9f3d6da9](https://github.com/Nibbels/Repetier-Firmware/commit/9f3d6da98c4aab4f1c8666d1d4fc0e952f5fb9a4).
+  Alle fünf Freigaben vor 124.857.587. Bei Pause bis 148.082.040
+  ist der Burst zulässig. Index 20 ist N59 Byte 14, erstes Byte
+  des Vorschubfeldes. Keine sechste Zeile nötig. Im unveränderten
+  Präfix passt die Z-Lage nicht. Gegenproben mit Pause innerhalb
+  von N59 entsprechen nicht der regulären Senderegel.
 * [Früher COMPB ohne TX](early_b.md) für
   [D auf e0847c53](https://github.com/Nibbels/Repetier-Firmware/commit/e0847c53e78f56ddedaf64a05ec986cbd7581c59).
   Bei den letzten 16 Byteenden von aligned, 6.698 Vordergrundtakten
