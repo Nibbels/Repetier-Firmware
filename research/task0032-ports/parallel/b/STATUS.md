@@ -170,7 +170,10 @@ auf `c48c392c`, #3000 / #1436 / #1956, sowie die Trennung von
 Archivvergleich und #3002 an der alten ECMP-Sollerwartung.
 #1438 war erfolgreich. Auf [137bd167](equivalent.md) bestätigt
 #1439 die Bildpaarung, #1959 ist grün. #3003 bricht bei einer
-Überschneidung im ADS-Statusbit ab. [Verknüpfte Funktionsproben](revised_check.md)
+Überschneidung im ADS-Statusbit ab. B reproduziert den exakten
+Abbruch bei 2.079.881 auf RF1000, Binary V2, vier neuen
+E-Schritten, ab 1.936.000 mit cancel-old-match.
+[Verknüpfte Funktionsproben](revised_check.md)
 und Graphen aus diesen Bildern allein ersetzen die Pflicht-CI nicht.
 
 Die offenen Nachweise betreffen die Anwendbarkeit auf die gewählte
