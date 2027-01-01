@@ -55,6 +55,16 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
+
+[Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
+und 842 E netto. N91 mit Prüfsummenfehler wird ohne Zwischenhalt
+wiederholt. Bei vier Halten fehlt jeweils der vollständige Folgebefehl
+bis nach dem Leerstand. Kleinste Zeit außerhalb der ISR im gleitenden
+16.384-Takte-Fenster 801. Größtes Lesealter 881, Überlauf bis
+Quittung höchstens 899. Ereignisrechnung und dichte Prüfung stimmen
+überein. Die unabhängige Native-Wiederholung steht noch aus.
+
 ## H1/H2 · Schichtwechsel mit laufender periodischer Neuberechnung
 
 [Zwei Aufnahmen](periodic_crossing.md) mit 9c95d83b ab G28 bestätigen
