@@ -73,3 +73,44 @@ lagen zum Teil an anderen Stellen. In beiden gepufferten Läufen ohne
 Fehler beantwortete die Gegenstelle nur zwei davon mit Temperaturdaten.
 Alle bekamen ihre nummerierte Quittung. Die folgenden AVR-Versuche
 verwenden die festgehaltenen Befehlsfolgen aus Lauf 2.
+
+## Was nach fehlenden Antworten passiert
+
+[Serverlauf 6](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53128846559/job/164520533550)
+mit [diesem Gegenstück](https://github.com/Nibbels/Repetier-Firmware/blob/3228682ab198b2e769fd9928fd7f9ce0bd1e87c0/research/task0032-ports/joint/solo_host_pty.py)
+ließ ab N48 alle Antworten aus. Ohne Ping-Pong war das Maximum
+auf 0 (Automatik) eingestellt. Zu den fünf G1 kam bei längerem
+Warten noch das kurze M105 als N53. Das ergibt **sechs offene
+Befehle mit 102 Byte**. Die 95 Byte aus dem kurzen Versuch oben
+waren eine Momentaufnahme.
+
+Das Gegenstück sendete im Abstand von 1,10 s jeweils eine Zeile.
+Bei verlorenen Antworten begann die erste Wartezeit nach der letzten
+Eingabe, bei fehlenden Befehlen schon ab dem Eintreffen von N48
+an der Testgrenze. Nach dem ersten `wait` kam in diesen 1,10 s
+nichts, nach dem zweiten in allen vier Fällen neuer Verkehr. Drei
+`busy: processing` im gleichen Raster brachten im gepufferten
+Kontrolllauf keinen weiteren Befehl. Das Experiment trennt weder
+Zeitzähler von Zeilenzählern noch belegt es eine feste Zahl von
+`wait` für andere Serverzustände.
+
+| Fehler und Betriebsart | Offen vor dem ersten wait | Neu nach dem zweiten wait | Nach Resend:48 |
+|---|---|---|---|
+| Nur Antworten verloren, Ping-Pong | N48 | N49 M105 | keine Anforderung |
+| Nur Antworten verloren, gepuffert | N48–53 | N54–59, zwei M105 und vier G1, 86 Byte | keine Anforderung |
+| Befehle fehlen, Ping-Pong | N48 | N49 M105 | N48 und N49 identisch |
+| Befehle fehlen, gepuffert | N48–53 | N54–59, ein M105 und fünf G1, 98 Byte | N48 bis N59 identisch |
+
+In beiden Lückenfällen forderte die Gegenstelle mit
+`\r\nResend:48\r\nok\r\n` die erste fehlende Nummer an. Nach 64
+Nullbytes traf zunächst nur der 19-Byte-G1 N48 ein. Bis zu dessen
+Quittung blieb es weitere 120 ms dabei. Die erste vollständige
+Wiederholung lag 13,937 bzw. 17,160 ms nach Beginn der Anforderung
+vor. Im gepufferten Lauf konnte der Server alle zwölf Originale
+(102 + 98 Byte) wiederholen. Er schickte diese 200 Byte in mehreren
+Schritten. Der 127-Byte-Empfangspuffer beschreibt diese gespeicherte
+Historie nicht.
+
+Der Versuch hat die Daten in beiden Richtungen am PTY beobachtet.
+Wie lange ein echter Drucker für die Meldungen braucht und was
+er während der Wiederholung ausführt, ist darin nicht enthalten.
