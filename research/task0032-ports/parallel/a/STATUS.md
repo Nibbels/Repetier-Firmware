@@ -115,6 +115,18 @@ vier unreparierbare Eingaben und eine Erschöpfung der drei
 Anforderungen. Die Bindung an das geprüfte Format bleibt erhalten.
 Grundlage [C auf 0aaa5d15](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/recovery.md).
 
+## H1 · Rechenverfahren C27 und C28
+
+[80-mm-Fahrt](reloc_speed.md) liefert fünf Routinen und drei Tabellen. Diese sind im [getrennten Vergleich mit #2995](reloc_math.md)
+bis auf zwölf Adressbytes gleich. Drei Extremfälle und sieben
+Profilpaare bestätigt. Die 17.081 Registerbeobachtungen lassen
+die ursprüngliche Pilotspur unverändert. Von Auswahl vor dem ersten
+Schritt bis zum letzten X-RETI 15.564.482 eigene Timer1-Takte
+bei 14.114.208 Solltakten. Davon entfallen 557.379 Takte auf die
+979 Aufrufe von `armQueuedEnergy`. Enthalten sind 70.265 für C27
+und 189.612 für C28. Fünf Gegenproben bestanden. Noch kein neues
+offizielles Programm.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte
