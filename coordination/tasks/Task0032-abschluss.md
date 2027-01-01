@@ -63,7 +63,8 @@ Der [Abgleich mit Repetier-Server 1.4.18](Task0032-server-host.md#rf2000-x44-mit
 am virtuellen Anschluss ist für das X44-Testprofil erfolgt. Der Server
 sendete die 209 G1 der Kontur als Binary V1. Mit Ping-Pong blieb
 bei fehlender Quittung N48 ein Befehl offen, bei gepuffertem Senden
-fünf mit 95 Byte. Eine Meldung `busy: processing` gab dabei keinen
+im kurzen Versuch fünf mit 95 Byte. Nach längerer Wartezeit
+kam M105 als sechster Befehl dazu, zusammen 102 Byte. Eine Meldung `busy: processing` gab dabei keinen
 zusätzlichen Platz frei. Nach Anforderung kamen 64 Nullbytes und
 N48 bis N52 bytegleich erneut. Einen zusätzlichen Mechanismus zur
 Meldung der freien Bewegungsplätze brauchen diese Fälle nicht.
@@ -96,6 +97,29 @@ und USB-Laufzeiten dort tatsächlich gelten.
   Bei UART-Überlauf, Verlust im Empfangsring, unklarer Zuordnung
   oder ausgeschöpften Versuchen bleibt der [Transportstopp](../../docs/communication.md)
   erforderlich.
+
+### Verlust eines ganzen Sendefensters
+
+Beim [Serverversuch mit längerer Pause](Task0032-server-host.md#was-ok-busy-und-wait-beim-wiederanlauf-bewirken)
+bewirkte `busy: processing` keinen Nachschub. Nach dem zweiten
+`wait` trafen in beiden gepufferten Fällen weitere Befehle ein.
+Das [AVR-Modell auf #3000](https://github.com/Nibbels/Repetier-Firmware/blob/b6981084a948d17048b49cc4fbddb12b29f57c7f/research/task0032-ports/joint/solo_window.md)
+zeigt den Unterschied zwischen verlorenen Antworten und verlorenen
+Befehlen. Beim ersten `wait` waren noch neun bzw. fünf Bewegungsplätze
+belegt. Die Queue lief jeweils einmal leer. Bis zum nächsten Startbit
+fehlten dann noch 826 bzw. 864 ms. Ein Blick in den UART hätte den
+Halt nicht verhindert.
+
+Bei verlorenen Antworten geht es mit N54 weiter. Fehlen N48 bis
+N53, fordert die Firmware N48 nach und verwirft die vorzeitig
+eingetroffenen N54 bis N59. Die Wiederholung kommt vollständig an.
+In beiden Fällen folgen 218 nummerierte Quittungen von N15 bis N232
+und jeder angenommene Befehl kommt einmal zur Ausführung. Alle 64
+Ecken je Fahrt stimmen. In Schicht drei gibt es zwei bzw. vier
+zusätzliche E-Schritte in jede Richtung. Netto bleiben 54. Alle
+übrigen Schichten stimmen einzeln in beiden Richtungen überein.
+Mit dem Halt sinkt das XY-Mittel von rund 16,83 auf 14,46 bzw.
+14,31 mm/s. Die weiteren USB- und Gerätefragen bleiben unverändert.
 
 ### Gepufferte Kontur mit Hotend und Bett
 

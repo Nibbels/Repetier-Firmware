@@ -35,6 +35,47 @@ nutzte das mitgelieferte Projektprofil mit 127 Byte Puffer.
   der Firmware blieb unverändert. Ohne Referenzfahrt bleibt die
   Bewegung im Modell gesperrt.
 
+### Was ok, busy und wait beim Wiederanlauf bewirken
+
+Ein nummeriertes `ok` quittiert bei regulären G1 die Annahme durch
+den Befehlspuffer. Die Bewegung kann noch ausstehen. Ein
+[G1 am Kopf der FIFO](../../Repetier/Commands.cpp) bleibt dort
+bis zur Rückkehr aus der Ausführung, also auch beim
+[Warten auf einen Bewegungsplatz](../../Repetier/Motion.cpp).
+Bei voller FIFO hält der [Empfänger](../../Repetier/GCodeInput.cpp)
+weitere reguläre Annahmen zurück und kann `busy: processing` melden.
+Im normalen Empfangspfad setzt `wait` über eine Sekunde Ruhe,
+keine wartende Quittung, leeren Softwareempfang und leere
+Befehls-FIFO voraus. Die Bewegungsqueue kann dabei noch belegt sein.
+
+Am 01.01.2027 lief [Repetier-Server 1.4.18 erneut am virtuellen Anschluss](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53128846559/job/164520533550).
+Bei länger zurückgehaltenen Antworten ergänzte der Server ohne
+Ping-Pong bei Parallelgrenze 0 die fünf G1 um M105. Damit waren
+**sechs Befehle mit 102 Byte** offen. Drei `busy: processing` im
+Abstand von je 1,10 s brachten keinen neuen Befehl. In beiden
+[Betriebsarten mit fehlenden Antworten](https://github.com/Nibbels/Repetier-Firmware/blob/8918e507a9bf82530494b71e6682eff3e39b6a25/research/task0032-ports/joint/solo_host_pty.md#was-nach-fehlenden-antworten-passiert)
+sendete er nach dem zweiten `wait` wieder. Eine feste Anzahl ist
+daraus nicht ableitbar.
+
+| Gepufferter Versuch | Nach dem zweiten wait | Ergebnis |
+|---|---|---|
+| N48 bis N53 empfangen, Antworten verloren | 86 Byte ab N54 | Die nächste Nummer passt. |
+| N48 bis N53 fehlen dem Drucker | 98 Byte ab N54 | Auf `Resend:48` und das unnummerierte `ok` konnte der Server N48 bis N59 bytegleich wiederholen. |
+
+Nach den 64 Nullbytes kam zunächst nur N48. Weitere 120 ms ohne
+Quittung brachten keine zweite Zeile. Die 200 Byte der zwölf
+Originale wurden in mehreren Schritten erneut übertragen.
+
+Die [zwei getrennten AVR-Fahrten auf Arduino #3000](https://github.com/Nibbels/Repetier-Firmware/blob/b6981084a948d17048b49cc4fbddb12b29f57c7f/research/task0032-ports/joint/solo_window.md)
+spielen diese gepufferten Fälle mit 40 µs Modellreaktion auf das
+zweite `wait` nach. Die echte Firmware sendet die Nachforderung
+nur bei fehlenden Nummern. Ihre Antwort endet schon 33.688 Takte
+vor dem Ende der verworfenen 98 Byte. Die Synchronisation startet
+im Modell 17 ms ab Ende des unnummerierten `ok`. Der Versuch deckt
+damit auch die noch unterwegs befindlichen Bytes dieser Folge ab.
+Der PTY selbst hatte die Nachforderung erst nach der ganzen Folge
+gesendet. Die Zeitwerte sind keine gemessenen USB-Fristen.
+
 ### Ausführung der drei Befehlsfolgen auf #2995
 
 Die [AVR-Auswertung](https://github.com/Nibbels/Repetier-Firmware/blob/de42bd6eb2abc4232cf2fac324de171d53304227/research/task0032-ports/joint/solo_host_check.md)
