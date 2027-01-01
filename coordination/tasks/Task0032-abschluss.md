@@ -415,6 +415,22 @@ dann die vorgeschriebene CI am genauen Integrationsstand auswerten.
 Neue Funktionen, allgemeine Aufräumarbeiten und weitere reine
 Geschwindigkeitsversuche warten.
 
+## Letzter E-Schritt an der Schichtgrenze
+
+Am 01.01.2027 sind die [getrennten Richtungszahlen](https://github.com/Nibbels/Repetier-Firmware/blob/376359b93471600152685d624bbb375d9972d964/research/task0032-ports/joint/solo_focus.md)
+aller 16 Lagen auf #3000 verglichen. Der Prüfsummenfehler an N91 ändert
+keine der beiden Summen. In beiden Pausenläufen entstehen ausschließlich
+in Lage vier vier zusätzliche Vor- und Rückschritte. Mit 68 vorwärts und
+15 zurück bleiben netto dieselben 53 wie mit 64 und 11. Die folgenden
+Lagen stimmen auch in beiden Richtungen einzeln überein. Das Modell
+kann einen Materialaustritt im Stillstand nicht beurteilen.
+
+Am Ende jeder Lage ist die Richtung für den jeweils letzten Rückschritt
+schon richtig eingestellt. Der getrennte [M400-Nachweis](Task0032-auto.md#letzter-gegenschritt-bei-m400)
+begrenzt auch den Fall eines nötigen Richtungswechsels unter den genannten
+Bedingungen. Der Zeitbedarf bis zur ersten passenden Prüfung ist damit
+noch nicht allgemein begrenzt.
+
 ## Wann ein Punkt erledigt ist
 
 * Für jeden Befund das betroffene H-Kriterium, Programm, Eingaben,

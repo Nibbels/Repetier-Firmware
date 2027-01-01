@@ -1066,6 +1066,24 @@ Schwellen behalten einen Schritt bis zur Entleerung. Für andere
 Lasten und den tatsächlichen Beginn von `drain()` bleibt die
 allgemeine Zeitfrage offen.
 
+### Letzter Gegenschritt bei M400
+
+**01.01.2027.** Der [Abgleich des M400-Zweigs auf #2995 und #3000](https://github.com/Nibbels/Repetier-Firmware/blob/073c2d4644707423bd63f892f1cf0fd666f9b2f8/research/task0032-ports/advance/solo_settle.md)
+trennt den tatsächlich gehaltenen Gegenschritt von einem bereits
+ausführbaren Rückschritt. Bei leerer Bewegung, dauerhaft ausgeglichenem
+Z und den angegebenen Dienstgrenzen genügen für einen noch umzuschaltenden
+Schritt höchstens 38.181 Takte ab Eintritt in den M400-Zweig oder 38.129
+ab Rückkehr aus den periodischen Aufgaben. Wiederholte Prüfungen setzen
+die laufende E-Frist nicht zurück. Beide Programme bestehen je 24
+vorbereitete Folgen. Die Zeit bis zum Eintritt und die Dauer der
+periodischen Aufgaben bleiben eigene Voraussetzungen.
+
+An allen 64 Lagenenden der vier V1-Fahrten ist die Richtung bereits
+passend. Die letzte steigende E-Flanke kommt nach höchstens 355 Takten.
+Ein gehaltener Schritt bliebe im gemeinsamen Saldo. Ohne Zurücksetzen
+oder Wechsel der Zuständigkeit wird derselbe Rückstand beim nächsten
+Schichtbeginn nicht erneut addiert.
+
 ## Statusausgaben und ganze Pakete
 
 **30.12.2026 · Der Binärlauf von #2995 ist bytegenau reproduziert.**
