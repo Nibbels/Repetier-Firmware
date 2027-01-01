@@ -23,6 +23,23 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## Dienst und Richtungswechsel · Diagnose 28e18589
+
+Der [siebenteilige G1-Block](revised_mix.md) bestätigt mit beiden
+laufenden Timern den gehaltenen ersten Wiedervorschub bei beliebig
+hoch vorbereitetem Rest. Die erste positive XY-Buchung kann danach
+direkt zwei Schritte auslösen. Auch drei Zurückstellungen im dichten
+Belastungsfall wiederholen weder XYZ-Flanken noch E-Buchungen.
+
+[Für D und A](revised_credit.md) gelten unter den genannten Ankern
+im wiederholten Grundblock −57 ≤ q ≤ 53. Zwischen letzter negativer
+und erster positiver Grundbuchung verbleiben bei Auswahl binnen
+3.963 Takten mindestens 22.945 nach dem letzten leeren Vergleich.
+Bis zum letzten Puls ab Entleerung genügen 309.254. Ohne feste
+Auswahlfrist ergibt die angerechnete Timer1-Arbeit −73 ≤ q ≤ 57
+und wenigstens zwei Rückpulse. Dieses Argument allein belegt
+keine vollständige Leerung.
+
 ## An A · 28e18589 · CI und geometrische Garantie
 
 **Nur Diagnose.** [Arduino #3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556)
