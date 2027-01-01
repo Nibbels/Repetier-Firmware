@@ -186,15 +186,19 @@ def check(d):
         assert lead==[1,2,2] and [(31-k*4)%31 for k in (1,2,3)]==[27,23,19]
         assert [net(packet(254)),net(end)]==[e0+1+lead[j] for j in (0,1)]
         result.update(warm=warm,W=W+T-C,A=A+T-C,X8169=x[8168]-C,
-                      N253=packet(253)-C,N254=[packet(254)-T,end-T],lead=lead)
+                      N253=packet(253)-C,N254window=[packet(254)-T,end-T],lead=lead)
     return result
+
+
+def verify_pair(z):
+    pins = FINAL if sha256(z[0].read_bytes()).hexdigest() == FINAL[0] else ARCH
+    for path,pin in zip(z,pins,strict=True):vector(path,pin)
 
 
 if __name__=='__main__':
     if not __debug__ or len(sys.argv)!=7:raise SystemExit(__doc__)
     a,b,c,d,*z=map(Path,sys.argv[1:])
-    pins = FINAL if sha256(z[0].read_bytes()).hexdigest() == FINAL[0] else ARCH
-    for path,pin in zip(z,pins,strict=True):vector(path,pin)
+    verify_pair(z)
     out={}
     for ms,pin in PINS.items():
         name=str(ms)+'.json'

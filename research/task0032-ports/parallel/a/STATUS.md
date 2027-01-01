@@ -9,6 +9,18 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H2 · Bis zur nächsten RX-Lücke in 129 V2-Sendefolgen
+
+[Gemeinsame Grenze](reloc_resume_bound.md) für 3.031 Wartezeiten
+zwischen N238 und N273. Die Zeitanteile für den Regler und
+Timer1 setzen die jeweils angegebenen Zustände voraus. Bei
+275 und 500 ms genügen die bedingten COMPB-Kosten von D für
+alle Fenster. Bei 0 und 200 ms sind für fünf Wartezeiten engere
+Preise erforderlich. Der Zeitverlauf zeigt jeweils vollständigen
+Empfang. Im Bericht für 500 ms sind N254-Paare und Zeitfenster
+jetzt getrennte Felder. Beide Prüfer auf beiden Archivpaaren
+gleich und mit gemischten Paaren abgewiesen.
+
 ## H1 · Zeit bis zum nächsten E-Schritt bei wechselndem Fluss
 
 [Veröffentlichte Folgeaufträge](reloc_held.md) bei höchstens

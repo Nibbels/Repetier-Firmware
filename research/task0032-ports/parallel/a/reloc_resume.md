@@ -113,5 +113,10 @@ Programmen gebunden.
 python3 -B reloc_resume.py "$SHORT" "$V2" "$SHORT_NATIVE" "$V2_NATIVE" "$ARDUINO" "$NATIVE"
 ```
 
+Im ersten Bericht überschrieben bei 500 ms die Zeitpunkte N254
+die gleichnamige Übersicht der RX-Paare. Das Zeitfenster heißt
+jetzt `N254window`. Die [anschließende Fristrechnung](reloc_resume_bound.md)
+holt die Zählungen direkt aus der Spur.
+
 SHA-256 der Ergebniszeile mit LF
-`114721cfbb0d77c362a1aa9e0754e09ece0e63a5a92a0234513dbc3a28ebfac8`.
+`c0fb67cb6a5844075b7cd0930e0609fcd67b047240bfbc066da018e95f72bb06`.
