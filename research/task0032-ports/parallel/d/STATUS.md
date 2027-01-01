@@ -34,3 +34,16 @@ dieselbe Rechnung 1.358 bis RX1 und reicht nicht mehr für jedes x.
 Dies betrifft die direkte Übernahme, weder den Wartezweig noch eine
 weiterhin leere Queue. Bei zusätzlichem Endschaltertest gelten
 die getrennten Werte im Beleg. Drei Gegenprüfungen bestanden.
+
+## Früherer Nachschub am alten Ende
+
+[Letzter Timer1](before.md) bei vier V1-Halten. Null ist das ursprüngliche
+Leerschreiben. Bei unveränderter Vorgeschichte und einem Rahmen von
+640 Takten ist ab Start **−771** die letzte Vorhalt-CLI bereits vor
+dem ersten geänderten Byteende erreicht. Altes A-Flag bis +240,
+kritischer TX bei `0xec26` frühestens +336. Ein alter E-Puls kann dort
+nicht mehr vor RX anstehen. Ab −664 bleibt auch die Entnahmezeit gleich.
+Für andere Halte braucht B an `0x3131c` genau einen ausführbaren Puls
+und das Flag binnen 502 Takten. C muss die erste Änderung bestimmen.
+Das schließt weder einen früheren RX-Rückstand noch einen kritischen
+PWM-Dienst aus. Vier Tests und der Vergleich beider Bildgraphen bestanden.
