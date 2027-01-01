@@ -129,3 +129,14 @@ korrekt. Bei wechselndem Fluss kann die Abweichung zur ungerundeten
 E-Vorlage wachsen. Die Buchungen bleiben für die **gelieferten**
 Daten korrekt. Das Beispiel prüft die Grenze der Darstellung,
 keinen beobachteten V1-Stillstand.
+
+## Entleerung bei erneut offenem Mesh-Ziel
+
+Muss nach dem ersten erfolgreichen Zugang zu drain erst die normale
+[Mesh-Interpolation](drain_mesh.md) ein anderes Z-Ziel veröffentlichen,
+reichen die nachgewiesenen Mindestwege auch bei altem aktiven
+COMPA und positivem Rest. Dann liegen für einen gehaltenen Schritt
+zwischen drain und letzter Flanke höchstens **18.530 Takte**, mit
+Restwort null 14.168 und mit zusätzlich anfangs ausgeschalteter Uhr
+11.672. Keine Frist bis zum ersten Zugang oder für die physische
+Z-Korrektur. [Prüfer](drain_mesh.py) auf beiden Bildern.
