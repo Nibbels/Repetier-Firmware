@@ -9,6 +9,19 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Endliche Z/E-Restarbeit nach regulärem Retirement
+
+[Restarbeit und Gegenproben](reloc_drain_variation.md): Nach
+dem letzten Queue-Eintrag ohne neue Aufträge/äußere Änderungen
+keine frischen Advance- oder SenseOffset-Buchungen. Höchstens
+eine wirksame Lead-Freigabe, höchstens ein noch ausstehender
+SenseOffset-Lower. E-Pulse <= abs(p0)+h0, signed netto p0-h0;
+Z-Pulse <= abs(A0-T0)+abs(T1-T0)+abs(T2-T1). 12.007
+arithmetische und 288 Host-Fälle, zwei negative Kontrollen.
+M400 wartet auf das veröffentlichte Ziel, nicht ausdrücklich
+auf einen noch nicht übernommenen Reset; realer Zeitpfad und
+Vordergrundversorgung bleiben offen. Kein H1-Abschluss.
+
 ## H2 · Vollständige Fenster in den 16 C-Folgen
 
 [Die ergänzende Kostenrechnung](reloc_reg_stream.md) bindet beide
