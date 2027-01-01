@@ -23,6 +23,17 @@ Zeiten in CPU-Takten bei 16 MHz, Timer0-Tick 64 CPU-Takte.
 Die tatsächliche Interruptlatenz ermittelt D, den nutzbaren Nachschub C.
 A verknüpft die Bedingungen für denselben Verlauf.
 
+## Für D · Altes E vor dem Leerstand · Diagnose 28e18589
+
+[Erste Auswahl bei 0x312b6](final_arm.md). 26.508 Takte ab
+abgeschlossener vorletzter Vorhaltänderung bis zur letzten
+Achsflanke genügen unter den genannten Bedingungen auch für
+OCIE0A aus und Restwort null vor der Schlussfreigabe. Dann ist
+das A-Flag ab der ersten Auswahlstelle spätestens nach 159 Takten
+fällig. Bei −1 und DIR rückwärts genügt ein Puls. Bei −2 und DIR
+vorwärts folgen nach der Richtungswahl noch zwei Pulse. Der
+Einpulsbeleg gilt dort nicht.
+
 ## Dienst und Richtungswechsel · Diagnose 28e18589
 
 Der [siebenteilige G1-Block](revised_mix.md) bestätigt mit beiden
