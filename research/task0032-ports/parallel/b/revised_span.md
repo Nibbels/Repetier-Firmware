@@ -91,3 +91,39 @@ der 3.047 X-Schritte. Kein erneuter Nachschub bis zum Vergleich
 der Endstände, keine Störung. Dies ist ein funktionaler Lauf mit
 begrenztem Zeitausschnitt. Eine komplette Zeitachse mit Host,
 Temperaturregelung und verschachtelten Interrupts bleibt offen.
+
+## Der Unterschied bleibt bis M400 erhalten
+
+[span_end.py](span_end.py) setzt die beiden Durchläufe **ohne
+Zustandswechsel von außen** ab dem oben gemessenen Ende der ersten
+X-Linie fort. Beide Planungen enthalten jetzt dieselben zwei
+Aufträge. Die Berechnung bei bestätigter Folgelage wird vor dem
+Z-Hub, nach jeweils 160 Flanken und am Linienende wiederholt.
+Bei ausgeführtem Z von 2.880 bis 3.200 Schritten bleibt der
+Zuschlag null. Ziel und angewandte Z-Korrektur sind ebenfalls
+null. Der Q23-Rest vom Ende der ersten Linie bleibt unverändert.
+
+Die echte Z-Fahrt erzeugt **320 positive Z-Flanken**. Für X85
+nach X105 bei E1 nach E2 kommen in beiden Fällen genau 3.048
+positive X-Flanken und 280 positive E-Flanken hinzu. Der Prüfer
+zählt an den Pins mit Vorzeichen und prüft nach jedem Slot des
+Fortsetzungsstücks die Summe aus Motor, offenem Anteil und
+abgezogenem Vorhalt. Kein zusätzlicher Richtungswechsel,
+keine negative Korrektur. Das abschließende M400 läuft durch den
+Wartezweig, gefolgt von 70 Timer1-Leeraufrufen.
+
+| Zeitpunkt der Folgeplanung | XYZ nach M400 in Schritten | E netto | p | h | ECMP-Rest |
+|---|---|---:|---:|---:|---:|
+| früh | 16.000, 6.095, 3.200 | 560 | 0 | 0 | 419.430 |
+| spät | 16.000, 6.095, 3.200 | 573 | 0 | 0 | 8.388.496 |
+
+Die Differenz von 13 Schritten entspricht 0,04643 mm Filament
+nach Schrittquantisierung. Es bleibt kein Motorauftrag, der bei
+längerem Warten die Differenz ausgleichen könnte. Bei der späteren
+Gewichtung weiterer Buchungen ist der Rest weiter mitzuzählen.
+
+Beide Verläufe auf beiden Originalbildern von [1f6acee1](deposition.md)
+mit `parallel.b.span_end` und den dortigen Eingaben. #3002 mit
+fehlgeschlagenem Z-Kettentest, #1438 erfolgreich. Ab dem Ende der
+ersten Linie werden Timer1 und COMPA vollständig, aber seriell
+aufgerufen. Die Prüfgrenze für die Zeitachse oben bleibt bestehen.

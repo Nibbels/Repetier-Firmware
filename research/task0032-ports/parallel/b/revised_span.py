@@ -25,7 +25,7 @@ def append(c,z):
     return cost
 
 
-def run(seed, early):
+def run(seed, early, finish=None):
     c = plan.start(seed,(65.,40.,2.25),0,0,0,1)
     ref = prepared(seed,1,2880)
     mesh, = [s for s in seed.symbols if 'workingMesh' in s]
@@ -89,7 +89,10 @@ def run(seed, early):
     if not early:
         ecost = append(c,False)
     assert (motor,rest)==((280,RATIO) if early else (293,UNIT-112))
-    return dict(net=motor,rest=rest,costZ=zcost,costE=ecost)
+    row = dict(net=motor,rest=rest,costZ=zcost,costE=ecost)
+    if finish is not None:
+        row["end"] = finish(c,motor,rest)
+    return row
 
 
 def check(img,source):

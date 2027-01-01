@@ -27,7 +27,10 @@ Keine Firmwareänderung durch B, kein Hardwareversuch.
    [35 statt 36](revised_period.md) im kleinen Fall, [280 statt
    293](revised_span.md) bei 20 mm Druckweg und 1 mm Filament.
    279 betroffene Grundbuchungen ergeben je nach Eingangsrest 13
-   oder 14 Schritte Differenz. Motor und Buchungsbilanz stimmen
+   oder 14 Schritte Differenz. [Auch nach der nächsten 20-mm-Bahn
+   und M400](revised_span.md#der-unterschied-bleibt-bis-m400-erhalten)
+   sind es bei Eingangsrest null 560 bzw. 573 Nettoflanken bei
+   gleichem XYZ und p = h = 0. Motor und Buchungsbilanz stimmen
    jeweils exakt. Der Unterschied entsteht vor der Ausgabe.
    Die Bedingung positiver XY-Deposition bleibt im dritten Fall
    auch für die geplante Folgeschicht erfüllt. Bei monotonen Lagen,
