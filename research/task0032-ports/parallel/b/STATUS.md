@@ -40,6 +40,14 @@ Auswahlfrist ergibt die angerechnete Timer1-Arbeit −73 ≤ q ≤ 57
 und wenigstens zwei Rückpulse. Dieses Argument allein belegt
 keine vollständige Leerung.
 
+[Mit den tatsächlichen Rampengrenzen](revised_ramp.md) ergeben
+sich auch bei wiederholtem dichtem Schluss mindestens 23 bereits
+erfolgte Rückpulse und 112.931 Takte Reserve. Für diese Trennung
+allein genügt die Auswahl binnen 5.336 Takten. Bei der Standardannahme
+3.963 gilt am Ende −10 ≤ q ≤ 2 bzw. −29 ≤ q ≤ 71 für die dichte
+Variante. Ab durchgehender Entleerung genügen entsprechend 80.828
+bzw. 503.070 Takte bis zum letzten Puls.
+
 [Reine E-Folgen](revised_capacity.md) ab Ausgleich, fest I = 36,
 280 Schritte/mm und intakte Periodenanker erlauben beliebige
 Richtungswechsel bei |q| ≤ 4 und h = 0. Die Zeitproben mit je
