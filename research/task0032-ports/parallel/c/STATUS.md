@@ -23,6 +23,14 @@ und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a600
 verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
 und Entscheidungsgrenze in zusätzlichen Nachschublagen.
 
+* [Für A, bestätigter G1 vor abgelehntem Anschluss](current_seam.md).
+  Auf #3006 bei S = 144.010.319 liegt LF59 vor der ersten Lesung.
+  Für die zweite fehlen bei Auswahl für N55 noch 275 der beobachteten
+  8.989 Vordergrundtakte bis zur Lesung. Dazwischen kein RX oder TX.
+  31 Plätze nach N57, Anlauf aus Ruhe. Der Halt ist durch die
+  Schutzentscheidung erklärt. Die Daten waren zu diesem Zeitpunkt
+  bereits angenommen. Die künstliche Pause vor N58 bleibt
+  Voraussetzung. Bei S = 144.006.319 gelingt der Anschluss.
 * [Später N58 ab Reset auf beiden Bildern](current.md#späte-sendung-während-der-letzten-bewegung)
   bytegleich. Bei tatsächlichem Leerstand sind N59 vollständig und
   weitere elf Bytes im Ring. N60 Byte 12 wartet in der UART. Die

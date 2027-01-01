@@ -11,6 +11,8 @@ from .current_join import plan, send_window
 from .current_reg import phase
 from .current_tail import at_end
 from .current_cut import measured
+from .current_events import events
+from .current_budget import segment
 import reloc_refill_check as linked
 
 
@@ -32,7 +34,7 @@ def verify_map(objdump,control,app,path):
     return placed
 
 
-def check(d,placed):
+def check(d,placed,detailed=False):
     s=d['start']
     assert d['done'] and d['releaseProof'] is False and d['hold']==cap.p.ORIGIN
     assert s+340000<=d['stop']<=s+3400000
@@ -47,11 +49,15 @@ def check(d,placed):
     guard=plan(data,pubs,marks)
     assert guard['retire59']<=d['stop']<=max(guard['retire59'],s+340000)+5
     worst=max((u-t,t) for t,u,v in rx['reads'])
-    return dict(start=s,stop=d['stop'],checks=checks,window=win,plan=guard,
+    summary=dict(start=s,stop=d['stop'],checks=checks,window=win,plan=guard,
                 exclusion=measured(data,rx,tx,win,guard),
+                budget=segment(data,at,guard,win),
                 n57=at_end(data,rx,tx,at,guard,win),
                 regulators=phase(data,rx,tx,at,win),
                 maxUdr=worst,releaseProof=False)
+    if detailed:
+        summary['events']=events(d,rx,tx,at,marks,win,guard)
+    return summary
 
 
 def staged(path):
@@ -67,7 +73,7 @@ def cases(path):
     return {int(f.name) for f in path.iterdir() if f.name.isdigit()}
 
 
-def audit(objdump,control,native,first,second=None,*,starts=None):
+def audit(objdump,control,native,first,second=None,*,starts=None,detailed=False):
     if starts:
         assert second is None
         keys=set(starts)
@@ -86,7 +92,7 @@ def audit(objdump,control,native,first,second=None,*,starts=None):
             assert raw==(second/str(s)).read_bytes(),s
         d=json.loads(raw)
         assert d['start']==s
-        summary=check(d,placed)
+        summary=check(d,placed,detailed)
         summary['sha256']=sha256(raw).hexdigest()
         combined.update(raw)
         yield summary
@@ -101,5 +107,6 @@ if __name__=='__main__':
         arg.add_argument(name,type=Path)
     arg.add_argument('second',type=Path,nargs='?')
     arg.add_argument('--starts',type=int,nargs='+')
+    arg.add_argument('--detailed',action='store_true')
     for row in audit(**vars(arg.parse_args())):
         print(json.dumps(row,sort_keys=True,separators=(',',':')),flush=True)
