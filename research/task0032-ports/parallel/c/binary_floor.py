@@ -57,12 +57,15 @@ def minimums(rows,packets):
         lf = stage + len(f'ok {n}\r\n')*FRAME
         result[n] = (wire,fifo,stage,lf)
     expected = {58:(4480,5474,5536,10016),59:(16640,17791,17853,22333)}
-    for n in (58,59):
-        assert all(got == lo for got,lo in zip(result[n],expected[n],strict=True))
+    assert result == expected
     return result
 
 
 def compare(d, bounds):
+    from . import transport
+    first = transport.warm.common(d)
+    lines,_,_ = transport.output(d,first)
+    published = {int(title[3:]):pub for title,pub,*_ in lines if title.startswith('ok ')}
     start = d['packets'][43][1]
     assert d['focus']==str(start)
     fifo = [t for t,addr,old,new,*_ in d['storage'] if addr==0x16ec and new > old]
@@ -70,7 +73,9 @@ def compare(d, bounds):
     for n,(wire,admit,stage,lf) in bounds.items():
         i = n-15
         assert d['packets'][i][2] == start+wire
-        assert fifo[i] >= start+admit and d['commands'][7+i] >= start+stage
+        assert fifo[i] >= start+admit
+        # The intent itself isn't probed. Check both later events independently.
+        assert start+stage <= published[n] < d['commands'][7+i]
         assert d['acks'][i][1] >= start+lf
     for (end,at,_), (due,service,reti) in zip(d['reads'],d['rows']['25'],strict=True):
         assert end == due <= service == at-33 and reti == service+RX_CYCLES

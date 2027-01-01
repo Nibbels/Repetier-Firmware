@@ -70,7 +70,8 @@ def summarize(rows, packets):
             raw = packets[n]
             op = ('M' if raw[0] & 2 else 'G')+str(raw[4])
             result[op+'/'+str(len(raw))].append((t,u,v))
-    groups = {k:[len(v),min(v),max(v)] for k,v in result.items()}
+    groups = {k:[len(v),list(map(min,zip(*v))),list(map(max,zip(*v)))]
+              for k,v in result.items()}
     last = sum(len(v) for v in result.values())
     return dict(final=last,other=len(rows)-last,groups=groups,
                 digest=sha256(json.dumps(rows,separators=(',',':')).encode()).hexdigest())
