@@ -1,0 +1,87 @@
+"""Path-specific timer checks for the X44 N197 sweep."""
+from functools import lru_cache
+import networkx as nx
+import reloc_light as light
+
+
+def prices(tree,arduino,native):
+    # Reuse the official constant-tracked B graph and the image comparisons.
+    records=[]
+    def inspect(g,root,ins,cost,target,code,other):
+        from pwm_sample_state import edge_cycles,SKIP,operands
+        assert ins[0x2b80e][1]=='lds' and operands(ins[0x2b80e][2])==('r24','0x07f7')
+        assert ins[0x2b812]==(2,'cpse','r24, r1') and ins[0x2b814][1]=='rjmp'
+        assert ins[0x2b816][1]=='cbi'
+        def bound(off):
+            paths={root:8};end=0
+            for u in nx.topological_sort(g):
+                if u not in paths:continue
+                val=paths.pop(u)
+                if light.MARKS.get(u[0]) in set('FHWKAR'):continue
+                if off and u[0]==0x2b814:continue
+                if not g[u]:
+                    assert ins[u[0]][1]=='reti'
+                    end=max(end,val+cost('reti'))
+                for v in g[u]:
+                    paths[v]=max(paths.get(v,0),val+edge_cycles(ins,cost,target,u,v))
+            assert not paths
+            return end
+        assert (bound(False),bound(True))==(553,517)
+        @lru_cache(None)
+        def checked(pcs):
+            # Entry to vector costs five clocks. JMP and RETI are in the trace.
+            vector=pcs[0]
+            assert vector in (84,88) and pcs[1]==(0x2b144 if vector==84 else 0x2b70a)
+            assert ins[pcs[-1]][1]=='reti'
+            total=5+cost('reti')
+            stack=[]
+            for pc,nxt in zip(pcs,pcs[1:]):
+                size,op,arg=ins[pc]
+                assert code[pc:pc+size]==other[pc:pc+size]
+                if op in ('rjmp','jmp','call','rcall'):
+                    if op in ('call','rcall'):stack.append(pc+size)
+                    assert target(arg)==nxt
+                elif op=='ret':
+                    assert stack.pop()==nxt
+                elif not (op.startswith('br') or op in SKIP):
+                    assert pc+size==nxt
+                total+=edge_cycles(ins,cost,target,(pc,),(nxt,))
+            last=pcs[-1]
+            assert not stack and code[last:last+2]==other[last:last+2]
+            if vector==88:
+                assert set(light.MARKS).intersection(pcs)=={0x2b97a}
+                j=pcs.index(0x2b80e)
+                assert pcs[j:j+3]==(0x2b80e,0x2b812,0x2b816)
+                assert total<=517
+            elif 0x2b36a in pcs:
+                assert 0x2b176 not in pcs and 0x2b290 in pcs and 0x2b29c in pcs
+                assert total==145
+            else:
+                assert total==231
+            return total
+        records.append(checked)
+    light.graph(tree,arduino,native,observer=inspect)
+    checked,=records
+    return checked
+
+
+def schedule(d,wrap):
+    # Publication 42208 completed after the preceding TOV3. No new wrap
+    # can occur through B42240, even at the coarse B bound.
+    f=183340544
+    assert (42240%125,42240%4)==(115,0)
+    n,t,i,_=d['published'][-1]
+    prev=d['rows']['22'][n-1]
+    assert (n,i)==(42208,1) and prev[0]==f-32*4096 and prev[1]<t<prev[-1]
+    assert wrap==27101440 and (prev[0]-wrap)%light.WRAP
+    assert (prev[0]-wrap)//light.WRAP==(f+3834+1567-wrap)//light.WRAP
+
+
+def verify(whole,tail,checked):
+    assert tail['fan']==[0]
+    rows=whole['rows']
+    (b,)=([f,s,r] for f,s,_,r in rows['22'] if f==183340544)
+    assert b[2]-b[1]==checked(tuple(tail['bp']))
+    for (f,s,r),seq in zip(rows['21'],tail['ap'],strict=True):
+        assert r-s==checked(tuple(seq))
+        assert (0x2b36a in seq)==(r-s==145)

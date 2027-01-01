@@ -33,7 +33,7 @@ def image(z):
     return elf[start:start+count]
 
 
-def graph(tree,arduino,native):
+def graph(tree,arduino,native,observer=None):
     tools=tree.resolve()/'tools/task0034'
     modules=('irq-mask-cfg','pwm_event_cost','pwm_sample_state','avr_constant')
     src=b''.join((tools/(name+'.py')).read_bytes() for name in modules)
@@ -84,6 +84,8 @@ def graph(tree,arduino,native):
                 out=live.setdefault(v,{})
                 for w,t in head.items():out[w+letter]=max(out.get(w+letter,0),t+step)
         assert not live and len(paths)==144
+        if observer is not None:
+            observer(g,root,ins,cost,target,code,other)
         return official
 
     with ZipFile(arduino) as z, ZipFile(native) as n:
