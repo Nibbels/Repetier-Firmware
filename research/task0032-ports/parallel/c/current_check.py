@@ -36,6 +36,10 @@ def check(d,placed):
     s=d['start']
     assert d['done'] and d['releaseProof'] is False and d['hold']==cap.p.ORIGIN
     assert s+340000<=d['stop']<=s+3400000
+    assert sha256(json.dumps(d['states'],sort_keys=True).encode()).hexdigest()==(
+        '40a55c6d057b6aef5d3dce7db758ab421925d00ffae1de3d584d91d00dd62e02')
+    prefix=d['tx'][:d['states'][4]['tx']].encode('latin1')
+    assert sha256(prefix).hexdigest()=='c61e9e2b68062ec85bbe28975fd82a961435e6460eee978e5864c2290a706323'
     data=log.bind(d,placed)
     depth,pubs,tx,rx,at,marks=log.ledger(data)
     checks=state.match(d,placed,linked.reloc_bound.cc.bookings,depth,tx,at)

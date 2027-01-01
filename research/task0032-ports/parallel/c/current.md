@@ -125,3 +125,17 @@ Ende bei +1.265 noch **466 Takte**. Bei +800 beginnt TX. Die
 466 sind eine Lücke beim Empfang, keine freie Prozessorzeit.
 Damit lässt sich [Ds Folgerung auf Pilotwerten](https://github.com/Nibbels/Repetier-Firmware/blob/012266020c78108b7f858612a3e8d1c61a6ea9de/research/task0032-ports/parallel/d/refill_pair.md)
 an den neuen Messpunkten nachprüfen.
+
+### Gegenproben
+
+[16 Änderungen](current_test.py) einzeln gegen den Prüfer, jeweils
+mit Wiederherstellung. Dazu gehören die Verwechslung von UDR und
+RETI, ein zu früher Sendekredit, vertauschte E-Richtung, eine
+fehlende Flanke und ein beschädigtes busy. Die erste busy-Ausgabe
+liegt schon im Startdialog. Der erste Versuch, nur diese Ausgabe zu
+verändern, fiel der ab N15 beginnenden TX-Rechnung nicht auf.
+Deshalb werden zusätzlich die 258 Startbytes und alle fünf
+Anfangszustände über ihre SHA-256 gebunden. Die Gegenprobe für das
+busy hinter der M105-Antwort ist davon getrennt. Das Modul
+`parallel.c.current_test` erhält die vier ersten Parameter der
+Paarprüfung und benötigt die frühe und die späte Aufnahme.
