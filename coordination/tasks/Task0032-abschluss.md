@@ -1,6 +1,6 @@
 # 0032 und 0039 gemeinsam abschließen
 
-**RF2000 Solo · 31.12.2026 · H1 bis H4 offen · Druckerversuch zurückgestellt.**
+**RF2000 Solo · 01.01.2027 · H1 bis H4 offen · Druckerversuch zurückgestellt.**
 Erstes Ziel ist das Standardprogramm RF2000-X44 mit einem Hotend.
 X44 Auto mit Volcano ist die erste Konfiguration, X19 On eine Einstellung
 desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gate--all-open-until-exact-image-closure)
@@ -153,6 +153,25 @@ von N15 bis vor N230. Die längste Unterbrechung des Hauptprogramms
 umfasst 5.295 Takte, davon 903 verschachtelt. Der Timer0-Überlauf ist
 ab Start in höchstens 893 Takten quittiert. Diese Messung gilt für
 die vier Fahrten und begrenzt keine anderen Ankunftsfolgen.
+
+### Welche Pause vor N58 abgedeckt ist
+
+Ab freiem Empfänger und gleichem Vorlauf bis N57 ist das
+[erste Byte von N58](https://github.com/Nibbels/Repetier-Firmware/blob/bf2e5524811e11f322d5521bd79e394c8bf14aba/research/task0032-ports/joint/solo_focus_admit.md)
+für alle 32.000.001 Startzeiten von null bis zwei Sekunden zusätzlicher
+Pause auf Arduino #3000 spätestens 1.070 Takte nach Byteende gelesen.
+Die 5.295 Takte ohne Hauptprogramm sind keine gleich lange RX-Sperre.
+Für das nächste Byte kann der neue Interrupt den Ablauf schon ändern.
+
+Für die [17 Bytes beim Wiederanlauf](https://github.com/Nibbels/Repetier-Firmware/blob/c1f8fae0bfe287185a1d19f696c4010744379ec4/research/task0032-ports/joint/solo_restart_gate.md)
+reicht eine zweite, unabhängige Bedingung. Bei fünf offenen Befehlen,
+lückenlosem Empfang bis N63 spätestens 9.770 Takte ab Reglereintritt
+und später Veröffentlichung von `ok 59` bleiben im geprüften Timer1-Weg
+höchstens zwei neue Byteenden ab der kritischen TX-Auswahl. Dafür
+genügen beim angegebenen COMPB-Raster 6.497 eigene Takte bis zur
+ersten Heizfreigabe. Gemessen wurden 6.698. Der vorbereitete Verlust
+braucht drei Byteenden. Ein sechster offener Befehl oder frühere
+Quittung kann diese Rechnung verändern.
 
 ### Abgleich mit dem früheren Serverprofil
 
@@ -337,7 +356,7 @@ bleibt offen.
    oder nach dem Leerstand zuerst klären, wann Sendeinterrupt und
    neuer Empfang noch mit einem Heizabschnitt zusammenfallen können.
    Für bis zu sieben ältere Bytes gelten die [bestehenden Bedingungen](https://github.com/Nibbels/Repetier-Firmware/blob/bea13cb4ff6a5573065188d6da748b9e86aa741e/research/task0032-ports/joint/wait_column.md).
-   Die [17 Bytes im konkreten Wiederanlauf](#prüfsummenfehler-während-der-extrusion-und-echte-sendepause)
+   Die [17 Bytes im konkreten Wiederanlauf](#welche-pause-vor-n58-abgedeckt-ist)
    sind abgearbeitet. Offen bleibt die gemeinsame Grenze für andere
    Zeitlagen mit E-Dienst oder ausstehender Z-Korrektur. Den ersten
    abweichenden Empfang und seine Folge bis zur Erholung trennen.
