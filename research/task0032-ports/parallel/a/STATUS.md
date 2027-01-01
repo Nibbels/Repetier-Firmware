@@ -33,6 +33,19 @@ Ausblendende sind noch in Arbeit. Noch kein neues Referenzpaar.
   Verschiebung ebenfalls nachgewiesen](https://github.com/Nibbels/Repetier-Firmware/blob/ecfad36dbbbb551aec2490058fec76dc2f93dc97/research/task0032-ports/parallel/d/powered_cut.md).
   Die frühere Eingabe muss die laufende Programmierung treffen.
 
+## H2 · Wiederaufnahme vor dem Leerstand auf 9c95d83b
+
+[Gemeinsamer Verlauf](reloc_refill.md) mit denselben Abständen
+wie [bei C](https://github.com/Nibbels/Repetier-Firmware/blob/0aaa5d15ac05b2a8bbeaebefc5b02f2e609b5c9a/research/task0032-ports/parallel/c/refill.md).
+Wiederholung bis zur Entnahme von N61. Start 143.964.319 bewahrt
+den Anschluss mit zwei bestandenen Tests von N59. Start 145.966.040
+führt zum Leerstand bei 145.990.375. **Jetzt ist E dort noch
+offen.** Der letzte Rückschritt folgt nach 352 Takten, danach
+werden zwei bereits eingetroffene Bytes von N60 in Reihenfolge
+gelesen. E-Buchungen und Ringbelegung im selben Lauf überprüft,
+20 Gegenproben. Keine Verschiebung von Zeitwerten aus anderen Läufen.
+Beide Aussagen betreffen das lokale Modell.
+
 ## H2 und H3 · Neu berechnete Timergrenzen auf 9c95d83b
 
 [Timer0 und frühe Rückwege aus Timer1](reloc_timer.md) im lokalen
