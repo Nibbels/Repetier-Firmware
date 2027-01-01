@@ -110,6 +110,17 @@ for i, case in enumerate(base[name]):
     for partial in tied:
         rejects(name, rest+[busy,partial])
 
-other = base['jointPlannerCases']
-rejects('jointPlannerCases',[status_case(other[0],o) for o in ('busy','ready')]+other[1:])
+# RF2000 X-only, conversion ready 149 cycles into the first status bit.
+# Reject a missing order, an invented E policy, and a branch outside the bit.
+name = 'jointPlannerCases'
+for i, case in enumerate(base[name]):
+    other = base[name][1-i]
+    busy, ready = [status_case(case, o, 2079851) for o in ('busy','ready')]
+    assert verify(name, [other, busy, ready])
+    for altered in ([busy], [ready], [busy,busy], [busy,ready,case],
+                    [busy,status_case(case,'ready',2079852)],
+                    [status_case(case,o,2079839) for o in ('busy','ready')]):
+        rejects(name, [other]+altered)
+    ready['oldOcrEqualitySensitivity'] = dict(mode='cancel-old-match')
+    rejects(name, [other, busy, ready])
 print("G1 logical workload coverage: frozen cases, paired status bits and TX tie controls PASS")

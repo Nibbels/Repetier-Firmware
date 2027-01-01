@@ -1468,7 +1468,10 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
     # A change in the linked image can move the same ADS edge into
     # either command stream. Branch per protocol, without duplicating
     # the unaffected input or conflating TX orders across protocols.
-    if planner_move and planner_e_steps==4 and e_old_equality!='reject' and command_start==1936000:
+    # The sensor clock is independent of the presence of E and of
+    # the configured OCR equality policy. Keep strict OCR handling
+    # for X-only moves, including when both ADS outcomes are needed.
+    if planner_move and command_start==1936000:
         rows=[]
         for protocol in command_modes:
             def replay(status):
