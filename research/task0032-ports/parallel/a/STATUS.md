@@ -329,3 +329,16 @@ Textbytes und 680 initialisierte Datenbytes im Flash. Statisch
 belegt es mit BSS 5.594 Bytes SRAM. Die neuen Aufnahmen sichern
 jedes abgeschlossene Profil mit eigener Quellzuordnung. Kein
 Ersatz für die qualifizierten Archive und das zweite Programm.
+
+## Gemeinsamer Regler-Vorlauf · Diagnose vor dem Schichtfix
+
+[Messung und bedingte Gegenrechnung](grant_bound.md) zu C
+99c20d43 und D fefa786e. Im lokalen ECMP-Pilot nach N58 nur noch
+zehn Byteenden ab Reglereintritt, das letzte bei +5.929. Die
+erste Heiz-CLI allein braucht 6.698 Vordergrundtakte. Bei
+hypothetischer früherer Lage mit 16 Enden ab +170 und 17 normalen
+TX-Bytes, gleichem Vordergrund und 82 Takten pro RX schließen
+schon TX und RX ohne PWM und ohne Timer1-Vorlauf das dritte
+Restende bei der betrachteten Auswahl aus. Die Rechnung ergibt
+8.504 statt der verfügbaren 8.490 Takte. Für andere Restmengen
+oder andere offene Stellen neu bewerten.
