@@ -2,7 +2,7 @@
 
 RF2000-X44 Solo, c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die
 [Quellenprüfung](planner_source.py) kompiliert die betreffenden Funktionen
-aus dem getrennten Firmwarestand. Sie bindet 20 Eingabedateien, prüft die
+aus dem getrennten Firmwarestand. Sie bindet 21 Eingabedateien, prüft die
 Aufrufreihenfolge und verwendet ein [Hostmodell](planner_source.cpp) mit
 vorbereiteten, bereits zugelassenen X/E- und Y/E-Zügen. Aufruf über Python 3
 mit dem Verzeichnis dieses Firmwarestands als einzigem Argument. Erforderlich
@@ -118,6 +118,14 @@ Beide Fenster sind hinreichend für die Ablehnung eines durchgehenden
 Anschlusses. Frühere Ankünfte können gleichfalls zu spät sein. Für den
 Zeitbedarf der Interrupts und die Gültigkeit ihrer Grenzen bleibt die
 gemeinsame Prüfung mit D erforderlich.
+
+## Regelmäßiger Nachschub vor dem Schutz
+
+Die [Rechnung über alle 176 inneren XY-Übergänge](planner_cut.md)
+verwendet die vorletzte Flanke eines früheren Zugs. Unter den dort
+genannten Annahmen an den TX-Ring erreicht der nächste G1 das Drahtende
+vor dem Timer1, der das alte Ende schützt. Die tatsächlich verfügbare
+Vordergrundzeit ist gesondert zu prüfen.
 
 ## Ausschluss allein aus der bisherigen Pause
 

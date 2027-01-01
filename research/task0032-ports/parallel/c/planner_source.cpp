@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <algorithm>
 #include "MotionNumericDomain.h"
+#include "ExtrusionPlanner.h"
 
 constexpr uint8_t X_AXIS=0, Y_AXIS=1, Z_AXIS=2, E_AXIS=3;
 using speed_t=uint16_t;
@@ -181,7 +182,25 @@ static void lastY(){
     }
 }
 
+static void layers(){
+    ExtrusionPlanner planner;
+    int total=0;
+    for(int i=1;i<=192;++i){
+        ExtrusionPlanner::Prepared next;
+        assert(planner.prepareSteps({i/64.f,0.f},1.f,280.f,next));
+        planner.commitPrepared(next);
+        total+=next.steps;
+        assert(total==(35*i+4)/8);
+        if(i%12==0 && i<192){ // Z rise, E target unchanged
+            assert(planner.prepareSteps({i/64.f,0.f},1.f,280.f,next) && !next.steps);
+            planner.commitPrepared(next);
+        }
+    }
+    assert(total==840);
+}
+
 int main(){
+    layers();
     lastY();
     static_assert(MoveQueue::capacity==40 && GCODE_BUFFER_SIZE==2,"X44 capacities");
     unsigned first=0,second=0,open=0;

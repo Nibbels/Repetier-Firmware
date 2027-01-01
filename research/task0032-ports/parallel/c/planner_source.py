@@ -8,8 +8,8 @@ import tempfile
 FILES = """Configuration.h GCodeInput.cpp Commands.cpp Printer.cpp Motion.h Motion.cpp
 MoveQueue.h MoveQueue.cpp MotionPlanner.h MotionPlanner.cpp MotionNumericDomain.h
 ManualMotion.h QueueTask.h PreparedDirectProfile.h StopTailEnergy.h StepExecutor.cpp
-StepExecutor.h ExtrusionOutput.h HAL.cpp UsbSerial.cpp""".split()
-DIGEST = "7e204acfc010709400e6647da52db13444dec0d4bcb390d20b9c5b40335063e6"
+StepExecutor.h ExtrusionOutput.h HAL.cpp UsbSerial.cpp ExtrusionPlanner.h""".split()
+DIGEST = "f6e14d90937ab15cfe27be150c1d1236b97e7425af724c00b926d3c2c04037f5"
 
 
 def fixture(folder):
