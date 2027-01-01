@@ -120,7 +120,7 @@ def window(raw,n,i):
     return cmds,i
 
 
-def replay_gap(fd,n,originals):
+def replay_gap(fd,n,originals,i):
     """The printer last accepted N-1. Ask for N after the first higher number."""
     from peer import decode,read
     start=time.monotonic()
@@ -141,6 +141,11 @@ def replay_gap(fd,n,originals):
         print('GAP_FRAME',number,len(frame),m)
         if not recovered:
             first=time.monotonic()-start
+            # Observe the pre-ACK burst independently of the 64 sync bytes.
+            buf=drain(fd,buf,.12)
+            frames,_=window(buf,n,i)
+            print('GAP_PENDING',sync,len(buf),frames)
+            assert originals.startswith(buf)
         assert sync>=31 and number==n+len(recovered) and originals.startswith(frame)
         recovered.append(number)
         originals=originals[len(frame):]
@@ -162,7 +167,7 @@ def lost_ack(fd,proc,mode,frame,n,buf,i):
         while more:=read(fd,1.10):
             consumed+=more
             assert len(consumed)<=127
-    before,i=window(consumed,n,i)
+    before,next_move=window(consumed,n,i)
     assert len(before)==1 if mode in ('lost-ping','gap-ping') else len(before)>1
     print('ACK_DROP',mode,len(consumed),before)
     control=b'busy: processing' if mode=='busy-control' else b'wait'
@@ -175,10 +180,10 @@ def lost_ack(fd,proc,mode,frame,n,buf,i):
         if more:
             raw=drain(fd,more,.20)
             print('ACK_RAW',mode,k,round(latency,6),len(raw),raw.hex())
-            after,_=window(raw,n+len(before),i)
+            after,_=window(raw,n+len(before),next_move)
             print('ACK_NEXT',mode,k,len(raw),after)
             if mode in GAP:
-                replay_gap(fd,n,consumed+raw)
+                replay_gap(fd,n,consumed+raw,i)
             return
         print('ACK_IDLE',mode,k,round(latency,6))
     assert proc.poll() is None
