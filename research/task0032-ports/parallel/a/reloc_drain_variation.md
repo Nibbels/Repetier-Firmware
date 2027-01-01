@@ -48,23 +48,50 @@ Nach Retirement deshalb kein weiteres Lernen, höchstens ein noch
 ausstehender Lower. Für feste Geometrie und Offset ist die
 Neuermittlung des Zielwerts deterministisch.
 
-Die möglichen aufeinanderfolgenden Zielwerte sind T0 (zuletzt
-veröffentlicht), T1 (Endpunkt, alter Offset), T2 (Endpunkt nach
-Lower-Reset). Gleiche/übersprungene Ziele zählen nicht zusätzlich.
-Für anfängliche angewandte Korrektur A0 gilt durch die Richtung
-von stepCorrection und Dreiecksungleichung
+### Korrektur für eine noch laufende Mesh-Berechnung
 
-    N_Z <= abs(A0-T0) + abs(T1-T0) + abs(T2-T1).
+Die frühere Rechnung mit T0 (zuletzt veröffentlicht), T1
+(Endpunkt mit altem Offset) und T2 (Endpunkt nach Lower) setzt
+voraus, dass beim Queue-Ende **keine ältere Positionsprobe mehr
+zur Veröffentlichung unterwegs ist**. Der BedMesh-Code liest XYZ
+unter einer ersten Sperre, interpoliert mit offenen Interrupts und
+veröffentlicht unter einer zweiten Sperre. Nur die Freigabe wird
+dabei erneut geprüft. Die letzte Bewegung kann zwischen den
+Sperren enden. Deshalb ist am Queue-Ende zusätzlich das Ziel S
+der schon begonnenen Berechnung zu berücksichtigen.
 
-Ohne ausstehenden Lower entfällt der letzte Term. Höchstens zwei
-Zielwertänderungen; höchstens drei Stabilisierungsetappen der
-äußeren finishMotion-Schleife. Z-Zieländerungen können die
-E-Freigabe vor einem Puls erneut zurückhalten. Damit ist die
-bloße Zahl solcher neuen Z-Änderungen endlich, aber nicht ihre
-Latenz. Die schon vorhandenen stabilen Z- und E-Zeitfenster aus
-reloc_idle_z/reloc_timer dürfen nicht ohne Nachweis der
-Vordergrundversorgung und Freigabe zu einer durchgängigen
-M400-Zeitgrenze addiert werden.
+Der [Host-Test](reloc_drain_snapshot.py) schiebt den letzten
+Positionswechsel und die Leerung direkt nach dem tatsächlichen
+XYZ-Leseblock ein. Er verwendet die Firmwarefragmente aus
+tests/m400-compensation.py. Bei X 5332, Probe 5333 und Endpunkt
+wieder 5332 lautet die Zielfolge −7, −8, −7. Der Motor muss im
+Modell zwei Korrekturpulse ausgeben, während die alte Formel
+null liefert. In 10 von 27 modellierten Kombinationen unterschätzt
+sie die Arbeit. Maximal 16 Pulse. Alle 27 erreichen den korrekten
+Endpunkt. Zwei Gegenproben mit der alten Schranke bzw. fehlendem
+Endpunktabgleich scheitern. Die Einschubstelle und die drei
+X-Werte sind Testeingaben. Weder die konkrete AVR-Erreichbarkeit
+dieser Bewegungsfolge noch ein Firmwarefehler sind damit belegt.
+
+Bei nicht verschachteltem Vordergrund kann höchstens **eine**
+solche Berechnung unterwegs sein. Für die bereits angewandte
+Korrektur A0 bei Queue-Ende genügt damit konservativ
+
+    N_Z <= abs(A0-T0) + abs(S-T0) + abs(T1-S) + abs(T2-T1).
+
+Ohne offene Berechnung ist S = T0. Ohne wirksamen Reset ist
+T2 = T1. Ausgelassene Zwischenziele können den Betrag nach
+Dreiecksungleichung nur verkleinern. Jeder erfolgreiche Z-Puls
+kostet eine Einheit der jeweiligen Reststrecke. Für den
+Zeitansatz zählen wir konservativ bis zu vier Abschnitte,
+ohne die gleichzeitige Erreichbarkeit aller Übergänge zu
+unterstellen. Eine neue Differenz kann vor DIR die E-Freigabe
+zurücknehmen. Die [Vordergrundgrenze](reloc_drain_progress.md)
+ist zusätzlich an den intakten Fortschrittsvergleich gebunden.
+
+```sh
+python3 -B parallel/a/reloc_drain_snapshot.py "$FW" 3006.zip 1442.zip 3007.zip 1443.zip
+```
 
 ## Gegenproben und Geltung
 
