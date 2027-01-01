@@ -59,7 +59,12 @@ gebundenen Bäume und kompiliert die Quelltests separat.
 ## Für A und D
 
 **Beide Seiten der [letzten Planungsentscheidung](nearby.md) ab Reset,
-Native #1436.** N58 bei 144.042.000 ergibt einen positiven Anschluss.
+Native #1436.** I ist die Auswahl des letzten Timer1 von N55,
+W die Entnahme dieses Platzes. [Elf geprüfte Lagen](nearby.md#alle-elf-lagen).
+N59 kommt elfmal vor I in die Befehls-FIFO, zehnmal ist auch das
+ok fertig. Sieben Anschlüsse gelingen, zwei scheitern an der zweiten
+Prüfung und zwei schon an der ersten.
+N58 bei 144.042.000 ergibt einen positiven Anschluss.
 Zweite Prüfung 24 Takte vor I, Veröffentlichung erst 4.572 Takte
 nach W, noch vor Entnahme N56. N58 bei 144.050.000 ergibt einen
 Halt trotz LF59 bereits 24.527 Takte vor I. Erste Prüfung mit drei

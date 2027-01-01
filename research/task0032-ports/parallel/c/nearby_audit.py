@@ -144,9 +144,24 @@ if __name__=='__main__':
         raise SystemExit('Supply full early trace followed by optional short traces')
     original=source(sys.argv[1])
     print(json.dumps(audit(original)))
+    series={}
     for arg in sys.argv[2:]:
         data=Path(arg).read_bytes()
         d=json.loads(data)
         if d['start']==nearby.ZERO:
             compare(d,original)
-        print(sha256(data).hexdigest(),json.dumps(audit(d)))
+        row=audit(d)
+        assert row['start'] not in series
+        series[row['start']]=(sha256(data).digest(),row)
+        print(sha256(data).hexdigest(),json.dumps(row))
+    if len(series)==len(nearby.STARTS):
+        assert tuple(sorted(series))==nearby.STARTS
+        signature=sha256(b''.join(series[s][0] for s in nearby.STARTS)).hexdigest()
+        assert signature=='118b86424ac426eb0fa559b1182c3477db4c6f4d0744011fae0c268ae2cc915a'
+        rows=[series[s][1] for s in nearby.STARTS]
+        assert [r['decision'] for r in rows]==7*['pair']+2*['second']+2*['first']
+        assert all(r['admit']<r['chosen'] and r['depthAt57']>0 for r in rows)
+        assert [r['lf']<r['chosen'] for r in rows]==[True]*10+[False]
+        assert rows[6]['admit']==rows[5]['admit']-2189
+        assert rows[7]['ownDelta']==-2252 and rows[7]['chosen']-rows[7]['lf']==24527
+        print(signature,'all 11 starts PASS releaseProof=False')

@@ -52,7 +52,7 @@ Quittungen sind in allen drei Spalten gleich.
 **Start +50.000.** LF59 ist bereits 24.527 Takte vor I beendet.
 Die erste Prüfung sieht drei Plätze, 7.403 Takte vor I. Bei der
 zweiten sind nur noch zwei Plätze belegt. Der vorbereitete Wert
-6.009 wird verworfen. Die beiden Rücksetzpfade werden bei +155.594
+6.009 wird verworfen. Die beiden Messpunkte im Rücksetzpfad werden bei +155.594
 und +155.598 erreicht. Von I bis zur zweiten Prüfung vergehen
 8.068 Takte, davon 2.252 im Vordergrund. Das ist der beobachtete
 Abstand zur Prüfung, keine hinreichende Verkürzung für den positiven
@@ -80,3 +80,36 @@ Assertions. Die Dateien werden getrennt von Git erzeugt.
 | 144042000 | `c930a06c1db0d9bfb06d3f6fa196b8d36e00830d2b6ede1c97cf4619aa7efcc9` |
 | 144046000 | `0575654458ef7914b7b44ea7bcf0de4292a08b49b7e52c30c1d60ea9a4d1afd5` |
 | 144050000 | `652d31ef69d7dc3352026b3c275ef6a0fef835f66292154dd63858b749c9e6a2` |
+
+## Alle elf Lagen
+
+Der letzte Prüfschritt bei Übergabe aller elf kurzen Dateien vergleicht
+die Kombination der einzelnen SHA-256 in aufsteigender Startreihenfolge.
+Die elf Roh-Hashes werden als je 32 Bytes verkettet und erneut mit
+SHA-256 geprüft. Ergebnis
+`118b86424ac426eb0fa559b1182c3477db4c6f4d0744011fae0c268ae2cc915a`.
+
+Wieder Takte ab 144.000.000. Die letzte Spalte zählt nur den
+Vordergrund zwischen entscheidender Prüfung und I. Bei Ablehnung
+zählt sie ab I bis zum ersten oder zweiten Versuch, mit Minuszeichen.
+
+| Start N58 | LF59 | I | Entscheidung | Vordergrund |
+|---:|---:|---:|---|---:|
+| 0 | 75.781 | 149.042 | Anschluss | 33.162 |
+| 24.000 | 99.519 | 147.884 | Anschluss | 14.693 |
+| 30.000 | 106.789 | 147.358 | Anschluss | 9.763 |
+| 34.000 | 110.056 | 147.396 | Anschluss | 7.542 |
+| 38.000 | 115.869 | 147.533 | Anschluss | 3.959 |
+| 42.000 | 120.311 | 147.363 | Anschluss | 24 |
+| 46.000 | 117.892 | 147.393 | Anschluss | 1.385 |
+| 50.000 | 122.994 | 147.521 | zweite Prüfung abgelehnt | −2.252 |
+| 55.000 | 131.428 | 147.249 | zweite Prüfung abgelehnt | −5.959 |
+| 60.000 | 136.999 | 147.322 | erste Prüfung abgelehnt | −1.964 |
+| 74.000 | 149.989 | 147.082 | erste Prüfung abgelehnt | −10.078 |
+
+In allen elf Fällen gelangt N59 vor I in die Befehls-FIFO. Das
+vollständige ok liegt in zehn Fällen vor I, darunter drei ohne
+Anschluss. Bei allen vier Ablehnungen bleiben nach N57 noch 31
+Bewegungsplätze belegt. Zwischen den gemessenen Startzeiten besteht
+kein Nachweis für weitere Lagen. Die Zahlen sind keine Häufigkeiten
+für den Betrieb am Drucker.
