@@ -14,7 +14,11 @@ PERIOD=16384
 
 def analyze(d,dense):
     # The contour check includes wire/UDR, Timer0 clocks, PWM and ADC order.
-    stats=focus.check(d)
+    if d['focus'] in ('ack','gap'):
+        from joint import solo_window_check
+        stats=solo_window_check.check(d)
+    else:
+        stats=focus.check(d)
     rows=d['rows']
     assert all(a[-1]<=b[1] for calls in rows.values() for a,b in zip(calls,calls[1:]))
     # Exclude the extra N232 M140 from the command view for cpu.dense.
@@ -36,7 +40,7 @@ def analyze(d,dense):
     mix=cpu.witness(rows,at,longest,0)
     assert any((start,end)==(at,at+longest) for _,start,end in rows['17'])
     marks=[t-at for _,t,_,_ in d['published'] if at<=t<at+longest]
-    assert marks==([4528] if d['focus']=='aligned' else [])
+    assert marks=={'aligned':[4528],'ack':[4527]}.get(d['focus'],[])
     # A busy run one clock longer must be impossible, even between IRQs.
     windows={}
     for width in (PERIOD,longest+1):
