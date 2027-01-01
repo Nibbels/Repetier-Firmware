@@ -73,32 +73,35 @@ def run(arduino, native, *identity):
     with ZipFile(arduino) as a, ZipFile(native) as n:
         report=json.loads(a.read('a73-linked.json'))
         assert report['merge']==build and report['releaseProof'] is True
-        record=json.loads(n.read('build-comparison.json'))
-        assert record['testedMerge']==build and record['arduinoSha256']==digest(arduino)
-        assert record['boards'][BOARD]['allDifferencesResolved']
-        bound=report['boards'][BOARD]['conservativeStack']
-        def check(*args):
-            return layout(*args,crossing=crossing)
-        pairs = []
-        for z in (a, n):
-            elf = z.read(ROOT+'build/Repetier.ino.elf')
-            raw = z.read(ROOT+'build/firmware.map')
-            assert sha256(raw).hexdigest() == json.loads(z.read('summary.json'))['targets'][BOARD]['map_sha256']
-            m, s = raw.decode(), z.read(ROOT+'symbols.txt').decode()
-            summary=json.loads(z.read('summary.json'))
-            assert summary['sha']==build and not summary['failures']
-            assert summary['targets'][BOARD]['elf_sha256']==sha256(elf).hexdigest()
-            pairs.append(check(elf, m, s, bound))
-            reject(lambda: check(elf, m.replace(' .progmem.data', ' .other', 1), s, bound))
-            reject(lambda: check(elf, m, s.replace('0001ff00 A __rf_', '0001ff01 A __rf_'), bound))
-            reject(lambda: check(elf, m, s, dict(bound, foregroundBytes=1684, remainingBytes=770)))
-            corrupt = bytearray(elf)
-            corrupt[148+0x50de] ^= 1
-            reject(lambda: check(corrupt, m, s, bound))
-        assert pairs[0] == pairs[1]
-        areas, pad, tail, low = pairs[0]
-        print('X44_LAYOUT', len(areas), sum(n for _, n in areas), hex(sum(areas[-1])),
-              'margins', pad, tail, 'stackFloor', hex(low), 'controls 8 releaseProof=False')
+        verify_pair(a,n,build,digest(arduino),report['boards'][BOARD]['conservativeStack'],crossing)
+
+
+def verify_pair(a,n,build,canonical_sha,bound,crossing):
+    record=json.loads(n.read('build-comparison.json'))
+    assert record['testedMerge']==build and record['arduinoSha256']==canonical_sha
+    assert record['boards'][BOARD]['allDifferencesResolved']
+    def check(*args):
+        return layout(*args,crossing=crossing)
+    pairs = []
+    for z in (a, n):
+        elf = z.read(ROOT+'build/Repetier.ino.elf')
+        raw = z.read(ROOT+'build/firmware.map')
+        assert sha256(raw).hexdigest() == json.loads(z.read('summary.json'))['targets'][BOARD]['map_sha256']
+        m, s = raw.decode(), z.read(ROOT+'symbols.txt').decode()
+        summary=json.loads(z.read('summary.json'))
+        assert summary['sha']==build and not summary['failures']
+        assert summary['targets'][BOARD]['elf_sha256']==sha256(elf).hexdigest()
+        pairs.append(check(elf, m, s, bound))
+        reject(lambda: check(elf, m.replace(' .progmem.data', ' .other', 1), s, bound))
+        reject(lambda: check(elf, m, s.replace('0001ff00 A __rf_', '0001ff01 A __rf_'), bound))
+        reject(lambda: check(elf, m, s, dict(bound, foregroundBytes=1684, remainingBytes=bound['remainingBytes']+50)))
+        corrupt = bytearray(elf)
+        corrupt[148+0x50de] ^= 1
+        reject(lambda: check(corrupt, m, s, bound))
+    assert pairs[0] == pairs[1]
+    areas, pad, tail, low = pairs[0]
+    print('X44_LAYOUT', len(areas), sum(n for _, n in areas), hex(sum(areas[-1])),
+          'margins', pad, tail, 'stackFloor', hex(low), 'controls 8 releaseProof=False')
 
 
 if __name__ == '__main__':

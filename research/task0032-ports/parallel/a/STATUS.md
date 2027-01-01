@@ -92,6 +92,17 @@ der 13 Tabellen. Mit 52 Objekten und geprüft leerem Archiv alle
 #3004/#1440 besteht die Linkvergleiche und scheitert wie vorgesehen
 am offenen P0. Neue offizielle Paarprüfung steht aus.
 
+## H3 · Native-Heizpfad, Speicher und Start
+
+[Gemeinsamer Prüfer](reloc_native.md) trennt den eingebetteten
+Befund von einem späteren strengen Bericht mit eigener Archiv-
+und Werkzeugbindung. Kontrolle #3000/#1436 mit 48 P0-Entscheidungen,
+680 Maskenkontexten, 8.743 Stackzuständen, 720 freien Bytes,
+beiden Resetwegen und 11 Marker-Gegenproben je Bild bestanden.
+Beim Schichtpiloten 18 PROGMEM-Abschnitte mit 19.689 Bytes,
+Reserven von 256 und 5.560 Bytes. 712 SRAM-Bytes bleiben unter
+den bisherigen Stackannahmen. Strenge Paarprüfung dafür noch offen.
+
 ## H1/H2/H3 · Sechs V1-Konturen auf dem lokalen Programm
 
 [Alle sechs Verläufe](reloc_six.md) ergeben dieselben Endpunkte

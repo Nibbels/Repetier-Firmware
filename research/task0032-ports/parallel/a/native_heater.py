@@ -53,7 +53,7 @@ def reject(call):
     raise AssertionError('mutation accepted')
 
 
-def compare(inputs, tools, ref):
+def compare(inputs, tools, ref, *, rev=REV, stack_check=None):
     sys.path.insert(0, str(tools))
     import linked_ownership as owner
     import linked_publication as publication
@@ -75,13 +75,19 @@ def compare(inputs, tools, ref):
     entries = response.transfer_entries(ins, tables, fg.target)
     vectors = irq['inventory'](inputs, BOARD, constant_pwm=True)
     mask = tool('foreground-irq-masks')['inventory'](inputs, BOARD, fg, irq, price_eeprom=True)
-    assert structure.inventory(BOARD, vectors) and structure.terminal(BOARD, mask)
+    assert structure.inventory(BOARD, vectors)
+    if rev==REV:
+        assert structure.terminal(BOARD, mask)
+    else:
+        assert structure.crossing(BOARD, ref) and structure.terminal(BOARD, mask, ref)
     assert json.loads(json.dumps(vectors)) == ref['interrupts']
     assert json.loads(json.dumps(mask)) == ref['foregroundMask']
     terminal = mask['terminalHeaterOffProof']
     gpio = gpio_latency(BOARD, ins, labels, fg.target, require_priority_fallback=True)
     assert gpio == response.raw_cuts(BOARD, code, symbols, terminal) == ref['leaseGpio']
-    row = dict(foregroundMask=mask, interrupts=vectors, leaseGpio=gpio)
+    # The canonical digest selects the reviewed address set only. Native
+    # instructions, stores and terminal paths come from the second image.
+    row = dict(foregroundMask=mask, interrupts=vectors, leaseGpio=gpio, hashes=ref['hashes'])
     response.timers(code, symbols, ins, tables, fg.target, mask, vectors)
     sites = response.direct_writes(mask, vectors)
     direct = owner.direct(BOARD, code, ins, row, vectors)
@@ -120,7 +126,9 @@ def compare(inputs, tools, ref):
         reject(lambda: publication.verify(BOARD, row, changed(int(site, 16)), symbols, ins, entries))
     reject(lambda: compose(dict(row, foregroundMask=dict(mask, unresolvedContexts=1))))
     reject(lambda: compose(dict(row, interrupts={**vectors, 25: dict(vectors[25], interruptOpenSites=1)})))
-    print('X44_NATIVE_HEATER', REV, 'contexts', mask['contexts'], 'MMIO', len(direct),
+    if stack_check is not None:
+        stack_check(inputs, tools, ref, fg, code, ins, labels, symbols, vectors)
+    print('X44_NATIVE_HEATER', rev, 'contexts', mask['contexts'], 'MMIO', len(direct),
           'indirect', len(roles), 'lease', result['fromCompareEqualityCycles'],
           'grant', progress['progressCheckToGrantCycles'], 'controls 6 releaseProof=False')
 
