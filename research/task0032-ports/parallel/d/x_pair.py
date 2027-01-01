@@ -12,7 +12,12 @@ from parallel.d import (arm_current as arm, current, first_e, recheck, revisions
 
 BOARD=first_e.BOARD
 CONTROL=revisions.INPUTS['3005'][:2]
-INPUTS={'3005':CONTROL}
+INPUTS={
+    '3005':CONTROL,
+    '3006':('f37aed6bc53913fe7100cc0869e352e302e53b6a',
+            ('5c63b1ab2d6d10b99a39122e63323c592317d1f545710575fd069aeb44bb58bb',
+             'ac7baf6c9d77d18abad124a93729c54c1a6356860be0fe0f2673af9587809c73')),
+}
 
 
 def verify(z,commit):

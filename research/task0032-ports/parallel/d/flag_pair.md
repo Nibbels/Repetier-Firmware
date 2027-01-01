@@ -115,3 +115,27 @@ keine aus dem Druck abgelesenen Restwartezeiten.
    muss die anschließenden Bewegungsprüfungen durchlaufen. Alle anderen
    Koinzidenzen bleiben streng geprüft. Die Verschiebung um 640 Takte
    in `early` liefert diese Fortsetzung nicht.
+
+## Beide verknüpften Bilder auf f37aed6b
+
+[Der Lauf am neuen Paar](flag_linked.py) bindet Arduino #3006 und
+Native #1442 über [die Archivprüfsummen](x_pair.py). Im ELF und
+im geladenen HEX ist der geprüfte 106-Byte-Abschnitt identisch.
+Am ersten OUT bei 0x182a6 liegt der zugehörige Wartezähler jetzt
+bei 0x0a46. Das ist der Versatz neun ab Printer::extrusionOutput.
+
+Beide Bilder bestehen **je 3.064 Paarvergleiche** mit den oben
+beschriebenen Eingängen. Die zweite Löschung nach 24, 44 oder
+47 Takten vereinigt die für die Fortsetzung relevanten Zustände.
+Die drei Gegenproben bleiben gesperrt. Die getrennten Diagnosen
+dürfen nicht als gleich ausgegeben werden. Hier wird der
+Anweisungsabschnitt ab dem ersten OUT samt Vorgänger geprüft.
+Eine vollständige Fahrt ab Reset ist davon getrennt.
+
+```sh
+python3 -B -m parallel.d.flag_linked "$SOURCE" 3006.zip 1442.zip
+```
+
+SOURCE ist f37aed6b einschließlich tools/avr-motion-diagnostics
+und tools/task0032. SHA-256 der sortierten JSON-Zeile mit LF
+`6397889de58b7de36fb439011fd55ed98acab7935464125c029e439f51fc00c2`.
