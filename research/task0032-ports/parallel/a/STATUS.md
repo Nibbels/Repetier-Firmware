@@ -342,3 +342,12 @@ schon TX und RX ohne PWM und ohne Timer1-Vorlauf das dritte
 Restende bei der betrachteten Auswahl aus. Die Rechnung ergibt
 8.504 statt der verfügbaren 8.490 Takte. Für andere Restmengen
 oder andere offene Stellen neu bewerten.
+
+## H2 · Z-Uhr nach Entleerung
+
+[Anwendung](quiet.md) von [D 794457b0](https://github.com/Nibbels/Repetier-Firmware/blob/794457b007604e66ec1fc874149cde38838f32ad/research/task0032-ports/parallel/d/quiet_z.md)
+auf die variablen Arduino-Fenster #3000. Für 37.046.247 von
+37.400.151 möglichen ersten Byteenden nach der Entleerung
+scheidet eine alte Taktsperre allein aus. Die erste neue
+bewachte Achsflanke setzt die Rechnung zurück. Frühe Ankünfte,
+neue Ziele und gleichzeitige Unterbrechungen bleiben getrennt.
