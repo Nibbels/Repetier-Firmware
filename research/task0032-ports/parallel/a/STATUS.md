@@ -104,3 +104,16 @@ Die 18 PROGMEM-Abschnitte belegen 19.689 Bytes. Für Recovery bleiben
 256 und 5.956 Bytes, für SRAM unter den konservativen Voraussetzungen
 720 Bytes. Acht Gegenproben verworfen. Die strenge P0-Nachprüfung für
 Arduino und die H2-Grenzen des gemeinsamen Betriebs bleiben getrennt.
+
+## H2 · Gemeinsame Zeitachse der ersten Wiederaufnahme
+
+[Zeigerprüfung und Paketgrenzen](restart_slot.md) verbinden B 9acc0190,
+C 2b64cfe1 und D 4c79410f auf #3000 und #1436. Ab letztem Byte des
+ersten zulässigen XY-G1 aus Ruhe und nach Erledigung des alten E-Pulses
+scheidet ein **neuer** E-Puls am TX nach dem Z-Test für den genannten
+Paketabschnitt aus. Das folgt aus dem aktiven Eintrag bis zur letzten
+Flanke. Bei 62 Schritten, 1.072 Takten Innenabstand und fünf weiteren
+Paketen à 19 Bytes genügen insgesamt bis zu 3.311 zusätzliche Takte
+einschließlich der Bedingung, die volle Lesefrist vor der letzten Flanke
+zu halten. Frühere Ankünfte mit altem E-Auftrag, andere Pfade bei aktiver
+Bewegung und spätere Kreditfenster bleiben offen.
