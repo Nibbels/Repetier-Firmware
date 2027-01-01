@@ -92,6 +92,9 @@ def phase(d,rx,tx,at,win):
     if d['start']==144860601:
         first,=rows
         coincident(first,win)
+    if d['start']==156008758:
+        first,=rows
+        shifted(first,win,rx)
     return rows
 
 
@@ -112,3 +115,21 @@ def coincident(first,win):
     assert [t-h for t in late[3:8]]==[1,390,423,445,472]
     assert nextbyte[3]-h==641 and nextbyte[3]-late[7]==169
     assert win['prefetched'] and win['start64']==r+65280
+
+
+def shifted(phase,win,rx):
+    """The pre-ACK also occurs inside a measured R..H1 interval, with g=64."""
+    r=phase['R']
+    old=phase['entry']
+    assert win['prefetched'] and phase['lastLF']==59 and phase['through']==64
+    assert (r,phase['afterLF'],phase['paid'][0])==(156079318,64,6698)
+    assert r-win['start64']==5280 and phase['remaining']==dict(n=11,x=480,gaps=[],z=480)
+    first=rx['loc'].index((60,1))
+    assert old['rx']==rx['raw'][first:first+84].hex() and rx['loc'][first+83]==(64,8)
+    assert not old['fifo'] and old['lines']==1
+    assert bytes.fromhex(old['hardware'])==b'\r\n'
+    assert bytes.fromhex(old['tx'])==b'busy: processing\r\n'
+    assert phase['ends'][-1][7]==phase['H']-6177
+    assert win['ack60'][3]==156115211 and win['ack60'][6]==156121172
+    assert phase['nextStart']==156121812
+    assert phase['nextStart']+F-phase['heater'][1][0]==20686

@@ -122,3 +122,32 @@ niedrigeren Werte treten bei neun bzw. elf Restenden auf.
 In keinem dieser fünf Abläufe wird unmittelbar vor `0x2c49e`
 ein TX ausgewählt. Die Messungen belegen daher weder den kritischen
 Eintritt noch seinen generellen Ausschluss.
+
+### Verschobenes Fenster mit Reglereintritt für D
+
+Der [Vorabfall ohne Regler](credit_pre.md) bei 144.024.319 und der
+[dazu geprüfte Rechenweg von D](https://github.com/Nibbels/Repetier-Firmware/blob/3cd6fce67ffc1a8b2d79bc80176f6be571ab702f/research/task0032-ports/parallel/d/credit_shift.md)
+sind von der zweiten Tabellenzeile zu unterscheiden. Bei
+S = 156.008.758 tritt der Regler tatsächlich ein. **g = 64**,
+damit ist die dortige Voraussetzung von 67 Zeichenzeiten hinter
+LF59 hier nicht erfüllt.
+
+* N59 gelangt bei 156.031.354 in die Befehls-FIFO, die Quittung
+  bei 156.033.386 in den TX-Ring. Aufruf N58 bei 156.035.567,
+  LF59 bei 156.037.919. N64 beginnt bei 156.074.038.
+* Bei R = 156.079.318 warten N60–63 und die ersten acht Bytes
+  von N64 im RX-Ring. Die TX-Hardware sendet noch CR und LF des
+  Temperaturberichts. Im TX-Ring steht die ganze busy-Zeile.
+  Damit ist der Inhalt auf beiden Seiten durch die tatsächliche
+  Reihenfolge der beiden Antworten erklärt.
+* Der TX beginnt bei R + 1.095. N64 Byte 10 endet 25 Takte
+  nach der Auswahl bei R + 1.120. Unterbrochen wird der Vordergrund. Die
+  [Empfangslücke](current_overlap.md) beträgt 507 Takte.
+* Bis H₁ sind 6.698 Vordergrundtakte gemessen. Die letzte RX-Rückkehr
+  liegt 6.177 Takte vor H₁. Die Aufnahme von N60 bei 156.115.211
+  und LF60 bei 156.121.172 erlauben N65 erst bei 156.121.812.
+  Das nächste Ende liegt 20.686 Takte hinter H₂.
+
+Der [Paarprüfer](current_check.py) prüft in dieser Zeile die Inhalte
+von N60 bis zum achten Byte von N64 sowie Temperaturende, busy,
+den tatsächlich verfügbaren Kredit und die Freigabe von N65.
