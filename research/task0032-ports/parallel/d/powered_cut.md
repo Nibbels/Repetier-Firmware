@@ -85,3 +85,40 @@ python3 -B -m parallel.d.powered_cut "$SOURCE" 3003.zip
 
 SHA-256 der sortierten Ergebniszeile mit LF
 `81400ef5cb2629b31d8e592c5743a0076ceaf0bc25d9bd1bb8420e4f3defae1c`.
+
+## Gegenprüfung mit dem geänderten Beobachter
+
+Der [neue Prüfer von A](https://github.com/Nibbels/Repetier-Firmware/blob/40a98a217828e93f432119ed5cdaab15132be397/tools/task0032/mesh_fault_linked.py)
+läuft hier auf dem unveränderten ursprünglichen Bild aus #3003.
+[Die lokale Nachprüfung](powered_review.py) bindet die geänderten
+Prüfquellen an eine eigene Prüfsumme. Sie führt bei eingeschalteter
+Heizung die beiden regulären Starts je Fall aus. Die vier
+Versuche bestehen. Im betrachteten Ausschnitt tritt jeweils kein
+Gleichstand bei der Kontrolllesung auf.
+
+| Eingabe | Ereignis auf der Versuchsuhr | Ab letztem Byteende | EEPROM beim Ereignis |
+|---|---:|---:|---|
+| M112 bei 106 ms | 1.708.114 | 5.738 | schreibt |
+| M112 bei 107 ms | 1.724.239 | 5.863 | fertig |
+| UART-Rahmenfehler bei 106 ms | 1.711.481 | 14.865 | schreibt |
+| UART-Rahmenfehler bei 107 ms | 1.727.861 | 15.245 | fertig |
+
+Bei M112 zählt der Eintritt in emergencyStop wie oben. Beim
+Rahmenfehler zählt die Veröffentlichung von Terminal::Transport
+nach dem gespeicherten FE-Bit 0x10. In allen Fällen sind die
+RAM-Sicht unverändert und die EEPROM-Daten in der fertigen Seite
+oder einer bis zum Fertigschreiben fortgesetzten Kopie geprüft.
+Keine zusätzliche DOR-Meldung. Im frühen Versuch muss der EEPROM
+jeweils noch schreiben. Diese Kontrolle betrifft die Annahme der
+Störung. Die gemessenen Zeiten sind keine allgemeine Abschaltfrist.
+
+Gleiche Umgebung wie oben. SOURCE40 bezeichnet den Prüferstand
+40a98a217828e93f432119ed5cdaab15132be397. Der Versuch mit dem
+früheren Originalarchiv ersetzt keinen CI-Lauf auf dem neuen Stand.
+
+```sh
+python3 -B -m parallel.d.powered_review "$SOURCE40" 3003.zip
+```
+
+SHA-256 der sortierten Ergebniszeile mit LF
+`38bedf5d5899a07fd1da3071304126d32279a4b60f0a7f472e12e667fc701fba`.

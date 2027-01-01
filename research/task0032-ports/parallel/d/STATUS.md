@@ -4,6 +4,18 @@
 Forschungsbasis da1be9862c0d32691a700fae8f18ca82482cea24.
 Nur Prüfungen unter `parallel/d`. Die Integration liegt bei A.
 
+## 40a98a21 · Gegenprüfung am ursprünglichen Bild
+
+[A auf 9367c08c](https://github.com/Nibbels/Repetier-Firmware/blob/9367c08c9a30604aaa100855a8367547a91f3c04/research/task0032-ports/parallel/a/STATUS.md)
+meldet eine reine Prüferänderung. [Vier X44-Kontrollen](powered_cut.md#gegenprüfung-mit-dem-geänderten-beobachter)
+mit den neuen Beobachtern auf #3003 bestanden. Von der letzten
+Drahtankunft bis zum M112-Einstieg 5.738 bzw. 5.863 CPU-Takte.
+Bei UART-Rahmenfehler bis zur terminalen Veröffentlichung 14.865
+bzw. 15.245. Die Frühfälle treffen jeweils den Schreibvorgang,
+die Spätfälle die bereits fertige Seite. Keine Abschaltfrist.
+Diese vier lokalen Prüfungen sind getrennt von der laufenden CI.
+Noch kein neues Referenzpaar für eine Langqualifikation.
+
 ## 137bd167 · X44-Abbruch bei M112 lokal reproduziert
 
 **Für A** – [Verknüpfter Gegenversuch und Zustandsprüfung](powered_cut.md).
