@@ -1,10 +1,13 @@
 # Task0032 und Task0039 · Übergabe an vier Chats
 
-Stand 01.01.2027. Vier neue Chats arbeiten an einem gemeinsamen
-Solo-Abschluss. Der bisherige Chat endet mit dieser Übergabe.
-**A übernimmt die einzige Integrationsrolle.** B, C und D sind
-Teilaufträge innerhalb von 0032. Die Buchstaben bezeichnen Chats.
-Die älteren Tabellen im Abschlussplan gliedern die Arbeit anders.
+Stand 01.01.2027, abends. Die vier früheren Chats werden durch
+**einen alleinigen Chat für 0032/0039** ersetzt. Er übernimmt die
+Integrationsrolle von A und führt die offenen Prüffragen aller
+Bereiche selbst fort. B, C und D sind pausiert. Die nachfolgenden
+Aufträge und Arbeitsregeln beschreiben die historische Aufteilung;
+die Branches und gepinnten Befunde bleiben als Forschungsgrundlage
+erhalten. Kein erneuter Start der drei Teilchats und keine
+Unteragenten im aktuellen Auftrag.
 
 **Stand der Integration.** Vor neuen Programmläufen den
 [A-Status](https://github.com/Nibbels/Repetier-Firmware/blob/task/Task0032-rf2000-single/research/task0032-ports/parallel/a/STATUS.md)
@@ -25,13 +28,15 @@ H1 und H2 bleiben für die dort genannten Zeitlagen offen. H4
 behält die benötigten Belege und wartet auf die gemeinsame Abnahme.
 Vor weiteren Arbeiten das gewählte Paar #3007/#1443 verwenden.
 
-**Arbeitsvorrat.** [A 72c92999](https://github.com/Nibbels/Repetier-Firmware/blob/72c929996f2d7334a0eda285c845fa13ce903db5/research/task0032-ports/parallel/a/reloc_reg_queue.md)
-schließt die fünf Regleraufrufe nach Leerstand für den produktiven
-X-Weg aus. A prüft zuerst die beim Reglereintritt schon vorhandene
-Bewegung. C erst bei einer konkreten Lücke zur Sendefolge oder
-zum Inhalt einer vorgemerkten Quittung hinzuziehen. D erst bei
-gemeinsam erreichbarer Timerlage ohne ausreichende Frist.
-Für C und D ist bis dahin keine weitere Wiederholung nötig.
+**Arbeitsvorrat.** [A ec855dad](https://github.com/Nibbels/Repetier-Firmware/blob/ec855dad7b5b17ff5d5777c330a7e672dbe6a7ac/research/task0032-ports/parallel/a/reloc_reg_head.md)
+bestimmt sämtliche 45 Reglereintritte der Anfangsgeschichten
+vor N59: reines Z oder leer, kein produktiver X-Weg. Im ersten
+Regler ab R0 ohne vorherigen N58-Empfang ist auch eine neue
+TX-Freigabe ausgeschlossen. Die offen gebliebene RX-Frist bei
+abweichender Auswahl und die späteren Regler mit X/E werden
+auf A bearbeitet. Die Befunde von B/C/D werden bei Bedarf
+aus ihren gepinnten Branches erneut ausgewertet. Aktueller
+[gemeinsamer Fall](Task0032-abschluss.md#abnahmeentscheidung-für-solo).
 
 ## Gemeinsamer Start
 
@@ -65,7 +70,7 @@ Für C und D ist bis dahin keine weitere Wiederholung nötig.
 | C | `task/Task0032-c-transport` | `parallel/c/` |
 | D | `task/Task0032-d-timing` | `parallel/d/` |
 
-## Zusammenarbeit
+## Historische Zusammenarbeit der vier Chats
 
 * Jeder Chat arbeitet autonom und darf unabhängige Teile an Unteragenten
   verteilen. Pro Chat koordiniert genau eine Instanz die Commits. Kleine

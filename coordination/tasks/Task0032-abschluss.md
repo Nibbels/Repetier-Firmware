@@ -7,9 +7,10 @@ desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gat
 bleiben verbindlich. Die Varianten RF1000 und Dual folgen getrennt.
 Die gemeinsamen Builds und Regressionstests laufen wie bisher.
 
-Die [Übergabe an vier Chats](Task0032-parallel.md) trennt die Prüfaufträge
-für Bewegung, Transport und Interrupts. Chat A führt die Ergebnisse
-zusammen und übernimmt die alleinige Integration von 0032/0039.
+Die [frühere Aufteilung der Prüfaufträge](Task0032-parallel.md) trennt
+Bewegung, Transport und Interrupts. Seit dem Abend des 01.01. arbeitet
+ein einziger Chat auf dem A-Forschungsbranch und führt 0032/0039 zusammen.
+Die drei übrigen Branches bleiben als Eingaben erhalten.
 
 ## Gewähltes Paar auf 64cd6eef
 
@@ -29,14 +30,15 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Für eine neue E-Anforderung bei
-offenem Z während der Heizregelung zuerst den bei Reglereintritt
-schon verfügbaren X-Weg bestimmen. Vor Aufruf von N59 kommt etwa
-N57 infrage, später auch die veröffentlichte Fortsetzung. Dann
-die [beiden Reihenfolgen nach M105](#empfang-während-der-statusausgabe)
-und die gleichzeitige RX- und TX-Belegung prüfen. Die fünf Fälle
-nach Leerstand scheiden für den produktiven X-Weg aus. Für die
-bestehenden Übergaben ist keine weitere Modellfahrt nötig.
+**Nächster gemeinsamer Fall.** Die bei Reglereintritt vorhandene
+Bewegung ist für die 16 V1-Anfangsgeschichten bis N59 bestimmt:
+[45 Eintritte](#reglerkopf-vor-n59) mit reinem Z oder leerer Queue,
+kein produktiver X-Weg. Für die spätere erste N58-Sendung ab
+R0 = 144.860.601 kann TX im ersten Regler nicht neu anlaufen.
+Den verbleibenden RX-Dienst bei offenem Z ohne TX ab der ersten
+abweichenden Auswahl prüfen; anschließend spätere Regler mit
+bereits veröffentlichter X/E-Fahrt und die offene Entleerung
+einordnen. Keine pauschale Wiederholung der drei Übergaben.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -288,6 +290,34 @@ Vordergrundöffnungen und die dort angegebenen Mindestkosten. Bei
 bei der jeweiligen offenen Stelle höchstens zwei alte Enden. Im
 längsten gemessenen Rest sind es bei R zunächst 20 mit erster Phase
 137. Die Zeit allein belegt den hypothetischen Timer1-Eintritt nicht.
+
+### Reglerkopf vor N59
+
+[Der gemeinsame Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/ec855dad7b5b17ff5d5777c330a7e672dbe6a7ac/research/task0032-ports/parallel/a/reloc_reg_head.md)
+wiederholt Cs Paarvergleich für alle 16 vollständigen Anfangsgeschichten
+ab 143.800.000 bis zum Aufruf N59. Unter den mehrfach gezählten
+45 Eintritten sind zehn mit aktivem N56 (reines Z F300) und 35
+mit leerer Bewegungsqueue; drei bzw. fünf davon haben TX aktiv.
+Mit Saldo und Vorhalt null sowie gesperrtem COMPA kann N56
+keinen neuen E-Auftrag erzeugen. Das ist bis H₂ in allen zehn
+Vorkommen auch beobachtet. Auf beiden Bildern ergeben die
+verknüpften Planerversuche für 0…40 belegte Plätze mindestens
+2.500 Takte pro nominalem Z-Schritt. Selbst wenn der erste
+restliche Schritt sofort erfolgt, verbleiben in den vier
+aktiven Lagen mindestens 110.000 bis N56-Ende. Gegenüber
+den jeweils beobachteten H₂-Zeitpunkten sind das mindestens
+84.170 Takte Reserve, unter den regulären Bewegungsbedingungen.
+Bei veränderter Auswahl gilt die Ausschlussgrenze nur soweit
+H₂ noch vor dem entsprechenden frühesten Ende liegt.
+
+Unabhängig von TX-Restlängen findet der Regler-/IRQ-Graph bis
+zum Watchdog-Aufruf keine neue TX-Freigabe. Vorausgesetzt
+gültige indirekte Speicherzugriffe und der alleinige USART-Treiber.
+Bei R0 ist TX in der unveränderten Vorgeschichte vollständig aus.
+Für jede erste N58-Sendung ab R0 scheidet daher der kombinierte
+TX-Schnitt in diesem ersten Reglerdurchgang aus. Neu eintreffende
+Bytes können dennoch die IRQ-Folge verändern. Das ist weder eine
+universelle RX-Frist noch ein Nachweis für spätere Regler.
 
 ## Schichtstand f37aed6b
 
