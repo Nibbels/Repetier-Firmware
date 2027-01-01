@@ -8,7 +8,8 @@ from parallel.d import floor15, solo6_fg, timer_floor, wrap_early, x_required
 PINS=(x_required.PAIRS['3006'],
       '9d1114116ba41a693ad0e8670424874303225bb59ed1b9a50d045e83d1208c77',
       '0f94ab74b405093649ef4f583e8df4d245b8606ea36e402878314f650d7da75a',
-      'f27c23f8a504f8f7fda23962d73c1b075934f56721bad0df8fa628ad37fafd88')
+      'f27c23f8a504f8f7fda23962d73c1b075934f56721bad0df8fa628ad37fafd88',
+      '3d44e9115413b4836e6fdc9fbd087b28a78906a29662c10e629a2179dabe56c9')
 DIGEST='052b888794b064a8cc593af331fa313b3b01013e167a131c534e5c8027f7a8b1'
 
 
@@ -38,7 +39,8 @@ def gaps(data):
     return dict(samples=a['sample'],body=body)
 
 
-def combine(data,fg,sites,irq):
+def combine(data,fg,sites,irq,full):
+    assert full['paths']==44 and full['peak']==dict(off=170,wait=161,step=236,turn=188)
     proof=fg['curves']+irq['curves']
     assert sha256(json.dumps(proof).encode()).hexdigest()==wrap_early.CURVES
     assert sites['wait']=='0xa46' and sites['pointers']==270 and sites['stubs']==177
@@ -68,6 +70,6 @@ def run(*paths):
 
 
 if __name__=='__main__':
-    if len(sys.argv)!=5:
-        raise SystemExit('3006.json foreground.json sites.json irq.json')
+    if len(sys.argv)!=6:
+        raise SystemExit('3006.json foreground.json sites.json irq.json long.json')
     print(json.dumps(run(*sys.argv[1:]),sort_keys=True))
