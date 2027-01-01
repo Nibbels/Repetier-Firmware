@@ -9,6 +9,17 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## E, Z, Empfang und Heizung aus demselben Lauf
+
+[Die erneuten Freigaben](reloc_arms.md) in steady und ack auf #1442
+zeigen unterschiedliche Zeitlagen. Bei N91 wartet das letzte Byte
+während des aktiven Reglers, die UART liest nach 66 Takten.
+Bei N107 schaltet der TX-Dienst den leeren Ring ab. Das erste
+Byteende ist erst 1.934 Takte nach der E-Freigabe möglich.
+Die Grunddaten für steady, aligned, pause und ack stimmen mit
+dem Piloten überein. Für die 127 verschobenen Ankünfte bei
+laufendem E und ausstehendem Z wird die Fortsetzung geprüft.
+
 ## X44 auf f37aed6b · P0, Start und Timer
 
 [Strenge Prüfung und Gegenlinks](reloc_native_pair.md) auf #3006
