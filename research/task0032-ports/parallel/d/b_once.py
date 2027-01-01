@@ -46,38 +46,38 @@ def costs(g,root,markers,edge,reti):
     return complete
 
 
-def inspect(g,root,ins,labels,cost,target):
+def inspect(g,root,ins,labels,cost,target,loc=lambda x:x):
     from pwm_sample_state import edge_cycles, operands
 
     def op(pc):
         return ins[pc][1],operands(ins[pc][2])
 
     assert root[0] == labels['__vector_22']
-    assert [a for k,a in labels.items() if 'synchronizeHeaterSamples(' in k] == [0xd13e]
-    assert [a for k,a in labels.items() if 'heaterClockSnapshot(' in k] == [0xde4e]
-    sites = {0xde56,0xde74,0xde8a}
-    assert all(ins[p][1]=='call' and target(ins[p][2])==0xd13e and
+    assert [a for k,a in labels.items() if 'synchronizeHeaterSamples(' in k] == [loc(0xd13e)]
+    assert [a for k,a in labels.items() if 'heaterClockSnapshot(' in k] == [loc(0xde4e)]
+    sites = {loc(0xde56),loc(0xde74),loc(0xde8a)}
+    assert all(ins[p][1]=='call' and target(ins[p][2])==loc(0xd13e) and
                op(p-2)==('sbic',('0x18','0')) for p in sites)
-    calls = {u[0] for u in g if ins[u[0]][1]=='call' and target(ins[u[0]][2])==0xd13e}
-    assert calls == sites-{0xde8a}
-    assert {u[0] for u in g if op(u[0])[0]=='out' and op(u[0])[1][0]=='0x18'} == {0xd1fa}
-    assert op(0xd1f8)==('ldi',('r24','0x01')) and op(0xd1fa)==('out',('0x18','r24'))
-    assert ins[0xd1fc][1]=='ret'
+    calls = {u[0] for u in g if ins[u[0]][1]=='call' and target(ins[u[0]][2])==loc(0xd13e)}
+    assert calls == sites-{loc(0xde8a)}
+    assert {u[0] for u in g if op(u[0])[0]=='out' and op(u[0])[1][0]=='0x18'} == {loc(0xd1fa)}
+    assert op(loc(0xd1f8))==('ldi',('r24','0x01')) and op(loc(0xd1fa))==('out',('0x18','r24'))
+    assert ins[loc(0xd1fc)][1]=='ret'
     for u in g:
         pc = u[0]
-        if pc in calls or pc==0xd1fa:
+        if pc in calls or pc==loc(0xd1fa):
             assert {v[0] for v in g.pred[u]} == {pc-2}
-        if pc==0xd13e:
+        if pc==loc(0xd13e):
             assert {v[0] for v in g.pred[u]} <= calls
-    assert [op(p) for p in (0xe016,0xe01a,0xe01c,0xe022,0xe026,0xe138,0xe13c,0xe13e)] == [
+    assert [op(p) for p in (loc(0xe016),loc(0xe01a),loc(0xe01c),loc(0xe022),loc(0xe026),loc(0xe138),loc(0xe13c),loc(0xe13e))] == [
         ('lds',('r24','0x007a')),('andi',('r24','0xd0')),('cpi',('r24','0x90')),
         ('lds',('r14','0x0078')),('lds',('r15','0x0079')),('lds',('r24','0x007a')),
         ('ori',('r24','0x50')),('sts',('0x007a','r24'))]
-    assert ins[0xe01e][1]=='breq' and target(ins[0xe01e][2])==0xe022
-    assert ins[0xe020][1]=='rjmp' and target(ins[0xe020][2])==0xe142
-    assert [op(p) for p in (0x3608c,0x36090,0x36094,0x36098,0x3609c)] == [
+    assert ins[loc(0xe01e)][1]=='breq' and target(ins[loc(0xe01e)][2])==loc(0xe022)
+    assert ins[loc(0xe020)][1]=='rjmp' and target(ins[loc(0xe020)][2])==loc(0xe142)
+    assert [op(p) for p in (loc(0x3608c),loc(0x36090),loc(0x36094),loc(0x36098),loc(0x3609c))] == [
         ('sts',(addr,'r1')) for addr in ('0x0091','0x0090','0x0092','0x0095','0x0094')]
-    assert [op(p) for p in (0x360b8,0x360ba,0x360bc,0x360be)] == [
+    assert [op(p) for p in (loc(0x360b8),loc(0x360ba),loc(0x360bc),loc(0x360be))] == [
         ('ldi',('r25','0x0f')),('out',('0x18','r25')),
         ('ldi',('r25','0x04')),('sts',('0x0091','r25'))]
 
@@ -85,7 +85,7 @@ def inspect(g,root,ins,labels,cost,target):
         assert ins[u[0]][1]=='reti'
         return cost('reti')
 
-    return costs(g,root,MARKS,lambda u,v:edge_cycles(ins,cost,target,u,v),finish)
+    return costs(g,root,{loc(p):label for p,label in MARKS.items()},lambda u,v:edge_cycles(ins,cost,target,u,v),finish)
 
 
 def run(source,arduino,native):
