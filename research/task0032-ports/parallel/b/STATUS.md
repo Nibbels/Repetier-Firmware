@@ -61,7 +61,12 @@ Dienst laut [Intervallrechnung](../../advance/interval.md) und ohne
 neue Aufträge reichen ab drain bei ausgeschaltetem COMPA und
 Restwort null 4.750 Takte bis DIR, 11.672 bis STEP.
 [Prüfer](drain.py) mit künstlichen Z-Änderungen an den Prüfgrenzen.
-Die zeitliche Erreichbarkeit eines Widerrufs vor DIR ist separat zu klären.
+Der [echte periodische Weg](drain_gate.md) kostet mindestens
+259 Takte bis zur Folgeprüfung. Bei ausgeschaltetem COMPA und
+Restwort null liegt das Flag nach spätestens 192 Takten an.
+Die nächste Z-Prüfung kann die Richtungswahl dann nicht verhindern.
+Für eine alte Uhr genügt nach Abschaltung höchstens ein erneuter
+Zugang zur Entleerung. Die Frist bis zum Zugang ist separat zu belegen.
 
 ## Für D · Vier V1-Wiederanläufe
 
