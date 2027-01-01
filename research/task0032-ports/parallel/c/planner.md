@@ -118,3 +118,37 @@ Beide Fenster sind hinreichend für die Ablehnung eines durchgehenden
 Anschlusses. Frühere Ankünfte können gleichfalls zu spät sein. Für den
 Zeitbedarf der Interrupts und die Gültigkeit ihrer Grenzen bleibt die
 gemeinsame Prüfung mit D erforderlich.
+
+## Ausschluss allein aus der bisherigen Pause
+
+Die [bisherige Referenzfahrt](../../joint/solo_focus.md#n58-erst-nach-dem-leerstand)
+hat den Leerstand **E = 146.025.721**. Sie erlaubt schon ohne genaue
+Messung von W eine strenge Grenze. Nach W folgen auf N56 noch die
+80 X-Flanken von N57. Wenn g deren kleinster Innenabstand ist, gilt
+W < E − 79·g. Damit bleibt ab dem Startbit E − 79·g − 640 die
+Vorgeschichte bis einschließlich W gleich. Die [Rechnung](planner_window.py)
+bezieht den Abstand allein aus der Fahrt **ohne** früheren Nachschub.
+
+| Annahmen im alten Verlauf | g mindestens | W höchstens | Start N58 ab |
+|---|---:|---:|---:|
+| Je Timer1 höchstens ein Schritt, keine Selbstunterbrechung | 383 | 145.995.463 | 145.994.824 |
+| Zusätzlich die [Perioden- und Ankerbedingungen](windows.md) | 1.482 | 145.908.642 | 145.908.003 |
+
+Die erste Zeile verwendet nur den [geprüften kürzesten Weg](windows_link.py)
+vom Timer1-Funktionsbeginn bis zur X-Flanke auf #3000 und #1436.
+Die erste X-Flanke sowie der Z-Zug erhalten keine Zeitgutschrift.
+
+Bei bereits offenen Krediten und zusammenhängendem Versand sind die
+7 Byte M105 und 19 Byte G1 in 16.640 Takten vollständig. Bis Start
+**146.009.080** endet selbst N59 auf dem Draht vor E. Für 14.257 bzw.
+101.078 einzelne Starttakte gilt folglich beides zugleich. N57 ist
+bereits vor dem ersten Byteende geschützt und N59 endet noch vor dem
+**alten** Leerstand. Das gilt auch für den Prüfpunkt 146.001.721.
+Der tatsächliche Leerstand und die Bedienzeiten des geänderten Laufs
+bleiben gesondert zu messen.
+
+Ab `research/task0032-ports` mit aktiven Assertions laufen
+`python3 -B -m parallel.c.planner_window` und
+`python3 -B -m unittest parallel.c.planner_window_test`. Die Gegenprobe
+erreicht beide Grenzgleichheiten im Rechenmodell. Keine Aussage über die
+Erreichbarkeit genau dieser Gleichheiten auf dem AVR.
