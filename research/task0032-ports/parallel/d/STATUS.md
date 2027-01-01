@@ -137,6 +137,17 @@ bis zur ersten RX-Auswahl von höchstens 1.246, wenn drei Auswahlen
 durch die Schranken gedeckt sind. Das sichert eine Empfangslücke
 spätestens nach RX3. Die Planungsentscheidung fällt separat.
 
+## Für A · Pilot 9c95d83b mit 16 Timer0-Ticks
+
+[Aus As veröffentlichten Obergrenzen auf 7543151c](pilot16.md)
+folgen für den Piloten bei I = 16 unter den Bedingungen des
+17er-Nachweises einschließlich aller Reststücke ab 16 und
+höchstens einer TOV3-Quittierung die Werte **3.946 / 3.453 / 15.851**.
+Entscheidend sind die drei Zeitlücken nach RETI und ein striktes
+Hilfsfenster bis 16.000. Die [Quellen und Berichte von A](https://github.com/Nibbels/Repetier-Firmware/tree/7543151c46e834291941f5fb9332509438c41246/research/task0032-ports/parallel/a)
+sind über fünf Prüfsummen gebunden. Das Pilot-ELF hat D nicht selbst
+ausgeführt. Das ist eine bedingte rechnerische Erweiterung.
+
 ## COMPB nach ADC-Weg getrennt
 
 [Über alle 61.243 Zustände des verfeinerten B-Graphen](b_once.md)
