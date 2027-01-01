@@ -86,8 +86,8 @@ und USB-Laufzeiten dort tatsächlich gelten.
   melden laufende Arbeit bzw. helfen nach Empfangsruhe bei leerem
   Befehlspuffer. Die [Prüfung mit voller Queue](Task0032-print-flow.md#volle-queue-empfang-und-wiederholung)
   deckt Rückstau und die Reihenfolge der Antworten bereits ab.
-  Am 31.12. bestand der [lokale Protokolltest](../../tests/serial-protocol.py)
-  auf `47d49798` erneut. Bei belegten Puffern und beschädigter N3
+  Am 01.01. bestand der [lokale Protokolltest](../../tests/serial-protocol.py)
+  auf `c56201a0` erneut. Bei belegten Puffern und beschädigter N3
   verlangte die Firmware die Wiederholung. N1 bis N7 wurden jeweils
   einmal übergeben. Im getrennten Überlauffall stoppte sie.
 * [Binär](../../Repetier/BinaryFrame.h) gilt Fletcher-16, für
@@ -120,6 +120,16 @@ zusätzliche E-Schritte in jede Richtung. Netto bleiben 54. Alle
 übrigen Schichten stimmen einzeln in beiden Richtungen überein.
 Mit dem Halt sinkt das XY-Mittel von rund 16,83 auf 14,46 bzw.
 14,31 mm/s. Die weiteren USB- und Gerätefragen bleiben unverändert.
+
+Im [Empfängerquelltest](Task0032-server-host.md#wenn-beide-sendefolgen-zusammen-ankommen)
+passen auch beide nur verspätet eintreffenden Folgen zusammen in den
+Ring (200 von 255 Byte). Bei echter Lücke passen die verbliebenen
+Altbytes und der Wiederholungsanfang ebenfalls hinein (höchstens 174).
+Damit ist die Speicherfrage für diese Fenster geklärt. Bei der
+Nachforderung sind noch 70 Eingangsbytes unterwegs. Die beobachtete
+Lage der Sendeinterrupts reicht für diese Fahrt. Die [Bedingungen
+bei verschobener Zeitlage](https://github.com/Nibbels/Repetier-Firmware/blob/69a0be95943fc2b0d9e592fbd7841ddc62770be0/research/task0032-ports/joint/solo_restart_six.md)
+bleiben davon getrennt.
 
 ### Gepufferte Kontur mit Hotend und Bett
 

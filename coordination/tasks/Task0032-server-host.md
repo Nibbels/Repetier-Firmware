@@ -76,6 +76,33 @@ damit auch die noch unterwegs befindlichen Bytes dieser Folge ab.
 Der PTY selbst hatte die Nachforderung erst nach der ganzen Folge
 gesendet. Die Zeitwerte sind keine gemessenen USB-Fristen.
 
+### Wenn beide Sendefolgen zusammen ankommen
+
+Der [Empfängerquelltest](https://github.com/Nibbels/Repetier-Firmware/blob/91bdf3a2f9bea079235cbc0295999eae77b9e931/research/task0032-ports/joint/solo_window_ring.md)
+am Stand `abebf1fd` stellt beide Folgen vor dem ersten Lesen zu.
+Bei intakter Reihenfolge werden N48 bis N59 genau einmal angenommen.
+Die 200 Byte passen mit 55 Byte Reserve in den [Softwarepuffer](../../Repetier/UsbSerial.h).
+Zwei gewöhnliche Sendefolgen zu höchstens 127 Byte würden bei
+anfangs leerem Ring ebenfalls passen. Die Reserve ist kein zusätzlicher
+Sendekredit.
+
+Fehlt die erste Folge, braucht die Firmware die sieben Byte von N54,
+um die Lücke zu erkennen. Höchstens 91 Restbytes der zweiten Folge
+können nach Wiederöffnung des Rings eintreffen. Alle 92 möglichen
+Restlängen wurden vor den 64 Nullbytes und N48 geprüft. Der höchste
+Füllstand beträgt 174 Byte. Zwei Empfangsbesuche mit dem bestehenden
+Limit von 127 Bytes genügten bis zur Annahme der Wiederholung.
+Die Prüfung verwendet den Firmwarequelltext mit Testuhr. Sie begrenzt
+keine Interruptlatenz.
+
+Im [zugehörigen AVR-Lauf](https://github.com/Nibbels/Repetier-Firmware/blob/69a0be95943fc2b0d9e592fbd7841ddc62770be0/research/task0032-ports/joint/solo_restart_six.md)
+sind bei Veröffentlichung der Nachforderung noch 70 Eingangsbytes
+unterwegs. Bei jedem der 18 Sendeinterrupts liegen mindestens 160
+Takte bis zum nächsten Byteende. Bis zum ersten neuen G1 ist die
+Z-Korrektur ausgeglichen und der letzte E-Dienst vor dem ersten
+Startbit beendet. In beiden Wiederanläufen beginnt in diesem
+Abschnitt keine neue Temperaturregelung.
+
 ### Ausführung der drei Befehlsfolgen auf #2995
 
 Die [AVR-Auswertung](https://github.com/Nibbels/Repetier-Firmware/blob/de42bd6eb2abc4232cf2fac324de171d53304227/research/task0032-ports/joint/solo_host_check.md)
