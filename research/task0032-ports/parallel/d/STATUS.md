@@ -132,6 +132,21 @@ Das ist ein weiterer Rückstand mit gesicherter Lücke unter den
 genannten Bedingungen. C muss insbesondere das überdeckende TX
 zeigen. B muss eine Neubuchung bis dahin ausschließen.
 
+### Interruptpfade und Heizpreise auf 1f6acee1
+
+[Vergleich der sieben Vektoren und Neuberechnung der Heizpfade](irq_current.md).
+27.540 gleiche Timer1-Zustände außerhalb der geänderten Routine
+und ihrer Rücksprünge. Verfeinerter COMPB-Graph mit 17.013
+Zuständen pro Bild. Ab Heiz-CLI je nach Synchronisierung und
+Voraussetzungen 392 / 501 / 516, bei freier Probe am Hotend
+381 bzw. 334 bei vorheriger Leistung null. Achtung, ohne die
+Vergleichs- und Reservierungsbedingungen sind selbst bei freier
+Probe 394 möglich. Warme B-Obergrenzen ab Auswahl 728 / 837 /
+797 / 797. Für den inneren X-Schritt mit Z-Termin und T ≥ 1.532
+reichen damit wieder 12.132 der 16.384 Timer0-Phasen für alle
+ersten Abschlüsse in TX. 4.252 offen. Die Zustandsannahmen
+sind auf derselben Druckuhr zu belegen.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
