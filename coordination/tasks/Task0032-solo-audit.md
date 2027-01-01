@@ -211,3 +211,31 @@ die bedingte Nachlesung bei +20 CPU-Takten ohne Unterbrechung.
 Bei einem ausstehenden Überlauf stimmt die Rechnung. Bei zwei künstlich
 zusammengefallenen Überläufen fehlen 1.024 µs. Die strikte Frist von
 weniger als 16.384 Takten bis zur Quittung bleibt eine H2-Bedingung.
+
+## H3 · Zwei Bauwege vor der ECMP-Korrektur
+
+Für die [beiden Originalprogramme](Task0032-auto.md#eingaben-und-abgleich)
+von c48c392c wiederholt A die [Heizfrist und Belegungsrechnung](https://github.com/Nibbels/Repetier-Firmware/blob/23e8245fa8c46a18051fd766ed17b8d5e551c3ac/research/task0032-ports/parallel/a/native_heater.md)
+auch auf Native #1436. Die 680 Aufrufkontexte im Vordergrund stimmen
+mit Arduino #3000 überein. Unter den dort aufgeführten Voraussetzungen
+sind es ab Timer3-Vergleich bis zur Abschaltung beider Heizungen
+höchstens 22.357 CPU-Takte. Daraus folgt keine RX-Frist. Beide
+Programme belegen 19.689 Bytes in 18 PROGMEM-Abschnitten. Die beiden
+Recovery-Reserven betragen 256 und 5.956 Bytes. Die erste liegt
+am Mindestwert. SRAM-Reserve unter der verwendeten Stackgrenze
+8.192 − 5.594 − 1.734 − 144 = 720 Bytes.
+Die strenge Arduino-Wiederholung am Original-ZIP besteht 48/48
+Prüfungen und 417 Gegenproben.
+
+Die [Timer0-Graphen beider Programme](https://github.com/Nibbels/Repetier-Firmware/blob/23e8245fa8c46a18051fd766ed17b8d5e551c3ac/research/task0032-ports/parallel/a/timer_pair.md)
+enthalten je 107.545 Vordergrund- und 38.254 Timer1-Zustände.
+Im regulären Raster ab E-Intervall 30 Timer0-Ticks mit kurzen
+Schlussstücken liegen die Obergrenzen bei 3.946 Takten bis zum
+Nachstellen von OCR0B und 14.779 bis zur Überlaufquittung. Bei
+36 Ticks, beliebiger B-Phase und ohne kurze Reststücke sind es
+3.838 und 15.301. Die strikten Fristen sind 4.032 und 16.384.
+Neben der Frist setzt die Uhrenprobe voraus, dass nach einem
+schon umgeschlagenen TCNT0 bei der Flagprobe TOV0 sichtbar ist.
+Diese Ergebnisse gelten nur für die genannten Klassen und Bilder.
+Bei Änderung des Schrittpfads sind insbesondere Codebelegung,
+Laufzeiten, Interruptgraphen und Ressourcen neu zu prüfen.

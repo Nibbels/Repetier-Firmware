@@ -11,6 +11,43 @@ Die [Übergabe an vier Chats](Task0032-parallel.md) trennt die Prüfaufträge
 für Bewegung, Transport und Interrupts. Chat A führt die Ergebnisse
 zusammen und übernimmt die alleinige Integration von 0032/0039.
 
+## Entscheidung zum Materialauftrag am 01.01.2027
+
+**H1 verlangt eine Korrektur vor der Abnahme.** Im
+[G1-Versuch auf beiden Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/balance.md)
+folgen auf 280 Schritte Rückzug an einer hohen Stelle nach einem
+E-freien Versatz 293 Schritte Vorschub im Tal. Nach M400 bleiben
+13 zusätzliche Filamentschritte und ein fast voller ECMP-Rest
+bei logischer Summe null. Bei 20 gleichen Paaren sind es rechnerisch
+279 Schritte. Das Verfahren gewichtet den Druckabbau und den
+Wiedervorschub mit zwei örtlichen Faktoren. Dieser systematische
+Anteil ist von der Wahl der Rückzugslänge zu trennen.
+
+Nach Entscheidung des Eigentümers korrigiert ECMP künftig nur
+positive Materialablage mit X oder Y im Queue-Segment. Ein Rückzug
+auch während einer XY-Bewegung und ein reiner E-Vorschub lassen
+den ECMP-Rest bestehen. Basisschritte, Fluss und Advance behalten
+ihre eigenen Regeln. Bei der [einzelnen Abweichung am Ausblendende](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/contour.md)
+erklärt der Vorlauf der Schichtplanung die 35 statt 36 Flanken
+der kurzen Testkontur. Alle Buchungen wurden bedient. Für diesen
+kleinen Einzelunterschied bleibt das Schichtmodell unverändert.
+
+## Gemeinsame Zeitachse auf c48c392c
+
+[Die erste Wiederaufnahme ab Ruhe](https://github.com/Nibbels/Repetier-Firmware/blob/23e8245fa8c46a18051fd766ed17b8d5e551c3ac/research/task0032-ports/parallel/a/restart_slot.md)
+verbindet die erste zulässige E-Buchung mit der frühesten letzten
+XY-Flanke und den V1-Fenstern. Im untersuchten Fenster mit erledigtem
+Altauftrag kann der TX-Pfad nach dem Z-Test bei leerem Eintrag keinen
+neuen E-Puls aus dem ersten XY-G1 antreffen.
+[Beim vorbereiteten Verlustpfad](https://github.com/Nibbels/Repetier-Firmware/blob/8fad04166ff51989688b6a107baed7722fd11dcb/research/task0032-ports/parallel/c/windows_tail.md)
+würde bei lückenloser Ankunft das Vorgängerbyte den ersten TX
+verdrängen. Für einen Paketbeginn nach einer Pause gilt das nicht.
+[Die aktive erste Buchung](https://github.com/Nibbels/Repetier-Firmware/blob/00c60dbcfb2beb40cbfc0b673d620efae7b2a663/research/task0032-ports/parallel/d/first_e_arm.md)
+braucht eigene Bedingungen an Timer1, Restzeit und Heizdienst.
+Die gemeinsame Vorgeschichte bei schon laufender Bewegung und die
+Folgedienste bleiben offen. Nach der Pfadänderung sind die
+Zeitgrenzen an den neuen Programmen zu prüfen.
+
 ## Ergebnis für den Solo-Referenzdruck
 
 Für die sechs geprüften V1-Fahrten ist die Auswertung abgeschlossen.
