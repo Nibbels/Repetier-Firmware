@@ -109,6 +109,20 @@ def audit(d):
         assert first<i<w<second and checks[0][3]==3 and checks[2][3]==2
     else:
         assert how=='first' and w<first and checks[0][3]==2
+    # Up to the actual instant of the unsuccessful decision. Do not
+    # estimate how the remaining control flow would shift on success.
+    decision=second or first
+    lo,hi=sorted((i,decision))
+    rows={k:[r for r in v if r[1]<hi] for k,v in d['rows'].items()}
+    free=sum(b-a for a,b,v in planner.partition(rows,lo,hi) if not v)
+    if how=='pair':
+        assert free>=19
+    else:
+        free=-free
+    if s==144042000:
+        assert second==i-24 and free==24 and pub==w+4572
+    if s==144050000:
+        assert how=='second' and lf<i and first<i and checks[2][5]==6009
     edges=[t for t,a,pos,high,*_ in d['pulses'] if high and a==0 and w56[0]<t<w59[0]]
     assert len(edges)==159
     a,b=edges[79:81]
@@ -122,7 +136,7 @@ def audit(d):
     return dict(start=s,wireEnd=s+16640,stored=stored,consumed=consumed,admit=adm,
                 ack=pending,lf=lf,middle=between,call=dispatch,first=first,second=second,
                 chosen=i,release=w,published=pub,decision=how,stepGap=b-a,
-                depthAt57=w57[1],releaseProof=False)
+                depthAt57=w57[1],ownDelta=free,releaseProof=False)
 
 
 if __name__=='__main__':

@@ -58,6 +58,16 @@ gebundenen Bäume und kompiliert die Quelltests separat.
 
 ## Für A und D
 
+**Beide Seiten der [letzten Planungsentscheidung](nearby.md) ab Reset,
+Native #1436.** N58 bei 144.042.000 ergibt einen positiven Anschluss.
+Zweite Prüfung 24 Takte vor I, Veröffentlichung erst 4.572 Takte
+nach W, noch vor Entnahme N56. N58 bei 144.050.000 ergibt einen
+Halt trotz LF59 bereits 24.527 Takte vor I. Erste Prüfung mit drei
+Plätzen, zweite mit zwei. Bis zur zweiten Prüfung nach I vergehen
+2.252 Vordergrundtakte. Bei Entnahme N57 bleiben 31 Plätze belegt.
+Kein Widerspruch zur [Planungsregel](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-abschluss.md#L67-L84).
+Die Aufnahmen enden nach dem untersuchten Übergang.
+
 **Zwei Nachschublagen ab Reset auf c48c392c.** Die
 [frühe Fahrt](refill.md#frühe-ankunft--startbit-144000000) startet bei
 144.000.000. Drahtende N59 bei +16.640, Annahme +70.349, LF +75.781.
