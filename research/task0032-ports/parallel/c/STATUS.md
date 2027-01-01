@@ -18,7 +18,16 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
 
 ## Für A und D
 
-**Nachschub vor Leerstand ab Reset belegt.** [Native #1436, späte
+**Zwei Nachschublagen ab Reset auf c48c392c.** Die
+[frühe Fahrt](refill.md#frühe-ankunft--startbit-144000000) startet bei
+144.000.000. Drahtende N59 bei +16.640, Annahme +70.349, LF +75.781.
+Zweite Prüfung +110.862, Platz veröffentlicht +111.258, Timer1 für
+die Entnahme N55 erst +149.042. N60 besteht trotz Belegungswechsel
+4 → 3 zwischen den Prüfungen. Alle 176 inneren XY-Übergänge positiv,
+kein innerer Leerstand. Längstes Lesealter 815 Takte. [Planer und
+Wiederanlauf](planner_refill.md) mit Gegenprobe an 40 Ringanfängen.
+
+**Spätere Verschiebung vor Leerstand.** [Native #1436, späte
 Fahrt](refill.md#späte-ankunft--startbit-146001721). Letzte
 Vordergrundgelegenheit vor Timer1 bei 144.146.698. N58 beginnt
 146.001.721. N59 endet noch 8.473 Takte vor dem tatsächlichen
@@ -28,7 +37,7 @@ E-Rückschritt liegt **413 Takte davor**, Z ausgeglichen. N59 wird
 erst bei 146.074.143 angenommen. N60 und N61 sind vor dem Neustart
 vollständig im Ring, scheitern aber an den bei Veröffentlichung sofort
 geschützten Vorgängern. 218 Quittungen, maximal 740 Takte bis UDR,
-netto 842 E ohne Rest. Weitere Startlage und Bildvergleich in Arbeit.
+netto 842 E ohne Rest. Bildvergleich in Arbeit.
 
 **Grenze am Formatwechsel N229 M400.** [Quelltest](recovery_fault.py)
 und [Fälle](recovery_fault.inc) mit Nummern und Bytes der
@@ -94,7 +103,7 @@ des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
   genannten Voraussetzungen verpasst. I bezeichnet die Auswahl des
   letzten Timer1 von N55 ohne vorherigen Nachschub. Ab W − 639 bleibt
   sogar die Freigabe des Platzes bei W unverändert.
-  [Zwei neue Modellzeiten](refill.md) für N58 vor dem Leerstand in Prüfung.
+  [Zwei Modellzeiten](refill.md) für N58 vor dem Leerstand ab Reset.
   40 [vorbereitete Bildtests](planner.md#messpunkte-im-verlinkten-avr-programm)
   bestätigen auf beiden Bauwegen auch das Zurücksetzen des positiven
   Anlaufs beim zwischenzeitlichen Wechsel von drei auf zwei Plätze.

@@ -167,3 +167,70 @@ Gegenüber [steady](../../joint/solo_focus.md) sind es sieben
 zusätzliche Paare ohne zusätzlichen Nettoschritt. Nach M400
 netto 842, davon 840 Grund- und zwei ECMP-Schritte. Kein Rest,
 keine Verlustmeldung oder Terminalsperre, beide Heizkanäle aus.
+
+## Frühe Ankunft · Startbit 144.000.000
+
+Native #1436, Datei 144000000 mit SHA-256
+`43641a8784050942f293efcfbe9e39b27e676fb5d90878fd293ffc65fa2dbe64`.
+[Prüfer](transition.py) als Modul `parallel.c.transition` mit beiden
+Zahlen-Dateien. Die Eingaben sind durch ihre Prüfsummen gebunden.
+Neben den Einzelprüfungen vergleicht der Prüfer die vor 144.000.640
+abgeschlossenen Ereignisse beider Fahrten. Die vorgemerkten zukünftigen
+Sendezeiten sind dabei ausgenommen. 857 Byteenden und Lesungen ab
+Reset sind gleich. Das erste andere Ereignis am Empfang ist das Ende
+von N58 Byte 1 mit Wert 0x83 bei 144.000.640 statt 146.002.361.
+Der frühe RX-Dienst beginnt bei 144.000.737 und liest bei 144.000.770.
+Die erste abweichende XYZ-Flanke folgt bei 144.008.157 statt
+144.008.074, die erste abweichende E-Flanke bei 144.054.601 statt
+144.053.620. Bereits vor N59 hat der Nachschub die Zeitachse verändert.
+
+| Vorgang relativ zum frühen Start | N58 M105 | N59 G1 |
+|---|---:|---:|
+| Erstes Startbit | 0 | 4.480 |
+| Ende des letzten Bytes | 4.480 | 16.640 |
+| Letzte UDR-Lesung | 4.514 | 16.673 |
+| Letztes Byte im RX-Ring | 4.536 | 16.695 |
+| Letzte Entnahme aus RX | 6.178 | 69.272 |
+| Aufnahme in Befehls-FIFO | 9.782 | 70.349 |
+| Veröffentlichung ok | 11.169 | 71.248 |
+| Aufruf | 12.434 | 73.092 |
+| LF der Quittung vollständig auf dem Draht | 15.702 | 75.781 |
+| Erste Anschlussprüfung | entfällt | 98.904 |
+| Zweite Anschlussprüfung | entfällt | 110.862 |
+| Bewegungsplatz veröffentlicht | entfällt | 111.258 |
+
+**N59 ist anschließbar.** Beide Prüfungen sehen drei Plätze. Bei der
+Veröffentlichung steigt die Zahl auf vier. Der letzte Timer1 von N55
+wird bei +149.042 ausgewählt. Die positive zweite Prüfung liegt 38.180
+Takte davor. Bei +150.804 werden aus vier Plätzen drei. Die Prüfungen
+von N60 bei +146.647 und +172.096 sehen diesen Wechsel und bestehen
+ebenfalls. Das zeigt, warum die betreffende Belegung mitzuführen ist.
+Es ist keine maximal erlaubte Zusatzpause von 38.180 Takten bewiesen.
+
+### Rest, Freigaben und Zeitlagen für D
+
+* Vor N58 liegen drei Bewegungen vor, RX und TX sind leer. Das erste
+  Byte von N59 wird bei +63.667 entnommen. Schon bei +65.280 ist N63
+  vollständig auf dem Draht. Bei Annahme von N59 liegen 76 weitere
+  Bytes im Ring. Zwischen LF58 und LF59 finden dieselben beiden Zeilen
+  wie im späten Lauf Platz, jetzt mit 1.839 Takten Sendelücke.
+  N64 beginnt bei +76.421. Höchstes Lesealter des ersten Blocks
+  381 Takte bei N61 Byte 10. Kein Heizaufruf im Ausschnitt von
+  32.000 Takten vor S bis zum Aufruf N63.
+* Bei der Entnahme von N55 stehen 160 E-Schritte, ein offener
+  Rückschritt und null Vorhalt an. COMPA ist ab +150.848 fällig,
+  wird bei +150.962 gewählt und endet bei +151.193. Der Puls
+  steigt bei +151.077. Die nächste Grundbuchung erfolgt absolut
+  bei 145.422.769. Zwischen der Entnahme von N56 und der von N57
+  liegen die zwei Z-Flanken 145.425.915 und 145.477.832.
+* Bei der Entnahme von N57 bei 145.858.763 sind noch 28 Plätze
+  belegt, E-Motor 169, Saldo null und Vorhalt sechs. Z ist ausgeglichen.
+  95 Bytes stehen im RX-Ring, die UART und der TX-Ring sind leer.
+  N92 war die letzte vollständig übertragene Zeile.
+* Alle 218 Quittungen vollständig, 180 davon erst nach dem Aufruf.
+  Höchstes UDR-Lesealter des Auftrags 815 Takte bei N129 Byte 5.
+  Größte Verzögerung der Timer0-Überlaufquittung 903 Takte.
+  Größter Ringbestand 95 RX und 26 TX. Der längste Aufenthalt im
+  Empfangsring betrifft N230 Byte 1 mit 18.387.049 Takten über M400.
+  Kein innerer Leerstand. Lage vier hat 64 positive und elf negative
+  E-Flanken. Endsumme wieder 842. Beide Fahrten betreffen c48c392c.
