@@ -66,6 +66,17 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## 40a98a21 · X44 im Originalprotokoll von #3004
+
+[Archivabgleich und tatsächliche Laufzeiten](revisions.md).
+Die vier lokalen Messwerte für M112 und UART-Rahmenfehler bei
+aktiver Heizung stimmen mit der CI überein. Das X44-Programm
+beider Bauwege und die geprüften Arduino-Berichte sind gegenüber
+der vorigen Bildpaarung unverändert. Der verknüpfte X44-Test zu den
+E-Rückständen läuft durch. Arduino #3004 scheitert im Planerfall
+ohne zusätzliche E-Vorgabe mit ADS-Überlappung bei +149 im ersten
+Bit. Native #1440 und Simulation #1960 bestanden.
+
 ## 40a98a21 · Gegenprüfung am ursprünglichen Bild
 
 [A auf 9367c08c](https://github.com/Nibbels/Repetier-Firmware/blob/9367c08c9a30604aaa100855a8367547a91f3c04/research/task0032-ports/parallel/a/STATUS.md)
