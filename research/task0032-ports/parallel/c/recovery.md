@@ -88,3 +88,33 @@ Der Kredit von 127 Byte garantiert keine Sechsergrenze. Bei höchstens
 sein. Die tatsächliche Vordergrundbedienung, USB-Laufzeit und Zulässigkeit
 solcher Sendefolgen sind gesondert nachzuweisen. Kein ab Start erreichbarer
 Überlauf gezeigt, keine Hardwareprüfung, releaseProof=False.
+
+### Lücke und zweite oder dritte Anforderung
+
+Für die geprüfte Vorwärtslücke und für erneute Nachforderungen fehlen die
+22 Diagnosebytes. Bei zweistelligem N erreicht das 13. Präfixbyte UDR
+frühestens nach **7.040 Takten**, das LF des ok endet frühestens nach
+**10.880 Takten**. Zeitnull ist das Ende des lückenerkennenden Pakets,
+bei der zweiten oder dritten Anfrage die Veröffentlichung des TX-Blocks.
+Für jede neue Sperre wird der Software-Ring geleert. Bereits in der UART
+oder im Hostkanal wartende Zeichen können weiter ankommen.
+
+Falls bis zur Marke der i-te erwartete Altbyteabschluss spätestens bei
+i × 640 liegt, sind zehn strikt vorher fällig und mindestens acht erledigt
+(jeweils begrenzt auf den vorhandenen Rest, zwei Hardwareplätze abgezogen).
+Im [Lückenfall](../../joint/solo_restart_six.md) ergeben 91 mögliche
+Restbytes und 83 neue Bytes bis zur ersten nummerierten Quittung höchstens
+174 Plätze ohne und 166 mit dieser Zusatzbedingung. Bei einem angenommenen
+Rest von 95 und 102 Wiederholungsbytes plus Synchronisation genügen sechs
+verworfene Zeichen, also bis zum achten Altbyte zusammen 1.919 zusätzliche
+Takte. Bei 114 Wiederholungsbytes fehlen trotz acht verworfener Zeichen
+noch zehn Entnahmen. Mit R ≤ 87 sind sie vor dem 169. neuen Byte
+(+108.160 Takte ab erstem Startbit) hinreichend.
+
+Bei wiederholter Anfrage ist ein alter Wiederholungsblock selbst mit
+Synchronisation zu zählen. Aus dem Zeitablauf allein folgt keine Zustellung
+bis zur nächsten Anforderung. Rein rechnerisch passen auch drei verzögerte
+Einzelantworten à 64 + 19 Byte zusammen in 249 Plätze, sofern keine
+sonstigen Bytes eintreffen. Bereits zwei verzögerte Antworten à 64 + 114
+übersteigen ohne Entnahmen die Kapazität um 101. Diese Gegenprobe setzt
+weder eine solche Serverreaktion voraus noch beweist sie deren Erreichbarkeit.
