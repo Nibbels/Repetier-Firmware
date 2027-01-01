@@ -96,6 +96,14 @@ Vordergrundtakte, um höchstens zwei Abschlüsse nach TX zu behalten.
 Bei 17 Enden braucht dieselbe Abschätzung 7.087. Die Zahl der
 Restbytes und die Arbeit müssen zum selben Verlauf gehören.
 
+**Zwei frühere Timer1-Aufrufe.** [Vordergrund und Draht](x_prior.md)
+auf #3005 und #1441. Bei P0 und P1 bis 3.001 und einem vorherigen
+Queue-X-Weg erfolgt die zweite Auswahl binnen 6.336 reinen
+Vordergrundtakten. Mit zweitem regulärem Weg, F ≥ 6.680 und
+höchstens 16 Byteenden bei erster Phase samt Zusatzpausen bis
+640 ist keines mehr nach TX möglich. Die Pilotfahrt von A
+hatte vier Enden.
+
 ## Vollständiger Heizweg und erste RX-Lücke auf 25b4c05f
 
 [Alle untersuchten Zweige](x_heater.md) einschließlich dreier
