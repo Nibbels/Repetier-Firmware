@@ -341,6 +341,37 @@ TX-Schnitt in diesem ersten Reglerdurchgang aus. Neu eintreffende
 Bytes können dennoch die IRQ-Folge verändern. Das ist weder eine
 universelle RX-Frist noch ein Nachweis für spätere Regler.
 
+### Vollständige 640er Startphase an R0
+
+[Neue echte AVR-Wiederholungen](https://github.com/Nibbels/Repetier-Firmware/blob/86b466f59783315ef3934853682f53e201f01871/research/task0032-ports/parallel/a/reloc_reg_phase.md)
+auf beiden X44-ELFs: Abzweig aus unveränderter pause-
+Vorgeschichte, nur Senderstart S = R0 bis R0+639 verlegt.
+640 identische Rohdatenpaare. Bis zum ersten Watchdog-Aufruf
+30.618 UDR-Lesungen, maximal 566 Takte bis UDR, 615 bis
+RX-RETI, kein Byteverlust. Sieben empfangene Bytes am Schnitt
+noch nicht gelesen. 29.345 vollständige Zusatzfenster mit
+bedingter Grenze <=900 Takte, 380 Reserve. Beide Heiz-CLI-
+Einstiege erreicht, kein TX/COMPA und keine neue X/E-Fahrt.
+1.273 gelesene Randbytes ohne 1280er Rechenhorizont. Kein
+Nachweis der Fortsetzung hinter dem Watchdog-Aufruf oder für
+andere Regler-/Eingangslagen. H2 offen.
+
+### Endliche Restarbeit nach regulärem Queue-Retirement
+
+[H1 Restarbeit](https://github.com/Nibbels/Repetier-Firmware/blob/725d3b5fafeb269baa377f385605f371aebc2827/research/task0032-ports/parallel/a/reloc_drain_variation.md):
+Ohne neue Queue-Einträge oder äußere Änderungen kein neues
+Advance-Lead und keine neue positive SenseOffset-Lernbuchung.
+Höchstens eine wirksame Lead-Freigabe und ein noch ausstehender
+Lower. E-Restpulse <= abs(p0)+h0, signed netto p0-h0. Für
+die Folge aus letztem veröffentlichten Ziel T0, Endpunkt T1
+und Endpunkt nach Lower T2 gilt für erfolgreiche Z-Restpulse
+<= abs(A0-T0)+abs(T1-T0)+abs(T2-T1). 12.007
+arithmetische und 288 Host-Gegenproben, zwei absichtlich
+falsche Varianten verworfen. M400 garantiert nicht ausdrücklich,
+dass ein noch nicht übernommener Lower vorher bedient wird;
+reale Erreichbarkeit und gemeinsame Zeitgrenze für Vordergrund
+und E-/Z-Freigaben bleiben offen. H1 nicht geschlossen.
+
 ## Schichtstand f37aed6b
 
 [Integriert](https://github.com/Nibbels/Repetier-Firmware/commit/f37aed6bc53913fe7100cc0869e352e302e53b6a) für den RF2000-X44 Solo.
