@@ -55,19 +55,16 @@ def insert(path, target, replacement):
     path.write_text(text.replace(target, replacement))
 
 
-def run(root):
+def replay_cases(root, samples, jobs, fixture):
     for path, pin in TREES.items():
         assert subprocess.check_output(['git', 'rev-parse', FW+':'+path], cwd=root, text=True).strip() == pin
     archive = subprocess.check_output(['git', 'archive', '--format=zip', FW, *TREES], cwd=root)
-    samples = list(windows())
-    jobs = list(cases(samples))
     assert len(set(jobs)) == len(jobs)
     with TemporaryDirectory() as work:
         with ZipFile(BytesIO(archive)) as files:
             files.extractall(work)
         tests = Path(work)/'tests'
         source = tests/'serial-protocol.cpp'
-        fixture = (HERE/'recovery.inc').read_text()
         # Insert binary literals with explicit lengths. The UART accepts no Python-side state.
         def literal(packet):
             return 'std::string("' + ''.join('\\x%02x' % b for b in packet) + '",%d)' % len(packet)
@@ -87,6 +84,12 @@ def run(root):
 main()
 ''')
         subprocess.run([sys.executable, '-B', driver], cwd=work, check=True)
+
+
+def run(root):
+    samples = list(windows())
+    jobs = list(cases(samples))
+    replay_cases(root, samples, jobs, (HERE/'recovery.inc').read_text())
     for frames in samples:
         total = sum(map(len, frames[1:]))
         stale = total - len(frames[1])
