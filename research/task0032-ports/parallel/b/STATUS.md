@@ -256,3 +256,12 @@ null und ohne ECMP bleibt in der Einzelzeile höchstens ein Schritt
 offen. Bei künstlich gesetzter maximaler Schuld reichen unter den
 genannten Bedingungen höchstens 44 abgelehnte Versuche bis zur
 nächsten Zulassung. [Prüfer](capacity.py) auf #3000 und #1436.
+
+## Grenzfall vor Ausführung des Wiedervorschubs
+
+[Z-Hub und Wiedervorschub](hop.md) ändern im vorbereiteten
+Ablauf bereits durch Planung des positiven E-Schritts oben die
+E-Menge der laufenden X-Linie. Der Rückzug selbst ist noch nicht
+ausgeführt. Bei Wiedervorschub nach dem Absenken bleibt die alte
+Schicht erhalten. Das betrifft die Schichtbestätigung im Planer,
+getrennt von der in 28e18589 geänderten E-Ausgabe.
