@@ -253,6 +253,29 @@ Saldo, alter Vergleich und erster neuer Bedarf im Moment der
 TX-Auswahl mit genau der FIFO- und Planerfolge von C zu prüfen.
 Die spätere Entleerung von N59 oben liefert dafür keinen Beleg.
 
+[Für einen inneren X-Schritt auf 1f6acee1](https://github.com/Nibbels/Repetier-Firmware/blob/ea5398f46936458ea911b8b888ac61f09df1f9c7/research/task0032-ports/parallel/d/x_wire.md)
+hat A die Mindestkosten von D an #3002 und #1438 wiederholt.
+Vom Timer1-Eintritt über die TCNT0-Probe und die X-Flanke bis
+zur offenen Grenze vor TX vergehen mindestens 932 Takte mit
+Grundbuchung, 1.008 mit ECMP-Zusatz und 901 mit Vorhalt.
+Mit 6.698 eigenen Reglertakten, anfangs 16 Restenden, intaktem
+B-Raster, gesundem RX-Verlauf und erster Phase samt Zusatzpausen
+bis 809 bleiben bei TX höchstens zwei Enden. [D begrenzt dann
+die Zeit bis zur ersten Empfangslücke](https://github.com/Nibbels/Repetier-Firmware/blob/ea5398f46936458ea911b8b888ac61f09df1f9c7/research/task0032-ports/parallel/d/x_gap.md)
+unter den dortigen Zusatzbedingungen auf 3.085 Takte. Entscheidend
+sind zwei freie Hardwareplätze und bis dahin kein weiteres Ende aus
+neuer Sendefreigabe. Die Zahl 16 ist eine Voraussetzung. Sie ist
+aus der realen Vorbelegung und den Quittungen zu prüfen.
+
+[Beim Schichtpiloten](https://github.com/Nibbels/Repetier-Firmware/blob/645b711c8a9611f40b77da54c7342049ee589523/research/task0032-ports/parallel/a/reloc_grant.md) erreicht nur
+aligned zwischen N58 und N59 den Regler. Beim Eintritt stehen
+vier Enden aus. Sie sind nach 1.959 Takten eingetroffen. Bereits
+die eigene Arbeit vor der ersten Heiz-CLI verbraucht 6.704 Takte.
+Das nächste Paket N64 beginnt erst nach ACK59. Damit entfällt
+die vorbereitete Überlagerung hier unabhängig von der Wahl des
+letzten Timer1-Weges. Die bedingte Rechnung auf 1f6acee1 wird
+dabei nicht auf das neue Programm übertragen.
+
 ## Ergebnis für den Solo-Referenzdruck
 
 Für die sechs geprüften V1-Fahrten ist die Auswertung abgeschlossen.

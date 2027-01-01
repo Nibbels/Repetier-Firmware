@@ -16,6 +16,25 @@ je Bild. Sie erkennt je 16 veränderte Operanden. Diese Prüfung betrifft
 die Auswahl der Messpunkte im Programm. Der mechanische Scan am Gerät
 bleibt zurückgestellt.
 
+## H3 und 0039 · Erneuter Bau mit ECMP auf 40a98a21
+
+Der [Vergleich von D](https://github.com/Nibbels/Repetier-Firmware/blob/ea5398f46936458ea911b8b888ac61f09df1f9c7/research/task0032-ports/parallel/d/revisions.md) und As unabhängiger Abgleich
+der geladenen X44-Dateien zeigen pro Bauweg identische Programme
+auf #3003/#1439 und #3004/#1440. Bei eingeschalteter Heizung dauert
+die Annahme ab letztem Byteende auf Arduino #3004 für M112 bei
+106 bzw. 107 ms Drahtbeginn 5.738 bzw. 5.863 Takte. Der bleibende
+UART-Rahmenfehler benötigt 14.865 bzw. 15.245 Takte.
+
+[Direkt und über CMake](https://github.com/Nibbels/Repetier-Firmware/blob/645b711c8a9611f40b77da54c7342049ee589523/research/task0032-ports/parallel/a/reloc_cmake.md) entsteht auf 40a98a21
+das HEX aus Native #1440. Nach Entfernen der Debugdaten stimmt
+auch das ELF überein. Alle 51 Übersetzungsaufrufe und 220
+Abhängigkeiten sind abgeglichen. Die [vier Gegenlinks](https://github.com/Nibbels/Repetier-Firmware/blob/645b711c8a9611f40b77da54c7342049ee589523/research/task0032-ports/parallel/a/reloc_coreless.md)
+bestehen den inhaltlichen Vergleich. Der Paarprüfer verweigert
+den Abschluss wegen der offenen P0-Prüfung. Das rote
+Bewegungsreplay für RF2000 in #3004 bleibt davon unabhängig.
+Der [Schichtwechsel](Task0032-abschluss.md#nachtrag-zum-ausblendende)
+ändert das Programm und erfordert einen erneuten Vergleich.
+
 ## H4 · Compiler und Testeingänge
 
 [Die Prüfung der tatsächlich eingebundenen Dateien](https://github.com/Nibbels/Repetier-Firmware/blob/8d327241e9088cc62f774a61786082752bb343c5/research/task0032-ports/parallel/a/link_consumers.md)
