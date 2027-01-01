@@ -60,6 +60,22 @@ Checkout und SHA-256 wie bei
   kündigt einen weiteren Wechsel wegen der Schichtbestätigung an.
   Keine neue Kontur oder Gerätefreigabe aus diesen Teilprüfungen.
 
+### Nachschub im letzten G1 auf 1f6acee1
+
+[Neue Rechnung und Gegenproben](before_current.md) ab dem Ende
+der letzten Entnahme-STS im ungestörten Verlauf. Startbit ab
+−771 CPU-Takten, erste RX-Abweichung nur durch Abschluss des Bytes.
+Bei verschobener Entnahme frühester kritischer TX bei +402, sonst
++442. **Eine ursprüngliche A-Auswahl bis +401 genügt** gegen einen
+alten E-Puls an diesem TX. Bei dadurch verschobener Pulszeit ist RX1
+höchstens 564 Takte alt. Ab RETI bleiben mindestens 27 bis Byte zwei,
+bei verschobener Entnahme 452. Alternativ genügt für den Pulsausschluss
+das feste A-Flag binnen 502 ab `0x312b6`. Für A fehlen die neuen
+Zeitmarken. B muss an dieser Stelle genau einen ausführbaren Puls
+mit passender Richtung, Rest und Vorhalt null und unverändertem
+Vergleich belegen. C muss das Startfenster, den vorher freien RX
+und den unveränderten Vorlauf bis zur Abweichung belegen.
+
 ## c48c392c · Eingänge und Arbeitsgrenze
 
 * Programm c48c392c0f0d8cd2fa074e57079126c48d5ed70c. Die beiden
