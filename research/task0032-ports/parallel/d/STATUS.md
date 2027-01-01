@@ -66,6 +66,15 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## Frist für das letzte sichtbare Byte mit frühen Rückwegen
+
+[Gemeinsame Grenze](rx_early.md) mit gültiger Timer3-Vorgeschichte.
+Bei E-Abständen und allen positiven Resten ab 36 Timer0-Ticks
+sind es bis RX-RETI 11.464 CPU-Takte oder 11.555 mit einem älteren
+wartenden Byte. Mit einem älteren ab 24 genügen 12.366.
+Ab 16 ohne älteres genügen 14.516. Alle Rechnungen gelten für
+auslaufende Sendung mit Platz im Ring.
+
 ## 25b4c05f · Bestätigung am grünen X44-Paar
 
 [Originalarchive und Laufprotokoll](revisions.md#25b4c05f) der
