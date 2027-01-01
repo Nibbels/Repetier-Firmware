@@ -8,13 +8,40 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
   Die Originalarchive Arduino #3000 (18094033428) und Native #1436 (18094805850)
   stimmen in Größe und SHA-256 mit [den Eingaben](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
   überein. Simulation #1956 gehört zum selben Firmwarestand.
-* Zuerst V1-Nachschub mit M105 vor dem Leerstand. Vom ersten Startbit über
-  das letzte Byte, Annahme und Antwort bis zu beiden Planerprüfungen und
-  Veröffentlichung verfolgen. Zeit in CPU-Takten bei 16 MHz, 640 pro Zeichen.
-  Danach Restbytes, Sendekredit, Reparatur und Abbruch abgrenzen.
-  V2 und verschobene Modellzeiten gesondert bewerten.
+* 16 MHz, 640 Takte pro Byte im Drahtmodell. Die Programmzeiten
+  in diesem Verzeichnis gelten ausschließlich für c48c392c, sofern
+  der jeweilige Versuch keinen anderen Stand nennt.
 * Keine Freigabe, keine Geräteprüfung. Die am virtuellen Anschluss beobachteten
   Serverfolgen legen keine allgemeine USB-Latenz oder feste Zahl offener Zeilen fest.
+
+## Neuer Quellstand für A
+
+Auf [As Auftrag](https://github.com/Nibbels/Repetier-Firmware/blob/a325ddc7a888b1e85c91c3d9a564d31a96048cce/research/task0032-ports/parallel/a/STATUS.md#basiswechsel--01012027)
+für [1f6acee1](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2)
+beide Quellstände mit [demselben Prüfer](source_contract.py) bestätigt.
+Ab `research/task0032-ports` erhält das Modul `parallel.c.source_contract`
+ein beliebiges Git-Arbeitsverzeichnis mit beiden Commits. Assertions
+aktiv, CPython 3.12 und NetworkX 3.4.2. Jeder Lauf archiviert die
+gebundenen Bäume und kompiliert die Quelltests separat.
+
+* Die 3.980 Eingabebytes samt ergänztem N232 und die Folge von fünf
+  offenen Paketen bleiben Modellvorgaben. M105 belegt einen Platz.
+  Mit N58–62 sind 83 Bytes freigegeben. LF58 ermöglicht die
+  weiteren 19 Bytes N63, LF59 N64. Die zwei Starts sind jeweils das
+  Maximum aus bisherigem Drahtende und LF + 640. wait und busy
+  eröffnen in diesem Modell keinen Platz. [PTY-Ausnahmen](../../joint/solo_host_pty.md)
+  mit sechs offenen Zeilen bleiben separat.
+* Im Druckerquellbaum ändern sich nur StepExecutor.cpp und
+  ExtrusionCompensation.h. Geprüfte ACK-, Status-, RX- und TX-Pfade
+  sowie die für die [Paarentscheidung](planner.md) extrahierten
+  Quellen bleiben gleich. 80 erste, 4.560 zweite, 29.600 gepaarte,
+  je 40 vorbelegte, gesperrte und verspätete Prüfungen sowie 80
+  Gegenproben zum Wiederanlauf bestanden je Stand.
+* Je Stand 570 V1-, 381 bedingte V2-, 27 Störungs- und 443
+  Serienfälle bestanden mit denselben erwarteten Ergebnissen,
+  einschließlich der unten genannten Stoppfälle. Die Quelltests
+  bestätigen das Protokollverhalten. Sie messen keine IRQ-Zeit
+  des neuen Bildes. Die neuen Konturbeobachter koordiniert A.
 
 ## Für A und D
 
