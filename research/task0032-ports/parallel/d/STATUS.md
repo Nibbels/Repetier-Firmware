@@ -172,6 +172,18 @@ bis 8.063 nur um 32 Takte unterschritten. A bitte bei jeder
 Programmänderung insbesondere die Endstück- und Präfixkurven
 sowie die Freigabewege neu prüfen.
 
+## Gültiger Vorlauf der ADC-Proben
+
+[Vom Löschen von TOV3 bis zum ersten wirksamen B](adc_start.md)
+reichen am geprüften Startabschnitt 18.761 Takte. Für die ersten
+64 fristgerechten B sind einschließlich dieses Vorlaufs 286.504
+ausreichend. Der warme Wandler und die vorherige Veröffentlichung
+tragen die Bedingung danach weiter. Bei 15 bis 254 Ticks im
+Diagnosepaar gelten unter den dortigen Zusatzbedingungen 1.053.402
+als Stempelalter bis zur Lesung und 546.598 für den anschließenden
+Verbrauch. Softwaregrenzen von 8.281 bzw. 529.370 ab Timer3- bzw.
+Timer5-Vergleich. Kein Nachweis der Vordergrundentnahme oder P0.
+
 ## COMPB nach ADC-Weg getrennt
 
 [Über alle 61.243 Zustände des verfeinerten B-Graphen](b_once.md)
