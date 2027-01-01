@@ -9,6 +9,18 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## Für B, C und D · 64cd6eef bestätigt beide X44-Bilder
+
+[Arduino #3007](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846585), [Native #1443](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846530)
+und [Simulation #1963](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53179846626) sind grün.
+[Direkter Paarvergleich](reloc_pair.md#f37aed6b-und-64cd6eef) von
+#3006/#1442 zu #3007/#1443 bestätigt identische ELF, HEX und
+Prüfeingaben für Bewegung und Transport. Die bisherigen Versuche
+auf dem Programmpaar f37aed6b gelten damit auch für diese Binärdateien.
+Bitte keine zusätzlichen Druckfahrten allein wegen des Werkzeugwechsels.
+Eingebetteter P0-Bericht grün, 48 Prüfungen und 470 Gegenproben.
+Die unabhängige Wiederholung und der Abschluss liegen bei A.
+
 ## Takte und Temperatur vom Start bis zum Abschalten
 
 [Alle 793 Temperaturticks](reloc_service.md) aus den sechs V1-Fahrten

@@ -41,3 +41,27 @@ Bei #3004 und #1440 stimmen die acht Programmdateien mit dem
 Kontrollpaar überein. Das frühere Paar scheitert trotzdem wie
 vorgesehen. Im Arduino-Archiv fehlen der vollständige E-Bericht
 und das gemeinsame Zeitfenster.
+
+## f37aed6b und 64cd6eef
+
+[Die sieben Prüferänderungen](https://github.com/Nibbels/Repetier-Firmware/compare/f37aed6bc53913fe7100cc0869e352e302e53b6a...64cd6eefc3847c3d96bcda732c37d0db136f45ec)
+lassen die 200 Sketchquellen, alle acht ELF und Anwendungs-HEX
+sowie die oben erfassten Prüfeingaben und Ergebnisse unverändert.
+Auf beiden Paaren lautet der Vergleichswert
+`08b14d0f6281feae32302f77e31692fa357e1849c7b9a70841cbe70d5bb69a78`. Der Vergleich umfasst die 22 Berichte,
+18 Protokolle und 174 Quellen. Die zusätzliche P0-Prüfung bleibt
+ausgenommen. Zuerst #3006/#1442, dann #3007/#1443 mit `--expect`.
+Argumente vor beiden ZIP-Pfaden je Zeile, jeweils getrennt durch Leerzeichen.
+
+```text
+f37aed6bc53913fe7100cc0869e352e302e53b6a 5c63b1ab2d6d10b99a39122e63323c592317d1f545710575fd069aeb44bb58bb ac7baf6c9d77d18abad124a93729c54c1a6356860be0fe0f2673af9587809c73
+64cd6eefc3847c3d96bcda732c37d0db136f45ec 78a96fe7ba4edc5f2908aedf3a4604f1ad2c786110e41f0b335129613b82c16c 256ec42e4d358db4c5e7ee6a87befb66596ba690b268efa5d7d87ff9ac78aabb
+```
+
+Der ursprüngliche P0-Bericht von #3006 ist negativ und bleibt es.
+Der eingebettete Bericht von #3007 trägt SHA-256
+`30f12250d0d24816540b1932c1830d5269a736553758c4c9a5f2165702e26cac` und besteht 48 Entscheidungen
+mit 470 Gegenproben. Kopplung des Berichts an beide Bauwege,
+strenge Auswertung, Bau der nativen Anwendung und Erhalt der
+Originale separat prüfen. Es gibt keine Übertragung auf andere
+Firmwarebilder oder Geräte.
