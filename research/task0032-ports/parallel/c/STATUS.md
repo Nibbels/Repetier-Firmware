@@ -42,6 +42,14 @@ gebundenen Bäume und kompiliert die Quelltests separat.
   einschließlich der unten genannten Stoppfälle. Die Quelltests
   bestätigen das Protokollverhalten. Sie messen keine IRQ-Zeit
   des neuen Bildes. Die neuen Konturbeobachter koordiniert A.
+* [Zwei verzögerte V1-Fenster](recovery.md#zwei-verspätete-fenster-und-fehlerhaftes-n48).
+  Je 675 zusätzliche Quellfälle. Bei 200 Originalbytes und fehlerhafter
+  Prüfsumme N48 dürfen vor 64 Nullbytes und der einzelnen Wiederholung
+  bis zu 172 alte Bytes verbleiben. Bei 173 ist ohne Lesevorgang
+  das letzte Prüfbyte das erste verlorene. Bei 181 ist es N48 Byte 11.
+  Ein zusätzlicher Besuch rettet alle neun Stoppfälle. Bei durchgehendem
+  Draht genügen bereits die Verwerfungen bis zum Marker. Kein Nachweis
+  eines Ausfalls ab Reset.
 
 ## Für A und D
 

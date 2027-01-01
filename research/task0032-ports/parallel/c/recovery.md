@@ -265,3 +265,61 @@ Wiederholung als auch die erste Wiederholungszeile einzeln bis
 zur nummerierten Antwort. Kein erreichbarer Verlust im Druck belegt.
 Aufruf ab `research/task0032-ports` über `parallel.c.recovery_v2` mit
 dem separaten c48c392c-Git-Verzeichnis als einzigem Argument.
+
+## Zwei verspätete Fenster und fehlerhaftes N48
+
+[Prüfer](recovery_delayed.py) und [Empfängertest](recovery_delayed.inc).
+Ab `research/task0032-ports` erhält das Modul
+`parallel.c.recovery_delayed` die Git-Wurzel mit beiden
+[gebundenen Quellständen](source_contract.py). Aktive Assertions.
+Je 675 Fälle auf c48c392c und 1f6acee1. Keine AVR-Zeitmessung.
+
+Der [PTY-Versuch](../../joint/solo_host_pty.md) belegt zwei tatsächliche
+Bytefolgen. Die Bezeichnungen gap und ack in der Tabelle kennzeichnen
+ausschließlich die verwendeten Daten. Der **kombinierte** Ausfall ist
+eine Gegenprobe. Die Annahmen lauten, dass nach dem geprüften N47 zwei
+wait zu den beobachteten Zusatzzeilen führen, dass beide Blöcke auf dem
+Weg zum Drucker verzögert sind und dass N48 jetzt entweder ein defektes
+Fletcher-Endbyte hat oder ganz fehlt. Im zweiten Fall ist N49 die
+erste erkannte Zeile. Nach der Anforderung beginnt der Sender wie im
+beobachteten Lückenfall mit 64 Nullbytes und wartet nach dem 19-Byte-G1
+N48 auf dessen Quittung. In beiden Fällen bleiben die übrigen
+Originale vor der Wiederholung auf dem Draht.
+
+| Daten | Eingriff | Rest bis N59 höchstens | Mit 83 neuen Bytes | Freie Plätze |
+|---|---|---:|---:|---:|
+| gap, 102 + 98 | N48 Prüfsumme falsch | 181 | 264 | −9 |
+| gap, 102 + 98 | N48 fehlt | 162 | 245 | 10 |
+| ack, 102 + 86 | N48 Prüfsumme falsch | 169 | 252 | 3 |
+| ack, 102 + 86 | N48 fehlt | 150 | 233 | 22 |
+
+Der Test variiert, wie viele Altbytes im RX-Interrupt erst nach der
+Übergabe des Anforderungs-LF an UDR verbleiben. Der Befehl N48
+wird erst nach der vollständigen Wiederholung angenommen. Bei
+172 Altbytes ist der Ring vollständig belegt. Zwei Besuche mit je
+127 entnommenen Bytes und ein dritter für das letzte Byte genügen.
+Bei 173 Altbytes fehlt dem letzten Prüfbyte der freie Platz. Bei
+181 trifft es bereits **Byte 75** der Wiederholung, also N48 Byte 11.
+Bei lückenloser Wiederholung endet es 48.000 Takte nach deren
+erstem Startbit. Die neun Fälle 173 bis 181 stoppen nach N47 wegen
+des vollen Softwarerings. Das Verlustbit ist 1. Kein Hardware-DOR.
+Je ein vorheriger regulärer Empfangsbesuch nach dem Altbestand und
+vor der Wiederholung genügt in allen neun Fällen. Alle übrigen
+657 Fälle kommen ohne diesen zusätzlichen Besuch bis einschließlich
+N59. Nach der Quittung N48 werden N49–54 und N55–59 als zwei Gruppen
+unter dem Kredit von 127 Bytes eingeliefert. Diese Aufteilung ist
+eine Testvorgabe.
+
+**Grenze am Draht.** Bei identischer Baudrate in beiden Richtungen,
+intakter Zwei-Platz-Frist und derselben [ersten Diagnose](#zeitfenster-für-a-und-d)
+werden mindestens neun Restbytes verworfen, wenn das elfte Altbyte
+strikt vor dem frühesten Marker bei +21.120 endet. Nullpunkt ist das
+Ende des defekten Fletcher-Bytes. Bis zum elften Altbyte sind somit
+insgesamt 14.079 Takte an Zusatzpausen zulässig. Gleichstand bei
+14.080 genügt für diese Rechnung nicht. Lückenlos fallen mindestens
+30 Bytes fort. Es verbleiben höchstens 151 + 83 = 234 Plätze Bedarf.
+Die neun vorbereiteten Stoppfälle sind **keine** ab Reset nachgewiesenen
+Ausfälle. Sie setzen sowohl stark verspätete Altbytes als auch einen
+lange ausbleibenden Empfangsbesuch voraus. Die entgegengesetzte
+[frühere Rechnung](../../joint/solo_window_ring.md) mit 174 Plätzen
+betrifft ein vollständig verlorenes erstes Fenster und N54 als Auslöser.
