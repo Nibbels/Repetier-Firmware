@@ -14,7 +14,20 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
 * Keine Freigabe, keine Geräteprüfung. Die am virtuellen Anschluss beobachteten
   Serverfolgen legen keine allgemeine USB-Latenz oder feste Zahl offener Zeilen fest.
 
-## Stand der Übergabe
+## Fortsetzung auf f37aed6b
+
+[Neue Eingaben und Nachprüfung](current.md) nach Abgleich mit
+[A auf fd2a440b](https://github.com/Nibbels/Repetier-Firmware/blob/fd2a440b35046fb747cb38e318a848c4638519a1/research/task0032-ports/parallel/a/STATUS.md)
+und [D auf 7bc28a60](https://github.com/Nibbels/Repetier-Firmware/blob/7bc28a6004bb531f66d9b732378776d3b13ee9c2/research/task0032-ports/parallel/d/STATUS.md).
+#3006, #1442 und #1962 erfolgreich, Originalarchive geprüft. C
+verfolgt die gleichzeitige Ringbelegung, Statusausgabe, Reglerphase
+und Entscheidungsgrenze in zusätzlichen Nachschublagen.
+Die [Formatbindung bei der Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/9e4bb9a5ca01bc742790c1b2c7d678f237537b6b/coordination/tasks/Task0032-abschluss.md#L487-L499)
+bleibt bestehen. Die frühere Frage zum fehlenden ASCII-M400 ist damit
+für den vereinbarten Umfang beantwortet. Bei nicht auflösbarem
+Formatwechsel bleibt der definierte Stopp erhalten.
+
+## Bisheriger Stand auf c48c392c
 
 * **Geprüfte Nachschublagen auf c48c392c abgeschlossen.** Beide
   vollständigen Fahrten sind je Start auf Arduino und Native exakt
@@ -26,7 +39,7 @@ Nur Prüfer und Belege in diesem Verzeichnis. A integriert, D bewertet die Inter
   RX und andere Reglerlagen braucht A die gemeinsame Vorgeschichte
   und die Dienstzeiten von D. Die Versuche mit sechs offenen Zeilen
   belegen keinen universellen Kredit. Bei gemischtem Binary/ASCII
-  ist die Modusgrenze vor M400 zu entscheiden. Weder beliebige
+  gilt die oben bestätigte Modusgrenze vor M400. Weder beliebige
   Serverzeiten noch eine Reparatur jedes Fehlers sind belegt.
 * **Geänderter Programmstand.** Die Zeitlagen und Beobachtungsstellen
   müssen mit As nächsten Bildern neu ermittelt werden. Dieselben
@@ -132,8 +145,7 @@ N228 V1 angenommen, N229 fehlt, N230 V1 trifft ein. Die Firmware
 fordert N229 an, verwirft aber das intakte nummerierte ASCII-Original
 selbst mit 64 Nullbytes in der binären Wiederholung. Drei Anforderungen,
 danach bei abgelaufenem Antwortbudget Stopp mit Exhausted. Kein DOR.
-Das erfüllt die bisherige Modusbindung. A muss den Geltungsbereich der
-gewünschten Reparatur am Formatwechsel beurteilen. Ein solches Verhalten
+Das erfüllt die bisherige Modusbindung. Die Modusbindung ist inzwischen durch A bestätigt. Ein solches Verhalten
 des Pi bei der Wiederholung ist nicht gemessen. Keine Änderung der Firmware.
 
 * [Alle Positionen einzeln](recovery.md#alle-positionen-der-gepufferten-folge)
