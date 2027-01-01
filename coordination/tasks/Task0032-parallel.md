@@ -6,6 +6,12 @@ Solo-Abschluss. Der bisherige Chat endet mit dieser Übergabe.
 Teilaufträge innerhalb von 0032. Die Buchstaben bezeichnen Chats.
 Die älteren Tabellen im Abschlussplan gliedern die Arbeit anders.
 
+**Stand der Integration.** Vor neuen Programmläufen den
+[A-Status](https://github.com/Nibbels/Repetier-Firmware/blob/task/Task0032-rf2000-single/research/task0032-ports/parallel/a/STATUS.md)
+abgleichen. Die [ECMP-Änderung und der Befund zum Z-Hub](Task0032-abschluss.md#entscheidung-zum-materialauftrag-am-01012027)
+erfordern erneute Prüfung der betroffenen Zeit- und Schichtbelege.
+Die Eingaben unter Punkt 2 bleiben als Vergleich erhalten.
+
 ## Gemeinsamer Start
 
 1. Im Repository `Nibbels/Repetier-Firmware` den aktuellen Stand von

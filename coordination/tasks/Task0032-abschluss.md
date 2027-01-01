@@ -30,7 +30,29 @@ den ECMP-Rest bestehen. Basisschritte, Fluss und Advance behalten
 ihre eigenen Regeln. Bei der [einzelnen Abweichung am Ausblendende](https://github.com/Nibbels/Repetier-Firmware/blob/60c16d1eca19c3043942773b6e27ff15f11cfa28/research/task0032-ports/parallel/b/contour.md)
 erklärt der Vorlauf der Schichtplanung die 35 statt 36 Flanken
 der kurzen Testkontur. Alle Buchungen wurden bedient. Für diesen
-kleinen Einzelunterschied bleibt das Schichtmodell unverändert.
+kleinen Einzelunterschied allein war kein Umbau begründet.
+
+### Z-Hub über der zweiten Schicht
+
+[B zeigt einen eigenen Auslöser](https://github.com/Nibbels/Repetier-Firmware/blob/6e6c18b4295d15415c0bfbf718a592f1f322c02e/research/task0032-ports/parallel/b/hop.md).
+Bei reinem Wiedervorschub oben bestätigt der Planer die Hubhöhe
+schon vor Ausführung des Rückzugs. Die erste Korrektur im Timer1
+ändert daran nichts. [A hat den Effekt unterhalb eines Millimeters
+verfolgt](https://github.com/Nibbels/Repetier-Firmware/blob/bbbf52e86004b43ee74d3a4cdaa1f857096a21a4/research/task0032-ports/parallel/a/STATUS.md#falsche-erste-schicht-nach-z-hub--1f6acee1).
+Nach 0,2 und 0,4 mm mit Hub auf 0,6 mm gilt die Wiederaufnahme bei
+0,4 mm fälschlich als neues Objekt. Bei Relief 16 verschiebt sich
+das Ausblendfenster von 256…576 auf 512…832 Z-Schritte. Die lokale
+Z-Korrektur ist im Tal −16 statt −3 Schritte und der Zuschlag
+entfällt. Auch auf der nächsten Schicht unterscheiden sich die
+Werte noch. Die Freigabe von Digit Flow nutzt dieselbe Grenze.
+
+Damit liegt eine dauerhafte Fehlzuordnung vor. Für die Bestätigung
+ist ebenfalls eine Bahn mit positiver E-Bewegung und X oder Y
+erforderlich. Die vorgeschlagene Höhe bleibt bis zur Druckbahn oder
+Rückkehr auf die bisherige Höhe offen. Echte XYZ-Ablage und ein
+neuer Druck in geringerer Höhe bleiben erkennbar. Ein neuer
+Regressionstest scheitert am bisherigen Planer. Diese Korrektur ist
+getrennt nach dem Nachschubtest zu qualifizieren.
 
 ### Nachprüfung des Kandidaten
 
@@ -49,9 +71,20 @@ sind unabhängig von der Prüfung der Buchungen zu bewerten.
 
 **Nachweisstand.** Die [Push-Simulation #1957](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858540)
 ist grün. Die [lokale Wiederholung](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/simulation.py)
-stimmt mit beiden Berichten byteweise überein. Für [Arduino #3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556)
-und [Native #1437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858572) ist die gemeinsame
-Abnahme offen. Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
+stimmt mit beiden Berichten byteweise überein. [Arduino #3001](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858556)
+und [Native #1437](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53155858572) scheiterten.
+Zwei alte Quellprüfsummen blockierten die Nachschubprüfung und
+damit den Bildvergleich. Der Test erlaubt für die betroffenen
+Schritte bereits einen Zuschlag von null. Nach Prüfung des Modells
+wurden [nur die Quellbindungen erneuert](https://github.com/Nibbels/Repetier-Firmware/commit/1f6acee1620b7bbcfa29eea233b76f39011e60a2).
+Lokal bestanden 168 Folgen, 43.008 Fenster und drei Gegenprüfungen.
+[Simulation #1958](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096185) ist grün,
+[beide Berichte wurden reproduziert](https://github.com/Nibbels/Repetier-Firmware/blob/bbbf52e86004b43ee74d3a4cdaa1f857096a21a4/research/task0032-ports/parallel/a/simulation.py).
+[Arduino #3002](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096159) und
+[Native #1438](https://github.com/Nibbels/Repetier-Firmware/actions/runs/53157096172) prüfen den
+Zwischenstand vor der Änderung der Schichtbestätigung.
+
+Das erste Prüfprogramm für die [neuen Beobachtungsstellen](https://github.com/Nibbels/Repetier-Firmware/blob/a27e428065615cd06b26527f9e7b8aba818e9ded/research/task0032-ports/parallel/a/contour_sites.md)
 verschiebt den zweiten E-Beobachter im lokalen X44-Programm um
 vier Bytes. Hinter der Normalisierung steht eine andere Verzweigung
 am Timer0-Aufruf. Die alten Schranken und Messungen sind nur Vergleiche.
