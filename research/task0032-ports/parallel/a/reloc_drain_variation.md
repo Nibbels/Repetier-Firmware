@@ -108,3 +108,46 @@ SHA256 der Ausgabe:
 Offen: gemeinsamer Nachweis der Vordergrundtermine/Freigaben
 für diese endliche Restarbeit; reale Erreichbarkeit eines bei
 M400-Rückkehr noch nicht übernommenen Lower.
+
+## Ergänzung: tatsächlicher Vordergrund-Owner
+
+[reloc_drain_owner.py](reloc_drain_owner.py) nutzt die
+Originalfragmente des task0043-fresh-runtime-Hosttests
+(Commands::serviceStrainGauge, PressureFeatures,
+StrainGauge, ZMotion, Mesh und ZOffset). Das Fixture
+liefert die Retirement-Wirkung active=null/rate=0; es
+simuliert nicht den AVR-IRQ-Zeitpunkt. Auswahl mit
+vier Ständen des frischen Beobachtungsfensters (0, 1, 5,
+9 bereits akzeptierte Werte nach der ersten Buchung).
+Jeweils 2.500 weitere Service-Ticks mit gültiger Temperatur
+und ohne neue Basisbewegung:
+
+* Vier Fälle ohne Lower: bestehende 13 µm SenseOffset
+  unverändert, keine neuen angenommenen Beobachtungen.
+* Vier Fälle mit zuvor aktivierter tieferer Schicht:
+  echte Vordergrund-Übernahme des Lower bei bereits
+  leerer Queue, SenseOffset null, danach unverändert.
+* Ein Fall mit bereits vorbereiteter positiver Entscheidung
+  und Retirement am letzten Commit-Lock. Beim Commit
+  unveränderte numerische Autorität, aber kein aktiver
+  Queue-Eintrag mehr. Die positive Buchung wird verhindert.
+  Dieselbe Lage mit ausschließlich entferntem finalen
+  queuedMotionMoving-Guard schlägt genau am Assert
+  "retired queue allowed prepared increment" fehl.
+
+Aufruf mit A zuerst im PYTHONPATH, gleiche fünf Argumente
+wie oben, Python3 und UBSan-C++-Hostbuild.
+
+```
+source 64cd6eefc3847c3d96bcda732c37d0db136f45ec 20 0d2bcf9036146286cc39937ee25f3453d05047dcf2bc5c95eadfb988c91fa5e0
+retired foreground cases 9 incl final commit cut; PASS
+negative control rejected
+releaseProof=False
+```
+
+SHA256 der Ausgabe:
+d1b548571e476f88caea64c6c0db0c7d9cd81d60ef0a15f36e0e29e74d44442a.
+Damit ist die im ersten Hostnachweis modellierte einzelne
+Lower-Übernahme auch am tatsächlichen Owner geprüft. Kein
+Nachweis, dass sie vor Rückkehr von M400 in jedem AVR-Ablauf
+geplant wird.

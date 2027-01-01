@@ -34,6 +34,10 @@ arithmetische und 288 Host-Fälle, zwei negative Kontrollen.
 M400 wartet auf das veröffentlichte Ziel, nicht ausdrücklich
 auf einen noch nicht übernommenen Reset; realer Zeitpfad und
 Vordergrundversorgung bleiben offen. Kein H1-Abschluss.
+Neun weitere [Host-Fälle am echten SenseOffset-Owner](reloc_drain_variation.md#ergänzung-tatsächlicher-vordergrund-owner)
+prüfen den positiven Commit-Cut und den ausstehenden Lower
+nach modelliertem Queue-Retirement; gezielte Guard-Mutation
+wird verworfen. AVR-Vordergrundtermin weiterhin offen.
 
 ## H2 · Vollständige Fenster in den 16 C-Folgen
 
