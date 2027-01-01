@@ -66,6 +66,17 @@ Die verknüpften Bildvergleiche und Replay-Prüfungen laufen separat
 mit den jeweils angegebenen Originaleingaben. Keine Firmwareänderung,
 kein Hardwareversuch und keine Freigabe durch D.
 
+## Gleichstand bei der ersten E-Freigabe
+
+Für [As ursprüngliches Paket auf bdf566d7](https://github.com/Nibbels/Repetier-Firmware/blob/bdf566d7ee78750bfc57154b1acae820c28072fb/research/task0032-ports/parallel/a/periodic_crossing.md)
+ist die Kollision bei 117.625.600 lokal auflösbar, **wenn** der erste
+maskierte OUT einen natürlichen Treffer löscht. [Beide Ordnungen](flag_pair.md)
+liefern am zweiten OUT nach 24, 44 oder 47 Takten denselben laufenden
+Zustand. In 3.064 Paaren bestätigt, einschließlich früherer A-Flags,
+gleichzeitigem B und Überlauf. Die Diagnosen bleiben verschieden.
+A benötigt noch den Vergleich des Pilotbilds und die unveränderte
+Fortsetzung ab diesem Punkt.
+
 ## 40a98a21 · X44 im Originalprotokoll von #3004
 
 [Archivabgleich und tatsächliche Laufzeiten](revisions.md).
