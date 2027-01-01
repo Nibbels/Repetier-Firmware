@@ -9,6 +9,14 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Erster Vordergrundbesuch nach M400
+
+[Ausstehender Lower](reloc_drain_lower.md) wird im regulären
+Processing-Besuch vor dem nächsten G-Code übernommen.
+Beide X44-Bilder, zehn abgewiesene Gegenproben. Die Berechnung
+des Z-Ziels steht im selben Besuch vor dem DMS-Dienst.
+Ein bereits nachgezogenes Motorziel ist damit noch offen.
+
 ## H1 · Gemeinsame Frist ab letztem Queue-Eintrag
 
 [Rest von M400](reloc_drain_bound.md) einschließlich Widerruf vor
