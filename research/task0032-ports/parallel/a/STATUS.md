@@ -138,3 +138,13 @@ kurzen Altbestand sind es 15.301. Die Uhrenprobe setzt voraus, dass
 nach einem schon umgeschlagenen TCNT0 das zugehörige TOV0 bei der
 anschließenden Flagabfrage sichtbar ist. Die Laufzeitrechnung lässt
 für die Interruptsichtbarkeit 64 Takte Reserve.
+
+## H2/H3 · Timer0 ab 18 Ticks
+
+[Engere Prüfung der drei ersten Öffnungen](timer_short.md)
+für die unveränderten Bilder #3000 und #1436. Bei regulärem
+B-Raster und autonomen Intervallen und Reststücken von 18 bis
+254 Ticks ergeben sich höchstens 3.955 bzw. 3.593 Takte bis
+OCR0B und 15.991 bis zur Überlaufquittung. Mit 17 Ticks trägt
+der verwendete Ausschluss nicht mehr. Die kürzeren Schlussstücke
+langer Wartezeiten bleiben in der getrennten Rechnung ab I = 30.
