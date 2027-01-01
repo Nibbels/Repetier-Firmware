@@ -175,7 +175,9 @@ Archivvergleich und #3002 an der alten ECMP-Sollerwartung.
 #1439 die Bildpaarung, #1959 ist grün. #3003 bricht bei einer
 Überschneidung im ADS-Statusbit ab. B reproduziert den exakten
 Abbruch bei 2.079.881 auf RF1000, Binary V2, vier neuen
-E-Schritten, ab 1.936.000 mit cancel-old-match.
+E-Schritten, ab 1.936.000. [Beide Statuslesarten und die
+X44-Kontrolle](ads.md) liefern jeweils 436 Schritte netto.
+Der getrennte X44-Abbruch beim M112-Versuch bleibt offen.
 [Verknüpfte Funktionsproben](revised_check.md)
 und Graphen aus diesen Bildern allein ersetzen die Pflicht-CI nicht.
 

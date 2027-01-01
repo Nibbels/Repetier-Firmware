@@ -9,7 +9,7 @@ Rampen sind es mindestens **1.509.879**. Dies sind Anforderungen
 an die gemeinsame Auswertung. Der geänderte Entwurf ist kein
 ausgewähltes Bild.
 
-## Bedingung ab der ersten Z-Flanke
+## Bedingung ab dem ersten Z-Nennschritt
 
 Zuletzt ausführende Grenzlage H, dann eine monotone Z-Fahrt um
 N Schritte nach oben ohne E. Zeitnull unmittelbar nach der
@@ -34,7 +34,7 @@ Z-Strecken sind Varianten desselben Versuchs.
 
 Bei intakten [Ankern des Queue-Pfads](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/Repetier/StepExecutor.cpp#L1218-L1269)
 zwischen zwei produktiven Aufrufen und höchstens vier Takten
-Verkürzung pro Periode zählen ab der **zweiten** Z-Flanke noch
+Verkürzung pro Periode zählen ab der **zweiten** produktiven Z-Nennslot noch
 N − 2 ganze Abstände. Keine Gutschrift für die Aktivierung, die
 erste Bewegung bis dorthin, weitere Aufrufkosten oder das Anfahren
 der nächsten Bahn. Ungehinderte Ausführung ohne Eingriff,
@@ -67,11 +67,15 @@ nicht. Bei ausgefallenen Terminen die ganze linke Grenze benutzen.
 Bei der geprüften anschließenden X-Linie mit 3.048 Schritten
 und 280 Grundbuchungen ist der nullbasierte Index der j-ten
 Buchung ⌊(j − 1) × 3.048 / 280⌋. Die Buchung liegt vor dem
-zugehörigen X-Anker. Bei höchstens 380 Schritten/s und denselben
-Zeitbedingungen zählen mindestens 42.101 Takte je ganzem
-Slotabstand. Damit liegen zwischen erster und zweiter Buchung
+zugehörigen X-Anker. Bei höchstens 380 Schritten/s zählen mindestens 42.101
+Takte je ganzem Slotabstand, wenn die Periode ab Anker bis
+zum nächsten produktiven Timer1-Eintritt vor der E-Buchung
+eingehalten wird. Auch die [Restzeitführung im HAL](https://github.com/Nibbels/Repetier-Firmware/blob/1f6acee1620b7bbcfa29eea233b76f39011e60a2/Repetier/HAL.cpp#L710-L817)
+muss diese Untergrenze tragen. Damit liegen zwischen erster und zweiter Buchung
 mindestens **421.010**, bis zur zwanzigsten **8.672.806**.
-Für 3.047 X-Schritte sind diese beiden Werte gleich.
+Für 3.047 X-Schritte sind diese beiden Werte gleich. Ist nur der
+Abstand zwischen zwei Ankern bekannt, entfällt das letzte Intervall
+vor der Buchung. Selbst dann bleiben 378.909 und 8.630.705 Takte.
 
 Bei Übernahme vor der zwanzigsten Buchung sind höchstens
 19 Buchungen vom alten Wert betroffen. Selbst mit 419.431
