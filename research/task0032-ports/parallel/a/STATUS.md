@@ -22,11 +22,12 @@ anschließenden physischen Z-Gelegenheiten.
 
 ## H2 · N197 mit laufendem Bauteillüfter
 
-[Getrennte X44-Starts](reloc_fan.py) mit M106 S128 als N160.
-Beide erreichen R bei 183302821, X=5125, neun beobachtete
-PWM-Flanken. [Phasenlauf](reloc_fan_body.py) über alle 19
-Bytepositionen bei B42240. Die Zeiten der alten Folge mit
-ausgeschaltetem Lüfter sind hier nicht vorausgesetzt.
+[12.160 Lagen mit M106 S128](reloc_fan.md) ab dem veränderten
+Vorlauf. Je Bild 231.040 gelesene Bytes. Bei tatsächlich
+folgendem Byte mindestens 22 Takte bis zum dritten Byteende
+und bedingt mindestens acht mit den geprüften Timerkosten.
+Am Paketende 21 und sieben Takte zum rechnerischen dritten
+Byteende. Keine allgemeine Frist für andere Vorgeschichten.
 
 ## H2 · N197 bei E-Dienst und ADC-Veröffentlichung
 

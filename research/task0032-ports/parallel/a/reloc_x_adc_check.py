@@ -53,7 +53,7 @@ def balance(s):
     return s['net']+p-h
 
 
-def verify(q,start,anchor,limits):
+def verify(q,start,anchor,limits,*,fan=0):
     assert q['start']==start
     stop=q['stop'];points=q['points']
     assert [s['pc'] for s in points]==body.PINS and not q['commands']
@@ -65,7 +65,8 @@ def verify(q,start,anchor,limits):
     rows=q['rows']
     assert set(rows)=={'17','21','22','23','25','26'} and not rows['26']
     assert all(x[2] in (0x3516a,0x2bcb0) for x in q['txevents'])
-    assert q['txevents']==[[x['t'],x['pc'],x['pc'],0,4,4,152,x['motion'],x['timsk0'],185]
+    pos=16 if fan else 4
+    assert q['txevents']==[[x['t'],x['pc'],x['pc'],0,pos,pos,152,x['motion'],x['timsk0'],185]
                            for x in points[:3]]
     assert t-183291392<1597184
     for i,k in enumerate(('grants','bedgrants')):
@@ -149,7 +150,8 @@ def verify(q,start,anchor,limits):
         assert f<=u<v<f+16384 and v-u==(231 if edges else 145)
         assert not edges or edges==[u+115]
         prices.append((21,0,f,u,v,262))
-    i=0;pairs=bounded=cut=over=0;worst=limit=wide=peak=fan=0
+    i=0;pairs=bounded=cut=over=0;worst=limit=wide=peak=fan_limit=0
+    inside=last=inside_max=inside_bound=0
     while i<len(rx):
         x,u,v=rx[i];j=i+1
         while j<len(rx) and rx[j][0]<=v:
@@ -167,14 +169,14 @@ def verify(q,start,anchor,limits):
         _,coarse,_=stream.price(rest,hits)
         if coarse>=1280:
             wide+=1;peak=max(peak,rest)
-            assert {(k,n,z) for k,n,f,s,e,c,z in hits}=={(22,42240,490),(23,11188,80),(21,0,145)}
+            if not fan:assert {(k,n,z) for k,n,f,s,e,c,z in hits}=={(22,42240,490),(23,11188,80),(21,0,145)}
         # Only use the branch price with a matching linked PC path. A
         # different branch or different residual needs its own bound.
         tight=[]
         for k,n,f,s,e,c,z in hits:
-            if k==22 and n==42240:c=517
+            if k==22 and n==42240:c=534 if fan else 517
             if k==21:c=z
-            assert z<=c
+            assert z<=c,(k,n,z,c)
             tight.append((k,n,f,s,e,c,z))
         _,bound,marker=stream.price(rest,tight)
         # Change only B's cost budget. No inference about U, COMPA
@@ -184,15 +186,23 @@ def verify(q,start,anchor,limits):
         _,alternate,why=stream.price(rest,other)
         if why is not None and len(why)==4:assert j-i==1 and rx[i][1]-x<=rest
         assert v-x<=alternate<1280
-        fan=max(fan,alternate)
+        fan_limit=max(fan_limit,alternate)
         assert v-x<=bound
         if marker is not None and len(marker)==4:assert j-i==1 and rx[i][1]-x<=rest
+        if j==i+2:
+            if j<len(rx):
+                assert rx[j][0]==x+1280
+                inside+=1
+                inside_max=max(inside_max,v-x)
+                inside_bound=max(inside_bound,bound)
+            else:last+=1
         if bound>=1280:over+=1
         else:limit=max(limit,bound);bounded+=1
         i=j
     assert bounded+cut+over==len(rx)-pairs
-    return dict(count=len(rx),both=pairs,wide=wide,peak=peak,bounded=bounded,cut=cut,open=over,
-                age=max((b-a for a,b,c in reads),default=0),group=worst,bound=limit,fanBudget=fan,
+    interior=dict(inside=inside,last=last,insideMax=inside_max,insideBound=inside_bound) if fan else {}
+    return dict(**interior,count=len(rx),both=pairs,wide=wide,peak=peak,bounded=bounded,cut=cut,open=over,
+                age=max((b-a for a,b,c in reads),default=0),group=worst,bound=limit,fanBudget=fan_limit,
                 UDR2=sum(b-a>=640 and i+1<len(reads) for i,(a,b,c) in enumerate(reads)),
                 ties=sum(b-a==640 and i+1<len(reads) for i,(a,b,c) in enumerate(reads)),
                 reti=max((v-f for f,u,v in rx),default=0),
@@ -211,7 +221,7 @@ def verify(q,start,anchor,limits):
                 feed=points[-2]['t']-r,end=t-r)
 
 
-def controls(q,anchor,limits):
+def controls(q,anchor,limits,*,fan=0):
     paths=[('start',),('reads',0,1),('rows','25',0,2),('rows','22',0,0),
            ('received',0,1),('points',3,'t'),('pulses',0,1),('txevents',1,3),
            ('bedgrants',0,0),('points',1,'adc'),('eBook',0,1),('e_edges',1,0),
@@ -220,25 +230,25 @@ def controls(q,anchor,limits):
         bad=deepcopy(q);obj=bad
         for k in path[:-1]:obj=obj[k]
         obj[path[-1]]+=1
-        try:verify(bad,q['start'],anchor,limits)
+        try:verify(bad,q['start'],anchor,limits,fan=fan)
         except AssertionError:continue
         raise AssertionError(path)
     print('mutations rejected',len(paths))
 
 
-def path_controls(whole,tail,checked):
+def path_controls(whole,tail,checked,*,fan=0):
     for k in ('fan','ap','bp'):
         bad=deepcopy(tail)
         if k=='fan':bad[k][0]=1
         if k=='ap':bad[k][1][0]=88
-        if k=='bp':bad[k][bad[k].index(0x2b816)]=0x2b814
-        try:pc.verify(whole,bad,checked)
+        if k=='bp':bad[k][bad[k].index(0x2b814 if fan else 0x2b816)]=0x2b816 if fan else 0x2b814
+        try:pc.verify(whole,bad,checked,fan=fan)
         except AssertionError:continue
         raise AssertionError(k)
     print('path mutations rejected',3)
 
 
-def join(q,tail,anchor,limits,checked):
+def join(q,tail,anchor,limits,checked,*,fan=0,late=body.LATE):
     assert q['start']==tail['start']
     cut=q['stop'];t=cut['t'];end=tail['stop']
     assert cut==q['points'][-1] and t<=end['t']
@@ -248,10 +258,10 @@ def join(q,tail,anchor,limits,checked):
                **{k:q[k]+tail[k] for k in body.KEYS})
     for k,v in q['rows'].items():
         assert all(r[-1]<=t for r in v) and all(t<=r[1] for r in tail['rows'][k])
-    if q['start']!=body.LATE:
+    if q['start']!=late:
         assert len(whole['reads'])==19 and end['t']>q['start']+12160+1280
-    pc.verify(whole,tail,checked)
-    info=verify(whole,q['start'],anchor,limits)
+    pc.verify(whole,tail,checked,fan=fan)
+    info=verify(whole,q['start'],anchor,limits,fan=fan)
     assert not info['cut'] and not info['open']
     lag=0
     if cut['timer']<t:

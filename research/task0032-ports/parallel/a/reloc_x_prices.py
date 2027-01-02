@@ -4,7 +4,7 @@ import networkx as nx
 import reloc_light as light
 
 
-def prices(tree,arduino,native):
+def prices(tree,arduino,native,*,fan=0):
     # Reuse the official constant-tracked B graph and the image comparisons.
     records=[]
     def inspect(g,root,ins,cost,target,code,other):
@@ -64,9 +64,9 @@ def prices(tree,arduino,native):
             if vector==88:
                 assert set(light.MARKS).intersection(pcs)=={0x2b97a}
                 j=pcs.index(0x2b80e)
-                assert pcs[j:j+3]==(0x2b80e,0x2b812,0x2b816)
+                assert pcs[j:j+3]==(0x2b80e,0x2b812,0x2b814 if fan else 0x2b816)
                 assert not omit.intersection(pcs)
-                assert total<=498
+                assert total<=(534 if fan else 498)
             elif 0x2b36a in pcs:
                 assert 0x2b176 not in pcs and 0x2b290 in pcs and 0x2b29c in pcs
                 assert total==145
@@ -91,8 +91,8 @@ def schedule(d,wrap):
     assert (prev[0]-wrap)//light.WRAP==(f+3834+1567-wrap)//light.WRAP
 
 
-def verify(whole,tail,checked):
-    assert tail['fan']==[0]
+def verify(whole,tail,checked,*,fan=0):
+    assert tail['fan']==[fan]
     rows=whole['rows']
     (b,)=([f,s,r] for f,s,_,r in rows['22'] if f==183340544)
     assert b[2]-b[1]==checked(tuple(tail['bp']))
