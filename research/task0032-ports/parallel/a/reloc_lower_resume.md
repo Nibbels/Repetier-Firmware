@@ -49,6 +49,8 @@ Register, Pins und IRQ-Sperre sind modelliert. Die Prüffälle
 belegen das Verhalten der Funktionen bei diesen Reihenfolgen.
 Ob der AVR eine weitere Warteprüfung noch vor DIR erreicht,
 hängt von seinen tatsächlichen Befehlszeiten ab.
+[Die Auswertung auf beiden Bildern](reloc_lower_dir.md) trennt
+den erneuten Start von einer noch offenen Nachlaufzeit.
 
 Bei bereits wartendem M400, endgültig stabilem Ziel, leerer
 Queue und ausbleibendem Schutzablauf gelten unter den

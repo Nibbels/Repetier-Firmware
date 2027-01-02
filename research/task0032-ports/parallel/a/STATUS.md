@@ -14,7 +14,13 @@ erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Rep
 Stand 02.01.2027, 64cd6eef. [1.920 vorgegebene M400-Abläufe](reloc_lower_resume.md)
 mit neuer Z-Korrektur vor oder nach DIR, darunter 480 mit zwei
 Widerrufen vor DIR. Genau ein Rückpuls bei gegebener Bedienung.
-Die Erreichbarkeit dieser Reihenfolgen auf dem AVR bleibt zu prüfen.
+[Die AVR-Prüfung](reloc_lower_dir.md) schließt unter den
+regulären Bedingungen 720 der 960 eingesetzten Reihenfolgen
+mit Widerruf vor DIR aus. Beim erneuten Start ist das Flag nach
+höchstens 192 Takten fällig. Der Vordergrund braucht mindestens
+279 bis zu den letzten beiden POP der Z-Berechnung. 240 Varianten
+mit einmaligem Widerruf bei laufendem Nachlauf bleiben gesondert
+zu behandeln.
 
 [46 Verschiebungen von N58](reloc_seam.md) mit M106 S128 bei N15.
 16 Anschlüsse, 30 neue Anläufe, davon acht mit leerer Queue bei
