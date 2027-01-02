@@ -59,8 +59,12 @@ prüfen beide Quittungsreihenfolgen und die wiederholte Y-Bahn.
 [Bei verspätetem N88](Task0032-abschluss.md#n88-während-der-extrusion)
 rückt N84 vor. Die Grenzfälle für B33632 und den zweiten Regler
 liegen dadurch in getrennten Fenstern. [182.505 RX-Gruppen](Task0032-abschluss.md#gemeinsame-rx-grenzen-für-n58-und-n88)
-sind nach Timerkosten und Restarbeit eingeordnet. Für H2 die
-Fortsetzung mit 95 belegten Ringbytes abgleichen.
+sind nach Timerkosten und Restarbeit eingeordnet.
+[Drei Fortsetzungen bis zum Abschalten](Task0032-abschluss.md#von-n88-bis-zum-abschalten)
+belegen die acht Wiederholungen, 842 E-Schritte netto und den
+getrennten Widerruf beider Heizfreigaben. In zehn Gruppen ab
+N88 ist der Abstand zum benachbarten E-Dienst wesentlich.
+Für H2 diese Bedingungen bei anderer Sendelage neu prüfen.
 
 Für H1 gelten die [bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbeit-nach-regulärem-queue-retirement)
 und die [Rechnung zur flachen Folgefahrt](Task0032-abschluss.md#folgefahrt-nach-lower-und-m400)
@@ -72,11 +76,14 @@ vor DIR bei neu aktivierter COMPA im regulären Z-Pfad aus.
 [Mit laufendem Nachlauf](Task0032-abschluss.md#m400-mit-neuer-z-korrektur)
 gilt das bei tatsächlicher Formabfrage ebenfalls. Bei erneutem
 drain kann derselbe Vergleich auch auf dem kurzen Z-Pfad keinen
-zweiten Widerruf vor DIR tragen. [Die acht Fortsetzungen
+zweiten Widerruf vor DIR tragen. Beim [regulären letzten Bewegungsslot](Task0032-abschluss.md#letzter-bewegungsslot-vor-m400)
+ist nach einem Widerruf vor DIR auch der alte Vergleich vor dem
+nächsten Versuch abgearbeitet. 200 zusätzliche Funktionstests
+mit vorab geändertem Offset. [Die acht Fortsetzungen
 bis N61](Task0032-abschluss.md#e-buchungen-von-n59-bis-n61)
 zeigen bei gefüllter Queue mindestens 42.395 Takte vom letzten
 offenen Rückpuls nach N59 bis zur nächsten Grundbuchung.
-Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/e252dc8040ff2ebc86e880c3a5ce6f2d92207fcc/research/task0032-ports/parallel/a/STATUS.md)
+Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/6ca88e57ad9b97dcdd3d3f5fe8ac68ae4db2aef1/research/task0032-ports/parallel/a/STATUS.md)
 verlinkt die Prüfer und ihre Eingaben.
 
 H4 bleibt bis zur gemeinsamen

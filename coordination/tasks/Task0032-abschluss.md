@@ -30,16 +30,14 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Bei [M400 mit neuer Z-Korrektur](#m400-mit-neuer-z-korrektur)
-den kurzen Z-Pfad ohne Formabfrage überprüfen. Für einen ersten
-Widerruf vor DIR kommen ein vorher geänderter Offset und ein noch
-nicht veröffentlichtes Ziel bei geringem Abstand zum letzten
-E-Puls infrage. Bei [N88 während der Extrusion](#n88-während-der-extrusion)
-die Fortsetzung ab 95 belegten Ringbytes nach Start 148.070.422
-mit dem Empfang im Regler bei 148.114.879 vergleichen. Für eine
-geänderte Folge die übrige Arbeit und die benachbarten E-Termine
-gemäß den [gemeinsamen RX-Grenzen](#gemeinsame-rx-grenzen-für-n58-und-n88)
-prüfen.
+**Nächster gemeinsamer Fall.** Beim [letzten Bewegungsslot](#letzter-bewegungsslot-vor-m400)
+einen spät innerhalb von Timer1 ausgegebenen Vorwärtspuls mit
+ausstehender Z-Veröffentlichung bis zur erneuten Freigabe auf
+derselben Uhr verfolgen. Die Prüfungen der [vollständigen N88-Folgen](#von-n88-bis-zum-abschalten)
+trennen die erste wirksame Übernahme vom Empfang. Für andere
+Sendelagen die Restlaufzeit der beteiligten Dienste und die
+Nachbartermine ab der ersten Abweichung begrenzen. Auch einen
+letzten Regler zwischen den Abschaltbefehlen berücksichtigen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -411,6 +409,46 @@ Die nominelle Menge steigt mit einer Grundbuchung von 174 auf
 Saldo null. Beim Schnitt nach dem Watchdog-Dienst verbleiben
 23 Einträge und 95 Bytes von N85 bis N89 im Ring. Beide Heizfreigaben
 und Timer5 behalten jeweils über 1,58 Mio. Takte Reserve.
+
+### Von N88 bis zum Abschalten
+
+[Drei vollständige Aufträge auf beiden Bauwegen](https://github.com/Nibbels/Repetier-Firmware/blob/6ca88e57ad9b97dcdd3d3f5fe8ac68ae4db2aef1/research/task0032-ports/parallel/a/reloc_active_end.md)
+prüfen die 95 belegten Ringbytes nach dem größten RX-Verzug,
+den Empfang im zweiten Regler und den Vergleich ohne zusätzliche
+Pause. Je 4.056 Bytes ab G28, davon 2.645 ab N88. Nach dem
+durch die N58-Pause verursachten Leerstand erfolgt die nächste
+vollständige Entnahme erst am Auftragsende. 209 Queue-Einträge,
+16 Schichten, M400 und beide Abschaltbefehle. Die vollständigen
+Aufzeichnungen sind für jeden Start auf den beiden Bildern bytegleich.
+
+| Start N88 | Letztes Byteende | LF der Quittung | Wiederholung eingetragen | Gemeinsame Entnahme |
+|---:|---:|---:|---:|---:|
+| 148.019.629 | 148.031.789 | 148.528.234 | 148.581.027 | 159.183.838 |
+| 148.070.422 | 148.082.582 | 148.504.292 | 148.558.781 | 159.187.871 |
+| 148.114.879 | 148.127.039 | 148.504.119 | 148.558.608 | 159.183.869 |
+
+Durch den vorgezogenen N84-Aufruf wird N88 in den beiden
+verzögerten Folgen früher übernommen. Das gesetzte Wiederholungsbit
+am Eintrag von N87 und die Umschaltung auf die zweite Hälfte
+sind jetzt gemessen. Alle acht Paare einschließlich N61/N62
+ergeben jeweils zweimal 62 Y-Schritte und zweimal vier E-Buchungen.
+Von 7.923 Empfangsgruppen ab N88 vertragen unter den gemessenen
+übrigen Kosten 7.913 einen vollen COMPA-Dienst. In den übrigen
+zehn liegt die letzte E-Rückkehr mindestens 879 Takte vorher
+und das nächste Flag mindestens 273 Takte nach der bedingten
+Grenze. Eine andere Timerlage braucht einen eigenen Nachweis.
+
+Im dritten Verlauf liegt der Rückpuls der 14. Schicht bereits
+151 Takte vor der Entnahme. Dort gilt 737 + 0 − 0, in den
+anderen beiden Folgen 738 − 1 − 0. Die nominelle Menge stimmt
+überein. Alle drei enden auf 842 E netto ohne Rest. Beim Start
+148.070.422 endet der leere E-Nachlauf 302 Takte nach dem
+M400-Ausgang, vor M114. Die Pulsflanken liegen vor dem Ausgang.
+Der letzte Temperaturdienst liegt in dieser Folge zwischen
+M104 S0 und M140 S0. Nur das Bett erhält eine weitere Freigabe.
+Am Ende sind beide Ausgänge aus und beide Freigaben gelöscht.
+56 Gegenproben verworfen. Die drei vollständigen Verläufe
+stehen getrennt von den 2.560 Ausschnitten.
 
 ### Gemeinsame RX-Grenzen für N58 und N88
 
@@ -812,6 +850,34 @@ spätesten Flag. Voraussetzung sind je ein regulär veröffentlichtes
 Z-Ziel nach ausgeglichenem Z, keine neue E-Buchung und die
 genannten intakten Freigaben. Die Dauer bis zum erneuten
 Z-Ausgleich ist davon getrennt.
+
+### Letzter Bewegungsslot vor M400
+
+[200 Fälle mit flacher Korrektur](https://github.com/Nibbels/Repetier-Firmware/blob/6ca88e57ad9b97dcdd3d3f5fe8ac68ae4db2aef1/research/task0032-ports/parallel/a/reloc_lower_flat.md)
+verwenden einen schon gelöschten SenseOffset bei noch altem
+Z-Ziel. Im regulären Endzweig gibt Timer1 den Vorhalt vor der
+Queue-Entnahme frei. Bei eingesetzten Diensten stimmen alle
+E- und Z-Bilanzen, auch wenn erst die Endpunktberechnung in
+M400 das neue Ziel veröffentlicht.
+
+[Der verknüpfte Zeitnachweis](https://github.com/Nibbels/Repetier-Firmware/blob/6ca88e57ad9b97dcdd3d3f5fe8ac68ae4db2aef1/research/task0032-ports/parallel/a/reloc_lower_slot.md)
+betrachtet p = h − 1 bei positivem Vorhalt unmittelbar vor
+dieser Freigabe. Danach p = −1, h = 0 und DIR vorwärts.
+War der letzte Vorwärtspuls vor dem letzten regulären
+Bewegungsslot abgeschlossen, genügen auch ohne Formabfrage
+die unter den genannten Timerbedingungen mindestens 2.723
+Takte bis zur offenen Auswahl. Das bisherige Vergleichsflag
+wird spätestens nach 2.688 Takten fällig.
+
+Bei späterer Verschachtelung bleibt ein erster Widerruf vor
+DIR je nach Eintritt offen. Erfolgt er, sind vor der nächsten
+Freigabe schon mindestens 2.720 Takte vergangen. Das alte
+COMPA-Ziel wurde abgewiesen. Ab der wirksamen Freigabe gelten
+für den einzelnen Gegenschritt bedingt höchstens 13.417 Takte
+beim fortlaufenden Vergleich oder 11.349 Takte beim Neustart.
+Die Zeit bis zum Z-Ausgleich und dem nächsten Wartebesuch
+ist separat zu berücksichtigen. Beide X44-Programme und
+36 Gegenproben. Kein allgemeiner Nachweis für Mischfahrten.
 
 ## Schichtstand f37aed6b
 
