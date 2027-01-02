@@ -94,7 +94,7 @@ Dasselbe Paket erreicht Byte 18 bei 148.138.559. Die E-Flanke
 liegt bei 148.138.675, UDR bei 148.138.826. Damit sind die
 beiden Überlagerungen im selben Reglerdurchlauf direkt belegt.
 
-## Grenzen und Wiederholung
+## Grenzen
 
 Der [Prüfer](reloc_active_check.py) gleicht 2.560 Starts auf
 beiden Bauwegen, die gemeinsame Kontrolle ohne Empfang und je
@@ -130,6 +130,8 @@ Der Fortgang von N85 bis N89, andere Bytepositionen und
 geänderte Druckprofile folgen daraus nicht. Eine gemeinsame
 Überlagerung von frischer ADC-Veröffentlichung und RX im selben
 aktiven Reglerdurchlauf ist hier nicht beobachtet.
+
+## Wiederholung
 
 Wie beim [Wiederanlauf](reloc_thermal_resume.md#wiederholung).
 Die bereits geprüften Verzeichnisse RA und RN behalten. Für
