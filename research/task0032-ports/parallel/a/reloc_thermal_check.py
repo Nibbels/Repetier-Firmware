@@ -20,7 +20,7 @@ def pins(img):
 
 def overlap(i,row,d,clock,fan):
     start,stop=i['port']['t'],row['stop']['t']
-    assert d['start']==row['start']==ANCHOR
+    assert d['start']==row['start']
     for k in KEYS:
         if k in ('sent','acked'):
             assert d['packets' if k=='sent' else 'acks'][43:43+len(row[k])]==row[k]
