@@ -9,6 +9,13 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · Folgefahrt nach Lower und M400
+
+[960 Hostfälle](reloc_lower_follow.md) auf 64cd6eef. 576 vorgegebene
+Folgefahrten beginnen noch mit alter Korrektur. 480 übergeben einen
+Rest ans letzte M400. Alle erreichen das neu veröffentlichte Ziel bei
+gegebener Bedienung. Die tatsächliche AVR-Latenz bleibt gesondert zu prüfen.
+
 ## H2 · N197 bei E-Dienst und ADC-Veröffentlichung
 
 [2.560 Lagen mit Nachlauf](reloc_x_adc.md) auf beiden
