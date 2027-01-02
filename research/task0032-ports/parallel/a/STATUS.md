@@ -27,6 +27,15 @@ von Timer1 trennen sich beim Laden des Ringzeigers von N58.
 Starts ist der Speicher beim Vergleich bereits weiter als r25.
 Diese Zahlen gelten für das gewählte Fenster.
 
+[Die acht Fortsetzungen bis N61](reloc_seam_tail.md) stimmen
+bis N59 byteweise mit den ersten Aufnahmen überein. Alle dort
+offenen Rückpulse liegen mindestens 42.395 Takte vor der
+nächsten Grundbuchung. In N60 wird ein einzelner Gegenschritt
+durch eine Grundbuchung ausgeglichen. Der folgende erreicht
+bei der nächsten Verringerung des Vorhalts −2 und löst den
+Richtungswechsel aus. Bei N61 jeweils 176 nominelle Schritte,
+Saldo null, Vorhalt fünf. Die Queue ist weiter gefüllt.
+
 ## H1 · E-Reservierung am aktiven XY-Slot
 
 Stand 02.01.2027 auf 64cd6eef. Bei Advance, Start mit
