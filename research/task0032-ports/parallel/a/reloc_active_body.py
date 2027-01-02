@@ -5,6 +5,7 @@ from reloc_active_fan import HOLD
 
 FLAG=148082176
 SLOTS=(1,10,19)
+REG=148114560
 
 def tap(q,pc):
     if q.irq:return
@@ -46,7 +47,7 @@ def trial(src,pc,start):
     return dict(data,start=start,stop=port(q,q.pc),rows=rows,points=q.points,samples=q.samples32,
                 clock=q.t5.due(2)+q.epochs[5],next=q.host[:1],releaseProof=False)
 
-def sweep(src,pc):
+def sweep(src,pc,heater=False):
     assert src.sent[-1]==(88,HOLD,HOLD+12160) and src.acked[-1]==(83,148018989)
     assert list(src.host)==[(HOLD+j*640,v) for j,v in enumerate(src.packets[73],1)]
     assert not src.fifo and src.cy<FLAG-12160
@@ -64,15 +65,17 @@ def sweep(src,pc):
     state=trimmed(src)
     state.rows[22]=src.rows[22][:]
     state.published=src.published[:]
-    for s in [HOLD,FLAG-12160,FLAG-5846,FLAG-1]:
+    windows=([('heater',REG)] if heater else
+             [('position-%02d'%k,FLAG-640*k) for k in SLOTS])
+    controls=[HOLD,REG,REG+319,REG+639] if heater else [HOLD,FLAG-12160,FLAG-5846,FLAG-1]
+    for s in controls:
         raw=trial(src,pc,s)
         print('CONTROL',s,[r['t'] for r in raw['points']],raw['published'],raw['e_edges'],
               raw['sent'],raw['acked'],len(raw['reads']),flush=True)
         assert raw==trial(state,pc,s)
         (src.out/str(s)).write_text(pack(raw))
-    for k in SLOTS:
-        begin=FLAG-640*k
-        with (src.out/('position-%02d.jsonl'%k)).open('x') as out:
+    for k,begin in windows:
+        with (src.out/(k+'.jsonl')).open('x') as out:
             for j in range(640):
                 row=trial(state,pc,begin+j)
                 out.write(pack(row))
