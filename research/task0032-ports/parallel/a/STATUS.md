@@ -16,6 +16,14 @@ Folgefahrten beginnen noch mit alter Korrektur. 480 übergeben einen
 Rest ans letzte M400. Alle erreichen das neu veröffentlichte Ziel bei
 gegebener Bedienung. Die tatsächliche AVR-Latenz bleibt gesondert zu prüfen.
 
+## H2 · N197 mit laufendem Bauteillüfter
+
+[Getrennte X44-Starts](reloc_fan.py) mit M106 S128 als N160.
+Beide erreichen R bei 183302821, X=5125, neun beobachtete
+PWM-Flanken. [Phasenlauf](reloc_fan_body.py) über alle 19
+Bytepositionen bei B42240. Die Zeiten der alten Folge mit
+ausgeschaltetem Lüfter sind hier nicht vorausgesetzt.
+
 ## H2 · N197 bei E-Dienst und ADC-Veröffentlichung
 
 [2.560 Lagen mit Nachlauf](reloc_x_adc.md) auf beiden
