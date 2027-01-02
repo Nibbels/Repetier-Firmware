@@ -9,6 +9,18 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 · E-Reservierung am aktiven XY-Slot
+
+Stand 02.01.2027 auf 64cd6eef. Bei Advance, Start mit
+ausgeglichenem E und einer Spanne der Grund- und ECMP-Buchungen
+bis 16.382 Schritten ist [die Reservierung immer frei](reloc_lower_reserve.md).
+Das gilt für die 842 Schritte der Lüfterkontur. Auch an den
+vier eingesetzten Sperrwerten wird die Reservierung in höchstens
+vier Vergleichen wieder frei. 4.915.200 Fälle mit Advance,
+300 ohne, 60 unterbrochene Entleerungen und 240 Mischläufe.
+Zeit bis zur Folgebuchung oder Entleerung und die Auswahlfristen
+bei kurzer Wiederholung bleiben gesondert nachzuweisen.
+
 ## H1 · Folgefahrt nach Lower und M400
 
 [960 Hostfälle](reloc_lower_follow.md) auf 64cd6eef. 576 vorgegebene
@@ -43,9 +55,9 @@ X44-Programmen. Je 48.640 Byteenden und 47.846 vollständige
 Gruppen bis zur RX-Lücke. Im engsten Fall 1.227 Takte
 gemessen und 1.259 bedingt angesetzt bei 1.280 bis zum dritten
 Byteende. Mit freien Lüfterzweigen allein für B42240 und
-sonst gleicher Restarbeit sind es 1.276. Andere Paketlagen,
-eine geänderte Lüftervorgeschichte und die anschließende
-Verarbeitung bleiben für H2 offen.
+sonst gleicher Restarbeit sind es 1.276. Die neue [Lüfterfolge](reloc_fan.md)
+prüft alle 19 Paketlagen um B42240 ab veränderter Vorgeschichte.
+Vier dieser Starts sind bis nach M400 verfolgt.
 
 ## H1 · Erster Vordergrundbesuch nach M400
 
