@@ -51,9 +51,16 @@ Bei [N55 bis N59 mit Lüfter](Task0032-abschluss.md#n55-bis-n59-mit-früher-lüf
 ergeben 46 Startzeiten 16 Anschlüsse und 30 erneute Anläufe.
 [640 benachbarte Starts](Task0032-abschluss.md#das-letzte-byte-von-n58-im-parser)
 zeigen, wie der Zeitpunkt des Registerzugriffs beim letzten Byte
-von N58 die spätere Planerentscheidung beeinflusst. Für H2
-die Überlagerung mit dem Heizdienst, RX und ADC nach geänderter
-Vorgeschichte auf derselben Uhr prüfen.
+von N58 die spätere Planerentscheidung beeinflusst.
+[222 Reglerdurchläufe](Task0032-abschluss.md#regler-und-empfang-bei-b33248)
+mit RX, TX und ADC enthalten drei verschiedene Reihenfolgen der
+Messwertübernahme. [Sieben Fortsetzungen bis N62](Task0032-abschluss.md#wiederanlauf-bis-n62-und-zweiter-heizdienst)
+prüfen beide Quittungsreihenfolgen und die wiederholte Y-Bahn.
+[Bei verspätetem N88](Task0032-abschluss.md#n88-während-der-extrusion)
+rückt N84 vor. Die Grenzfälle für B33632 und den zweiten Regler
+liegen dadurch in getrennten Fenstern. [182.505 RX-Gruppen](Task0032-abschluss.md#gemeinsame-rx-grenzen-für-n58-und-n88)
+sind nach Timerkosten und Restarbeit eingeordnet. Für H2 die
+Fortsetzung mit 95 belegten Ringbytes abgleichen.
 
 Für H1 gelten die [bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbeit-nach-regulärem-queue-retirement)
 und die [Rechnung zur flachen Folgefahrt](Task0032-abschluss.md#folgefahrt-nach-lower-und-m400)
@@ -62,12 +69,14 @@ E-Reservierung. [1.920 M400-Abläufe](Task0032-abschluss.md#m400-mit-neuer-z-kor
 erreichen bei eingesetzter Bedienung das korrekte Ende.
 [Die AVR-Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/1ab709f3f802b14139e61a66f6d4b767ad326069/research/task0032-ports/parallel/a/reloc_lower_dir.md) schließt einen Widerruf
 vor DIR bei neu aktivierter COMPA im regulären Z-Pfad aus.
-Bei laufendem Nachlauf bleiben mehr als 256 Takte Rest bis
-zum Flag mit dem Z-Pfad zu vergleichen. [Die acht Fortsetzungen
+[Mit laufendem Nachlauf](Task0032-abschluss.md#m400-mit-neuer-z-korrektur)
+gilt das bei tatsächlicher Formabfrage ebenfalls. Bei erneutem
+drain kann derselbe Vergleich auch auf dem kurzen Z-Pfad keinen
+zweiten Widerruf vor DIR tragen. [Die acht Fortsetzungen
 bis N61](Task0032-abschluss.md#e-buchungen-von-n59-bis-n61)
 zeigen bei gefüllter Queue mindestens 42.395 Takte vom letzten
 offenen Rückpuls nach N59 bis zur nächsten Grundbuchung.
-Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/1ab709f3f802b14139e61a66f6d4b767ad326069/research/task0032-ports/parallel/a/STATUS.md)
+Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/e252dc8040ff2ebc86e880c3a5ce6f2d92207fcc/research/task0032-ports/parallel/a/STATUS.md)
 verlinkt die Prüfer und ihre Eingaben.
 
 H4 bleibt bis zur gemeinsamen

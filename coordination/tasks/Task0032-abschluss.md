@@ -31,14 +31,15 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
 **Nächster gemeinsamer Fall.** Bei [M400 mit neuer Z-Korrektur](#m400-mit-neuer-z-korrektur)
-bleibt der bereits laufende Nachlauf mit mehr als 256 Takten
-bis zum Vergleichsflag. Den Abstand vom letzten E-Puls bis
-zur Freigabe mit dem tatsächlich gewählten Z-Pfad und der
-nächsten Warteprüfung abgleichen. [Die acht Fortsetzungen bis
-N61](#e-buchungen-von-n59-bis-n61) haben an diesem Übergang
-keinen Widerruf. Für H2 die geänderte Vorgeschichte mit laufendem
-Lüfter bis zum Zusammentreffen von RX, Heizdienst und ADC im
-Reglerfall verfolgen und die Schutzfristen erneut abgleichen.
+den kurzen Z-Pfad ohne Formabfrage überprüfen. Für einen ersten
+Widerruf vor DIR kommen ein vorher geänderter Offset und ein noch
+nicht veröffentlichtes Ziel bei geringem Abstand zum letzten
+E-Puls infrage. Bei [N88 während der Extrusion](#n88-während-der-extrusion)
+die Fortsetzung ab 95 belegten Ringbytes nach Start 148.070.422
+mit dem Empfang im Regler bei 148.114.879 vergleichen. Für eine
+geänderte Folge die übrige Arbeit und die benachbarten E-Termine
+gemäß den [gemeinsamen RX-Grenzen](#gemeinsame-rx-grenzen-für-n58-und-n88)
+prüfen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -343,6 +344,92 @@ für Hotend, Bett und Timer5 jeweils über 1,61 Mio. Takte.
 Das belegt die Bedienung in diesen acht Fällen. Die Wartezeit
 bis zu einer neuen Buchung bei fehlendem Nachschub oder einer
 Unterbrechung vor DIR bleibt eine eigene Frage.
+
+### Regler und Empfang bei B33248
+
+[871 Startzeiten für N58 mit Lüfter](https://github.com/Nibbels/Repetier-Firmware/blob/5a5f7cea2715171183cc589f2785a1d6c5a9916b/research/task0032-ports/parallel/a/reloc_thermal.md)
+ergeben je Bild 85.852 UDR-Zugriffe und 348 Zweiergruppen.
+In 222 Reglerdurchläufen treffen ein neues Byteende, produktiver
+TX-Dienst und die Veröffentlichung B33248 zusammen. 82-mal
+liegt die neue Hotend-Messung vor der Reservierung, 125-mal
+zwischen Reservierung und Verbrauch, 15-mal danach. Verbraucht
+wird jeweils der reservierte Zeitstempel.
+
+Bei den benachbarten Starts 146.449.371 und 146.449.372 wechselt
+die Reihenfolge von COMPB und Überlauf. Im ersten Fall beginnt
+die Sperre zwei Takte vor dem Überlaufflag und der reservierte
+Wert 5.638 bleibt bestehen. Der neue Wert 7.174 bleibt frisch.
+Im zweiten Fall wird 7.174 direkt reserviert. Beide Heizfreigaben
+und Timer5 behalten mindestens 1.540.193 Takte Reserve. Die
+längste Wartezeit bis UDR beträgt 808 Takte. Das dritte Byte
+endet mindestens 340 Takte nach der zweiten RX-Rückkehr. In
+diesem Ausschnitt ist E in Ruhe.
+
+### Wiederanlauf bis N62 und zweiter Heizdienst
+
+[Sieben Fortsetzungen ab Reset](https://github.com/Nibbels/Repetier-Firmware/blob/6ad64c355be428ba19fec98e36a47b6d220ec5f1/research/task0032-ports/parallel/a/reloc_thermal_resume.md)
+zeigen zwei Quittungsreihenfolgen. Sechsmal stehen 84 Statusbytes
+zwischen den Quittungen zu N58 und N59. Bei 146.472.320 ist N59
+bereits vor dem Aufruf von N58 aufgenommen und wird vor der
+Statusausgabe quittiert. Bei 146.449.093 wird der erste von vier
+Anlaufeinträgen 716 Takte vor Veröffentlichung der Geraden N59
+entnommen. Drei Einträge bleiben. Kein neuer Leerstand bis N62.
+
+N61 und N62 nutzen die Wiederholung im selben Queueplatz.
+Zweimal 62 Y-Schritte mit je vier E-Grundbuchungen führen zu
+188 Motorschritten, Saldo null und acht Schritten Vorhalt.
+Das ergibt 180 nominelle E-Schritte bei noch 24 Einträgen.
+Im zweiten Reglerdurchlauf liegt jeweils eine positive E-Flanke.
+Fünfmal kommt B33632 zwischen Reservierung und Verbrauch,
+zweimal schon vor der Reservierung. In diesen sieben Fenstern
+endet während des Reglers kein neues RX-Byte.
+
+### N88 während der Extrusion
+
+[Späterer Sendestart des bereits erlaubten N88](https://github.com/Nibbels/Repetier-Firmware/blob/e252dc8040ff2ebc86e880c3a5ce6f2d92207fcc/research/task0032-ports/parallel/a/reloc_active.md)
+bei S = 146.449.280 für N58. Der Aufruf von N84 rückt von
+148.133.187 auf 148.058.211 vor. Seine Quittung erlaubt dem
+Host, N89 unmittelbar hinter N88 zu senden. Der Regler beginnt
+später. Pro Bild 2.560 Starts mit je 38 Byteenden, kein Verlust.
+
+* 1.920 Starts um B33632. In 295 Fällen wartet sowohl bei
+  der ADC-Veröffentlichung als auch bei einer positiven E-Flanke
+  ein Byte. Bei Start 148.070.422 stehen während der
+  Veröffentlichung zwei Bytes aus. Das erste wird nach 841
+  Takten gelesen. Die zweite RX-Rückkehr liegt 306 Takte vor
+  dem ersten Byteende von N89.
+* 640 weitere Starts im zweiten Reglerdurchlauf. In 346 Fällen
+  endet ein Byte ab dem CLI und vor der Hotend-Freigabe. Einmal
+  fällt das Byteende genau auf die Freigabe. 82 der 346 Fälle
+  haben auch ein wartendes Byte bei der E-Flanke. Hier liegt
+  B33632 bereits vor dem Reglereintritt. Eine neue Veröffentlichung
+  während desselben Reglers mit RX und E ist damit nicht belegt.
+
+Je Ausschnitt 22 positive Y-Flanken und drei positive E-Flanken.
+Die nominelle Menge steigt mit einer Grundbuchung von 174 auf
+175. Der Motor steht auf 181 bei sechs Schritten Vorhalt und
+Saldo null. Beim Schnitt nach dem Watchdog-Dienst verbleiben
+23 Einträge und 95 Bytes von N85 bis N89 im Ring. Beide Heizfreigaben
+und Timer5 behalten jeweils über 1,58 Mio. Takte Reserve.
+
+### Gemeinsame RX-Grenzen für N58 und N88
+
+[182.505 Empfangsgruppen](https://github.com/Nibbels/Repetier-Firmware/blob/e252dc8040ff2ebc86e880c3a5ce6f2d92207fcc/research/task0032-ports/parallel/a/reloc_active_budget.md)
+je Programm. Bei 96.691 der 97.001 Gruppen unter Bewegung
+passen zwei RX-Dienste, ein Überlauf, der jeweilige COMPB-Weg
+und ein voller COMPA-Dienst in beliebiger Reihenfolge in
+weniger als 1.280 Takte. Für die übrigen 310 ist die vorherige
+COMPA mindestens 838 Takte vor dem ersten Byteende zurück.
+Vom berechneten Ende der Gruppe bis zum nächsten E-Flag bleiben
+mindestens 273 Takte, jeweils aus demselben Verlauf gerechnet.
+
+Bei den 85.504 Gruppen um N58 ruht E. Das ist bei einer
+Übertragung wesentlich. Mit pauschal zusätzlicher COMPA wäre
+die Rechnung für 1.038 Gruppen zu weit. Die 241 Gruppen
+am Aufzeichnungsende sind vor dem zweiten möglichen Byteende
+abgeschlossen. Bei geänderten Fahrten sind insbesondere
+die Dienstanzahl, Timerphasen und die übrige Arbeit einschließlich
+Timer1, TX, Vordergrund und Rückkehrlücken neu zu begrenzen.
 
 ### Empfang während der Statusausgabe
 
@@ -703,8 +790,28 @@ abgeschaltetem Vergleich. Beide Gruppen scheiden unter diesen
 Voraussetzungen aus. Die 240 übrigen Varianten setzen einen
 einmaligen Widerruf bei laufendem Nachlauf ein. Auch dort reicht
 ein Rest von höchstens 256 Takten bis zum Flag ab 0x18378 zum
-Ausschluss. Längere Reste bleiben zu prüfen. Die eingesetzten
-Reihenfolgen sind keine Häufigkeiten im Druck.
+Ausschluss. Die eingesetzten Reihenfolgen sind keine Häufigkeiten
+im Druck.
+
+[Bei tatsächlichem Mesh-Zugriff](https://github.com/Nibbels/Repetier-Firmware/blob/411247b4909b311155b39ff05a8b0e5d5ee80528/research/task0032-ports/parallel/a/reloc_lower_warm.md)
+entfallen auch die längeren Reste als Ursache. Ab der TCNT0-Probe
+des letzten Vorwärtspulses bis zur offenen nächsten Prüfung
+braucht der reguläre Weg mindestens 2.749 Takte. Das Flag wird
+bei den geprüften E-Intervallen 36 bis 40 spätestens nach 2.688
+Takten fällig. Ohne Formabfrage reichen zusätzlich 1.288 Takte
+vom vorigen RETI bis zum ersten Warte-CLI. Kleinere Abstände
+beweisen keinen Widerruf.
+
+[Bei erneuter Freigabe](https://github.com/Nibbels/Repetier-Firmware/blob/6dfa6dda974f210b359be1031b481f66e6a65e0e/research/task0032-ports/parallel/a/reloc_lower_rearm.md)
+kann derselbe laufende Vergleich auch ohne Formabfrage höchstens
+einen Widerruf vor DIR zulassen. Hat COMPA schon abgelehnt,
+ist der Vergleich abgeschaltet und die Neustartrechnung gilt.
+Andernfalls bleiben mindestens 1.401 plus 1.336 Takte bis zum
+zweiten möglichen Widerruf. Das sind 49 mehr als bis zum
+spätesten Flag. Voraussetzung sind je ein regulär veröffentlichtes
+Z-Ziel nach ausgeglichenem Z, keine neue E-Buchung und die
+genannten intakten Freigaben. Die Dauer bis zum erneuten
+Z-Ausgleich ist davon getrennt.
 
 ## Schichtstand f37aed6b
 
