@@ -9,6 +9,24 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 und H2 · Unterbrechung und Nachschub mit Lüfter
+
+Stand 02.01.2027, 64cd6eef. [1.920 vorgegebene M400-Abläufe](reloc_lower_resume.md)
+mit neuer Z-Korrektur vor oder nach DIR, darunter 480 mit zwei
+Widerrufen vor DIR. Genau ein Rückpuls bei gegebener Bedienung.
+Die Erreichbarkeit dieser Reihenfolgen auf dem AVR bleibt zu prüfen.
+
+[46 Verschiebungen von N58](reloc_seam.md) mit M106 S128 bei N15.
+16 Anschlüsse, 30 neue Anläufe, davon acht mit leerer Queue bei
+N57. Bei acht Enden von N59 stehen noch ein oder zwei Rückschritte
+aus. [640 aufeinanderfolgende Startzeiten](reloc_seam_phase.md)
+um die Planerentscheidung auf beiden Bildern. Zwei benachbarte
+Starts mit gleichem Empfangsende von N59 und gleicher Auswahl
+von Timer1 trennen sich beim Laden des Ringzeigers von N58.
+319 Anschlüsse, 321 Ablehnungen an der zweiten Prüfung. Bei zwei
+Starts ist der Speicher beim Vergleich bereits weiter als r25.
+Diese Zahlen gelten für das gewählte Fenster.
+
 ## H1 · E-Reservierung am aktiven XY-Slot
 
 Stand 02.01.2027 auf 64cd6eef. Bei Advance, Start mit
