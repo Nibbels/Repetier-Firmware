@@ -9,6 +9,44 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 und H2 · Richtungswahl, Regler und Wiederanlauf
+
+Stand 02.01.2027, 64cd6eef. [Bei aktivem E-Nachlauf](reloc_lower_warm.md)
+vergehen über die tatsächliche Mesh-Abfrage mindestens 2.749
+Takte bis zur offenen Prüfung. Das alte Flag ist spätestens
+nach 2.688 fällig. [Auch ohne Mesh-Abfrage](reloc_lower_rearm.md)
+kann ein erneuter Versuch nach Z-Ausgleich keinen zweiten
+Widerruf vor DIR am selben alten Vergleich ergeben. Bis zur
+zweiten offenen Prüfung sind mindestens 2.737 Takte nötig.
+
+[871 Starts mit Lüfter](reloc_thermal.md) enthalten 222
+Reglerdurchläufe mit RX, TX und Hotend-Veröffentlichung.
+Die reservierte Messung bleibt auch bei zwischenzeitlichem
+Eintreffen der nächsten erhalten. [Sieben Wiederanläufe](reloc_thermal_resume.md)
+mit zwei verschiedenen Quittungsreihenfolgen erreichen N62 ohne
+weiteren Leerstand. 188 Motor, acht Vorhalt, Saldo null. In fünf
+der sieben zweiten Reglerdurchläufe fällt B33632 zwischen
+Reservierung und Verbrauch. E ist aktiv, noch kein neues RX-Byte.
+
+[Mit späterem N88](reloc_active.md) erfolgt der Aufruf von N84
+früher. 1.920 Starts um B33632 und 640 im zweiten Reglerdurchlauf,
+97.280 UDR-Zugriffe je Bild. Die längste Zweiergruppe endet 306
+Takte vor dem nächsten Byte. 82 Reglerdurchläufe mit Byteende
+in der Hotend-Sperre und wartendem Byte an der E-Flanke.
+Die ADC-Veröffentlichung liegt hier vor dem Reglerbeginn.
+
+[Gemeinsame Grenzen für N58 und N88](reloc_active_budget.md)
+decken 182.505 Empfangsgruppen unter den jeweiligen Annahmen ab.
+Für N88 reichen in 96.691 Gruppen die vollen Kosten eines
+E-Dienstes bei beliebiger Reihenfolge. In den übrigen 310
+bleiben mindestens 273 Takte bis zum nächsten E-Flag ab der
+jeweils berechneten Rückkehr. Bei anderer Vorgeschichte
+die übrige Arbeit und die Lage der Nachbardienste neu begrenzen.
+Insbesondere nach dem stärksten RX-Verzug bei 148.070.422 die
+Fortsetzung mit 95 belegten Ringbytes verfolgen. Für M400 bleibt
+ein kurzer Z-Pfad mit vorher geändertem Offset und ausstehender
+Veröffentlichung zu prüfen.
+
 ## H1 und H2 · Unterbrechung und Nachschub mit Lüfter
 
 Stand 02.01.2027, 64cd6eef. [1.920 vorgegebene M400-Abläufe](reloc_lower_resume.md)
@@ -18,9 +56,9 @@ Widerrufen vor DIR. Genau ein Rückpuls bei gegebener Bedienung.
 regulären Bedingungen 720 der 960 eingesetzten Reihenfolgen
 mit Widerruf vor DIR aus. Beim erneuten Start ist das Flag nach
 höchstens 192 Takten fällig. Der Vordergrund braucht mindestens
-279 bis zu den letzten beiden POP der Z-Berechnung. 240 Varianten
-mit einmaligem Widerruf bei laufendem Nachlauf bleiben gesondert
-zu behandeln.
+279 bis zu den letzten beiden POP der Z-Berechnung. Die 240
+Varianten mit einmaligem Widerruf bei laufendem Nachlauf sind
+[oben gesondert betrachtet](reloc_lower_warm.md).
 
 [46 Verschiebungen von N58](reloc_seam.md) mit M106 S128 bei N15.
 16 Anschlüsse, 30 neue Anläufe, davon acht mit leerer Queue bei
