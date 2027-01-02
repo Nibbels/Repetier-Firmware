@@ -14,7 +14,11 @@ erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Rep
 [960 Hostfälle](reloc_lower_follow.md) auf 64cd6eef. 576 vorgegebene
 Folgefahrten beginnen noch mit alter Korrektur. 480 übergeben einen
 Rest ans letzte M400. Alle erreichen das neu veröffentlichte Ziel bei
-gegebener Bedienung. Die tatsächliche AVR-Latenz bleibt gesondert zu prüfen.
+gegebener Bedienung. [Auf beiden ELF](reloc_lower_tick.md)
+ist die Veröffentlichung ab wirksamer Übernahme bei regulärer
+Bedienung und ausbleibendem Schutzablauf auf 6.662.656 Takte
+begrenzt. Offen bleiben die Zeitvoraussetzungen und die
+anschließenden physischen Z-Gelegenheiten.
 
 ## H2 · N197 mit laufendem Bauteillüfter
 
