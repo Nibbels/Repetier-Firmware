@@ -31,14 +31,14 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
 **Nächster gemeinsamer Fall.** Bei [M400 mit neuer Z-Korrektur](#m400-mit-neuer-z-korrektur)
-den frühesten Widerruf auf beiden X44-Programmen mit der
-Auswahl von COMPA und der Richtungswahl abgleichen. Bereits
-laufenden Nachlauf und neu aktivierten Timer getrennt behandeln.
-[Die acht Fortsetzungen bis N61](#e-buchungen-von-n59-bis-n61)
-haben an diesem Übergang keinen Widerruf. Für H2 die geänderte
-Vorgeschichte mit laufendem Lüfter bis zum Zusammentreffen von
-RX, Heizdienst und ADC im Reglerfall verfolgen und die
-Schutzfristen erneut abgleichen.
+bleibt der bereits laufende Nachlauf mit mehr als 256 Takten
+bis zum Vergleichsflag. Den Abstand vom letzten E-Puls bis
+zur Freigabe mit dem tatsächlich gewählten Z-Pfad und der
+nächsten Warteprüfung abgleichen. [Die acht Fortsetzungen bis
+N61](#e-buchungen-von-n59-bis-n61) haben an diesem Übergang
+keinen Widerruf. Für H2 die geänderte Vorgeschichte mit laufendem
+Lüfter bis zum Zusammentreffen von RX, Heizdienst und ADC im
+Reglerfall verfolgen und die Schutzfristen erneut abgleichen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -684,8 +684,27 @@ bei Rückkehr. Drei gezielte Gegenproben schlagen an.
 
 Der Hosttest mit UBSan prüft die Firmwarefunktionen bei
 eingesetzten Dienstreihenfolgen. Die bis zu 721 vorgegebenen
-Besuche ergeben keine AVR-Laufzeit. Der tatsächliche Abstand
-zwischen Freigabe, nächster Z-Änderung und DIR bleibt offen.
+Besuche ergeben keine AVR-Laufzeit.
+
+[Auf beiden verknüpften X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/1ab709f3f802b14139e61a66f6d4b767ad326069/research/task0032-ports/parallel/a/reloc_lower_dir.md)
+lässt sich ein Widerruf vor DIR bei erneut aktivierter COMPA
+ohne weitere Wartezeit ausschließen. Nach dem Einschalten ist
+das Flag spätestens nach 192 Takten fällig. Von 0x18378 in
+drain bis vor die letzten beiden POP der regulären Z-Berechnung
+braucht der Vordergrund mindestens 279 Takte. Bei intakten
+Freigaben öffnet auch ein vorher ausgewählter regulärer Timer1
+rechtzeitig für die Richtungswahl. Die nächste Warteprüfung
+kann anschließend noch vor der E-Flanke liegen.
+
+Von 960 vorgegebenen Reihenfolgen mit Widerruf vor DIR beginnen
+480 mit abgeschaltetem Vergleich. Weitere 240 verlangen nach
+einer ersten Ablehnung einen erneuten Widerruf bei inzwischen
+abgeschaltetem Vergleich. Beide Gruppen scheiden unter diesen
+Voraussetzungen aus. Die 240 übrigen Varianten setzen einen
+einmaligen Widerruf bei laufendem Nachlauf ein. Auch dort reicht
+ein Rest von höchstens 256 Takten bis zum Flag ab 0x18378 zum
+Ausschluss. Längere Reste bleiben zu prüfen. Die eingesetzten
+Reihenfolgen sind keine Häufigkeiten im Druck.
 
 ## Schichtstand f37aed6b
 

@@ -59,13 +59,15 @@ Für H1 gelten die [bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbe
 und die [Rechnung zur flachen Folgefahrt](Task0032-abschluss.md#folgefahrt-nach-lower-und-m400)
 einschließlich Veröffentlichung des neuen Z-Ziels und
 E-Reservierung. [1.920 M400-Abläufe](Task0032-abschluss.md#m400-mit-neuer-z-korrektur)
-erreichen bei eingesetzter Bedienung das korrekte Ende. Auf dem
-AVR bleibt der Widerruf vor DIR bei erneut aktivierter COMPA
-und bei laufendem Nachlauf zu prüfen. [Die acht Fortsetzungen
+erreichen bei eingesetzter Bedienung das korrekte Ende.
+[Die AVR-Prüfung](https://github.com/Nibbels/Repetier-Firmware/blob/1ab709f3f802b14139e61a66f6d4b767ad326069/research/task0032-ports/parallel/a/reloc_lower_dir.md) schließt einen Widerruf
+vor DIR bei neu aktivierter COMPA im regulären Z-Pfad aus.
+Bei laufendem Nachlauf bleiben mehr als 256 Takte Rest bis
+zum Flag mit dem Z-Pfad zu vergleichen. [Die acht Fortsetzungen
 bis N61](Task0032-abschluss.md#e-buchungen-von-n59-bis-n61)
 zeigen bei gefüllter Queue mindestens 42.395 Takte vom letzten
 offenen Rückpuls nach N59 bis zur nächsten Grundbuchung.
-Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/acad84272da9b178c927afeeae9880392f0b172e/research/task0032-ports/parallel/a/STATUS.md)
+Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/1ab709f3f802b14139e61a66f6d4b767ad326069/research/task0032-ports/parallel/a/STATUS.md)
 verlinkt die Prüfer und ihre Eingaben.
 
 H4 bleibt bis zur gemeinsamen
