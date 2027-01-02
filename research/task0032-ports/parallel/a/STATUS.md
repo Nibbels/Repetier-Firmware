@@ -17,8 +17,11 @@ Rest ans letzte M400. Alle erreichen das neu veröffentlichte Ziel bei
 gegebener Bedienung. [Auf beiden ELF](reloc_lower_tick.md)
 ist die Veröffentlichung ab wirksamer Übernahme bei regulärer
 Bedienung und ausbleibendem Schutzablauf auf 6.662.656 Takte
-begrenzt. Offen bleiben die Zeitvoraussetzungen und die
-anschließenden physischen Z-Gelegenheiten.
+begrenzt. [Physischer Dienst bei flacher Folgefahrt](reloc_lower_clock.md)
+mit den AVR-Zeitprüfungen in 1.680 Hostfällen. Bedingt
+130815 + 158797 × n + 65280 × k Takte für n > 0 und höchstens
+k ausgelassene Besuche. Unterbrochene Fortsetzung, neue Ziele
+und Erreichbarkeit der Zeitvoraussetzungen bleiben gesondert zu prüfen.
 
 ## H2 · N197 mit laufendem Bauteillüfter
 
