@@ -47,18 +47,27 @@ Byteende. [Mit laufendem Bauteillüfter](Task0032-abschluss.md#n197-mit-laufende
 sind weitere 12.160 Lagen je Bild geprüft. Mindestens 22 Takte
 vor einem tatsächlich folgenden Byte, bedingt acht. Vier vollständige
 Fortsetzungen mit gefüllter Queue enden ohne E- oder Z-Rest.
-Für H2 den Lüfter bereits vor der letzten Planerentscheidung
-bei N55 bis N59 einschalten und die veränderte Vorgeschichte
-bis zum Anschluss oder begründeten Halt verfolgen.
+Bei [N55 bis N59 mit Lüfter](Task0032-abschluss.md#n55-bis-n59-mit-früher-lüfterfreigabe)
+ergeben 46 Startzeiten 16 Anschlüsse und 30 erneute Anläufe.
+[640 benachbarte Starts](Task0032-abschluss.md#das-letzte-byte-von-n58-im-parser)
+zeigen, wie der Zeitpunkt des Registerzugriffs beim letzten Byte
+von N58 die spätere Planerentscheidung beeinflusst. Für H2
+die Überlagerung mit dem Heizdienst, RX und ADC nach geänderter
+Vorgeschichte auf derselben Uhr prüfen.
 
 Für H1 gelten die [bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbeit-nach-regulärem-queue-retirement)
 und die [Rechnung zur flachen Folgefahrt](Task0032-abschluss.md#folgefahrt-nach-lower-und-m400)
 einschließlich Veröffentlichung des neuen Z-Ziels und
-E-Reservierung. Der [Forschungsstand vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/STATUS.md)
-trennt die Freigabe eines XY-Schritts von einem noch
-zurückgehaltenen E-Gegenschritt. Jetzt die unterbrochene
-Fortsetzung bis zur nächsten wirksamen Buchung oder Entleerung
-mit den Zeitvoraussetzungen verbinden.
+E-Reservierung. [1.920 M400-Abläufe](Task0032-abschluss.md#m400-mit-neuer-z-korrektur)
+erreichen bei eingesetzter Bedienung das korrekte Ende. Auf dem
+AVR bleibt der Widerruf vor DIR bei erneut aktivierter COMPA
+und bei laufendem Nachlauf zu prüfen. [Die acht Fortsetzungen
+bis N61](Task0032-abschluss.md#e-buchungen-von-n59-bis-n61)
+zeigen bei gefüllter Queue mindestens 42.395 Takte vom letzten
+offenen Rückpuls nach N59 bis zur nächsten Grundbuchung.
+Der [A-Status vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/acad84272da9b178c927afeeae9880392f0b172e/research/task0032-ports/parallel/a/STATUS.md)
+verlinkt die Prüfer und ihre Eingaben.
+
 H4 bleibt bis zur gemeinsamen
 Abnahme offen. Nicht wieder in getrennte Chats aufteilen;
 die gepinnten B/C/D-Befunde weiter verwenden.

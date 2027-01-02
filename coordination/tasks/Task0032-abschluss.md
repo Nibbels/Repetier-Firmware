@@ -25,23 +25,20 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 
 | Kriterium | Belegt | Rest bis zur Abnahme |
 |---|---|---|
-| **H1 offen** | [Rückzug und Schichtübergang](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b) korrigiert. Sechs V1-Konturen und vier V2-Fahrten erreichen ihre jeweiligen XYZ- und E-Ziele. Die [0044-Entscheidung](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442) behält Einzelpulse und die vorhandene Planung bei. 58,379 mm/s im mittleren 80-mm-Messabschnitt bei 98 mm/s Soll sind durch die Timer1-Arbeit begrenzt. | Dienst bei geändertem Fluss und unterbrochener Fortsetzung bis zur nächsten wirksamen E-Anforderung oder [Entleerung](#ende-der-bewegung-und-m400) verknüpfen. Bei neuem Z-Ziel vor DIR die Voraussetzungen der erneuten Freigabe und des Vordergrundfortschritts entlang der Fahrt prüfen. Grenzen der [Schichtregel](#schichtstand-f37aed6b) beachten. |
+| **H1 offen** | [Rückzug und Schichtübergang](https://github.com/Nibbels/Repetier-Firmware/blob/687eefb2977a9cb8be52cda8f449418c4f0293c0/research/task0032-ports/parallel/a/verify-crossing.md#reine-e-befehle-und-druckbahn-auf-f37aed6b) korrigiert. Sechs V1-Konturen und vier V2-Fahrten erreichen ihre jeweiligen XYZ- und E-Ziele. Die [0044-Entscheidung](Task0032-motion-domain-working.md#rf2000-x44-on-arduino-3006-and-native-1442) behält Einzelpulse und die vorhandene Planung bei. 58,379 mm/s im mittleren 80-mm-Messabschnitt bei 98 mm/s Soll sind durch die Timer1-Arbeit begrenzt. | Bei geändertem Fluss und unterbrochener Fortsetzung die Dienstzeit bis zur nächsten wirksamen E-Anforderung oder [Entleerung](#ende-der-bewegung-und-m400) begrenzen. Bei neuem Z-Ziel vor DIR die Voraussetzungen der erneuten Freigabe und des Vordergrundfortschritts entlang der Fahrt prüfen. Grenzen der [Schichtregel](#schichtstand-f37aed6b) beachten. |
 | **H2 offen** | [32.241 RX-Wartezeiten](#empfang-ab-g28-auf-den-aktuellen-programmen) in den festgelegten Folgen. [Heizdienst und Watchdog](#gemeinsame-zeitachse-der-sechs-v1-aufträge), [V2-Pausen](#temperaturdienst-und-veränderte-sendepause-in-v2) und [Halte](#nachschub-bis-zur-letzten-planerentscheidung) sind auf derselben Uhr ausgewertet. Für die [Wiederholung beim Formatwechsel](#entscheidung-zur-wiederholung-am-formatwechsel) gilt die dokumentierte Begrenzung. | Für eine geänderte Auswahl die Kosten von Timer1, TX und Vordergrund sowie die Timerphasen ab der ersten Abweichung bis zur erneuten Aufnahme oder zum geschützten Stopp begrenzen. Den vorbereiteten Verlustfall nur mit einer zusammenhängenden erreichbaren Vorgeschichte bewerten. |
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Beim [Lüfterlauf](#n197-mit-laufendem-bauteillüfter)
-liegen N197 und seine Bestätigung weit vor einem Leerstand.
-Für H2 jetzt am [Übergang N55 bis N59](#nachschub-bis-zur-letzten-planerentscheidung)
-den Lüfter bereits vor N55 im Modell einschalten. Die letzte
-änderbare Verbindung mit Empfang, Verarbeitung und Freigabe
-abgleichen. Bei anderer
-IRQ-Auswahl auch Timer1, TX, COMPA, COMPB, ADC und die
-Schutzfristen auf derselben Uhr ab der ersten Abweichung verfolgen.
-Für H1 bei [flacher Folgefahrt](#folgefahrt-nach-lower-und-m400)
-eine Unterbrechung vor der Richtungswahl bis zur wirksamen
-Folgebuchung oder erneuten Entleerung verfolgen. Die Zeit bis
-zu diesem Ereignis ist von der Dauer der E-Bedienung zu trennen.
+**Nächster gemeinsamer Fall.** Bei [M400 mit neuer Z-Korrektur](#m400-mit-neuer-z-korrektur)
+den frühesten Widerruf auf beiden X44-Programmen mit der
+Auswahl von COMPA und der Richtungswahl abgleichen. Bereits
+laufenden Nachlauf und neu aktivierten Timer getrennt behandeln.
+[Die acht Fortsetzungen bis N61](#e-buchungen-von-n59-bis-n61)
+haben an diesem Übergang keinen Widerruf. Für H2 die geänderte
+Vorgeschichte mit laufendem Lüfter bis zum Zusammentreffen von
+RX, Heizdienst und ADC im Reglerfall verfolgen und die
+Schutzfristen erneut abgleichen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -253,6 +250,99 @@ Verändert ist der Beginn S von M105 an N58.
   veröffentlicht. Die zwei folgenden Bytes werden trotz voller
   Empfangshardware intakt gelesen. Die zweite Rückkehr liegt 466
   Takte vor dem nächsten Ende.
+
+### N55 bis N59 mit früher Lüfterfreigabe
+
+[46 Starts je X44-Programm](https://github.com/Nibbels/Repetier-Firmware/blob/07d1be177f415a214214cf8a3c621e676c3b631e/research/task0032-ports/parallel/a/reloc_seam.md)
+mit M106 S128 statt der Positionsabfrage N15. Damit ändern
+sich Lüfterbetrieb, Antwort und Dauer des Vorlaufs. Der
+Sendestart von M105 an N58 wird nach einer absichtlichen
+Pause verschoben. 16 Anschlüsse gelingen, 14 scheitern an der
+zweiten Belegungsprüfung, 15 schon an der ersten wegen zu
+geringer Tiefe. Ein später Start stößt auf vier Vorstarteinträge.
+Von den 30 Wiederanläufen haben acht bei der Entnahme von N57
+eine leere Bewegungsqueue. Keine Häufigkeitsangabe für den
+normalen Serverbetrieb.
+
+Bei S = 144056820 und 144056821 ist N59 jeweils bei 144073516
+vollständig im Ring. Auch die Auswahl von Timer1 zur Entnahme
+von N55 ist mit 144159954 identisch. Im ersten Fall gelingt
+die zweite Prüfung bei 144155821. Im zweiten fehlen bei der
+Auswahl noch 2.249 eigene Takte bis zur Prüfung und 19 für
+die Freigabe. Die zweite Prüfung sieht nur zwei Einträge.
+Der Abstand der X-Flanken steigt von 4.893 auf 49.638 Takte,
+obwohl nach N57 noch 30 Bewegungsplätze belegt sind.
+
+Bei Start 146019566 steht N59 genau 260 Takte vor dem Leerstand
+im Ring. Der Bewegungsplatz wird 89.231 Takte danach veröffentlicht.
+Für den späten Abschnitt ist der letzte Timer1-Vergleich für N55
+bereits bei 144113001 auf 144159078 programmiert. Bei unverändertem
+Vorlauf, 84 Zwischenbytes vor ACK59, lückenloser Eingabe bis
+Byte 2 von N61 und den verknüpften Freigabebedingungen ist ab
+S = 144128805 kein Anschluss mehr möglich. Diese einseitige
+Grenze gibt keinen früheren Start frei.
+
+Alle 46 Aufzeichnungen stimmen zwischen beiden Bauwegen überein.
+Bei N57 sind 163, bei N59 einschließlich E-Saldo und nach
+Abzug des Vorhalts 167 nominelle Schritte gebucht. In den
+30 Wiederanläufen ist die Rückrichtung bei N57 schon gesetzt,
+der Puls folgt nach 273 bis 355 Takten. Die vier unterschiedlichen
+E-Zustände beim Ende von N59 enthalten acht Fälle mit noch
+einem oder zwei offenen Rückpulsen. Diese acht Fälle werden
+[bis N61](#e-buchungen-von-n59-bis-n61) weiterverfolgt.
+Z ist bei N59 ausgeglichen. Bis UDR höchstens 861 Takte,
+keine beobachteten Verluste. Einschließlich gemeinsamer
+Teilstücke 333.886 vollständige Timer1-Perioden ab Beginn der
+Binärkontur. Ab Verzweigung 946 ADC-Veröffentlichungen und
+62 Timer5-Erneuerungen. Zu den konservativen Fristen für
+Hotend, Bett und Timer5 verbleiben jeweils über 1,53 Mio. Takte.
+
+### Das letzte Byte von N58 im Parser
+
+[640 aufeinanderfolgende Startzeiten](https://github.com/Nibbels/Repetier-Firmware/blob/07d1be177f415a214214cf8a3c621e676c3b631e/research/task0032-ports/parallel/a/reloc_seam_phase.md)
+von 144056502 bis 144057141, jeweils ab gleichem Zustand bei
+144056501. Bei 319 Starts sieht der Parser das siebte Byte von
+N58 im ersten Anlauf. Bei 321 kehrt er zunächst zurück. Für
+die erste Gruppe gelingt der Anschluss, für die zweite kommt
+die zweite Belegungsprüfung zu spät. Je Bild 77.440 Lesungen
+des Datenregisters mit höchstens 626 Takten Verzögerung.
+
+Der Wechsel liegt zwischen 144056820 und 144056821. In beiden
+Fällen vergleicht der Parser bei 144061384 zwei Register. Beim
+früheren Start bedient RX den letzten Empfang vor dem Laden des
+Schreibzeigers, beim späteren unmittelbar danach. Im zweiten
+Fall ist der Speicher beim Vergleich bereits auf 100, r25
+enthält noch 99. Die Entnahme verzögert sich um 10.655 Takte.
+Das Byte bleibt erhalten. Nur die beiden Starts 144056821 und
+144056822 zeigen diesen Unterschied von Register und Speicher
+beim Vergleich. Diese lokale Entscheidung begründet keine
+allgemeine Annahmefrist.
+
+### E-Buchungen von N59 bis N61
+
+[Alle acht Fortsetzungen](https://github.com/Nibbels/Repetier-Firmware/blob/acad84272da9b178c927afeeae9880392f0b172e/research/task0032-ports/parallel/a/reloc_seam_tail.md)
+stimmen bis zur Entnahme von N59 byteweise mit der vorigen
+Aufnahme überein. Mit schon gesetzter Rückrichtung folgt die
+Flanke nach 274 Takten. In den sieben Fällen mit Saldo −2
+wechselt die Richtung nach 281 bis 285 Takten. Der zweite
+Rückpuls folgt spätestens bei 5.693. Mindestens 42.395 Takte
+bleiben vom letzten Anstieg bis zur ersten Grundbuchung von N60.
+
+Während N60 wird ein einzelner Gegenschritt nach 6.233 oder
+6.234 Takten mit der nächsten Grundbuchung verrechnet. Beim
+nächsten Abbau des Vorhalts bleibt −1 für 82.187 bis 82.937
+Takte stehen. Dann erreicht der Saldo −2 und die Richtung
+wechselt. Der neue Rest −1 am Ende von N60 führt nach 273
+oder 274 Takten zum Rückpuls. Bei N61 sind in allen Fällen
+176 nominelle E-Schritte gebucht, der Motor steht auf 181
+bei fünf Schritten Vorhalt und Saldo null. Z bleibt ausgeglichen.
+
+Die Queue ist im beobachteten Abschnitt gefüllt. Bis zum Ende
+von N61 bleiben gegenüber den bei N59 bereits geltenden Fristen
+für Hotend, Bett und Timer5 jeweils über 1,61 Mio. Takte.
+Das belegt die Bedienung in diesen acht Fällen. Die Wartezeit
+bis zu einer neuen Buchung bei fehlendem Nachschub oder einer
+Unterbrechung vor DIR bleibt eine eigene Frage.
 
 ### Empfang während der Statusausgabe
 
@@ -579,6 +669,23 @@ einer abgebrochenen Entleerung weiter auf die nächste wirksame
 Anforderung warten. 60 Unterbrechungen und 240 Mischläufe
 prüfen die Buchungen, ohne einen Termin für diese Anforderung
 vorauszusagen.
+
+### M400 mit neuer Z-Korrektur
+
+[1.920 vorgegebene M400-Abläufe](https://github.com/Nibbels/Repetier-Firmware/blob/07d1be177f415a214214cf8a3c621e676c3b631e/research/task0032-ports/parallel/a/reloc_lower_resume.md) mit
+einem offenen Rückschritt nach Freigabe des Vorhalts.
+Die erste Z-Änderung liegt 960-mal vor der Richtungswahl,
+480-mal zwischen Richtungswahl und Flanke und 480-mal danach.
+In 480 der ersten 960 Fälle widerruft auch die zweite
+Veröffentlichung die Entleerung vor DIR. Mit den vorgegebenen
+Bedienungen erreicht M400 in allen Fällen das Z-Ziel und
+gibt insgesamt genau einen Rückpuls aus. Kein offener E-Saldo
+bei Rückkehr. Drei gezielte Gegenproben schlagen an.
+
+Der Hosttest mit UBSan prüft die Firmwarefunktionen bei
+eingesetzten Dienstreihenfolgen. Die bis zu 721 vorgegebenen
+Besuche ergeben keine AVR-Laufzeit. Der tatsächliche Abstand
+zwischen Freigabe, nächster Z-Änderung und DIR bleibt offen.
 
 ## Schichtstand f37aed6b
 
