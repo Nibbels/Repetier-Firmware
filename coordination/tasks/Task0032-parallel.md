@@ -9,6 +9,10 @@ die Branches und gepinnten Befunde bleiben als Forschungsgrundlage
 erhalten. Kein erneuter Start der drei Teilchats und keine
 Unteragenten im aktuellen Auftrag.
 
+Zum Wiedereinstieg die [Arbeitsweise für H1 und H2](Task0032-abschluss.md#arbeitsweise-für-h1-und-h2) lesen.
+Der Arbeitsvorrat unten verlinkt vorhandene Nachweise. Nur die für
+die offene Bedingung benötigten Details nachlesen.
+
 **Stand der Integration.** Vor neuen Programmläufen den
 [A-Status](https://github.com/Nibbels/Repetier-Firmware/blob/task/Task0032-rf2000-single/research/task0032-ports/parallel/a/STATUS.md)
 abgleichen. [f37aed6b](Task0032-abschluss.md#schichtstand-f37aed6b) enthält

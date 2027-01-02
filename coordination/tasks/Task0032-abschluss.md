@@ -30,14 +30,45 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Beim [letzten Bewegungsslot](#letzter-bewegungsslot-vor-m400)
-einen spät innerhalb von Timer1 ausgegebenen Vorwärtspuls mit
-ausstehender Z-Veröffentlichung bis zur erneuten Freigabe auf
-derselben Uhr verfolgen. Die Prüfungen der [vollständigen N88-Folgen](#von-n88-bis-zum-abschalten)
-trennen die erste wirksame Übernahme vom Empfang. Für andere
-Sendelagen die Restlaufzeit der beteiligten Dienste und die
-Nachbartermine ab der ersten Abweichung begrenzen. Auch einen
-letzten Regler zwischen den Abschaltbefehlen berücksichtigen.
+### Arbeitsweise für H1 und H2
+
+Zuerst die offene Abnahmefrage und die dafür nötige Grenze benennen.
+Vorhandene Prüfer und Belege für dasselbe Programm wiederverwenden.
+Für alle Zustände mit denselben Voraussetzungen eine gemeinsame
+Schranke suchen. Belegt sie die geforderte Eigenschaft für die ganze
+Gruppe, dort aufhören. Eine zu grobe Schranke lässt die Frage offen.
+Nur nach dem Merkmal aufteilen, das die Entscheidung ändern kann.
+
+1. **H2 zuerst.** Für [N58 und N88](#gemeinsame-rx-grenzen-für-n58-und-n88)
+   ab der ersten abweichenden Interruptauswahl die Anzahl der Dienste
+   einschließlich laufender und bereits fälliger Arbeit sowie die
+   Restzeit U für Timer1, TX, Vordergrund und Rückkehrlücken begrenzen.
+   Unter den [Bedingungen der RX-Rechnung](https://github.com/Nibbels/Repetier-Firmware/blob/e252dc8040ff2ebc86e880c3a5ce6f2d92207fcc/research/task0032-ports/parallel/a/reloc_active_budget.md)
+   gilt als hinreichender Test `U + 164 + 85 + A + B ≤ 1279` Takte.
+   Bei A (COMPA) mit 262 und B (COMPB) mit 536 Takten bleiben für U
+   höchstens 232 Takte. Das gemessene Maximum von 229 in dieser Gruppe
+   ist keine Garantie für andere Abläufe. Wo der volle E-Dienst A
+   nicht hineinpasst, seine Überschneidung anhand beider Nachbartermine
+   prüfen. Empfang, Ringpuffer und
+   rechtzeitige Planerübernahme getrennt bewerten. Die Fortsetzung
+   bis zur Wiederaufnahme oder zum geschützten Stopp einschließen,
+   auch den [Regler zwischen den Abschaltbefehlen](#von-n88-bis-zum-abschalten).
+2. **H1 am letzten Bewegungsslot.** Für einen späten Vorwärtspuls
+   in Timer1 bei offener Z-Veröffentlichung beide
+   [Wege zur Richtungswahl](#letzter-bewegungsslot-vor-m400) zulassen. Prüfen,
+   ob die [M400-Restfrist](#endliche-restarbeit-nach-regulärem-queue-retirement)
+   beide abdeckt. Z-Ausgleich, nächsten Wartebesuch und wirksame
+   E-Freigabe auf derselben Uhr belegen. Den vorausgesetzten
+   Fortschritt vor Timer5-Ablauf unabhängig prüfen. Den ersten
+   Widerruf nur genauer lokalisieren, wenn davon die Entscheidung
+   abhängt. Bei neuer E-Buchung die
+   Mischfahrt separat bis zur nächsten wirksamen Anforderung prüfen.
+
+Für unentschiedene Gruppen die erste offene Grenze gezielt nachrechnen.
+Ein Gegenbeispiel braucht eine zusammenhängende erreichbare Vorgeschichte.
+Im Einstieg nur Geltungsbereich, Ergebnis, offene Voraussetzung und
+Verweis auf den Nachweis pflegen. [Prüftiefe](#prüftiefe), Pflichtprüfungen
+und [Abnahmekriterien](Task0032.md#h-completion-gate) bleiben unverändert.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
