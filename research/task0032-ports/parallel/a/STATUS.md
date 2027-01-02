@@ -9,6 +9,43 @@ Bis 971deb03 ändern sich elf Aufgabenprotokolle. Die Push-Läufe
 erneutem Abruf mit den [hinterlegten Prüfsummen](https://github.com/Nibbels/Repetier-Firmware/blob/971deb03ecd23b69f7c24f9195c0439cbcae80f4/coordination/tasks/Task0032-auto.md#eingaben-und-abgleich)
 überein. RF2000-X44 Solo.
 
+## H1 und H2 · Vollständige N88-Folgen und letzter Bewegungsslot
+
+Stand 02.01.2027, 64cd6eef. [Drei vollständige Aufträge](reloc_active_end.md)
+ab Reset mit N58 bei 146.449.280 und N88 bei 148.019.629,
+148.070.422 oder 148.114.879. Beide Bauwege stimmen je Fall
+byteweise überein. Alle acht Wiederholungsbits samt zweiter
+Hälfte direkt erfasst. In allen Folgen 95 Ringbytes Spitze,
+nach der N58-Pause kein weiterer Leerstand vor dem Ende, 842 E
+netto und beide Heizungen aus. In der Reglerfolge kommt der
+Rückpuls von Schicht 14 schon 151 Takte vor der Entnahme.
+In der Folge mit der größten Wartezeit von N88 liegt der letzte
+Regler zwischen den Abschaltbefehlen und erneuert nur das Bett.
+
+Ab N88 je 2.645 Bytes. Von 7.923 Gruppen vertragen 7.913
+rechnerisch einen ganzen E-Dienst bei den jeweiligen übrigen
+Kosten. In zehn Gruppen ist der vorherige E-Dienst mindestens
+879 Takte vorher beendet und das folgende Flag mindestens
+273 Takte nach der bedingten Grenze fällig. 56 Gegenproben.
+
+[200 zusätzliche M400-Fälle](reloc_lower_flat.md) mit
+Vorhaltfreigabe schon vor der Entnahme und einem geänderten
+Offset ohne Formabfrage. [Im verknüpften Programm](reloc_lower_slot.md)
+muss der alte E-Vergleich nach einem Widerruf vor DIR noch
+vor der nächsten Entleerungsfreigabe abgearbeitet sein.
+2.720 Takte gegenüber höchstens 2.688 bis zum Flag.
+Ab der wirksamen Freigabe bedingt höchstens 13.417 Takte
+bis zum Rückpuls beim laufenden Vergleich oder 11.349
+beim Neustart. Die Zeit für Z und den nächsten Wartebesuch
+ist separat zu rechnen. 36 veränderte Stellen verworfen.
+
+Nächster Abgleich für H1 und H2. Die späten E-Aufrufe innerhalb
+des letzten Timer1-Slots mit echter Z-Veröffentlichung und der
+ersten erneuten Freigabe verbinden. Für veränderte Empfangsfolgen
+die übrige Arbeit und die Zahl der Dienste ab der ersten Abweichung
+prüfen. Die Abschaltfolge mit getrennter Hotend- und Bettfreigabe
+bei einer Verschiebung des letzten Reglers berücksichtigen.
+
 ## H1 und H2 · Richtungswahl, Regler und Wiederanlauf
 
 Stand 02.01.2027, 64cd6eef. [Bei aktivem E-Nachlauf](reloc_lower_warm.md)
@@ -42,10 +79,6 @@ E-Dienstes bei beliebiger Reihenfolge. In den übrigen 310
 bleiben mindestens 273 Takte bis zum nächsten E-Flag ab der
 jeweils berechneten Rückkehr. Bei anderer Vorgeschichte
 die übrige Arbeit und die Lage der Nachbardienste neu begrenzen.
-Insbesondere nach dem stärksten RX-Verzug bei 148.070.422 die
-Fortsetzung mit 95 belegten Ringbytes verfolgen. Für M400 bleibt
-ein kurzer Z-Pfad mit vorher geändertem Offset und ausstehender
-Veröffentlichung zu prüfen.
 
 ## H1 und H2 · Unterbrechung und Nachschub mit Lüfter
 
