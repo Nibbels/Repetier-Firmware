@@ -160,8 +160,8 @@ def source(fw):
     return cpp,files
 
 
-def host(fw):
-    cpp,files=source(fw)
+def host(fw,generate=source):
+    cpp,files=generate(fw)
     with TemporaryDirectory() as temp:
         b=Path(temp)
         for k,v in files.items():(b/k).write_text(v)
@@ -184,14 +184,17 @@ def host(fw):
         print('negative controls rejected',3)
 
 
-if __name__=='__main__':
-    if not __debug__ or len(sys.argv)!=6:raise SystemExit(__doc__)
-    fw,oa,on,fa,fn=map(Path,sys.argv[1:])
+def verify(fw,oa,on,fa,fn):
     follow.drain.stream.bind_pair((oa,on),(fa,fn))
     follow.drain.source_check(fw,fa)
     with ZipFile(fa) as z:
         for name in ('MachineInactivity.h','PhysicalEClock.h'):
             assert z.read('RF2000-X44/build/sketch/'+name).split(b'\n',1)[1]==(fw/'Repetier'/name).read_bytes()
     bound.service(fw,fa)
-    host(fw)
+    return fw
+
+
+if __name__=='__main__':
+    if not __debug__ or len(sys.argv)!=6:raise SystemExit(__doc__)
+    host(verify(*map(Path,sys.argv[1:])))
     print('releaseProof=False')
