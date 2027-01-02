@@ -1,6 +1,6 @@
 # 0032 und 0039 gemeinsam abschließen
 
-**RF2000 Solo · 01.01.2027 · H3 erfüllt · H1, H2 und H4 offen · Kein Druckerversuch.**
+**RF2000 Solo · 02.01.2027 · H3 erfüllt · H1, H2 und H4 offen · Kein Druckerversuch.**
 Erstes Ziel ist das Standardprogramm RF2000-X44 mit einem Hotend.
 X44 Auto mit Volcano ist die erste Konfiguration, X19 On eine Einstellung
 desselben Programms. Die [Abnahmekriterien in 0032](Task0032.md#h-completion-gate)
@@ -30,16 +30,18 @@ Zwischenstände behalten ihre jeweiligen Eingaben und Grenzen.
 | **H3 erfüllt** | [Beide Bauwege, Start, P0, Stack und Ressourcen](Task0032-solo-audit.md#h3-für-rf2000-x44-auf-64cd6eef) auf den ausgewählten Bildern. 48 von 48 Kriterien, 470 Gegenproben, 712 Byte rechnerisch frei. | Bei geändertem Bild oder geänderten Voraussetzungen die betroffenen Nachweise neu führen. |
 | **H4 offen** | [Verwendung und Aufbewahrung geprüft](Task0032-solo-audit.md#h4-auf-dem-ausgewählten-paar). Alte Prüfungen mit eigenem Deckungsbeitrag bleiben erhalten. | Nach H1 und H2 die endgültigen Eingaben und Dokumente mit [0039](Task0039.md) abgleichen, dann gemeinsam entscheiden. Geräteabnahme bleibt getrennt. |
 
-**Nächster gemeinsamer Fall.** Die 58 Reglereintritte der 16
-C-Folgen, die 640 R0-Phasen, die [Startlagen von N138](#n138-bei-aktiver-x-fahrt)
-und die [vier Bereiche für N197](#n197-mit-e-dienst-und-adc)
-sind bis zu den jeweils angegebenen Grenzen ausgewertet.
-Für H2 am engsten Fall bei B42240 die tatsächliche Vorgeschichte
-mit laufendem Bauteillüfter und weiteren Bytepositionen prüfen.
-Dabei U und die Auswahl von COMPA neu bestimmen. Für H1 nach
-der [Übernahme eines Lower](#endliche-restarbeit-nach-regulärem-queue-retirement)
-den Weg bis zum neuen Z-Ziel und seiner Bedienung bei bereits
-verfügbarer Folgefahrt verfolgen.
+**Nächster gemeinsamer Fall.** Beim [Lüfterlauf](#n197-mit-laufendem-bauteillüfter)
+liegen N197 und seine Bestätigung weit vor einem Leerstand.
+Für H2 jetzt am [Übergang N55 bis N59](#nachschub-bis-zur-letzten-planerentscheidung)
+den Lüfter bereits vor N55 im Modell einschalten. Die letzte
+änderbare Verbindung mit Empfang, Verarbeitung und Freigabe
+abgleichen. Bei anderer
+IRQ-Auswahl auch Timer1, TX, COMPA, COMPB, ADC und die
+Schutzfristen auf derselben Uhr ab der ersten Abweichung verfolgen.
+Für H1 bei [flacher Folgefahrt](#folgefahrt-nach-lower-und-m400)
+eine Unterbrechung vor der Richtungswahl bis zur wirksamen
+Folgebuchung oder erneuten Entleerung verfolgen. Die Zeit bis
+zu diesem Ereignis ist von der Dauer der E-Bedienung zu trennen.
 
 ### Gemeinsame Zeitachse der sechs V1-Aufträge
 
@@ -443,6 +445,41 @@ Reserve für einen Druck mit aktiver Bauteilkühlung. Die übrigen
 Paketpositionen und die Weiterverarbeitung nach dem Empfang
 sind durch diesen Versuch nicht erfasst.
 
+### N197 mit laufendem Bauteillüfter
+
+[Neuer Vorlauf ab M106 S128 statt M105 an N160](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/reloc_fan.md)
+auf beiden X44-Programmen. Damit ändern sich auch Antwort und
+Paketlänge. Am Reglereintritt 183302821 sind neun Lüfterflanken
+beobachtet, X steht bei 5125, Z ist ausgeglichen. Der Prüfer
+verschiebt N197 über alle 19 Bytepositionen und alle 640 Phasen
+bei B42240. Je Programm 12.160 Starts und 231.040 gelesene
+Bytes ohne Verlust. Die Aufzeichnungen stimmen zwischen den
+beiden Bauwegen überein.
+
+Von 5.565 Zweiergruppen haben 5.250 ein tatsächlich folgendes
+Byte. Bis zu dessen Ende bleiben im engsten Fall 22 Takte,
+mit den bedingten Timerkosten acht. Die 315 übrigen Gruppen
+liegen am Paketende. Dort bleiben 21 bzw. sieben Takte bis
+zu einem rechnerischen dritten Byteende. N198 ist zu diesem
+Zeitpunkt noch nicht freigegeben. Die Grenzen setzen die
+geprüften Dienstwege und Phasen voraus.
+
+[Vier vollständige Fortsetzungen](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/reloc_fan_post.md)
+einschließlich beider engster Gruppen erreichen je 218 bestätigte
+Pakete, 64 Ecken und 16 Schichten. Vom letzten Byteende bis zum
+Befehls-FIFO vergehen 1.122.820 bis 1.128.944 Takte. Weitere
+6.233 bis zum Aufruf, 2.022 bis zum Ende von ok 197 und 155.310
+bis zur erhöhten Bewegungsbelegung von 39 auf 40. Während des
+Aufrufs ist die Queue anfangs voll. Aus dem Zeitpunkt der
+Bestätigung folgt keine letzte Planerentscheidung.
+
+Je Fahrt netto 842 E-Schritte bei 1.194 Pulsen. Nach letzter
+Entnahme fehlt ein Rückpuls. Er folgt nach 352 oder 355 Takten,
+M400 erreicht den Ausgang nach 3.169 oder 4.897 Takten ab
+Entnahme mit ausgeglichenem E und Z. In jeder Fortsetzung
+62 Heizpaare und 20 weitere Timer5-Erneuerungen ab Reglereintritt.
+Die vier Enden enthalten keinen offenen Z-Rest.
+
 ### Endliche Restarbeit nach regulärem Queue-Retirement
 
 [H1 Restarbeit](https://github.com/Nibbels/Repetier-Firmware/blob/725d3b5fafeb269baa377f385605f371aebc2827/research/task0032-ports/parallel/a/reloc_drain_variation.md):
@@ -495,6 +532,53 @@ Timer5-Vergleich genügen ab 0x20910 weitere 6.400.512 Takte
 bis zur Übernahme. Die periodische Z-Berechnung liegt im
 selben Besuch vor dem DMS-Dienst. Die Frist gilt daher nicht
 für die Veröffentlichung und Ausführung des neuen Motorziels.
+
+### Folgefahrt nach Lower und M400
+
+Nach der Übernahme eines tieferen Minimums braucht der neue
+SenseOffset noch eine Neuberechnung. Auf [beiden X44-Programmen](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/reloc_lower_tick.md)
+genügen bei regelmäßiger COMPB-Bedienung bis zum Setzen des
+CMP-Bits 262.144 Takte. Ab dann kann bei den geprüften
+Vordergrundwegen höchstens eine Timer5-Erneuerung die Berechnung
+überholen. Ab Übernahme sind es höchstens 6.662.656 Takte bis
+zur Veröffentlichung oder zum Timer5-Vergleich. Die Rechnung
+setzt u. a. stabile Freigaben und einen einzigen Erneuerungsweg
+voraus. Das Ausbleiben des Schutzablaufs bleibt zu belegen.
+
+In [960 vorgegebenen Hostfällen](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/reloc_lower_follow.md)
+beginnen 576 Folgefahrten noch mit alter Korrektur. 480 geben
+einen Rest an das nächste M400 weiter. Alle erreichen bei
+gegebener Bedienung das neue Ziel. Der gelernte Versatz benötigt
+17 Z-Pulse, der größte vorgegebene 230. In [1.680 weiteren
+Fällen mit AVR-Zeitprüfung](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/reloc_lower_clock.md)
+beginnt die Korrektur 703-mal während XY und endet nach XY.
+Die eingespeisten Phasen sind keine Häufigkeiten im Druck.
+
+Ab einem festen, erreichbaren Ziel mit n > 0 Korrekturschritten
+und höchstens k ausgelassenen Besuchen nach Fälligkeit gilt
+bedingt `130815 + 158797 × n + 65280 × k` in CPU-Takten.
+Das setzt eine bereite Achse, flache XY-Bewegung oder Leerlauf,
+gültige Zeitgutschriften und die geprüften Timer1-Fristen voraus.
+Der Auswahlverzug plus 404 muss unter der alten Periode bleiben.
+Im Lüfterlauf einschließlich der vier Fortsetzungen bleiben hier
+mindestens 422 Takte Abstand. Der künstliche Lower-Versatz
+ist in diesen Aufzeichnungen nicht enthalten.
+
+[Die E-Reservierung](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/reloc_lower_reserve.md)
+kann bei Advance und ausgeglichenem Start innerhalb einer Spanne
+von 16.382 Grund- und ECMP-Schritten keinen Besuch verhindern.
+Das schließt die 842 Buchungen der Lüfterkontur ein. An den vier
+eingesetzten Sperrwerten genügen höchstens zwei Pulse und vier
+Vergleiche. 4.915.200 Hostfälle mit Advance und 300 ohne.
+Bei unverändertem aktivem XY-Slot, ausschließlich dieser Sperre
+und fortbestehenden Timerbedingungen einschließlich kurzer
+Wiederholungen genügen `130815 + 294265 × n` Takte. Ausgeschöpfte
+Segmente, neue Ziele und Wiederanlauf bleiben gesondert zu prüfen.
+Ein gehaltener Gegenschritt kann bei freier Reservierung nach
+einer abgebrochenen Entleerung weiter auf die nächste wirksame
+Anforderung warten. 60 Unterbrechungen und 240 Mischläufe
+prüfen die Buchungen, ohne einen Termin für diese Anforderung
+vorauszusagen.
 
 ## Schichtstand f37aed6b
 

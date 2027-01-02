@@ -1,6 +1,6 @@
 # Task0032 und Task0039 · Übergabe an vier Chats
 
-Stand 01.01.2027, abends. Die vier früheren Chats werden durch
+Stand 02.01.2027. Die vier früheren Chats werden durch
 **einen alleinigen Chat für 0032/0039** ersetzt. Er übernimmt die
 Integrationsrolle von A und führt die offenen Prüffragen aller
 Bereiche selbst fort. B, C und D sind pausiert. Die nachfolgenden
@@ -43,14 +43,22 @@ ist in 21.246 dichten Startlagen bis zur Watchdog-Rückkehr
 auf beiden Bildern geprüft. [N197 mit E-Dienst und ADC](Task0032-abschluss.md#n197-mit-e-dienst-und-adc)
 ergibt für 2.560 Lagen je 48.640 gelesene Bytes einschließlich
 Nachlauf. Die engste Zweiergruppe endet 53 Takte vor dem dritten
-Byteende. Für H2 die echte Vorgeschichte mit laufendem Lüfter,
-weitere Paketlagen und die anschließende Verarbeitung prüfen.
-Für H1 gilt die [korrigierte Restarbeit und bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbeit-nach-regulärem-queue-retirement)
-einschließlich eines über das Queue-Ende berechneten Mesh-Ziels.
-Der erste reguläre Processing-Besuch übernimmt einen noch
-ausstehenden Lower vor dem nächsten G-Code. Die neue Zielhöhe
-und ihre Zustellung bei anliegender Folgefahrt, die unterbrochene
-Fortsetzung und die Einhaltung der Zeitvoraussetzungen bleiben offen.
+Byteende. [Mit laufendem Bauteillüfter](Task0032-abschluss.md#n197-mit-laufendem-bauteillüfter)
+sind weitere 12.160 Lagen je Bild geprüft. Mindestens 22 Takte
+vor einem tatsächlich folgenden Byte, bedingt acht. Vier vollständige
+Fortsetzungen mit gefüllter Queue enden ohne E- oder Z-Rest.
+Für H2 den Lüfter bereits vor der letzten Planerentscheidung
+bei N55 bis N59 einschalten und die veränderte Vorgeschichte
+bis zum Anschluss oder begründeten Halt verfolgen.
+
+Für H1 gelten die [bedingte M400-Frist](Task0032-abschluss.md#endliche-restarbeit-nach-regulärem-queue-retirement)
+und die [Rechnung zur flachen Folgefahrt](Task0032-abschluss.md#folgefahrt-nach-lower-und-m400)
+einschließlich Veröffentlichung des neuen Z-Ziels und
+E-Reservierung. Der [Forschungsstand vom 02.01.](https://github.com/Nibbels/Repetier-Firmware/blob/8fac5980391cc1a81d32184cb5d2bcd191ea5569/research/task0032-ports/parallel/a/STATUS.md)
+trennt die Freigabe eines XY-Schritts von einem noch
+zurückgehaltenen E-Gegenschritt. Jetzt die unterbrochene
+Fortsetzung bis zur nächsten wirksamen Buchung oder Entleerung
+mit den Zeitvoraussetzungen verbinden.
 H4 bleibt bis zur gemeinsamen
 Abnahme offen. Nicht wieder in getrennte Chats aufteilen;
 die gepinnten B/C/D-Befunde weiter verwenden.
