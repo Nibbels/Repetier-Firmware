@@ -19,7 +19,7 @@ SOURCES={'HAL.cpp':'854d750277444aa849055d4e57768ff2ce4964b34dfe21ecd80cdef3b256
          'StepExecutor.cpp':'14afefda89d8d8bebd5d199831a4582f22d73e20045d8e344451435f210408de'}
 
 
-def trace(d,origin):
+def trace(d,origin,*,early=None):
     # Reconstruct the turns, the signed pulse count and the ECMP ledger
     # without using queue occupancy as a proxy for a standing E motor.
     job=dict(d,case='mesh',checkpoints=d['checkpoints'][:-1])
@@ -46,8 +46,12 @@ def trace(d,origin):
     drains=[r for r in d['retired'] if not r[1]]
     assert len(corners)==64 and len(layers)==16 and layers[-1]==drains[-1]==d['retired'][-1]
     assert all(r[1]>0 for r in layers[:-1])
+    if early is not None:
+        row,=[r for r in layers if r[0]==early]
+        assert row[6:8]==[0,0] and row[1]>0
+        tails=sorted(tails+[row])
     assert tails==sorted(layers+drains[:-1])
-    assert all(r[6:8]==([-1,0] if r in tails else [0,2]) for r in corners)
+    assert all(r[6:8]==([0,0] if r[0]==early else [-1,0] if r in tails else [0,2]) for r in corners)
     spike=[i for i,r in enumerate(corners,1) if r in drains[:-1]]
     assert spike==([11] if d['focus']=='ack' else [])
     axes=[t for t,axis,_,rise,*_ in d['pulses'] if axis<2 and rise]
@@ -72,11 +76,14 @@ def trace(d,origin):
         assert book[i-1]<prev
         rises=[u for u,s,high,_ in d['extruder'] if prev<u<stop and high]
         prior,pulse=rises
-        assert prev<prior<last<t<pulse<stop
+        assert prev<prior<last<pulse<stop
+        if t!=early:assert last<t<pulse
         before,idle,active,off=[z for z in d['rows']['21'] if prior<=z[2]<stop]
         assert before[1]<prior<before[2]<idle[1]<idle[2]<last
         due,selected,end=active
         assert last<due<=selected<pulse<end<off[1]<off[2]<stop
+        if t==early:
+            assert final[1]<last<due<=selected<pulse<end<t<final[2]<off[1]
         assert end-selected==231 and off[2]-off[1]==idle[2]-idle[1]==145
         assert net[bisect_right(et,off[2])]==i
         assert all(not v&64 for u,v,pc in d['controls'] if prior<=u<=off[2])

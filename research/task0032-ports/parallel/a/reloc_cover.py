@@ -47,7 +47,7 @@ def pulses(d):
                 selection=max(s-f for f,s,e in service),response=max(e-f for f,s,e in service))
 
 
-def cover(d):
+def cover(d,*,early=None):
     # For every positive booked amount k the final upward crossing to k is
     # the earliest point from which the motor can never fall below k again.
     base,extra=cc.bookings(d['book'],0x36e7e,0x36f22,False)
@@ -71,6 +71,11 @@ def cover(d):
     assert all(up[k]==events[left(suffix,k)][0] for k in range(1,843))
     # reloc_endings identifies these as the layer ends and any extra stop.
     stops=[row[0] for row in d['retired'] if row[6:8]==[-1,0]]
+    if early is not None:
+        # A layer's final reverse pulse can precede queue retirement.
+        row,=[r for r in d['retired'] if r[0]==early]
+        assert row[6:8]==[0,0] and row[1]>0 and row[5]==right(book,early)
+        stops=sorted(stops+[early])
     assert len(stops)==16+int(d['focus'] not in ('steady','fault'))
     assert stops[-1]==d['retired'][-1][0]
     starts=[d['states'][4]['at'],*stops[:-1]]
