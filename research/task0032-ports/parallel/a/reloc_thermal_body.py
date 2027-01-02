@@ -13,8 +13,24 @@ def port(q,pc):
     q.snapshot_port(q.cy,'tap',pc)
     return q.marks.pop()
 
+def sample(q,pc):
+    # Before instruction. Observe the actual reserved stamp separately
+    # from the newest stamp, even when both ADC readings are identical.
+    def word(i):
+        return q.r[i]+256*q.r[i+1]
+    def mem(i,k):
+        return int.from_bytes(bytes(q.mem[i:i+k]),'little')
+    reading=pc<0x20000
+    ch=q.r[11] if reading else q.r[17]
+    ptr=word(8 if reading else 14)
+    assert ch in (0,1)
+    q.samples32.append((q.cy,pc,ch,ptr,mem(ptr,1),mem(ptr+1,2),q.mem[0x894+ch],
+                        mem(0x88e+2*ch,2),mem(0x879+ch*4,4),
+                        word(2)+65536*word(4) if reading else word(18),word(24)))
+
 def tap(q,pc):
     if q.irq:return
+    if pc in (0x1db26,0x1dbb4,0x2bd14,0x2bd3a):sample(q,pc)
     if not q.after_feed and pc in PINS:
         q.points.append(port(q,pc))
         if pc==END:q.after_feed=True
@@ -26,6 +42,7 @@ def trial(src,pc,start):
     q.thermal_trial=start
     q.profile=str(start)
     q.points=[]
+    q.samples32=[]
     q.after_feed=False
     q.tap_thermal=tap
     q.retime(start)
@@ -48,7 +65,7 @@ def trial(src,pc,start):
     assert len(rows[25])==len(data['reads']) and len(data['grants'])==len(data['bedgrants'])==1
     return dict(data,start=start,stop=port(q,q.pc),rows=rows,points=q.points,
                 clock=q.t5.due(2)+q.epochs[5],tx=bytes(q.output[len(src.output):]).hex(),
-                next=q.host[:1],releaseProof=False)
+                next=q.host[:1],samples=q.samples32,releaseProof=False)
 
 def rank(d):
     r,h1,h2,w,*_=d['points']
