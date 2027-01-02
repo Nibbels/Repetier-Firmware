@@ -28,6 +28,10 @@ folgendem Byte mindestens 22 Takte bis zum dritten Byteende
 und bedingt mindestens acht mit den geprüften Timerkosten.
 Am Paketende 21 und sieben Takte zum rechnerischen dritten
 Byteende. Keine allgemeine Frist für andere Vorgeschichten.
+[Vier Fortsetzungen bis nach M400](reloc_fan_post.md) ergeben
+155.310 Takte von der vollständigen Bestätigung bis zur erhöhten
+Belegung für N197. Je 16 Schichten, netto 842 E-Schritte, Z und E
+am Ende ausgeglichen.
 
 ## H2 · N197 bei E-Dienst und ADC-Veröffentlichung
 
